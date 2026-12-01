@@ -1,26 +1,70 @@
 """Draft-only report writing from qualified, verified local mock findings."""
 from __future__ import annotations
 
+import json
+
 from research_core.store import Store
 
 
 class ReportWriter:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, evidence_store: object | None = None):
         self.store = store
+        self.evidence_store = evidence_store
+
+    def readiness(self, finding_id: str) -> dict[str, object]:
+        finding = self.store.get_finding(finding_id)
+        if finding is None:
+            raise KeyError("Finding does not exist")
+        checks: dict[str, bool] = {}
+        checks["finding_exists"] = True
+        checks["qualified_reportable"] = finding["qualification"] == "REPORTABLE"
+        verifications = self.store.list_verifications(finding_id)
+        checks["verified"] = bool(
+            verifications and verifications[-1]["outcome"] == "VERIFIED"
+        )
+        critic = self.store.list_critic_reviews(finding_id)
+        checks["no_material_objection"] = not (
+            critic and critic[-1]["outcome"] == "MATERIAL_OBJECTION"
+        )
+        evidence_ok = False
+        if verifications:
+            evidence_ids = json.loads(str(verifications[-1]["evidence_ids_json"]))
+            evidence_ok = bool(evidence_ids) and all(
+                self.store.get_evidence(str(evidence_id)) is not None
+                for evidence_id in evidence_ids
+            )
+            if evidence_ok and self.evidence_store is not None:
+                try:
+                    for evidence_id in evidence_ids:
+                        self.evidence_store.read_verified(
+                            str(evidence_id),
+                            accessor="report-readiness",
+                            purpose="draft-report-readiness",
+                        )
+                except (KeyError, ValueError):
+                    evidence_ok = False
+        checks["evidence_available"] = evidence_ok
+        checks["all_passed"] = all(checks.values())
+        return {
+            "finding_id": finding_id,
+            "ready": checks["all_passed"],
+            "checks": checks,
+        }
 
     def draft(self, finding_id: str) -> dict[str, object]:
         finding = self.store.get_finding(finding_id)
         if finding is None:
             raise KeyError("Finding does not exist")
-        if finding["qualification"] != "REPORTABLE":
-            raise PermissionError("Only a REPORTABLE finding can be drafted")
-        verifications = self.store.list_verifications(finding_id)
-        if not verifications or verifications[-1]["outcome"] != "VERIFIED":
-            raise PermissionError("A current VERIFIED outcome is required")
-        critic = self.store.list_critic_reviews(finding_id)
-        if critic and critic[-1]["outcome"] == "MATERIAL_OBJECTION":
-            raise PermissionError("An unresolved material Critic objection blocks drafting")
+        readiness = self.readiness(finding_id)
+        if not readiness["ready"]:
+            failed = [
+                name for name, passed in readiness["checks"].items() if not passed
+            ]
+            raise PermissionError(
+                "Report readiness checks failed: " + ", ".join(failed)
+            )
 
+        verifications = self.store.list_verifications(finding_id)
         evidence_ids = verifications[-1]["evidence_ids_json"]
         body = self._render(finding, verifications[-1], evidence_ids)
         return self.store.create_report(

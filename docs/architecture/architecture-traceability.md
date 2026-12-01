@@ -68,6 +68,9 @@ controls are not an OS boundary.
 | DA03 — Relationship graph | PARTIALLY_IMPLEMENTED | `research_schema.py` entity_relationships; `research_store.py` add/get/list; Recon asset→application and application→feature links | Relationship/search test; no graph query language/full traversal UI |
 | DA04 — Search and retrieval | PARTIALLY_IMPLEMENTED | `research_store.py` `search_research` (basic SQL text search over features/hypotheses/findings/leads/knowledge) | Relationship/search test; no semantic retrieval or ranking |
 | EA02 — Evidence access audit | PARTIALLY_IMPLEMENTED | `research_schema.py` evidence_access_events; `store.py` `read_verified` audit; list access records | Relationship/search test; no protected secret viewer or key management |
+| EA07 — Sensitive-data observation | PARTIALLY_IMPLEMENTED | `sensitive_data.py` pattern analysis over captured Evidence; redacted Leads | Sensitive-data test; no flow/correlation engine |
+| SHE03/RA26 — Adaptive investigation advisor | PARTIALLY_IMPLEMENTED | `investigation_loop.py` deterministic next-action recommendations | Advisor test; no autonomous model loop |
+| RWA08/EL05 — Report readiness | PARTIALLY_IMPLEMENTED | `reporting.py` readiness checklist and draft gating | Readiness/pipeline tests; no authenticated submission |
 | VE01–VE06, CE01–CE04 — Verification and Critic | PARTIALLY_IMPLEMENTED | `src/research_core/verification.py`, verification/critic methods in `research_store.py` | Full-pipeline test; deterministic caller-provided criteria, no independent model review |
 | OR01–OR07 — Main Orchestrator | PARTIALLY_IMPLEMENTED | `src/research_core/orchestrator.py` | Full-pipeline test; serial mock workflow, limited dependency/event coordination |
 | LS01–LS06, ROI01–ROI07 — Learning and report outcomes | PARTIALLY_IMPLEMENTED | `src/research_core/learning.py`, knowledge/outcome methods | `test_report_outcome_intelligence_records_lessons_learned`; no semantic retrieval/rollback UI |

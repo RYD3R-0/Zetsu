@@ -34,7 +34,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     verification = VerificationEngine(store, evidence_store)
     critic = CriticEngine(store)
     learning = LearningSystem(store)
-    reporting = ReportWriter(store)
+    reporting = ReportWriter(store, evidence_store)
     recon = ReconEngine(store, evidence_store, MockTargetRegistry())
     feature_reviewer = FeatureReviewer(store, evidence_store)
     orchestrator = MockOrchestrator(

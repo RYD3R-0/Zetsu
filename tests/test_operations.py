@@ -28,8 +28,10 @@ from research_core.execution import (
 from research_core.factory import build_mock_system
 from research_core.learning import ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
+from research_core.investigation_loop import InvestigationLoopAdvisor
 from research_core.recon import ReconEngine
 from research_core.recovery import RecoveryService
+from research_core.sensitive_data import SensitiveDataAnalyzer
 from research_core.scheduler import ExecutionScheduler, ScheduledOperation
 from research_core.store import EvidenceStore, Store
 
@@ -336,6 +338,47 @@ class OperationsLayerTests(unittest.TestCase):
                 exit_code = main(argv + ["--data-dir", str(self.root)])
             self.assertEqual(exit_code, 0, argv)
             json.loads(output.getvalue())
+
+    def test_sensitive_data_analyzer_creates_redacted_lead(self) -> None:
+        evidence_id, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_FIXTURE",
+            raw_bytes=(
+                b"GET /reset?token=SUPER_SECRET_TOKEN_1234567890 HTTP/1.1\n"
+                b"Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456"
+            ),
+            metadata={"fixture": True},
+        )
+        leads = SensitiveDataAnalyzer(
+            self.store, self.system["evidence"]
+        ).analyze(self.engagement.engagement_id)
+        self.assertTrue(leads)
+        serialized = json.dumps(leads)
+        self.assertNotIn("SUPER_SECRET_TOKEN_1234567890", serialized)
+        self.assertTrue(any(lead["category"] == "SENSITIVE_DATA" for lead in leads))
+        self.assertTrue(
+            any(
+                evidence_id in json.loads(lead["evidence_ids_json"])
+                for lead in leads
+            )
+        )
+
+    def test_adaptive_investigation_advisor_recommends_next_actions(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id)
+        advice = InvestigationLoopAdvisor(self.store).next_actions(
+            self.engagement.engagement_id
+        )
+        self.assertEqual(advice["state"], "ACTIVE")
+        actions = [item["action"] for item in advice["actions"]]
+        self.assertIn("START_FEATURE_INVESTIGATION", actions)
+
+    def test_report_readiness_blocks_before_qualification(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        readiness = self.system["reporting"].readiness(finding["finding_id"])
+        self.assertTrue(readiness["ready"])
+        self.assertTrue(readiness["checks"]["verified"])
+        self.assertTrue(readiness["checks"]["evidence_available"])
 
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()

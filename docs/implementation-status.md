@@ -33,6 +33,11 @@ Last updated after the full mock-only implementation milestone.
 - Report Outcome Intelligence deterministically categorizes triager messages
   (duplicate, insufficient PoC, reproducibility, impact, scope, severity, and
   related categories) while preserving the original message.
+- Sensitive-data observation over captured Evidence creates redacted Leads
+  without copying raw values.
+- Adaptive-investigation advisor recommends next dependency-aware mock actions.
+- Report-readiness checklist gates draft generation on qualification,
+  verification, Critic state, and Evidence availability.
 - Recon depth profiles now affect mock feature coverage (Quick limits each
   application to its first fixture feature).
 - Account/session context records bound to Engagement, role, tenant, and auth
@@ -79,7 +84,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **61 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **64 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
