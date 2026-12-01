@@ -68,6 +68,9 @@ class ScopeRule:
     port: int
     path_prefix: str
     source_reference: str
+    host_pattern: str = ""
+    cidr: str = ""
+    excluded: bool = False
 
     @classmethod
     def from_origin(
@@ -93,13 +96,73 @@ class ScopeRule:
             source_reference=source_reference.strip(),
         )
 
-    def matches(self, target: ParsedTarget) -> bool:
-        if (self.scheme, self.host, self.port) != (
-            target.scheme,
-            target.host,
-            target.port,
-        ):
-            return False
+    @classmethod
+    def wildcard(
+        cls,
+        domain: str,
+        *,
+        source_reference: str,
+        scheme: str = "https",
+        port: int | None = None,
+        path_prefix: str = "/",
+    ) -> "ScopeRule":
+        normalized = domain.strip().lower()
+        if not normalized.startswith("*.") or normalized.count("*") != 1:
+            raise ValueError("A wildcard scope must be written as *.example.com")
+        base = normalized[2:]
+        if not base or "." not in base or any(not part for part in base.split(".")):
+            raise ValueError("Wildcard scope requires a valid base domain")
+        if not source_reference.strip():
+            raise ValueError("Scope provenance is required")
+        return cls(
+            rule_id="",
+            scheme=scheme,
+            host=base,
+            port=port if port is not None else (443 if scheme == "https" else 80),
+            path_prefix=_normalize_path(path_prefix),
+            source_reference=source_reference.strip(),
+            host_pattern=normalized,
+        )
+
+    @classmethod
+    def from_cidr(
+        cls,
+        cidr: str,
+        *,
+        source_reference: str,
+        scheme: str = "https",
+        port: int | None = None,
+        path_prefix: str = "/",
+    ) -> "ScopeRule":
+        import ipaddress
+
+        network = ipaddress.ip_network(cidr.strip(), strict=True)
+        if not source_reference.strip():
+            raise ValueError("Scope provenance is required")
+        return cls(
+            rule_id="",
+            scheme=scheme,
+            host=str(network.network_address),
+            port=port if port is not None else (443 if scheme == "https" else 80),
+            path_prefix=_normalize_path(path_prefix),
+            source_reference=source_reference.strip(),
+            cidr=str(network),
+        )
+
+    def as_exclusion(self) -> "ScopeRule":
+        return ScopeRule(
+            rule_id=self.rule_id,
+            scheme=self.scheme,
+            host=self.host,
+            port=self.port,
+            path_prefix=self.path_prefix,
+            source_reference=self.source_reference,
+            host_pattern=self.host_pattern,
+            cidr=self.cidr,
+            excluded=True,
+        )
+
+    def _path_matches(self, target: ParsedTarget) -> bool:
         if self.path_prefix == "/":
             return True
         if target.path == self.path_prefix:
@@ -107,6 +170,29 @@ class ScopeRule:
         if self.path_prefix.endswith("/"):
             return target.path.startswith(self.path_prefix)
         return target.path.startswith(self.path_prefix + "/")
+
+    def matches(self, target: ParsedTarget) -> bool:
+        if self.scheme != target.scheme or self.port != target.port:
+            return False
+        if self.cidr:
+            import ipaddress
+
+            try:
+                address = ipaddress.ip_address(target.host)
+            except ValueError:
+                return False
+            if address not in ipaddress.ip_network(self.cidr):
+                return False
+        elif self.host_pattern:
+            suffix = self.host_pattern[2:]
+            if not target.host.endswith("." + suffix):
+                return False
+            if target.host == suffix:
+                # A wildcard never implies the apex domain.
+                return False
+        elif self.host != target.host:
+            return False
+        return self._path_matches(target)
 
 
 @dataclass(frozen=True)

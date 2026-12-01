@@ -98,4 +98,15 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Execution Authority now requires a dispatch grant and offers a local process
   boundary; kernel network-namespace isolation is unavailable in this
   environment and is reported as such.
-- WP-06, WP-07, WP-08, WP-09, WP-10 remain blocked/deferred as above.
+- WP-06 scope grammar: wildcard subdomains, exclusions, and CIDR implemented
+  with exclusion-first evaluation and snapshot persistence; DNS/redirect
+  resolution remains unimplemented because it requires live resolution.
+- WP-07 OS isolation remains blocked for kernel network namespaces in this
+  environment; a local process boundary, resource limits, scrubbed environment,
+  and origin/method allowlists are implemented.
+- WP-08 evidence encryption/key management implemented; rotation/retention and
+  protected viewer remain.
+- WP-09 provider contract, local adapter, fallback, telemetry, and review
+  provenance implemented; external providers remain disabled.
+- WP-10 local Report Intelligence Library implemented; public-report ingestion
+  remains.

@@ -1,19 +1,16 @@
 # Test Coverage Gaps
 
-The matrix contains **263** audited decisions. **58** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
+The matrix contains **263** audited decisions. **50** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
 ## Requirements with no behavioral test evidence
 
 | ID | Requirement | Status | Why it is uncovered |
 |---|---|---|---|
-| AM04 | Token, Cost, and Performance Observability | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| AM05 | Model Fallback and Recovery | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | D02 | L3 investigation autonomy | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | D06 | Black-box, authenticated, source-assisted, external intelligence sources | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | D08 | Parallel/dynamic specialist agents under central orchestrator | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | EA06 | Program-mandated Request Requirements | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | EE08 | Controlled Concurrency and Isolation | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RA03 | Wildcard Enumeration and Conservative Interpretation | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA07 | DNS and IP Resolution | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA11 | Researcher Identity, Aliases, and Test-Account Mailbox Integration | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA12 | Test Accounts Created/Controlled by the System | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
@@ -23,7 +20,6 @@ The matrix contains **263** audited decisions. **58** have no behavioral test ev
 | RA21 | Shared Tool/MCP Availability | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA34 | Token Effectiveness, Not Token Minimization | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RE03 | Broad Discovery, Web-Focused Mission | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RE09 | Mandatory Scope and Request-Gateway Enforcement for Browser Traffic | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | ROI05 | Evidence-Backed Methodology Improvement | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW02 | Dependency-Aware Stages With Parallel Execution | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW07 | Engagement Default With Per-Asset Overrides | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
@@ -49,8 +45,6 @@ The matrix contains **263** audited decisions. **58** have no behavioral test ev
 | RW29 | Read-Only Navigation by Default; State Changes Need Explicit Policy | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW30 | Synthetic Test Data Only for Permitted Data Entry | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW32 | Configurable Crawl Bounds and Loop Prevention | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW33 | Capture All Observable Browser Network Event Categories | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW34 | Preserve Full Request/Response Bodies Where Observable | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW35 | Preserve Original Representation and Derived Decoded View | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW36 | Preserve Every Occurrence; Deduplicate Only Analytical Views | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW37 | Capture WebSocket Messages Where Observable | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
@@ -61,8 +55,6 @@ The matrix contains **263** audited decisions. **58** have no behavioral test ev
 | RW46 | Tiered Analysis; No LLM Call Per Request by Default | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW53 | Background Recon Under the Main Scheduler | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW58 | Controlled Parallel Browser Sessions | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RWA03 | Reference Research for Public Bug Bounty Reports | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RWA04 | Report Intelligence Library | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RWA09 | Detailed Design Deferred | DEFERRED | No test reference in matrix; implementation may be absent or only structural |
 
 ## Partial or indirect test evidence
@@ -95,7 +87,7 @@ The matrix contains **263** audited decisions. **58** have no behavioral test ev
 
 ## Test-suite properties actually demonstrated
 
-- Policy denial, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, scheduler limits/windows, and stop controls.
+- Policy denial, wildcard/exclusion/CIDR scope semantics, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, scheduler limits/windows, and stop controls.
 - Evidence hashing, AES-GCM encryption at rest, key permissions, path confinement, access audit, and tamper rejection.
-- Mock Recon, browser traffic/WebSocket/SSE capture, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, drafts, learning, outcomes, task dependencies, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, independent-review provenance, and report-library reference research.
+- Mock Recon, browser traffic/WebSocket/SSE capture, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, drafts, learning, outcomes, task dependencies, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, independent-review provenance, report-library reference research, and scope expressions.
 - These are deterministic mock/local properties; they do not establish OS network isolation, live network behavior, external model reasoning, or full requirement compliance.

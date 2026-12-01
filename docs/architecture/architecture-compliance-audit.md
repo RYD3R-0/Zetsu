@@ -20,8 +20,8 @@
 | Status | Count |
 |---|---:|
 | IMPLEMENTED | 9 |
-| PARTIALLY_IMPLEMENTED | 196 |
-| NOT_IMPLEMENTED | 57 |
+| PARTIALLY_IMPLEMENTED | 204 |
+| NOT_IMPLEMENTED | 49 |
 | BLOCKED | 0 |
 | DEFERRED | 1 |
 | BLOCKED_BY_ENVIRONMENT | 0 |
@@ -31,8 +31,9 @@ At architecture-requirement granularity, only **D01** is fully satisfied
 (Web-focused project scope); the other eight fully implemented decisions are
 implementation ADRs. Every higher-level architecture requirement has at least
 one functional, integration, or behavioral-test gap. This does **not** mean the
-system is empty: 196 decisions have working partial implementations, including
-the complete deterministic mock research pipeline.
+system is empty: 204 decisions have working partial implementations, including
+the complete deterministic mock research pipeline, local process-boundary
+execution, encrypted Evidence, and the local model/report-library adapters.
 
 **Blocked/deferred note:** no individual decision ID is marked `BLOCKED`,
 because their mock/local portions can be partially implemented. Live execution,
@@ -52,10 +53,11 @@ Report Writing design) is `DEFERRED` by the approved architecture.
    → critic → report → learning → `AWAITING_RESEARCHER`. Several components are
    not integrated into that path: Agent task queue execution, model reasoning,
    browser/traffic capture, checkpoint restore, and the live dashboard.
-3. **Test evidence:** 74 tests pass, but they are concentrated in the mock
-   pipeline, policy/evidence controls, and CLI. Sixty-one requirements have no
-   behavioral test evidence; many partial requirements have only indirect
-   coverage.
+3. **Test evidence:** 92 tests pass, covering the mock pipeline, policy/scope,
+   encrypted Evidence, sandbox dispatch, scheduling windows, events, model
+   telemetry/fallback, review provenance, report library, and CLI. Fifty
+   requirements still have no behavioral test evidence; many partial
+   requirements have only indirect coverage.
 
 ## Subsystem findings
 

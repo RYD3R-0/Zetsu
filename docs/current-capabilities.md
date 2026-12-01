@@ -156,6 +156,8 @@ A researcher can:
 - Record independent-review provenance for verification and critic stages.
 - Search a local Report Intelligence Library and include matching reference
   research in report drafts.
+- Use exact-origin, wildcard-subdomain, exclusion, and CIDR scope rules with
+  exclusion-first evaluation and policy-snapshot persistence.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
@@ -373,7 +375,7 @@ register here. A row never implies more than its evidence supports.
 |---|---|---|---|
 | EA01 | Full raw Evidence retention | PARTIALLY_IMPLEMENTED | Local artifacts; mock data only |
 | EA02 | Immutable Evidence records | PARTIALLY_IMPLEMENTED | Hashes, AES-256-GCM at rest, key file, access audit; no rotation/backup/retention |
-| EA03 | Independent Policy Engine | PARTIALLY_IMPLEMENTED | `policy.py`; deterministic, application-level |
+| EA03 | Independent Policy Engine | PARTIALLY_IMPLEMENTED | `policy.py`; exact/wildcard/exclusion/CIDR scope; deterministic, application-level |
 | EA04 | Program onboarding | PARTIALLY_IMPLEMENTED | Local Program/ROE records; no external parser |
 | EA05 | Request Gateway | PARTIALLY_IMPLEMENTED | Engine path; dispatch requires authority grant; in-process, not OS-enforced |
 | EA06 | Program-mandated requirements | DESIGNED_NOT_IMPLEMENTED | No required-header registry |

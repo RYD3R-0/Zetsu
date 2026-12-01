@@ -77,6 +77,8 @@ Last updated after the full mock-only implementation milestone.
 - Independent review provenance events for verification and critic stages.
 - Local Report Intelligence Library with deterministic reference ranking and
   draft reference-research sections.
+- Scope rules now support wildcard subdomains, explicit exclusions, and CIDR
+  networks with exclusion-first evaluation and snapshot persistence.
 - TF-IDF knowledge retrieval with Engagement isolation.
 - Idempotency-key duplicate suppression and pre-dispatch operation cancellation.
 - Metadata-only checkpoint restore validation with no replay.
@@ -126,7 +128,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **91 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **92 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

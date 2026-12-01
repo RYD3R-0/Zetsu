@@ -4,15 +4,15 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 
 | ID | Requirement | Status | Missing / limitation |
 |---|---|---|---|
-| AM01 | Model Registry | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=agents.py; capabilities.py; research_store.py |
-| AM02 | Task-Based Model Selection | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=agents.py; capabilities.py; research_store.py |
-| AM03 | Agent Context Isolation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=agent_runtime.py; agents.py |
-| AM04 | Token, Cost, and Performance Observability | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=agents.py; capabilities.py; research_store.py |
-| AM05 | Model Fallback and Recovery | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=agents.py; capabilities.py; research_store.py |
-| CE01 | Independent Adversarial Review | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
-| CE02 | Evidence and Claim Challenge | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
-| CE03 | Independent Reasoning and Review Provenance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
-| CE04 | Critic Authority Boundaries | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
+| AM01 | Model Registry | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=agents.py; providers.py; capabilities.py |
+| AM02 | Task-Based Model Selection | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=agents.py; providers.py |
+| AM03 | Agent Context Isolation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=agent_runtime.py; providers.py; review_agent.py |
+| AM04 | Token, Cost, and Performance Observability | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=providers.py; research_store.py model_invocations |
+| AM05 | Model Fallback and Recovery | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=providers.py fallback loop |
+| CE01 | Independent Adversarial Review | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; review_agent.py; providers.py |
+| CE02 | Evidence and Claim Challenge | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; review_agent.py |
+| CE03 | Independent Reasoning and Review Provenance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=review_agent.py; providers.py; research_store.py |
+| CE04 | Critic Authority Boundaries | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; review_agent.py |
 | D02 | L3 investigation autonomy | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=docs/architecture + implemented subset |
 | D03 | Autonomous-first; Researcher Assistant secondary | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=docs/architecture + implemented subset |
 | D04 | Autonomous execution within code-enforced boundaries and approval gates | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=docs/architecture + implemented subset |
@@ -28,11 +28,11 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | DA02 | Evidence Storage and Provenance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
 | DA03 | Relationship Graph | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
 | DA04 | Search and Retrieval | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
-| DA05 | Event and Audit Store | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
+| DA05 | Event and Audit Store | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_store.py; events.py; research_schema.py |
 | DA06 | Engagement Isolation and Data Governance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
 | EA01 | Full Raw Evidence retention | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
 | EA02 | Immutable Evidence Records | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
-| EA03 | Scope & Authorization Policy Engine | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
+| EA03 | Scope & Authorization Policy Engine | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; domain.py scope semantics; store.py; authority.py |
 | EA04 | Program Onboarding | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
 | EA05 | Request-Level Enforcement | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
 | EA06 | Program-mandated Request Requirements | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=policy.py; store.py; authority.py; research_store.py |
@@ -90,15 +90,15 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | OR04 | Pause, Resume, and Researcher Intervention | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; agents.py; coverage.py; store.py |
 | OR05 | Conflict and Resource Resolution | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; agents.py; coverage.py; store.py |
 | OR06 | Coverage and Progress Coordination | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; agents.py; coverage.py; store.py |
-| OR07 | Event-Driven Orchestration | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; research_store.py system_events |
+| OR07 | Event-Driven Orchestration | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; events.py; research_store.py |
 | RA01 | Engagement-wide Deep Reconnaissance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
-| RA02 | Scope Validation After Discovery | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
-| RA03 | Wildcard Enumeration and Conservative Interpretation | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
+| RA02 | Scope Validation After Discovery | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; domain.py; prioritization.py |
+| RA03 | Wildcard Enumeration and Conservative Interpretation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=domain.py wildcard; policy.py exclusions |
 | RA04 | Web Asset Coverage | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA05 | Asset Prioritization | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA06 | Recon as a Persistent Capability | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA07 | DNS and IP Resolution | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
-| RA08 | Ambiguous Scope and Impact-Based Triage | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
+| RA08 | Ambiguous Scope and Impact-Based Triage | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; prioritization.py |
 | RA09 | Complete Program Rule Extraction | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA10 | Policy Provenance and Change Management | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA11 | Researcher Identity, Aliases, and Test-Account Mailbox Integration | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
@@ -106,7 +106,7 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | RA13 | Human Approval Classes | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA14 | Approval Request Content | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA15 | Test-Account Operational Control | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
-| RA16 | Rate Limits and Emergency Controls | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
+| RA16 | Rate Limits and Emergency Controls | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=scheduler.py; policy.py; research_store.py; prioritization.py |
 | RA17 | Specialist Agent Roster | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA18 | Methodology Research Agent | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
 | RA19 | Overlooked-Opportunity / Blind-Spot Research Agent | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; policy.py; research_store.py; prioritization.py |
@@ -144,8 +144,8 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | RE06 | Researcher-Selectable Recon Depth | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py |
 | RE07 | Browser-Driven Application Crawling | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py browser sessions/traffic |
 | RE08 | Capture All Observable Browser Network Traffic Without Content-Based Filtering | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py browser traffic/Evidence |
-| RE09 | Mandatory Scope and Request-Gateway Enforcement for Browser Traffic | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py |
-| RE10 | Raw Traffic Evidence and Analysis Separation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py |
+| RE09 | Mandatory Scope and Request-Gateway Enforcement for Browser Traffic | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; browser.py; sandbox.py; research_store.py |
+| RE10 | Raw Traffic Evidence and Analysis Separation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; browser.py; research_store.py |
 | RE11 | Structured Recon Workspace Per Engagement | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py |
 | RE12 | Persistent Recon with Incremental Handoff | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py |
 | RE13 | Readiness and Completion Are Coverage-Based, Not “Everything Found” | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py |
@@ -195,8 +195,8 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | RW30 | Synthetic Test Data Only for Permitted Data Entry | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW31 | Authentication and Session Handling Without Bypass | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW32 | Configurable Crawl Bounds and Loop Prevention | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
-| RW33 | Capture All Observable Browser Network Event Categories | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
-| RW34 | Preserve Full Request/Response Bodies Where Observable | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
+| RW33 | Capture All Observable Browser Network Event Categories | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py |
+| RW34 | Preserve Full Request/Response Bodies Where Observable | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py |
 | RW35 | Preserve Original Representation and Derived Decoded View | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW36 | Preserve Every Occurrence; Deduplicate Only Analytical Views | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW37 | Capture WebSocket Messages Where Observable | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
@@ -224,9 +224,9 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | RW59 | Recon Dashboard and CLI Visibility | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RWA01 | Report Writing Trigger and Eligibility | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; research_store.py |
 | RWA02 | Finding Understanding Before Authoring | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; research_store.py |
-| RWA03 | Reference Research for Public Bug Bounty Reports | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=reporting.py; research_store.py |
-| RWA04 | Report Intelligence Library | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=reporting.py; research_store.py |
-| RWA05 | Vulnerability-Specific Report Structure | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; research_store.py |
+| RWA03 | Reference Research for Public Bug Bounty Reports | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=report_library.py; reporting.py |
+| RWA04 | Report Intelligence Library | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=report_library.py; research_store.py report_library |
+| RWA05 | Vulnerability-Specific Report Structure | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; report_library.py |
 | RWA06 | Natural Researcher-Authored Voice | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; research_store.py |
 | RWA07 | Evidence Integrity and No Fabrication | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; research_store.py |
 | RWA08 | Report Quality Review | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=reporting.py; research_store.py |
@@ -251,10 +251,10 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | UI04 | Researcher Intervention | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=cli.py; dashboard.py |
 | UI05 | Decision Explainability | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=cli.py; dashboard.py |
 | UI06 | Session Continuity | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=cli.py; dashboard.py |
-| VE01 | Independent Verification Responsibility | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
+| VE01 | Independent Verification Responsibility | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; review_agent.py |
 | VE02 | Reproducibility Validation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
 | VE03 | Impact Validation | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
 | VE04 | Alternative Explanation Analysis | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
 | VE05 | Vulnerability Chain Verification | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
-| VE06 | Verification Outcome Classification | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
+| VE06 | Verification Outcome Classification | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py |
 | ADR-003 | Local SQLite state and separate artifact directory | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=store.py; EvidenceStore |

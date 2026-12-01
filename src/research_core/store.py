@@ -90,6 +90,19 @@ class Store(ResearchStoreMixin):
         }
         if "decided_by" not in approval_columns:
             connection.execute("ALTER TABLE approvals ADD COLUMN decided_by TEXT")
+        scope_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()
+        }
+        for column, definition in (
+            ("host_pattern", "TEXT NOT NULL DEFAULT ''"),
+            ("cidr", "TEXT NOT NULL DEFAULT ''"),
+            ("excluded", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if column not in scope_columns:
+                connection.execute(
+                    f"ALTER TABLE scope_rules ADD COLUMN {column} {definition}"
+                )
         active_rows = connection.execute(
             """
             SELECT engagement_id, policy_version
@@ -593,6 +606,9 @@ class Store(ResearchStoreMixin):
                 port=row["port"],
                 path_prefix=row["path_prefix"],
                 source_reference=row["source_reference"],
+                host_pattern=row["host_pattern"],
+                cidr=row["cidr"],
+                excluded=bool(row["excluded"]),
             )
             for row in rows
         ]
@@ -974,6 +990,9 @@ class Store(ResearchStoreMixin):
                 port=int(rule["port"]),
                 path_prefix=str(rule["path_prefix"]),
                 source_reference=str(rule["source_reference"]),
+                host_pattern=str(rule.get("host_pattern", "")),
+                cidr=str(rule.get("cidr", "")),
+                excluded=bool(rule.get("excluded", False)),
             )
             for rule in rules
         ]
@@ -992,7 +1011,8 @@ class Store(ResearchStoreMixin):
     ) -> None:
         rows = connection.execute(
             """
-            SELECT rule_id, scheme, host, port, path_prefix, source_reference
+            SELECT rule_id, scheme, host, port, path_prefix, source_reference,
+                   host_pattern, cidr, excluded
             FROM scope_rules WHERE engagement_id = ? ORDER BY created_at
             """,
             (engagement_id,),
@@ -1024,8 +1044,8 @@ class Store(ResearchStoreMixin):
             """
             INSERT INTO scope_rules
                 (rule_id, engagement_id, scheme, host, port, path_prefix,
-                 source_reference, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 source_reference, host_pattern, cidr, excluded, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 rule_id,
@@ -1035,6 +1055,9 @@ class Store(ResearchStoreMixin):
                 rule.port,
                 rule.path_prefix,
                 rule.source_reference,
+                rule.host_pattern,
+                rule.cidr,
+                1 if rule.excluded else 0,
                 utc_now(),
             ),
         )
@@ -1225,6 +1248,9 @@ CREATE TABLE IF NOT EXISTS scope_rules (
     port INTEGER NOT NULL,
     path_prefix TEXT NOT NULL,
     source_reference TEXT NOT NULL,
+    host_pattern TEXT NOT NULL DEFAULT '',
+    cidr TEXT NOT NULL DEFAULT '',
+    excluded INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 

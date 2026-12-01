@@ -20,6 +20,16 @@ class PolicyEngine:
     def __init__(self, store: Store):
         self.store = store
 
+    @staticmethod
+    def _scope_status(rules, target) -> ScopeStatus:
+        if not rules:
+            return ScopeStatus.SCOPE_UNRESOLVED
+        if any(rule.excluded and rule.matches(target) for rule in rules):
+            return ScopeStatus.OUT_OF_SCOPE
+        if any(not rule.excluded and rule.matches(target) for rule in rules):
+            return ScopeStatus.IN_SCOPE
+        return ScopeStatus.OUT_OF_SCOPE
+
     def evaluate(self, intent: OperationIntent) -> PolicyDecision:
         engagement = self.store.get_engagement(intent.engagement_id)
         if engagement is None:
@@ -93,12 +103,7 @@ class PolicyEngine:
             try:
                 target = parse_target_url(intent.url)
                 rules = self.store.get_scope_rules(intent.engagement_id)
-                if not rules:
-                    scope_status = ScopeStatus.SCOPE_UNRESOLVED
-                elif any(rule.matches(target) for rule in rules):
-                    scope_status = ScopeStatus.IN_SCOPE
-                else:
-                    scope_status = ScopeStatus.OUT_OF_SCOPE
+                scope_status = self._scope_status(rules, target)
             except ValueError:
                 scope_status = ScopeStatus.SCOPE_UNRESOLVED
             return self._decision(
@@ -132,12 +137,7 @@ class PolicyEngine:
             )
 
         rules = self.store.get_snapshot_scope_rules(str(snapshot["snapshot_id"]))
-        if not rules:
-            scope_status = ScopeStatus.SCOPE_UNRESOLVED
-        elif any(rule.matches(target) for rule in rules):
-            scope_status = ScopeStatus.IN_SCOPE
-        else:
-            scope_status = ScopeStatus.OUT_OF_SCOPE
+        scope_status = self._scope_status(rules, target)
 
         if scope_status is not ScopeStatus.IN_SCOPE:
             return self._decision(

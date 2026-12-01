@@ -913,6 +913,51 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIsNotNone(result.evidence_id)
         self.assertIn("_sandbox", self.system["evidence"].read_verified(result.evidence_id).decode())
 
+    def test_wildcard_exclusion_and_cidr_scope_semantics(self) -> None:
+        from research_core.policy import PolicyEngine
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "scope-semantics",
+                [
+                    ScopeRule.wildcard(
+                        "*.example.test", source_reference="fixture wildcard"
+                    ),
+                    ScopeRule.from_origin(
+                        "https://admin.example.test",
+                        source_reference="fixture exclusion",
+                    ).as_exclusion(),
+                    ScopeRule.from_cidr(
+                        "10.10.0.0/16", source_reference="fixture cidr"
+                    ),
+                ],
+            )
+            store.activate_engagement(
+                engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+            )
+            policy = PolicyEngine(store)
+
+            def outcome(url: str) -> str:
+                return policy.evaluate(
+                    OperationIntent(
+                        engagement.engagement_id,
+                        "GET",
+                        url,
+                        OperationClass.READ_ONLY,
+                        "scope semantics test",
+                    )
+                ).outcome.value
+
+            self.assertEqual(outcome("https://app.example.test/api"), "ALLOW")
+            self.assertEqual(
+                outcome("https://deep.app.example.test/api"), "ALLOW"
+            )
+            self.assertEqual(outcome("https://example.test/api"), "DENY")
+            self.assertEqual(outcome("https://admin.example.test/api"), "DENY")
+            self.assertEqual(outcome("https://10.10.5.4/api"), "ALLOW")
+            self.assertEqual(outcome("https://10.11.5.4/api"), "DENY")
+
     def test_recon_readiness_and_dashboard_export(self) -> None:
         from research_core.entities import ReconDepth
 
