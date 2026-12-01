@@ -821,7 +821,11 @@ class ResearchStoreMixin:
             ).fetchone()
         return dict(row) if row is not None else None
 
-    def decide_approval(self, approval_id: str, *, approved: bool) -> dict[str, Any]:
+    def decide_approval(
+        self, approval_id: str, *, approved: bool, approver: str = "local-researcher"
+    ) -> dict[str, Any]:
+        if not approver.strip():
+            raise ValueError("An approval decision requires an approver identity")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT engagement_id, state, expires_at FROM approvals "
@@ -840,14 +844,15 @@ class ResearchStoreMixin:
                 raise ValueError("Approval has expired")
             state = "APPROVED" if approved else "REJECTED"
             connection.execute(
-                "UPDATE approvals SET state = ?, decided_at = ? WHERE approval_id = ?",
-                (state, _now(), approval_id),
+                "UPDATE approvals SET state = ?, decided_at = ?, decided_by = ? "
+                "WHERE approval_id = ?",
+                (state, _now(), approver.strip(), approval_id),
             )
             self._insert_event(
                 connection,
                 row["engagement_id"],
                 "APPROVAL_DECIDED",
-                {"approval_id": approval_id, "state": state},
+                {"approval_id": approval_id, "state": state, "approver": approver.strip()},
             )
         return self.get_approval(approval_id)  # type: ignore[return-value]
 
@@ -1741,5 +1746,46 @@ class ResearchStoreMixin:
                 "SELECT * FROM evidence_access_events WHERE evidence_id = ? "
                 "ORDER BY occurred_at",
                 (evidence_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    # Checkpoints -------------------------------------------------------------
+    def create_checkpoint(
+        self, engagement_id: str, *, state: dict[str, Any]
+    ) -> dict[str, Any]:
+        checkpoint_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Checkpoint Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO checkpoints
+                    (checkpoint_id, engagement_id, state_json, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (checkpoint_id, engagement_id, _dump(state), _now()),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "CHECKPOINT_CREATED",
+                {"checkpoint_id": checkpoint_id},
+            )
+        return self.get_checkpoint(checkpoint_id)  # type: ignore[return-value]
+
+    def get_checkpoint(self, checkpoint_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM checkpoints WHERE checkpoint_id = ?",
+                (checkpoint_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_checkpoints(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM checkpoints WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
             ).fetchall()
         return [dict(row) for row in rows]

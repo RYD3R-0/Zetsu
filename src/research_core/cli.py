@@ -157,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     for action in ("approve", "reject"):
         action_parser = approvals_commands.add_parser(action)
         action_parser.add_argument("approval_id")
+        action_parser.add_argument("--approver", default="local-researcher")
         _add_data_dir(action_parser)
 
     reports_parser = subparsers.add_parser(
@@ -381,12 +382,14 @@ def _run_approvals_command(store: Store, args: argparse.Namespace) -> int:
     approval = store.decide_approval(
         args.approval_id,
         approved=args.approvals_action == "approve",
+        approver=args.approver,
     )
     _print_json(
         {
             "approval_id": approval["approval_id"],
             "state": approval["state"],
             "operation_fingerprint": approval["operation_fingerprint"],
+            "decided_by": approval.get("decided_by"),
         }
     )
     return 0

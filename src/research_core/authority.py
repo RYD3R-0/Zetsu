@@ -36,6 +36,7 @@ class RuntimeCapability:
     engagement_id: str
     fingerprint: str
     policy_version: int
+    policy_snapshot_id: str | None
     stop_generation: str
     issued_at: str
 
@@ -71,6 +72,7 @@ class ExecutionAuthority:
             engagement_id=intent.engagement_id,
             fingerprint=operation_fingerprint(intent),
             policy_version=int(decision.policy_version or 0),
+            policy_snapshot_id=decision.policy_snapshot_id,
             stop_generation=stop_generation,
             issued_at=self.store_control_time(),
         )
@@ -99,6 +101,12 @@ class ExecutionAuthority:
         engagement = self.store.get_engagement(intent.engagement_id)
         if engagement is None or engagement.policy_version != capability.policy_version:
             raise CapabilityRejected("Policy version changed after authorization")
+        snapshot = self.store.get_active_policy_snapshot(intent.engagement_id)
+        if (
+            snapshot is None
+            or str(snapshot["snapshot_id"]) != capability.policy_snapshot_id
+        ):
+            raise CapabilityRejected("Policy snapshot changed after authorization")
         if self.store_control_time() != stop_generation or capability.stop_generation != stop_generation:
             raise CapabilityRejected("Stop-state generation changed after authorization")
         self._consumed.add(capability.capability_id)

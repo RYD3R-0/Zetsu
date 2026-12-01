@@ -203,6 +203,7 @@ class ExecutionEngine:
                 scope_status=decision.scope_status,
                 testing_eligibility=decision.testing_eligibility,
                 policy_version=decision.policy_version,
+                policy_snapshot_id=decision.policy_snapshot_id,
             )
 
         return self._execute_allowed(operation_id, intent, decision)

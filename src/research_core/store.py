@@ -61,6 +61,7 @@ class Store(ResearchStoreMixin):
                 VALUES ('research_entities', 1)
                 """
             )
+            self._ensure_research_migrations(connection)
         if is_new:
             os.chmod(self.database_path, 0o600)
             _require_private_path(self.database_path, "Database file", directory=False)
@@ -80,6 +81,32 @@ class Store(ResearchStoreMixin):
             raise
         finally:
             connection.close()
+
+    def _ensure_research_migrations(self, connection: sqlite3.Connection) -> None:
+        approval_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(approvals)").fetchall()
+        }
+        if "decided_by" not in approval_columns:
+            connection.execute("ALTER TABLE approvals ADD COLUMN decided_by TEXT")
+        active_rows = connection.execute(
+            """
+            SELECT engagement_id, policy_version
+            FROM engagements
+            WHERE lifecycle_state = ? AND policy_approved = 1
+              AND NOT EXISTS (
+                  SELECT 1 FROM policy_snapshots AS snapshot
+                  WHERE snapshot.engagement_id = engagements.engagement_id
+              )
+            """,
+            (EngagementState.ACTIVE.value,),
+        ).fetchall()
+        for row in active_rows:
+            self._insert_policy_snapshot(
+                connection,
+                row["engagement_id"],
+                int(row["policy_version"]),
+            )
 
     def _ensure_execution_schema(self, connection: sqlite3.Connection) -> None:
         """Add the append-only v2 lifecycle event log without rewriting legacy rows."""
@@ -307,7 +334,8 @@ class Store(ResearchStoreMixin):
         # Engagement invariant.
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT lifecycle_state FROM engagements WHERE engagement_id = ?",
+                "SELECT lifecycle_state, policy_version FROM engagements "
+                "WHERE engagement_id = ?",
                 (engagement_id,),
             ).fetchone()
             if row is None:
@@ -339,6 +367,11 @@ class Store(ResearchStoreMixin):
                 WHERE engagement_id = ?
                 """,
                 (EngagementState.ACTIVE.value, engagement_id),
+            )
+            self._insert_policy_snapshot(
+                connection,
+                engagement_id,
+                int(row["policy_version"]) + 1,
             )
             self._insert_event(
                 connection,
@@ -891,6 +924,82 @@ class Store(ResearchStoreMixin):
     ) -> None:
         with self._connect() as connection:
             self._insert_event(connection, engagement_id, event_type, details)
+
+    def get_active_policy_snapshot(self, engagement_id: str) -> dict[str, object] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM policy_snapshots WHERE engagement_id = ?
+                ORDER BY policy_version DESC LIMIT 1
+                """,
+                (engagement_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_policy_snapshots(self, engagement_id: str) -> list[dict[str, object]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM policy_snapshots WHERE engagement_id = ? "
+                "ORDER BY policy_version",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_snapshot_scope_rules(self, snapshot_id: str) -> list[ScopeRule]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT rules_json FROM policy_snapshots WHERE snapshot_id = ?",
+                (snapshot_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError("Policy snapshot does not exist")
+        rules = json.loads(str(row["rules_json"]))
+        return [
+            ScopeRule(
+                rule_id=str(rule.get("rule_id", "")),
+                scheme=str(rule["scheme"]),
+                host=str(rule["host"]),
+                port=int(rule["port"]),
+                path_prefix=str(rule["path_prefix"]),
+                source_reference=str(rule["source_reference"]),
+            )
+            for rule in rules
+        ]
+
+    def get_active_scope_rules(self, engagement_id: str) -> list[ScopeRule]:
+        snapshot = self.get_active_policy_snapshot(engagement_id)
+        if snapshot is None:
+            return []
+        return self.get_snapshot_scope_rules(str(snapshot["snapshot_id"]))
+
+    def _insert_policy_snapshot(
+        self,
+        connection: sqlite3.Connection,
+        engagement_id: str,
+        policy_version: int,
+    ) -> None:
+        rows = connection.execute(
+            """
+            SELECT rule_id, scheme, host, port, path_prefix, source_reference
+            FROM scope_rules WHERE engagement_id = ? ORDER BY created_at
+            """,
+            (engagement_id,),
+        ).fetchall()
+        rules = [dict(row) for row in rows]
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO policy_snapshots
+                (snapshot_id, engagement_id, policy_version, rules_json, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                engagement_id,
+                policy_version,
+                json.dumps(rules, sort_keys=True),
+                utc_now(),
+            ),
+        )
 
     def _insert_scope_rule(
         self,

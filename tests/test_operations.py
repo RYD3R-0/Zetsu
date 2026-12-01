@@ -253,6 +253,70 @@ class OperationsLayerTests(unittest.TestCase):
         blocked = self.system["execution"].execute(pending_intent)
         self.assertEqual(blocked.status, ExecutionStatus.BLOCKED_BY_POLICY)
 
+    def test_policy_snapshot_insulates_active_scope_from_later_rule_edits(self) -> None:
+        decision_before = self.system["policy"].evaluate(self._intent())
+        self.assertEqual(decision_before.outcome.value, "ALLOW")
+        self.assertIsNotNone(decision_before.policy_snapshot_id)
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE scope_rules SET host = 'changed.example.test' "
+                "WHERE engagement_id = ?",
+                (self.engagement.engagement_id,),
+            )
+        decision_after = self.system["policy"].evaluate(self._intent())
+        self.assertEqual(decision_after.outcome.value, "ALLOW")
+        self.assertEqual(
+            decision_after.policy_snapshot_id,
+            decision_before.policy_snapshot_id,
+        )
+
+    def test_approval_records_approver_and_rejects_empty_identity(self) -> None:
+        intent = OperationIntent(
+            self.engagement.engagement_id,
+            "POST",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.STATE_CHANGING,
+            "approval identity test",
+        )
+        self.system["execution"].execute(intent)
+        with self.store._connect() as connection:
+            approval = connection.execute(
+                "SELECT * FROM approvals WHERE engagement_id = ?",
+                (self.engagement.engagement_id,),
+            ).fetchone()
+        with self.assertRaisesRegex(ValueError, "approver identity"):
+            self.store.decide_approval(
+                approval["approval_id"], approved=True, approver=""
+            )
+        decided = self.store.decide_approval(
+            approval["approval_id"], approved=True, approver="researcher-a"
+        )
+        self.assertEqual(decided["decided_by"], "researcher-a")
+
+    def test_scheduler_per_origin_limit_stops_remaining_operations(self) -> None:
+        scheduler = ExecutionScheduler(
+            self.system["execution"], max_operations=4, max_per_origin=1
+        )
+        report = scheduler.run_queue(
+            self.engagement.engagement_id,
+            [ScheduledOperation(self._intent()), ScheduledOperation(self._intent())],
+        )
+        self.assertEqual(len(report.executed), 1)
+        self.assertEqual(report.skipped, 1)
+        self.assertIn("Per-origin", report.stop_reason or "")
+
+    def test_checkpoint_records_state_without_replay(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        checkpoint = CheckpointService(self.store).create(self.engagement.engagement_id)
+        state = CheckpointService(self.store).inspect(checkpoint.checkpoint_id)
+        self.assertFalse(state["replay_permitted"])
+        self.assertGreaterEqual(state["state"]["counts"]["features"], 1)
+        self.assertEqual(
+            len(self.store.list_checkpoints(self.engagement.engagement_id)), 1
+        )
+
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()
         with redirect_stdout(output):

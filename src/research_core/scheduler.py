@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from research_core.domain import EngagementState, ExecutionResult, OperationIntent
+from research_core.domain import EngagementState, ExecutionResult, OperationIntent, parse_target_url
 from research_core.execution import ExecutionEngine
 
 
@@ -28,11 +28,18 @@ class ExecutionScheduler:
     limits and stop conditions before each dispatch.
     """
 
-    def __init__(self, engine: ExecutionEngine, *, max_operations: int = 32):
-        if max_operations <= 0:
-            raise ValueError("max_operations must be positive")
+    def __init__(
+        self,
+        engine: ExecutionEngine,
+        *,
+        max_operations: int = 32,
+        max_per_origin: int = 8,
+    ):
+        if max_operations <= 0 or max_per_origin <= 0:
+            raise ValueError("Scheduler limits must be positive")
         self.engine = engine
         self.max_operations = max_operations
+        self.max_per_origin = max_per_origin
 
     def run_queue(
         self,
@@ -44,6 +51,7 @@ class ExecutionScheduler:
         results: list[ExecutionResult] = []
         skipped = 0
         stop_reason: str | None = None
+        origin_counts: dict[str, int] = {}
         for index, operation in enumerate(operations):
             engagement = self.engine.store.get_engagement(engagement_id)
             if (
@@ -54,6 +62,13 @@ class ExecutionScheduler:
                 skipped = len(operations) - index
                 stop_reason = "Engagement is not active or the global kill switch is enabled"
                 break
+            target = parse_target_url(operation.intent.url)
+            origin = f"{target.scheme}://{target.host}:{target.port}"
+            if origin_counts.get(origin, 0) >= self.max_per_origin:
+                skipped = len(operations) - index
+                stop_reason = f"Per-origin operation limit reached for {origin}"
+                break
+            origin_counts[origin] = origin_counts.get(origin, 0) + 1
             results.append(
                 self.engine.execute(
                     operation.intent,

@@ -51,7 +51,7 @@ class ReconEngine:
         if engagement.state is not EngagementState.ACTIVE or not engagement.policy_approved:
             raise PermissionError("Recon requires an active, approved Engagement")
 
-        rules = self.store.get_scope_rules(engagement_id)
+        rules = self.store.get_active_scope_rules(engagement_id)
         recon_run = self.store.create_recon_run(
             engagement_id,
             depth=depth.value,

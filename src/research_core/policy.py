@@ -1,5 +1,4 @@
 """Deterministic, fail-closed policy checks and the mandatory request gateway."""
-
 from __future__ import annotations
 
 from research_core.domain import (
@@ -29,6 +28,7 @@ class PolicyEngine:
                 ScopeStatus.SCOPE_UNRESOLVED,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 None,
+                None,
             )
 
         if not intent.purpose.strip():
@@ -38,6 +38,7 @@ class PolicyEngine:
                 ScopeStatus.SCOPE_UNRESOLVED,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 engagement.policy_version,
+                None,
             )
 
         if intent.session_id is not None:
@@ -49,6 +50,7 @@ class PolicyEngine:
                     ScopeStatus.SCOPE_UNRESOLVED,
                     TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                     engagement.policy_version,
+                    None,
                 )
             if session["auth_state"] != "AUTHENTICATED":
                 return self._decision(
@@ -57,7 +59,53 @@ class PolicyEngine:
                     ScopeStatus.SCOPE_UNRESOLVED,
                     TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                     engagement.policy_version,
+                    None,
                 )
+
+        snapshot = self.store.get_active_policy_snapshot(intent.engagement_id)
+        if snapshot is None:
+            if (
+                engagement.state is EngagementState.ACTIVE
+                and engagement.policy_approved
+            ):
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    "No active policy snapshot exists; authorization cannot be established.",
+                    ScopeStatus.SCOPE_UNRESOLVED,
+                    TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                    engagement.policy_version,
+                    None,
+                )
+            # Draft/paused/completed Engagements have no active snapshot. Report
+            # their current scope status for lifecycle separation, but deny.
+            try:
+                target = parse_target_url(intent.url)
+                rules = self.store.get_scope_rules(intent.engagement_id)
+                if not rules:
+                    scope_status = ScopeStatus.SCOPE_UNRESOLVED
+                elif any(rule.matches(target) for rule in rules):
+                    scope_status = ScopeStatus.IN_SCOPE
+                else:
+                    scope_status = ScopeStatus.OUT_OF_SCOPE
+            except ValueError:
+                scope_status = ScopeStatus.SCOPE_UNRESOLVED
+            return self._decision(
+                PolicyOutcome.DENY,
+                "Engagement policy is not active and researcher-approved.",
+                scope_status,
+                TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                engagement.policy_version,
+                None,
+            )
+        if int(snapshot["policy_version"]) != engagement.policy_version:
+            return self._decision(
+                PolicyOutcome.DENY,
+                "Policy snapshot is stale relative to the Engagement policy.",
+                ScopeStatus.SCOPE_UNRESOLVED,
+                TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                engagement.policy_version,
+                str(snapshot["snapshot_id"]),
+            )
 
         try:
             target = parse_target_url(intent.url)
@@ -68,9 +116,10 @@ class PolicyEngine:
                 ScopeStatus.SCOPE_UNRESOLVED,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
 
-        rules = self.store.get_scope_rules(intent.engagement_id)
+        rules = self.store.get_snapshot_scope_rules(str(snapshot["snapshot_id"]))
         if not rules:
             scope_status = ScopeStatus.SCOPE_UNRESOLVED
         elif any(rule.matches(target) for rule in rules):
@@ -85,6 +134,7 @@ class PolicyEngine:
                 scope_status,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
 
         if engagement.state is not EngagementState.ACTIVE or not engagement.policy_approved:
@@ -94,6 +144,7 @@ class PolicyEngine:
                 scope_status,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
 
         if self.store.active_engagement_count() != 1:
@@ -103,6 +154,7 @@ class PolicyEngine:
                 scope_status,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
 
         if self.store.is_global_kill_switch_active():
@@ -112,6 +164,7 @@ class PolicyEngine:
                 scope_status,
                 TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
 
         eligibility = TestingEligibility.ELIGIBLE_FOR_ACTIVE_TESTING
@@ -123,6 +176,7 @@ class PolicyEngine:
                 scope_status,
                 eligibility,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
         if method == "POST" and intent.operation_class is OperationClass.STATE_CHANGING:
             return self._decision(
@@ -131,6 +185,7 @@ class PolicyEngine:
                 scope_status,
                 eligibility,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
         if method not in {"GET", "HEAD"} or intent.operation_class is not OperationClass.READ_ONLY:
             return self._decision(
@@ -139,6 +194,7 @@ class PolicyEngine:
                 scope_status,
                 eligibility,
                 engagement.policy_version,
+                str(snapshot["snapshot_id"]),
             )
 
         return self._decision(
@@ -147,6 +203,7 @@ class PolicyEngine:
             scope_status,
             eligibility,
             engagement.policy_version,
+            str(snapshot["snapshot_id"]),
         )
 
     @staticmethod
@@ -156,6 +213,7 @@ class PolicyEngine:
         scope_status: ScopeStatus,
         eligibility: TestingEligibility,
         policy_version: int | None,
+        policy_snapshot_id: str | None,
     ) -> PolicyDecision:
         return PolicyDecision(
             outcome=outcome,
@@ -163,6 +221,7 @@ class PolicyEngine:
             scope_status=scope_status,
             testing_eligibility=eligibility,
             policy_version=policy_version,
+            policy_snapshot_id=policy_snapshot_id,
         )
 
 
@@ -187,6 +246,7 @@ class RequestPolicyGateway:
             "scope_status": decision.scope_status.value,
             "testing_eligibility": decision.testing_eligibility.value,
             "policy_version": decision.policy_version,
+            "policy_snapshot_id": decision.policy_snapshot_id,
             "reason": decision.reason,
         }
         if operation_id is not None:

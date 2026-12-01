@@ -125,6 +125,7 @@ CREATE TABLE IF NOT EXISTS approvals (
     requested_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     decided_at TEXT,
+    decided_by TEXT,
     consumed_at TEXT
 );
 
@@ -260,5 +261,21 @@ CREATE TABLE IF NOT EXISTS evidence_access_events (
     purpose TEXT NOT NULL,
     outcome TEXT NOT NULL,
     occurred_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS policy_snapshots (
+    snapshot_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    policy_version INTEGER NOT NULL,
+    rules_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, policy_version)
+);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+    checkpoint_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    state_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 """

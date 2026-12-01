@@ -134,6 +134,7 @@ class PolicyDecision:
     scope_status: ScopeStatus
     testing_eligibility: TestingEligibility
     policy_version: int | None
+    policy_snapshot_id: str | None = None
 
 
 @dataclass(frozen=True)

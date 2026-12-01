@@ -19,6 +19,13 @@ Last updated after the full mock-only implementation milestone.
   same-Engagement Evidence link validation.
 - Ordinary URL metadata minimization (origin only) in policy audit and
   operation rows; full URL retained only in local Raw Evidence.
+- Immutable policy snapshots created at activation; Policy Engine, Recon, and
+  execution capabilities are bound to the snapshot ID/version.
+- Approval decisions require a non-empty local approver identity, recorded in
+  the approval record and audit event.
+- Scheduler enforces total-queue and per-origin operation limits plus stop
+  conditions.
+- Local checkpoint service records state metadata without permitting replay.
 - Account/session context records bound to Engagement, role, tenant, and auth
   state; execution intents with a session ID are denied if the session is
   foreign or unauthenticated.
@@ -63,7 +70,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **54 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **58 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
