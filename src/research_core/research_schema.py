@@ -237,4 +237,28 @@ CREATE TABLE IF NOT EXISTS account_sessions (
     created_at TEXT NOT NULL,
     UNIQUE(engagement_id, label)
 );
+
+CREATE TABLE IF NOT EXISTS entity_relationships (
+    relationship_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    source_type TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    relationship_type TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, source_type, source_id, target_type, target_id, relationship_type)
+);
+
+CREATE TABLE IF NOT EXISTS evidence_access_events (
+    access_id TEXT PRIMARY KEY,
+    evidence_id TEXT NOT NULL REFERENCES evidence(evidence_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    accessor TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+);
 """

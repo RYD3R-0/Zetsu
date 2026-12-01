@@ -1552,3 +1552,194 @@ class ResearchStoreMixin:
                 (engagement_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    # Relationship graph, search, and Evidence access audit ------------------
+    def add_relationship(
+        self,
+        engagement_id: str,
+        *,
+        source_type: str,
+        source_id: str,
+        target_type: str,
+        target_id: str,
+        relationship_type: str,
+        provenance: str,
+        confidence: str = "HIGH",
+    ) -> dict[str, Any]:
+        relationship_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Relationship Engagement does not exist")
+            existing = connection.execute(
+                """
+                SELECT * FROM entity_relationships
+                WHERE engagement_id = ? AND source_type = ? AND source_id = ?
+                  AND target_type = ? AND target_id = ? AND relationship_type = ?
+                """,
+                (
+                    engagement_id,
+                    source_type,
+                    source_id,
+                    target_type,
+                    target_id,
+                    relationship_type,
+                ),
+            ).fetchone()
+            if existing is not None:
+                return dict(existing)
+            connection.execute(
+                """
+                INSERT INTO entity_relationships
+                    (relationship_id, engagement_id, source_type, source_id,
+                     target_type, target_id, relationship_type, provenance,
+                     confidence, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    relationship_id,
+                    engagement_id,
+                    source_type,
+                    source_id,
+                    target_type,
+                    target_id,
+                    relationship_type,
+                    provenance,
+                    confidence,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "RELATIONSHIP_RECORDED",
+                {
+                    "relationship_id": relationship_id,
+                    "source": f"{source_type}:{source_id}",
+                    "target": f"{target_type}:{target_id}",
+                    "relationship_type": relationship_type,
+                },
+            )
+        return self.get_relationship(relationship_id)  # type: ignore[return-value]
+
+    def get_relationship(self, relationship_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM entity_relationships WHERE relationship_id = ?",
+                (relationship_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_relationships(
+        self,
+        engagement_id: str,
+        *,
+        entity_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            if entity_id is None:
+                rows = connection.execute(
+                    "SELECT * FROM entity_relationships WHERE engagement_id = ? "
+                    "ORDER BY created_at",
+                    (engagement_id,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """
+                    SELECT * FROM entity_relationships
+                    WHERE engagement_id = ? AND (source_id = ? OR target_id = ?)
+                    ORDER BY created_at
+                    """,
+                    (engagement_id, entity_id, entity_id),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def search_research(self, engagement_id: str, query: str) -> list[dict[str, Any]]:
+        if not query.strip():
+            raise ValueError("Search query is required")
+        pattern = f"%{query.strip()}%"
+        results: list[dict[str, Any]] = []
+
+        def add_rows(
+            table: str,
+            id_column: str,
+            title_column: str,
+            body_column: str,
+            kind: str,
+        ) -> None:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    f"SELECT {id_column}, {title_column}, {body_column} FROM {table} "
+                    f"WHERE engagement_id = ? "
+                    f"AND ({title_column} LIKE ? OR {body_column} LIKE ?) "
+                    "ORDER BY created_at",
+                    (engagement_id, pattern, pattern),
+                ).fetchall()
+            for row in rows:
+                results.append(
+                    {
+                        "kind": kind,
+                        "id": row[id_column],
+                        "title": row[title_column],
+                        "excerpt": row[body_column],
+                    }
+                )
+
+        add_rows("features", "feature_id", "name", "description", "feature")
+        add_rows("hypotheses", "hypothesis_id", "title", "claim", "hypothesis")
+        add_rows("findings", "finding_id", "title", "impact", "finding")
+        add_rows("leads", "lead_id", "title", "fact", "lead")
+        add_rows("knowledge_items", "knowledge_id", "title", "body", "knowledge")
+        return results
+
+    def record_evidence_access(
+        self,
+        evidence_id: str,
+        *,
+        accessor: str,
+        purpose: str,
+        outcome: str,
+    ) -> None:
+        with self._connect() as connection:
+            evidence = connection.execute(
+                "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                (evidence_id,),
+            ).fetchone()
+            if evidence is None:
+                raise KeyError("Evidence does not exist")
+            connection.execute(
+                """
+                INSERT INTO evidence_access_events
+                    (access_id, evidence_id, engagement_id, accessor, purpose,
+                     outcome, occurred_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _id(),
+                    evidence_id,
+                    evidence["engagement_id"],
+                    accessor,
+                    purpose,
+                    outcome,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                evidence["engagement_id"],
+                "EVIDENCE_ACCESSED",
+                {
+                    "evidence_id": evidence_id,
+                    "accessor": accessor,
+                    "purpose": purpose,
+                    "outcome": outcome,
+                },
+            )
+
+    def list_evidence_access(self, evidence_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM evidence_access_events WHERE evidence_id = ? "
+                "ORDER BY occurred_at",
+                (evidence_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]

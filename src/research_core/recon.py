@@ -105,6 +105,16 @@ class ReconEngine:
                 evidence_id=evidence_id,
             )
             applications += 1
+            self.store.add_relationship(
+                engagement_id,
+                source_type="asset",
+                source_id=str(asset["asset_id"]),
+                target_type="application",
+                target_id=str(mapped_application["application_id"]),
+                relationship_type="HOSTS",
+                provenance=f"recon_run:{recon_run['recon_run_id']}",
+                confidence="HIGH",
+            )
             for feature in application.features:
                 feature_evidence, _ = self._save_fixture(
                     engagement_id,
@@ -126,7 +136,7 @@ class ReconEngine:
                         ],
                     },
                 )
-                self.store.add_feature(
+                feature_record = self.store.add_feature(
                     engagement_id,
                     application_id=mapped_application["application_id"],
                     name=feature.name,
@@ -134,6 +144,16 @@ class ReconEngine:
                     evidence_id=feature_evidence,
                 )
                 features += 1
+                self.store.add_relationship(
+                    engagement_id,
+                    source_type="application",
+                    source_id=str(mapped_application["application_id"]),
+                    target_type="feature",
+                    target_id=str(feature_record["feature_id"]),
+                    relationship_type="EXPOSES",
+                    provenance=f"recon_run:{recon_run['recon_run_id']}",
+                    confidence="HIGH",
+                )
                 endpoints += len(feature.endpoints)
                 self.store.create_lead(
                     engagement_id,

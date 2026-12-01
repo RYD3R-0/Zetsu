@@ -94,6 +94,26 @@ class MockPipelineTests(unittest.TestCase):
         self.assertEqual(len(self.store.list_applications(self.engagement.engagement_id)), 1)
         self.assertGreaterEqual(len(self.store.list_leads(self.engagement.engagement_id)), 3)
 
+    def test_relationship_graph_search_and_evidence_access_audit(self) -> None:
+        self.recon.run(self.engagement.engagement_id)
+        relationships = self.store.list_relationships(self.engagement.engagement_id)
+        self.assertGreaterEqual(len(relationships), 4)
+        results = self.store.search_research(
+            self.engagement.engagement_id, "account"
+        )
+        self.assertTrue(any(item["kind"] == "feature" for item in results))
+        lead = self.store.list_leads(self.engagement.engagement_id)[0]
+        evidence_ids = json.loads(lead["evidence_ids_json"])
+        self.evidence.read_verified(
+            evidence_ids[0],
+            accessor="test-reviewer",
+            purpose="review",
+        )
+        accesses = self.store.list_evidence_access(evidence_ids[0])
+        self.assertTrue(
+            any(event["accessor"] == "test-reviewer" for event in accesses)
+        )
+
     def test_hypothesis_and_test_plan_are_persisted_and_versioned(self) -> None:
         recon = self.recon.run(self.engagement.engagement_id)
         feature = self.store.list_features(self.engagement.engagement_id)[0]

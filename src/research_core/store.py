@@ -1006,7 +1006,13 @@ class EvidenceStore:
         )
         return evidence_id, digest
 
-    def read_verified(self, evidence_id: str) -> bytes:
+    def read_verified(
+        self,
+        evidence_id: str,
+        *,
+        accessor: str = "local-system",
+        purpose: str = "evidence-read",
+    ) -> bytes:
         import hashlib
 
         record = self.store.get_evidence(evidence_id)
@@ -1021,7 +1027,19 @@ class EvidenceStore:
         raw_bytes = artifact.read_bytes()
         digest = hashlib.sha256(raw_bytes).hexdigest()
         if digest != record["sha256"]:
+            self.store.record_evidence_access(
+                evidence_id,
+                accessor=accessor,
+                purpose=purpose,
+                outcome="INTEGRITY_FAILURE",
+            )
             raise ValueError("Evidence integrity check failed")
+        self.store.record_evidence_access(
+            evidence_id,
+            accessor=accessor,
+            purpose=purpose,
+            outcome="SUCCESS",
+        )
         return raw_bytes
 
 
