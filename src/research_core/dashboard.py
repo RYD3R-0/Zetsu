@@ -28,6 +28,10 @@ class DashboardService:
         findings = self.store.list_findings(engagement_id)
         reports = self.store.list_reports(engagement_id)
         approvals = self.pending_approvals(engagement_id)
+        evidence = self.store.list_evidence(engagement_id)
+        knowledge = self.store.list_knowledge_items(engagement_id)
+        sessions = self.store.list_browser_sessions(engagement_id)
+        events = self.store.list_system_events(engagement_id)
         return {
             "engagement": {
                 "engagement_id": engagement.engagement_id,
@@ -46,11 +50,38 @@ class DashboardService:
                 "test_attempts": len(attempts),
                 "findings": len(findings),
                 "reports": len(reports),
+                "evidence": len(evidence),
+                "knowledge": len(knowledge),
+                "browser_sessions": len(sessions),
+                "system_events": len(events),
                 "pending_approvals": len(approvals),
             },
+            "readiness": self._readiness(engagement_id),
+            "recent_system_events": [
+                {
+                    "event_type": item["event_type"],
+                    "aggregate": f"{item['aggregate_type']}:{item['aggregate_id']}",
+                    "occurred_at": item["occurred_at"],
+                }
+                for item in events[-10:]
+            ],
             "kill_switch": self.store.control_state(),
             "pending_approvals": approvals,
+            "research_in_progress": [
+                {
+                    "investigation_id": item["investigation_id"],
+                    "feature_id": item["feature_id"],
+                    "state": item["state"],
+                }
+                for item in investigations
+                if item["state"] not in {"CLOSED", "COMPLETED"}
+            ],
         }
+
+    def _readiness(self, engagement_id: str) -> dict[str, object]:
+        from research_core.readiness import ReconReadiness
+
+        return ReconReadiness(self.store).evaluate(engagement_id)
 
     def export_html(self, engagement_id: str, output_path: Path) -> Path:
         summary = self.summary(engagement_id)
@@ -62,6 +93,26 @@ class DashboardService:
             f"<tr><th>{html.escape(str(key))}</th><td>{html.escape(str(value))}</td></tr>"
             for key, value in counts.items()
         )
+        readiness = summary["readiness"]
+        readiness_reasons = readiness["reasons"] or ["Coverage checks passed."]
+        readiness_rows = "\n".join(
+            f"<li>{html.escape(str(reason))}</li>" for reason in readiness_reasons
+        )
+        event_rows = "\n".join(
+            "<tr><td>{type}</td><td>{aggregate}</td><td>{when}</td></tr>".format(
+                type=html.escape(str(item["event_type"])),
+                aggregate=html.escape(str(item["aggregate"])),
+                when=html.escape(str(item["occurred_at"])),
+            )
+            for item in reversed(summary["recent_system_events"])
+        ) or '<tr><td colspan="3">No system events recorded.</td></tr>'
+        investigation_rows = "\n".join(
+            "<tr><td>{feature}</td><td>{state}</td></tr>".format(
+                feature=html.escape(str(item["feature_id"])),
+                state=html.escape(str(item["state"])),
+            )
+            for item in summary["research_in_progress"]
+        ) or '<tr><td colspan="2">No open investigations.</td></tr>'
         document = f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Zetsu mock dashboard</title>
@@ -83,6 +134,13 @@ credentials are not included in this export.</p>
 <tr><th>Kill switch</th><td>{html.escape(str(summary['kill_switch']['kill_switch_active']))}</td></tr>
 {rows}
 </table>
+<h2>Recon readiness</h2>
+<p><strong>{html.escape(str(readiness['state']))}</strong> — ready: {html.escape(str(readiness['ready']))}</p>
+<ul>{readiness_rows}</ul>
+<h2>Open investigations</h2>
+<table><tr><th>Feature</th><th>State</th></tr>{investigation_rows}</table>
+<h2>Recent system events</h2>
+<table><tr><th>Event</th><th>Aggregate</th><th>Occurred at</th></tr>{event_rows}</table>
 <p>Generated at {html.escape(datetime.now(timezone.utc).isoformat())}.</p>
 </body></html>
 """

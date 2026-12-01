@@ -698,6 +698,71 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertFalse(restored["replay_permitted"])
         self.assertIn("operations_requiring_review", restored)
 
+    def test_recon_readiness_and_dashboard_export(self) -> None:
+        from research_core.entities import ReconDepth
+
+        before = self.system["readiness"].evaluate(self.engagement.engagement_id)
+        self.assertFalse(before["ready"])
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        after = self.system["readiness"].evaluate(self.engagement.engagement_id)
+        self.assertTrue(after["ready"])
+        self.assertEqual(after["state"], "INITIAL_RECON_READY")
+        self.assertGreater(after["counts"]["browser_sessions"], 0)
+        summary = self.system["dashboard"].summary(self.engagement.engagement_id)
+        self.assertEqual(summary["readiness"]["state"], "INITIAL_RECON_READY")
+        self.assertGreater(summary["counts"]["system_events"], 0)
+        output = self.root / "reports" / "dashboard.html"
+        exported = self.system["dashboard"].export_html(
+            self.engagement.engagement_id, output
+        )
+        text = exported.read_text(encoding="utf-8")
+        self.assertIn("Recon readiness", text)
+        self.assertIn("Recent system events", text)
+        self.assertNotIn("session_id", text.lower())
+
+    def test_evidence_manifest_contains_hashes_without_raw_content(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        output = self.system["evidence_manifest"].export(
+            self.engagement.engagement_id, self.root / "evidence-manifest.json"
+        )
+        manifest = json.loads(output.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(manifest["evidence_count"], 1)
+        self.assertEqual(manifest["evidence_count"], len(manifest["entries"]))
+        for entry in manifest["entries"]:
+            self.assertIn("sha256", entry)
+            self.assertNotIn("raw", entry)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+
+    def test_knowledge_generalization_requires_review_and_stays_isolated(self) -> None:
+        source = self.system["learning"].record(
+            layer="TARGET",
+            title="Reusable tenant check",
+            body="Compare tenant identifiers across account records.",
+            provenance="test:generalization",
+            applicability="Engagement only",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        proposal = self.store.propose_generalization(
+            self.engagement.engagement_id,
+            source_knowledge_id=str(source["knowledge_id"]),
+            rationale="Reusable technique, not target-specific data.",
+        )
+        self.assertEqual(proposal["review_state"], "PENDING")
+        self.assertEqual(self.store.list_global_knowledge(), [])
+        reviewed = self.store.review_generalization(
+            str(proposal["generalization_id"]),
+            approved=True,
+            rationale="Approved by local researcher.",
+        )
+        self.assertEqual(reviewed["review_state"], "APPROVED")
+        global_items = self.store.list_global_knowledge()
+        self.assertEqual(len(global_items), 1)
+        self.assertEqual(global_items[0]["layer"], "PATTERN")
+        self.assertIn("generalization:", str(global_items[0]["provenance"]))
+
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()
         with redirect_stdout(output):

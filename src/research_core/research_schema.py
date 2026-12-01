@@ -365,4 +365,14 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     created_at TEXT NOT NULL,
     PRIMARY KEY (engagement_id, idempotency_key)
 );
+
+CREATE TABLE IF NOT EXISTS knowledge_generalizations (
+    generalization_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    source_knowledge_id TEXT NOT NULL REFERENCES knowledge_items(knowledge_id),
+    review_state TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT
+);
 """

@@ -7,6 +7,7 @@ from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
 from research_core.browser import MockBrowserCapture
 from research_core.dashboard import DashboardService
+from research_core.evidence_manifest import EvidenceManifest
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
@@ -14,6 +15,7 @@ from research_core.learning import LearningSystem, ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
+from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
 from research_core.reporting import ReportWriter
 from research_core.scheduler import ExecutionScheduler
@@ -123,4 +125,6 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "browser": MockBrowserCapture(store, evidence_store, MockTargetRegistry()),
         "semantic": SemanticKnowledgeIndex(store),
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
+        "readiness": ReconReadiness(store),
+        "evidence_manifest": EvidenceManifest(store),
     }

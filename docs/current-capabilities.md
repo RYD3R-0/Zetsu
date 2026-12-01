@@ -140,6 +140,10 @@ A researcher can:
 - Execute registered local Agent tasks with dependency and role checks.
 - Capture deterministic mock Browser traffic and link it to Raw Evidence.
 - Retrieve knowledge through local TF-IDF semantic ranking.
+- Evaluate coverage-based Recon readiness and see it on the static dashboard.
+- Export an Evidence manifest containing hashes and metadata only.
+- Propose target knowledge for global Pattern review; only approved proposals
+  create reusable global knowledge.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

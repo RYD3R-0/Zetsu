@@ -2339,3 +2339,138 @@ class ResearchStoreMixin:
             details={"reason": reason.strip(), "replay_permitted": False},
         )
         return self.get_execution_operation(operation_id)  # type: ignore[return-value]
+
+    # Recon readiness and knowledge generalization ----------------------------
+    def list_recon_runs(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM recon_runs WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def propose_generalization(
+        self,
+        engagement_id: str,
+        *,
+        source_knowledge_id: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        generalization_id = _id()
+        with self._connect() as connection:
+            source = connection.execute(
+                "SELECT engagement_id FROM knowledge_items WHERE knowledge_id = ?",
+                (source_knowledge_id,),
+            ).fetchone()
+            if source is None or source["engagement_id"] != engagement_id:
+                raise ValueError("Generalization source must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO knowledge_generalizations
+                    (generalization_id, engagement_id, source_knowledge_id,
+                     review_state, rationale, created_at, reviewed_at)
+                VALUES (?, ?, ?, 'PENDING', ?, ?, NULL)
+                """,
+                (generalization_id, engagement_id, source_knowledge_id, rationale, _now()),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "KNOWLEDGE_GENERALIZATION_PROPOSED",
+                {
+                    "generalization_id": generalization_id,
+                    "source_knowledge_id": source_knowledge_id,
+                },
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM knowledge_generalizations WHERE generalization_id = ?",
+                (generalization_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_generalizations(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM knowledge_generalizations WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def review_generalization(
+        self,
+        generalization_id: str,
+        *,
+        approved: bool,
+        rationale: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM knowledge_generalizations WHERE generalization_id = ?",
+                (generalization_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Generalization proposal does not exist")
+            if row["review_state"] != "PENDING":
+                raise ValueError("Only a pending generalization can be reviewed")
+            state = "APPROVED" if approved else "REJECTED"
+            connection.execute(
+                "UPDATE knowledge_generalizations SET review_state = ?, rationale = ?, "
+                "reviewed_at = ? WHERE generalization_id = ?",
+                (state, rationale, _now(), generalization_id),
+            )
+            if approved:
+                source = connection.execute(
+                    "SELECT * FROM knowledge_items WHERE knowledge_id = ?",
+                    (row["source_knowledge_id"],),
+                ).fetchone()
+                if source is None:
+                    raise KeyError("Generalization source no longer exists")
+                global_id = _id()
+                connection.execute(
+                    """
+                    INSERT INTO knowledge_items
+                        (knowledge_id, engagement_id, layer, title, body,
+                         provenance, applicability, confidence, version, created_at)
+                    VALUES (?, NULL, 'PATTERN', ?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        global_id,
+                        f"Pattern: {source['title']}",
+                        source["body"],
+                        f"generalization:{generalization_id};source:{source['knowledge_id']}",
+                        "Approved reusable pattern; verify applicability before reuse.",
+                        "MEDIUM",
+                        _now(),
+                    ),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO knowledge_versions
+                        (knowledge_id, version, title, body, provenance,
+                         applicability, confidence, change_reason, recorded_at)
+                    VALUES (?, 1, ?, ?, ?, ?, ?, 'approved generalization', ?)
+                    """,
+                    (
+                        global_id,
+                        f"Pattern: {source['title']}",
+                        source["body"],
+                        f"generalization:{generalization_id};source:{source['knowledge_id']}",
+                        "Approved reusable pattern; verify applicability before reuse.",
+                        "MEDIUM",
+                        _now(),
+                    ),
+                )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "KNOWLEDGE_GENERALIZATION_REVIEWED",
+                {"generalization_id": generalization_id, "state": state},
+            )
+        with self._connect() as connection:
+            updated = connection.execute(
+                "SELECT * FROM knowledge_generalizations WHERE generalization_id = ?",
+                (generalization_id,),
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
