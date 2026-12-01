@@ -79,6 +79,9 @@ Last updated after the full mock-only implementation milestone.
   draft reference-research sections.
 - Scope rules now support wildcard subdomains, explicit exclusions, and CIDR
   networks with exclusion-first evaluation and snapshot persistence.
+- Protected Evidence reads require a registered principal role and Engagement
+  authorization, with denied-access auditing.
+- Feature Review records independent-review provenance through the model gateway.
 - TF-IDF knowledge retrieval with Engagement isolation.
 - Idempotency-key duplicate suppression and pre-dispatch operation cancellation.
 - Metadata-only checkpoint restore validation with no replay.
@@ -128,7 +131,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **92 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **94 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

@@ -104,8 +104,8 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - WP-07 OS isolation remains blocked for kernel network namespaces in this
   environment; a local process boundary, resource limits, scrubbed environment,
   and origin/method allowlists are implemented.
-- WP-08 evidence encryption/key management implemented; rotation/retention and
-  protected viewer remain.
+- WP-08 evidence encryption/key management and principal-gated reads
+  implemented; rotation/retention and a dedicated viewer UI remain.
 - WP-09 provider contract, local adapter, fallback, telemetry, and review
   provenance implemented; external providers remain disabled.
 - WP-10 local Report Intelligence Library implemented; public-report ingestion

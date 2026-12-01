@@ -116,6 +116,31 @@ class OperationsLayerTests(unittest.TestCase):
         payload = json.loads(str(reviews[0]["payload_json"]))
         self.assertIn("content_sha256", payload)
         self.assertEqual(payload["provider"], "local-deterministic")
+    def test_feature_review_records_independent_review_provenance(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a"]},
+        )
+        review = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        self.assertIn(review["outcome"], {"READY_TO_CLOSE", "REQUIRES_FURTHER_INVESTIGATION"})
+        invocations = self.store.list_model_invocations(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(any(item["task_type"] == "hypothesis" for item in invocations))
+        events = self.store.list_system_events(self.engagement.engagement_id)
+        feature_events = [
+            json.loads(str(event["payload_json"]))
+            for event in events
+            if event["event_type"] == "INDEPENDENT_REVIEW_COMPLETED"
+        ]
+        self.assertTrue(
+            any(payload["review_kind"] == "FEATURE_REVIEW" for payload in feature_events)
+        )
 
     def test_model_gateway_records_telemetry_and_uses_fallback(self) -> None:
         from research_core.providers import ModelGateway
@@ -979,6 +1004,47 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIn("Recon readiness", text)
         self.assertIn("Recent system events", text)
         self.assertNotIn("session_id", text.lower())
+
+    def test_protected_evidence_access_requires_authorized_principal(self) -> None:
+        result = self.system["execution"].execute(self._intent())
+        access = self.system["evidence_access"]
+        content = access.read(
+            principal_id="local-researcher",
+            evidence_id=result.evidence_id,
+            purpose="authorized-review",
+        )
+        self.assertIn(b"mock-access-control", content)
+        events = self.store.list_evidence_access(result.evidence_id)
+        self.assertEqual(events[-1]["accessor"], "local-researcher")
+        self.assertEqual(events[-1]["outcome"], "SUCCESS")
+
+        self.system["principals"].register(
+            "limited-agent",
+            kind="AGENT",
+            roles={"HYPOTHESIS"},
+            engagement_ids={self.engagement.engagement_id},
+        )
+        with self.assertRaises(PermissionError):
+            access.read(
+                principal_id="limited-agent",
+                evidence_id=result.evidence_id,
+                purpose="unauthorized-review",
+            )
+        denied = self.store.list_evidence_access(result.evidence_id)[-1]
+        self.assertEqual(denied["outcome"], "DENIED")
+
+        self.system["principals"].register(
+            "foreign-researcher",
+            kind="RESEARCHER",
+            roles={"EVIDENCE_READ"},
+            engagement_ids={"00000000-0000-0000-0000-000000000000"},
+        )
+        with self.assertRaises(PermissionError):
+            access.read(
+                principal_id="foreign-researcher",
+                evidence_id=result.evidence_id,
+                purpose="cross-engagement-review",
+            )
 
     def test_evidence_manifest_contains_hashes_without_raw_content(self) -> None:
         from research_core.entities import ReconDepth

@@ -29,9 +29,9 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | DA03 | Relationship Graph | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
 | DA04 | Search and Retrieval | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
 | DA05 | Event and Audit Store | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_store.py; events.py; research_schema.py |
-| DA06 | Engagement Isolation and Data Governance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=research_schema.py; research_store.py; store.py |
+| DA06 | Engagement Isolation and Data Governance | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=access_control.py; research_store.py; semantic.py |
 | EA01 | Full Raw Evidence retention | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
-| EA02 | Immutable Evidence Records | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
+| EA02 | Immutable Evidence Records | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=store.py; evidence_crypto.py; access_control.py; research_store.py |
 | EA03 | Scope & Authorization Policy Engine | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; domain.py scope semantics; store.py; authority.py |
 | EA04 | Program Onboarding | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
 | EA05 | Request-Level Enforcement | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
@@ -73,8 +73,8 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | HE01 | Hybrid Hunting Engine and Security-Driven Feature Understanding | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=hunting.py; feature_review.py; research_store.py |
 | HE02 | Persistent Feature Investigations and Adaptive Investigation Loop | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=hunting.py; feature_review.py; research_store.py |
 | HE03 | Retention and evidence-triggered reassessment/reopening of prior hypotheses | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=hunting.py; feature_review.py; research_store.py |
-| HE04 | Independent Feature Review Agent using Independent Reconstruction and Adversarial Comparison | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=hunting.py; feature_review.py; research_store.py |
-| HE05 | Mandatory Feature Review Checkpoint and its three outcomes | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=hunting.py; feature_review.py; research_store.py |
+| HE04 | Independent Feature Review Agent using Independent Reconstruction and Adversarial Comparison | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=feature_review.py; review_agent.py; hunting.py |
+| HE05 | Mandatory Feature Review Checkpoint and its three outcomes | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=feature_review.py; hunting.py |
 | HP01 | Go Deep, Not Wide | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; hunting.py; reporting.py |
 | HP02 | Write for Impact | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; hunting.py; reporting.py |
 | HP03 | Be Consistent, Not Heroic | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=orchestrator.py; hunting.py; reporting.py |

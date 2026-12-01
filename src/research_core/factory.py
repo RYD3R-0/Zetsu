@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from research_core.access_control import EvidenceAccessController, PrincipalRegistry
 from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
 from research_core.browser import MockBrowserCapture
@@ -40,6 +41,13 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     gateway = RequestPolicyGateway(store, policy)
     model_gateway = ModelGateway(store)
     review_agent = IndependentReviewAgent(store, model_gateway)
+    principals = PrincipalRegistry()
+    principals.register(
+        "local-researcher",
+        kind="RESEARCHER",
+        roles={"EVIDENCE_READ"},
+    )
+    evidence_access = EvidenceAccessController(store, evidence_store, principals)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -55,7 +63,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     reporting = ReportWriter(store, evidence_store, report_library)
     registry = MockTargetRegistry()
     recon = ReconEngine(store, evidence_store, registry)
-    feature_reviewer = FeatureReviewer(store, evidence_store)
+    feature_reviewer = FeatureReviewer(store, evidence_store, review_agent)
     orchestrator = MockOrchestrator(
         store,
         evidence_store,
@@ -138,6 +146,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "learning": learning,
         "reporting": reporting,
         "orchestrator": orchestrator,
+        "feature_reviewer": feature_reviewer,
         "dashboard": DashboardService(store),
         "agents": AgentTaskManager(store, ModelRegistry()),
         "agent_runtime": agent_runtime,
@@ -150,6 +159,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
+        "principals": principals,
+        "evidence_access": evidence_access,
         "events_dispatcher": EventDispatcher(store),
         "model_gateway": model_gateway,
         "review_agent": review_agent,

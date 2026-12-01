@@ -158,6 +158,10 @@ A researcher can:
   research in report drafts.
 - Use exact-origin, wildcard-subdomain, exclusion, and CIDR scope rules with
   exclusion-first evaluation and policy-snapshot persistence.
+- Require a registered principal with `EVIDENCE_READ` and Engagement access for
+  protected Evidence reads, recording denied attempts.
+- Record independent-review provenance for Feature Review as well as
+  verification and critic stages.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
@@ -374,7 +378,7 @@ register here. A row never implies more than its evidence supports.
 | ID | Requirement | Status | Implementation / evidence |
 |---|---|---|---|
 | EA01 | Full raw Evidence retention | PARTIALLY_IMPLEMENTED | Local artifacts; mock data only |
-| EA02 | Immutable Evidence records | PARTIALLY_IMPLEMENTED | Hashes, AES-256-GCM at rest, key file, access audit; no rotation/backup/retention |
+| EA02 | Immutable Evidence records | PARTIALLY_IMPLEMENTED | Hashes, AES-256-GCM at rest, key file, principal authorization, access audit; no rotation/backup/retention |
 | EA03 | Independent Policy Engine | PARTIALLY_IMPLEMENTED | `policy.py`; exact/wildcard/exclusion/CIDR scope; deterministic, application-level |
 | EA04 | Program onboarding | PARTIALLY_IMPLEMENTED | Local Program/ROE records; no external parser |
 | EA05 | Request Gateway | PARTIALLY_IMPLEMENTED | Engine path; dispatch requires authority grant; in-process, not OS-enforced |

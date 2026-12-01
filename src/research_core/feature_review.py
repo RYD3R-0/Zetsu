@@ -13,9 +13,15 @@ from research_core.store import EvidenceStore, Store
 
 
 class FeatureReviewer:
-    def __init__(self, store: Store, evidence_store: EvidenceStore):
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        review_agent: object | None = None,
+    ):
         self.store = store
         self.evidence_store = evidence_store
+        self.review_agent = review_agent
 
     def review(self, investigation_id: str) -> dict[str, object]:
         investigation = self.store.get_feature_investigation(investigation_id)
@@ -58,6 +64,20 @@ class FeatureReviewer:
             outcome=outcome.value,
             rationale=rationale,
         )
+        if self.review_agent is not None and feature is not None:
+            self.review_agent.review(
+                engagement_id=str(investigation["engagement_id"]),
+                finding_id=str(investigation["feature_id"]),
+                review_kind="FEATURE_REVIEW",
+                prompt=(
+                    "Independently challenge the feature review outcome "
+                    f"{outcome.value} for {feature['name']}."
+                ),
+                context={
+                    "feature_description": str(feature["description"]),
+                },
+                task_type="hypothesis",
+            )
         return {
             "investigation_id": investigation_id,
             "outcome": outcome.value,

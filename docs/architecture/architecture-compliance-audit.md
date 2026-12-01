@@ -53,9 +53,10 @@ Report Writing design) is `DEFERRED` by the approved architecture.
    → critic → report → learning → `AWAITING_RESEARCHER`. Several components are
    not integrated into that path: Agent task queue execution, model reasoning,
    browser/traffic capture, checkpoint restore, and the live dashboard.
-3. **Test evidence:** 92 tests pass, covering the mock pipeline, policy/scope,
-   encrypted Evidence, sandbox dispatch, scheduling windows, events, model
-   telemetry/fallback, review provenance, report library, and CLI. Fifty
+3. **Test evidence:** 94 tests pass, covering the mock pipeline, policy/scope,
+   encrypted Evidence, principal access control, sandbox dispatch, scheduling
+   windows, events, model telemetry/fallback, review provenance, report library,
+   and CLI. Fifty
    requirements still have no behavioral test evidence; many partial
    requirements have only indirect coverage.
 
