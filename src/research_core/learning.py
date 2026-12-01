@@ -188,6 +188,52 @@ class ReportOutcomeIntelligence:
         outcome["categories"] = categories
         return outcome
 
+    def apply_methodology_feedback(
+        self,
+        engagement_id: str,
+    ) -> dict[str, object]:
+        pattern = self.analyze_patterns(engagement_id)
+        adjustments = {
+            "DUPLICATE": "Search existing reports and prior target knowledge before testing.",
+            "OUT_OF_SCOPE": "Re-check scope and exclusions before every operation.",
+            "NOT_APPLICABLE": "Confirm the affected product and program applicability first.",
+            "INSUFFICIENT_POC": "Capture a minimal reproducible PoC with baseline comparison.",
+            "MISSING_REPRODUCTION": "Record exact prerequisites and reproduction steps.",
+            "WEAK_IMPACT": "Tie the claim to a demonstrated security consequence.",
+            "PROGRAM_REQUIREMENT_FAILURE": "Verify program-mandated headers and test rules first.",
+        }
+        existing_titles = {
+            str(item["title"])
+            for item in self.store.list_knowledge_items(engagement_id)
+        }
+        applied: list[str] = []
+        for category, count in pattern["category_counts"].items():
+            advice = adjustments.get(
+                category,
+                "Review the triager feedback and update the test checklist.",
+            )
+            title = f"Methodology adjustment: {category}"
+            if title in existing_titles:
+                continue
+            record = self.learning.record(
+                layer="LESSONS",
+                title=title,
+                body=f"{advice} Observed {count} local mock outcome(s).",
+                provenance=f"methodology-feedback:{category}:{count}",
+                applicability="Engagement-scoped methodology adjustment.",
+                confidence="MEDIUM" if count >= 2 else "LOW",
+                engagement_id=engagement_id,
+            )
+            applied.append(str(record["knowledge_id"]))
+            existing_titles.add(title)
+        return {
+            "engagement_id": engagement_id,
+            "outcome_count": pattern["outcome_count"],
+            "category_counts": pattern["category_counts"],
+            "knowledge_ids": applied,
+            "applied": len(applied),
+        }
+
     def analyze_patterns(self, engagement_id: str) -> dict[str, object]:
         outcomes = []
         for report in self.store.list_reports(engagement_id):

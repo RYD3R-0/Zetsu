@@ -7,20 +7,26 @@ from research_core.access_control import EvidenceAccessController, PrincipalRegi
 from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
 from research_core.browser import MockBrowserCapture
+from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
+from research_core.discovery import DiscoveryService
 from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
+from research_core.evidence_lifecycle import EvidenceLifecycle
 from research_core.evidence_manifest import EvidenceManifest
 from research_core.events import EventDispatcher
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
+from research_core.identity import ApprovalIdentityService, LocalIdentityAuthority
 from research_core.learning import LearningSystem, ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.providers import ModelGateway
+from research_core.research_agents import BlindSpotResearchAgent, MethodologyResearchAgent
 from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
+from research_core.recon_planner import ReconPlanner
 from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
 from research_core.report_library import ReportIntelligence
 from research_core.reporting import ReportWriter
@@ -28,6 +34,11 @@ from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
 from research_core.store import Store
+from research_core.synthetic_data import SyntheticDataProvider
+from research_core.tiered_analysis import TieredAnalyzer
+from research_core.task_orchestrator import TaskOrchestrator
+from research_core.token_optimizer import TokenOptimizer
+from research_core.test_accounts import TestAccountManager
 from research_core.traffic_analysis import TrafficAnalysis
 from research_core.verification import CriticEngine, VerificationEngine
 
@@ -40,7 +51,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     policy = PolicyEngine(store)
     gateway = RequestPolicyGateway(store, policy)
-    model_gateway = ModelGateway(store)
+    token_optimizer = TokenOptimizer(enabled=True, max_context_tokens=512)
+    model_gateway = ModelGateway(store, optimizer=token_optimizer)
     review_agent = IndependentReviewAgent(store, model_gateway)
     principals = PrincipalRegistry()
     principals.register(
@@ -49,6 +61,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         roles={"EVIDENCE_READ"},
     )
     evidence_access = EvidenceAccessController(store, evidence_store, principals)
+    identity_authority = LocalIdentityAuthority(Path(data_dir) / "keys")
+    approval_identity = ApprovalIdentityService(store, identity_authority)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -60,6 +74,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     verification = VerificationEngine(store, evidence_store, review_agent)
     critic = CriticEngine(store, review_agent)
     learning = LearningSystem(store)
+    methodology_agent = MethodologyResearchAgent(store, model_gateway, learning)
+    blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
     report_library = ReportIntelligence(store)
     reporting = ReportWriter(store, evidence_store, report_library)
     registry = MockTargetRegistry()
@@ -79,6 +95,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         feature_reviewer,
     )
     agent_runtime = AgentRuntime(store)
+    agent_manager = AgentTaskManager(store, ModelRegistry())
+    task_orchestrator = TaskOrchestrator(store, agent_runtime, agent_manager)
     sandbox_broker = LocalProcessBroker(
         allowed_origins={
             target.application.origin for target in registry.list_targets()
@@ -138,6 +156,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "policy": policy,
         "gateway": gateway,
         "execution": execution,
+        "egress_broker": execution.egress_broker,
         "scheduler": ExecutionScheduler(execution),
         "recon": recon,
         "hunting": hunting,
@@ -149,9 +168,11 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "orchestrator": orchestrator,
         "feature_reviewer": feature_reviewer,
         "dashboard": DashboardService(store),
-        "agents": AgentTaskManager(store, ModelRegistry()),
+        "agents": agent_manager,
         "agent_runtime": agent_runtime,
+        "task_orchestrator": task_orchestrator,
         "browser": MockBrowserCapture(store, evidence_store, registry),
+        "crawler": MockCrawler(store, registry),
         "semantic": SemanticKnowledgeIndex(store),
         "sandbox_broker": sandbox_broker,
         "sandbox_runtime": SandboxedMockRuntime(
@@ -160,11 +181,22 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
+        "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),
         "principals": principals,
         "evidence_access": evidence_access,
+        "identity_authority": identity_authority,
+        "approval_identity": approval_identity,
         "events_dispatcher": EventDispatcher(store),
         "model_gateway": model_gateway,
+        "token_optimizer": token_optimizer,
+        "methodology_agent": methodology_agent,
+        "blind_spot_agent": blind_spot_agent,
         "review_agent": review_agent,
         "report_library": report_library,
         "traffic_analysis": TrafficAnalysis(store),
+        "tiered_analysis": TieredAnalyzer(store, gateway=model_gateway),
+        "synthetic_data": SyntheticDataProvider(store),
+        "recon_planner": ReconPlanner(store, registry),
+        "discovery": DiscoveryService(store),
+        "test_accounts": TestAccountManager(store),
     }

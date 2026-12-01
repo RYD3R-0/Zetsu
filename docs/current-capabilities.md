@@ -166,6 +166,25 @@ A researcher can:
   templates without discarding the original records.
 - Deny operations that omit program-mandated request headers from an approved
   Program ROE.
+- Mediate every mock dispatch through an independent Egress Broker that re-checks
+  scope and reserved mock destinations and records permits/denials.
+- Run dependency-aware task workflows and bounded-parallel Agent batches.
+- Crawl local fixtures within page/depth bounds and per-account sessions, catalog
+  forms without submitting them, and record out-of-scope requests as denials.
+- Plan Recon with per-asset overrides, derived depth, freshness, budgets,
+  nonstandard-port policy, SPA routes, and derived wordlists.
+- Generate mock discovery candidates and static resolution records that never
+  transfer authorization; keep takeover indicators intelligence-only.
+- Generate synthetic form-data plans without submission and run batched tiered
+  traffic analysis with no per-record model calls.
+- Authenticate approval decisions with signed local approver identities and bind
+  them to a role and Engagement.
+- Create, authenticate, rotate, and disable synthetic test accounts with PBKDF2
+  credential hashes.
+- Run methodology/blind-spot research agents, apply outcome-driven methodology
+  feedback, and budget model context by usefulness.
+- Plan Evidence retention and export hash-only manifests without deleting raw
+  Evidence.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
@@ -409,9 +428,9 @@ register here. A row never implies more than its evidence supports.
 | RE04 | Asset history/provenance | PARTIALLY_IMPLEMENTED | Asset timestamps/source references |
 | RE05 | Dedicated Recon Engine | PARTIALLY_IMPLEMENTED | `recon.py` under local orchestration |
 | RE06 | Depth profiles | PARTIALLY_IMPLEMENTED | Quick limits coverage; Standard/Deep partial |
-| RE07 | Browser crawling | PARTIALLY_IMPLEMENTED | `browser.py` deterministic mock session; no real browser |
+| RE07 | Browser crawling | PARTIALLY_IMPLEMENTED | `browser.py` + `crawler.py` bounded mock sessions/traversal; no real browser |
 | RE08 | Browser traffic capture | PARTIALLY_IMPLEMENTED | Mock page/request/response events and Evidence; no real network capture |
-| RE09 | Browser Gateway enforcement | DESIGNED_NOT_IMPLEMENTED | No browser egress |
+| RE09 | Browser Gateway enforcement | PARTIALLY_IMPLEMENTED | Policy + Egress Broker deny out-of-scope mock traffic; no live browser egress |
 | RE10 | Raw traffic Evidence | PARTIALLY_IMPLEMENTED | Mock fixture Evidence only |
 | RE11 | Recon workspace | PARTIALLY_IMPLEMENTED | SQLite tables; no full workspace layout |
 | RE12 | Incremental handoff | PARTIALLY_IMPLEMENTED | Orchestrator uses Recon records |

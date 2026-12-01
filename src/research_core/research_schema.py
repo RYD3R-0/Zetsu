@@ -358,6 +358,70 @@ CREATE TABLE IF NOT EXISTS browser_traffic_events (
     captured_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS discovery_records (
+    record_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    host TEXT NOT NULL,
+    base_domain TEXT NOT NULL,
+    state TEXT NOT NULL,
+    resolution_ip TEXT,
+    authorization_transfers INTEGER NOT NULL DEFAULT 0,
+    indicator TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, host)
+);
+
+CREATE TABLE IF NOT EXISTS test_accounts (
+    account_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    label TEXT NOT NULL,
+    role TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    credential_hash TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(engagement_id, label)
+);
+
+CREATE TABLE IF NOT EXISTS test_account_permissions (
+    account_id TEXT NOT NULL REFERENCES test_accounts(account_id),
+    permission TEXT NOT NULL,
+    PRIMARY KEY (account_id, permission)
+);
+
+CREATE TABLE IF NOT EXISTS evidence_lifecycle (
+    evidence_id TEXT PRIMARY KEY REFERENCES evidence(evidence_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    state TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crawl_pages (
+    page_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    session_id TEXT NOT NULL REFERENCES browser_sessions(session_id),
+    url TEXT NOT NULL,
+    depth INTEGER NOT NULL,
+    account_context TEXT NOT NULL,
+    state TEXT NOT NULL,
+    forms_json TEXT NOT NULL,
+    discovered_from TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS egress_events (
+    event_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    operation_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    destination_origin TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS endpoint_templates (
     template_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

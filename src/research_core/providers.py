@@ -88,10 +88,13 @@ class ModelGateway:
         store: Store,
         providers: list[ModelProvider] | None = None,
         registry: ModelRegistry | None = None,
+        optimizer: object | None = None,
     ):
         self.store = store
         self.registry = registry or ModelRegistry()
         self.providers = providers or [LocalDeterministicProvider()]
+        self.optimizer = optimizer
+        self.last_optimization = None
 
     def _allowed_context(self, context: dict[str, str] | None) -> dict[str, str]:
         if not context:
@@ -115,12 +118,17 @@ class ModelGateway:
         if not prompt.strip():
             raise ValueError("Model prompt is required")
         profile = self.registry.select(task_type)
+        allowed_context = self._allowed_context(context)
+        if self.optimizer is not None:
+            optimization = self.optimizer.optimize(allowed_context)
+            self.last_optimization = optimization
+            allowed_context = optimization.context
         request = ModelRequest(
             engagement_id=engagement_id,
             task_type=task_type,
             prompt=prompt,
             system_prompt=system_prompt,
-            context=self._allowed_context(context),
+            context=allowed_context,
             max_output_tokens=max_output_tokens,
         )
         last_error: Exception | None = None

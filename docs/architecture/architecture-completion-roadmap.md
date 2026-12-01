@@ -101,6 +101,13 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Approved Program ROE required headers are enforced by the policy engine.
 - Recon analysis now parses captured mock traffic deterministically and
   catalogs normalized endpoint templates while retaining original records.
+- Mandatory local Egress Broker implemented with single-use permits and audit.
+- Dependency-aware and bounded-parallel task orchestration implemented.
+- Bounded mock crawler, Recon planner, discovery/resolution intelligence,
+  synthetic form plans, and tiered analysis implemented.
+- Signed local approver identity; synthetic test-account lifecycle.
+- Methodology/blind-spot agents, methodology feedback, and context budgeting.
+- Evidence retention lifecycle metadata.
 - WP-06 scope grammar: wildcard subdomains, exclusions, and CIDR implemented
   with exclusion-first evaluation and snapshot persistence; DNS/redirect
   resolution remains unimplemented because it requires live resolution.

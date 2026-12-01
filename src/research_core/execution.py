@@ -13,6 +13,7 @@ from research_core.authority import (
     operation_fingerprint,
 )
 from research_core.dispatch import dispatch_grant, require_dispatch_grant
+from research_core.egress import EgressDenied, LocalEgressBroker
 from research_core.domain import (
     EngagementState,
     ExecutionResult,
@@ -148,12 +149,14 @@ class ExecutionEngine:
         gateway: RequestPolicyGateway,
         runtime: ExecutionRuntime,
         authority: ExecutionAuthority | None = None,
+        egress_broker: LocalEgressBroker | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
         self.gateway = gateway
         self.runtime = runtime
         self.authority = authority or ExecutionAuthority(store)
+        self.egress_broker = egress_broker or LocalEgressBroker(store)
 
     def execute(
         self,
@@ -317,6 +320,27 @@ class ExecutionEngine:
                 message=str(exc),
             )
 
+        try:
+            egress_permit = self.egress_broker.authorize(
+                operation_id, intent, decision
+            )
+            self.egress_broker.consume(egress_permit, intent)
+        except EgressDenied as exc:
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.BLOCKED_BY_POLICY,
+                details={"egress_error": str(exc)},
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.BLOCKED_BY_POLICY,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message=str(exc),
+            )
+
         self.store.transition_execution(
             operation_id,
             expected_status=ExecutionStatus.PREPARED,
@@ -324,6 +348,7 @@ class ExecutionEngine:
             details={
                 "runtime": type(self.runtime).__name__,
                 "capability_id": capability.capability_id,
+                "egress_permit_id": egress_permit.permit_id,
             },
         )
 
@@ -382,6 +407,12 @@ class ExecutionEngine:
                 },
             )
         except Exception as exc:
+            self.egress_broker.record_result(
+                egress_permit,
+                intent,
+                outcome="EVIDENCE_CAPTURE_FAILED",
+                evidence_id=None,
+            )
             self.store.transition_execution(
                 operation_id,
                 expected_status=ExecutionStatus.STARTED,
@@ -404,6 +435,12 @@ class ExecutionEngine:
                 ),
             )
 
+        self.egress_broker.record_result(
+            egress_permit,
+            intent,
+            outcome=runtime_status.value,
+            evidence_id=evidence_id,
+        )
         self.store.transition_execution(
             operation_id,
             expected_status=ExecutionStatus.STARTED,
@@ -412,6 +449,7 @@ class ExecutionEngine:
             details={
                 "evidence_id": evidence_id,
                 "capability_id": capability.capability_id,
+                "egress_permit_id": egress_permit.permit_id,
             },
         )
         return ExecutionResult(

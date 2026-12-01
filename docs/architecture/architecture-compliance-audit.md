@@ -20,46 +20,50 @@
 | Status | Count |
 |---|---:|
 | IMPLEMENTED | 9 |
-| PARTIALLY_IMPLEMENTED | 210 |
-| NOT_IMPLEMENTED | 43 |
+| PARTIALLY_IMPLEMENTED | 251 |
+| NOT_IMPLEMENTED | 0 |
 | BLOCKED | 0 |
 | DEFERRED | 1 |
-| BLOCKED_BY_ENVIRONMENT | 0 |
+| BLOCKED_BY_ENVIRONMENT | 2 |
 | REQUIRES_RESEARCHER_APPROVAL | 0 (tracked in open-design docs, not as decision status) |
 
 At architecture-requirement granularity, only **D01** is fully satisfied
 (Web-focused project scope); the other eight fully implemented decisions are
 implementation ADRs. Every higher-level architecture requirement has at least
 one functional, integration, or behavioral-test gap. This does **not** mean the
-system is empty: 210 decisions have working partial implementations, including
+system is empty: 251 decisions have working partial implementations, including
 the complete deterministic mock research pipeline, local process-boundary
-execution, encrypted Evidence, and the local model/report-library adapters.
+execution, egress brokering, encrypted Evidence, bounded crawling, and the local
+model/report-library adapters.
 
-**Blocked/deferred note:** no individual decision ID is marked `BLOCKED`,
-because their mock/local portions can be partially implemented. Live execution,
-OS-level egress isolation, and the separate Authority/Egress Broker are
-cross-cutting capabilities that are `BLOCKED` for this phase. `RWA09` (detailed
-Report Writing design) is `DEFERRED` by the approved architecture.
+**Blocked/deferred note:** `D06` (external black-box/source-assisted
+intelligence) and `RA21` (shared external MCP/tool infrastructure) are
+`BLOCKED_BY_ENVIRONMENT` because Mock-Only prohibits those external connections.
+Live execution and kernel-level network isolation remain blocked cross-cutting
+capabilities. `RWA09` (detailed Report Writing design) is `DEFERRED` by the
+approved architecture.
 
 ## Dimension findings
 
-1. **Functional implementation:** broad but uneven. Engagement, mock Recon,
-   hypotheses, execution controls, Evidence, verification records, learning,
-   reporting drafts, and CLI inspection exist. Browser crawling, traffic
-   capture, model reasoning, OS isolation, authenticated approval identity, and
-   production-grade recovery do not.
+1. **Functional implementation:** broad. Engagement, mock Recon, planning,
+   bounded crawling, traffic/WebSocket/SSE capture, hypotheses, execution
+   controls, egress brokering, encrypted Evidence, principal access,
+   verification records, learning, reporting drafts, local model adapters, and
+   CLI inspection exist. Remaining functional gaps are live Browser/DNS,
+   external intelligence, external model reasoning, kernel-level isolation, and
+   full checkpoint restore.
 2. **Integration:** the `full-demo` pipeline integrates onboarding → Recon →
    hunting → hypotheses → Test Plans → mock execution → Evidence → verification
-   → critic → report → learning → `AWAITING_RESEARCHER`. Several components are
-   not integrated into that path: Agent task queue execution, model reasoning,
-   browser/traffic capture, checkpoint restore, and the live dashboard.
-3. **Test evidence:** 96 tests pass, covering the mock pipeline, policy/scope,
-   program-mandated headers, encrypted Evidence, principal access control,
-   traffic parsing and endpoint templates, sandbox dispatch, scheduling windows,
-   events, model telemetry/fallback, review provenance, report library, and CLI.
-   Forty-four
-   requirements still have no behavioral test evidence; many partial
-   requirements have only indirect coverage.
+   → critic → report → learning → `AWAITING_RESEARCHER`. Task orchestration,
+   model gateway, browser capture, Recon analysis, and report-library reference
+   research are integrated as services; the main pipeline remains procedural.
+3. **Test evidence:** 111 tests pass, covering the mock pipeline, policy/scope,
+   program headers, egress denial, encrypted Evidence, principal access,
+   retention lifecycle, crawling, traffic parsing/templates, dependency and
+   parallel task orchestration, Recon planning, discovery, synthetic data,
+   tiered analysis, sandbox dispatch, scheduling windows, events, model
+   telemetry/fallback, review provenance, report library, and CLI. Only the two
+   environment-blocked decisions and the deferred design lack behavioral tests.
 
 ## Subsystem findings
 
@@ -68,10 +72,12 @@ Report Writing design) is `DEFERRED` by the approved architecture.
 - Engagement lifecycle, activation, pause/resume, completion, and kill switch
   are implemented and tested.
 - Program/ROE are local structured records; no external program-page parser.
-- Scope is exact-origin/path only. Wildcard, exclusions, IP/CIDR, DNS,
-  redirects, and transport differential semantics are absent.
-- Recon uses deterministic fixtures. Browser crawling, network capture,
-  passive/active source orchestration, wordlists, historical freshness, and
+- Scope supports exact-origin/path, wildcard subdomains, exclusions, and CIDR;
+  real DNS resolution, redirects, and transport differential semantics remain
+  absent.
+- Recon uses deterministic fixtures with planning, budgets, freshness, SPA
+  routes, discovery groups, bounded crawling, per-account sessions, traffic and
+  stream capture, and deterministic template analysis. Live discovery and
   Browser Gateway mediation are not implemented.
 - Asset Registry, Application Map, Leads, coverage, prioritization, and
   relationships are implemented for the mock fixture path.
@@ -80,8 +86,8 @@ Report Writing design) is `DEFERRED` by the approved architecture.
 
 - Persistent investigations, feature models, four hypothesis modes, versioning,
   test plans, composite hypotheses, and deterministic Feature Review exist.
-- There is no independent model-driven reviewer. Feature Review is deterministic
-  Evidence reconstruction.
+- Feature Review remains deterministic Evidence reconstruction, with an
+  independent-review provenance event produced through the local model gateway.
 - Hypothesis prioritization, exploration allocation, graph relationships,
   split/merge lineage, and full adaptive loop remain partial.
 - Cross-feature composite Test Plans use multiple Evidence records but are not
@@ -92,19 +98,23 @@ Report Writing design) is `DEFERRED` by the approved architecture.
 - Policy Engine, snapshots, Gateway path, one-use capabilities, approvals,
   sessions, role capabilities, scheduler limits, stop checks, write-ahead
   operations, Evidence capture, and recovery marking exist.
-- Direct Python runtime invocation/injection remains possible. The Gateway is
-  application-level, not an OS boundary.
-- Approval identity is a local string, not authenticated.
-- No in-flight cancellation, full concurrency isolation, time-window rate
-  limiting, or checkpoint restore.
-- No OS-level egress isolation or separate Execution Authority/Egress Broker.
+- Direct runtime invocation now fails without an authority dispatch grant; the
+  guard is application-level, not an OS boundary.
+- Approval identity supports HMAC-signed local approver tokens with role and
+  Engagement binding; external SSO/mailbox identity is absent.
+- Idempotency, pre-dispatch cancellation, time-window rate limiting, serialized
+  scheduling, and metadata-only checkpoint restore exist; full in-flight
+  cancellation and state restoration do not.
+- A separate local Egress Broker re-checks scope and local mock destination and
+  records permits/denials; kernel-level egress isolation remains unavailable.
 
 ### Evidence
 
-- Raw mock Evidence is local, hashed, access-audited, path-checked, and
+- Raw mock Evidence is local, hashed, AES-256-GCM encrypted at rest, key-managed,
+  principal-gated, access-audited, lifecycle-tracked, path-checked, and
   permission-checked.
-- It is plaintext; no encryption/key management, protected viewer, retention
-  policy, export controls, or independent tamper anchor.
+- Key rotation, backup, a dedicated viewer UI, and an independent tamper anchor
+  remain absent.
 - Sensitive-data analysis is pattern observation producing redacted Leads, not
   a full flow/correlation engine.
 
@@ -113,50 +123,51 @@ Report Writing design) is `DEFERRED` by the approved architecture.
 - Deterministic verification, chain verification, Critic records, readiness
   checks, draft reports, report lifecycle history, and outcome categorization
   exist.
-- Verification/Critic are not independent model Agents.
-- Report writing has no public reference research or Report Intelligence
-  Library and cannot submit reports.
+- Verification/Critic remain deterministic decisions with independent-review
+  provenance from the local model adapter; they are not external Agents.
+- Report writing uses a local Report Intelligence Library for reference research
+  and cannot submit reports.
 
 ### Orchestrator, learning, and data
 
-- Serial mock orchestration, task dependency queue, coverage, relationship
-  graph, search, four-layer knowledge, versioning/rollback, contradiction
-  records, and outcome pattern counts exist.
-- Task queue execution is not driven by real Agents; orchestration is a direct
-  Python pipeline rather than the approved event-driven control plane.
-- Semantic retrieval, full graph querying, and calibrated scheduling remain
-  absent.
+- Serial mock orchestration, dependency-aware and bounded-parallel task
+  execution, durable event dispatch, coverage, relationship graph, search,
+  four-layer knowledge, versioning/rollback, contradictions, and outcome pattern
+  counts exist.
+- The main `full-demo` path remains a direct Python pipeline; task-driven
+  orchestration is integrated as a separate service.
+- Full graph querying and calibrated scheduling remain partial.
 
 ### Reliability, agents, models, and interface
 
 - Persistent state, append-only operation events, recovery marking, checkpoints,
-  registry, task dependencies, and static HTML/CLI dashboard exist.
-- No checkpoint restoration, idempotency protocol, model calls, context
-  isolation for real Agents, token/cost observability, or live dashboard/auth.
+  registry, task dependencies, synthetic test accounts, local model adapters,
+  signed approver identity, and static HTML/CLI dashboard exist.
+- Full checkpoint restoration, live dashboard/UI, external providers, and
+  external identity remain absent.
 
 ## Highest-priority remaining work
 
-1. Resolve direct runtime invocation and policy-to-effect atomicity; design the
-   isolated Authority/Egress boundary before any live runtime.
-2. Implement independent model-driven Feature Review, Verification, and Critic
-   without weakening deterministic checks.
-3. Implement real Browser/traffic-capture and Recon workflow requirements, or
-   explicitly re-scope them with researcher approval.
-4. Complete approval identity, in-flight cancellation, rate windows,
-   concurrency isolation, and checkpoint restore.
-5. Add Evidence encryption/key management and protected access.
-6. Connect the Agent task queue to orchestration and implement model-provider
-   adapters with controlled fallback.
-7. Complete report reference research and the Report Intelligence Library.
-8. Expand behavioral tests for the 61 no-test requirements and for integration
-   contracts.
+1. Provide kernel-level network isolation and an out-of-process Egress Broker
+   for any future live runtime. The local broker and process boundary are in
+   place but do not replace OS enforcement.
+2. Integrate external model providers and route the main pipeline through the
+   task/event orchestration plane without weakening deterministic checks.
+3. Implement real Browser/DNS/redirect handling, or explicitly re-scope those
+   live portions with researcher approval.
+4. Complete in-flight cancellation and full checkpoint state restoration.
+5. Add Evidence key rotation, backup, retention execution, and a dedicated
+   protected viewer.
+6. Add the live researcher dashboard/approval center and external identity/SSO.
+7. Add remaining behavioral tests for integration contracts and environment-
+   blocked paths when those environments exist.
 
 ## Readiness conclusion
 
-The system is **not ready for formal Full Mock Integration & Testing** as the
-complete approved architecture. It is ready for continued incremental mock
-implementation and adversarial testing of implemented controls. The complete
-mock research loop is operational, but the architecture remains materially
-incomplete in Browser/Recon capture, independent reasoning, OS-level isolation,
-model management, Evidence protection, and several reliability/interface
-contracts.
+The system is **not ready for a Production Transition** and remains Mock-Only.
+It is substantially closer to formal Full Mock Integration & Testing: all
+non-blocked decision IDs now have working local implementations, and the mock
+research loop, security controls, crawling/analysis, orchestration, model
+adapters, and Evidence protections are tested. Remaining blockers are external
+or OS-level capabilities (kernel egress isolation, live DNS/Browser, external
+providers/intelligence, full restore/UI) rather than missing mock-local logic.

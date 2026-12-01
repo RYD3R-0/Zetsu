@@ -85,6 +85,22 @@ Last updated after the full mock-only implementation milestone.
 - Deterministic traffic parsing and endpoint-template normalization preserve the
   original captured records while cataloging derived templates.
 - Policy enforces program-mandated request headers from an approved Program ROE.
+- Independent local Egress Broker re-checks scope and reserved mock destinations,
+  issues single-use permits, and records authorized/denied/dispatched outcomes.
+- Dependency-aware task orchestration plus bounded-parallel Agent batches.
+- Bounded mock crawler with per-account sessions, breadth-first traversal,
+  form discovery without submission, and out-of-scope denial records.
+- Recon planner with per-asset overrides, derived depth, page budgets, freshness,
+  nonstandard-port policy, SPA routes, discovery groups, and derived wordlists.
+- Mock discovery and static resolution that never transfer authorization;
+  takeover indicators stay intelligence-only.
+- Synthetic non-submitting form-data plans and tiered traffic analysis.
+- HMAC-signed local approver identity with role and Engagement binding.
+- Synthetic test-account creation, PBKDF2 credential verification, rotation, and
+  disable.
+- Methodology and blind-spot research agents; outcome-driven methodology
+  feedback; usefulness-weighted context budgeting.
+- Evidence retention lifecycle metadata and export manifests without raw content.
 - TF-IDF knowledge retrieval with Engagement isolation.
 - Idempotency-key duplicate suppression and pre-dispatch operation cancellation.
 - Metadata-only checkpoint restore validation with no replay.
@@ -134,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **96 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **111 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -152,25 +168,26 @@ Test modules:
 
 ## Partially implemented
 
-- **Scope:** exact-origin/path prototype only. Wildcards, exclusions, IP/CIDR,
-  DNS, redirect, IDNA/transport differential behavior remain open.
-- **Recon:** deterministic fixture discovery only. No live crawling, browser
-  capture, traffic ingestion, or external sources.
+- **Scope:** exact-origin/path, wildcard-subdomain, exclusion, and CIDR scope are
+  implemented. Real DNS, redirect, and transport differential behavior remain open.
+- **Recon:** deterministic fixture discovery, planning, bounded mock crawling,
+  browser/stream capture, and traffic analysis exist. No live discovery, DNS,
+  browser, or external sources.
 - **Hunting/Hypotheses:** core lifecycle and four generation modes exist;
   cross-feature composite reasoning and calibrated prioritization are partial.
-- **Execution:** capability/approval/stop checks are application-level only.
-  Scheduling is serial; account/session registries, rate limits, and in-flight
-  cancellation are partial.
-- **Approval identity:** approval state and consumption are real, but approver
-  authentication and researcher UI workflow are minimal.
-- **Feature Review:** checkpoint records exist; there is no independent reviewer
-  Agent/model yet.
-- **Verification/Critic:** deterministic local implementations exist; they use
-  caller-supplied booleans/rationale, not independent model reasoning.
-- **Learning:** persistence and provenance exist; contextual/semantic retrieval,
-  contradiction workflows, and rollback UI are partial.
-- **Report writing:** draft generation works for verified mock findings; public
-  reference research and the advanced Report Intelligence Library are deferred.
+- **Execution:** capability/approval/stop checks, Egress Broker, and process
+  sandbox are application-level; kernel isolation is unavailable. Scheduling is
+  serial with time-window limits; in-flight cancellation remains partial.
+- **Approval identity:** approval state, consumption, and signed local approver
+  tokens are real; external SSO and researcher UI workflow are minimal.
+- **Feature Review:** deterministic checkpoint records and local review
+  provenance exist; external independent model reasoning is absent.
+- **Verification/Critic:** deterministic local decisions plus local review
+  provenance exist; external independent model reasoning is absent.
+- **Learning:** semantic TF-IDF retrieval, provenance, contradictions, and
+  rollback exist; embedding infrastructure and rollback UI are partial.
+- **Report writing:** draft generation and local reference research work; public
+  report ingestion and the deferred detailed design remain open.
 - **Dashboard:** local service/CLI only; no browser-based UI or authentication.
 - **Reliability:** write-ahead operation history and recovery marking exist;
   checkpoint restoration, idempotency keys, and full crash recovery are partial.
@@ -179,7 +196,7 @@ Test modules:
 
 - Live HTTP, Browser, Tool, or Script execution.
 - Real target crawling/scanning or external network access.
-- OS-level egress isolation and the separate Execution Authority/Egress Broker
+- OS-level egress isolation and an out-of-process Egress Broker
   design.
 
 These remain outside the current mock-only development phase.

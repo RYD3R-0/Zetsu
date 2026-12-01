@@ -2439,6 +2439,227 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def add_discovery_record(
+        self,
+        engagement_id: str,
+        *,
+        host: str,
+        base_domain: str,
+        state: str,
+        resolution_ip: str | None,
+        authorization_transfers: bool,
+        indicator: str | None,
+    ) -> dict[str, Any]:
+        record_id = _id()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO discovery_records
+                    (record_id, engagement_id, host, base_domain, state,
+                     resolution_ip, authorization_transfers, indicator, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(engagement_id, host) DO UPDATE SET
+                    state = excluded.state,
+                    resolution_ip = excluded.resolution_ip,
+                    authorization_transfers = excluded.authorization_transfers,
+                    indicator = excluded.indicator
+                """,
+                (
+                    record_id,
+                    engagement_id,
+                    host,
+                    base_domain,
+                    state,
+                    resolution_ip,
+                    1 if authorization_transfers else 0,
+                    indicator,
+                    _now(),
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM discovery_records WHERE engagement_id = ? AND host = ?",
+                (engagement_id, host),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_discovery_records(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM discovery_records WHERE engagement_id = ? "
+                "ORDER BY host",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_test_account(self, account_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM test_accounts WHERE account_id = ?", (account_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_test_accounts(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM test_accounts WHERE engagement_id = ? "
+                "ORDER BY created_at, account_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_test_account_permissions(self, account_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT permission FROM test_account_permissions WHERE account_id = ? "
+                "ORDER BY permission",
+                (account_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_evidence_lifecycle(
+        self,
+        evidence_id: str,
+        *,
+        engagement_id: str,
+        state: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO evidence_lifecycle
+                    (evidence_id, engagement_id, state, rationale, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(evidence_id) DO UPDATE SET
+                    state = excluded.state,
+                    rationale = excluded.rationale,
+                    updated_at = excluded.updated_at
+                """,
+                (evidence_id, engagement_id, state, rationale, _now()),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "EVIDENCE_LIFECYCLE_CHANGED",
+                {"evidence_id": evidence_id, "state": state},
+            )
+        return self.get_evidence_lifecycle(evidence_id)  # type: ignore[return-value]
+
+    def get_evidence_lifecycle(self, evidence_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM evidence_lifecycle WHERE evidence_id = ?",
+                (evidence_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_evidence_lifecycle(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM evidence_lifecycle WHERE engagement_id = ? "
+                "ORDER BY updated_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_crawl_page(
+        self,
+        engagement_id: str,
+        *,
+        session_id: str,
+        url: str,
+        depth: int,
+        account_context: str,
+        state: str,
+        forms: list[dict[str, Any]],
+        discovered_from: str,
+    ) -> dict[str, Any]:
+        page_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Crawl page Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO crawl_pages
+                    (page_id, engagement_id, session_id, url, depth,
+                     account_context, state, forms_json, discovered_from, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    page_id,
+                    engagement_id,
+                    session_id,
+                    url,
+                    depth,
+                    account_context,
+                    state,
+                    _dump(forms),
+                    discovered_from,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM crawl_pages WHERE page_id = ?", (page_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_crawl_pages(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM crawl_pages WHERE engagement_id = ? "
+                "ORDER BY created_at, page_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def record_egress_event(
+        self,
+        engagement_id: str,
+        *,
+        operation_id: str,
+        method: str,
+        destination_origin: str,
+        outcome: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        event_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Egress event Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO egress_events
+                    (event_id, engagement_id, operation_id, method,
+                     destination_origin, outcome, reason, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    engagement_id,
+                    operation_id,
+                    method,
+                    destination_origin,
+                    outcome,
+                    reason,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM egress_events WHERE event_id = ?", (event_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_egress_events(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM egress_events WHERE engagement_id = ? "
+                "ORDER BY created_at, event_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def upsert_endpoint_template(
         self,
         engagement_id: str,

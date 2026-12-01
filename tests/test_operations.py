@@ -1005,6 +1005,496 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIn("Recent system events", text)
         self.assertNotIn("session_id", text.lower())
 
+    def test_mock_discovery_resolution_does_not_transfer_authorization(self) -> None:
+        report = self.system["discovery"].discover(
+            self.engagement.engagement_id,
+            base_domain="example.test",
+            words=["app", "cdn", "www"],
+        )
+        self.assertFalse(report["dns_used"])
+        records = {
+            item["host"]: item
+            for item in self.store.list_discovery_records(
+                self.engagement.engagement_id
+            )
+        }
+        self.assertEqual(records["app.example.test"]["state"], "IN_SCOPE")
+        self.assertIsNotNone(records["app.example.test"]["resolution_ip"])
+        for record in records.values():
+            self.assertEqual(record["authorization_transfers"], 0)
+        self.assertEqual(records["cdn.example.test"]["state"], "OUT_OF_SCOPE")
+        self.assertEqual(
+            records["cdn.example.test"]["indicator"], "POTENTIAL_DANGLING_CNAME"
+        )
+        self.assertIsNone(records["cdn.example.test"]["resolution_ip"])
+        event_types = {
+            event["event_type"]
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+        }
+        self.assertIn("DISCOVERY_COMPLETED", event_types)
+
+    def test_methodology_feedback_applies_outcome_lessons_idempotently(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = self.store.list_reports(self.engagement.engagement_id)[0]
+        outcomes = self.system["report_outcomes"]
+        for message in (
+            "Duplicate of an existing local report.",
+            "Duplicate again; weak impact wording.",
+        ):
+            outcomes.record_outcome(
+                str(report["report_id"]),
+                status="DUPLICATE",
+                triager_message=message,
+                analysis="Local synthetic outcome.",
+            )
+        first = outcomes.apply_methodology_feedback(self.engagement.engagement_id)
+        self.assertGreaterEqual(first["applied"], 1)
+        lessons = [
+            item
+            for item in self.store.list_knowledge_items(self.engagement.engagement_id)
+            if item["title"].startswith("Methodology adjustment:")
+        ]
+        self.assertTrue(lessons)
+        second = outcomes.apply_methodology_feedback(self.engagement.engagement_id)
+        self.assertEqual(second["applied"], 0)
+
+    def test_synthetic_form_data_is_generated_but_not_submitted(self) -> None:
+        from research_core.crawler import CrawlConfig
+
+        self.system["crawler"].crawl(
+            self.engagement.engagement_id,
+            origin="https://app.example.test",
+            config=CrawlConfig(max_pages=10, max_depth=2, accounts=("account-a",)),
+        )
+        plan = self.system["synthetic_data"].plan(self.engagement.engagement_id)
+        self.assertGreaterEqual(plan["forms"], 1)
+        self.assertFalse(plan["submitted"])
+        for item in plan["plans"]:
+            self.assertFalse(item["submitted"])
+            self.assertIn("email", item["fields"])
+            self.assertTrue(item["fields"]["email"].endswith("@example.test"))
+
+    def test_tiered_analysis_batches_model_calls(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        before = len(
+            self.store.list_model_invocations(self.engagement.engagement_id)
+        )
+        baseline = self.system["tiered_analysis"].analyze(
+            self.engagement.engagement_id
+        )
+        after_baseline = len(
+            self.store.list_model_invocations(self.engagement.engagement_id)
+        )
+        self.assertGreater(baseline["baseline"]["records"], 0)
+        self.assertEqual(baseline["tier2_model_calls"], 0)
+        self.assertEqual(before, after_baseline)
+        summarized = self.system["tiered_analysis"].analyze(
+            self.engagement.engagement_id, model_summary=True
+        )
+        self.assertEqual(summarized["tier2_model_calls"], 1)
+        self.assertFalse(summarized["per_record_model_calls"])
+        self.assertIsNotNone(summarized["model_summary"])
+
+    def test_recon_planner_applies_depth_budgets_and_port_policy(self) -> None:
+        from research_core.entities import ReconDepth
+        from research_core.recon_planner import AssetOverride, ReconPlanConfig
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        self.store.add_asset(
+            self.engagement.engagement_id,
+            origin="https://app.example.test:8443",
+            kind="WEB_APP",
+            scope_status="IN_SCOPE",
+            eligibility="ELIGIBLE_FOR_ACTIVE_TESTING",
+            source_reference="fixture nonstandard port",
+        )
+        planner = self.system["recon_planner"]
+        plan = planner.plan(self.engagement.engagement_id)
+        self.assertEqual(plan["default_depth"], "DEEP")
+        self.assertTrue(plan["passive_first"])
+        planned = plan["assets"]
+        self.assertEqual(len(planned), 1)
+        self.assertEqual(planned[0]["depth"], "DEEP")
+        self.assertEqual(planned[0]["max_pages"], 40)
+        self.assertEqual(planned[0]["freshness"], "FRESH")
+        self.assertTrue(planned[0]["wordlist"])
+        self.assertTrue(planned[0]["spa_aware"])
+        self.assertTrue(planned[0]["spa_routes"])
+        self.assertEqual(
+            plan["skipped"][0]["reason"], "NONSTANDARD_PORT_NOT_AUTHORIZED"
+        )
+
+        overridden = planner.plan(
+            self.engagement.engagement_id,
+            config=ReconPlanConfig(
+                overrides=(
+                    AssetOverride(
+                        origin="https://app.example.test",
+                        depth=ReconDepth.QUICK,
+                        max_pages=7,
+                    ),
+                    AssetOverride(
+                        origin="https://app.example.test:8443",
+                        allow_nonstandard_port=True,
+                        max_pages=3,
+                    ),
+                )
+            ),
+        )
+        budgets = {item["origin"]: item["max_pages"] for item in overridden["assets"]}
+        self.assertEqual(budgets["https://app.example.test"], 7)
+        self.assertEqual(budgets["https://app.example.test:8443"], 3)
+        self.assertEqual(overridden["skipped"], [])
+
+    def test_token_optimizer_retains_high_value_context(self) -> None:
+        from research_core.token_optimizer import TokenOptimizer
+
+        optimizer = TokenOptimizer(enabled=True, max_context_tokens=20)
+        result = optimizer.optimize(
+            {
+                "verification_rationale": "high value context " * 3,
+                "critic_objection": "objection text here",
+                "feature_description": "low value context " * 10,
+            }
+        )
+        self.assertIn("verification_rationale", result.retained_keys)
+        self.assertNotIn("feature_description", result.retained_keys)
+        self.assertGreater(result.saved_tokens, 0)
+        self.assertIn("feature_description", result.dropped_keys)
+        disabled = TokenOptimizer(enabled=False)
+        unchanged = disabled.optimize({"verification_rationale": "kept"})
+        self.assertEqual(unchanged.saved_tokens, 0)
+
+    def test_methodology_and_blind_spot_agents_record_provenance(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id)
+        proposal = self.system["methodology_agent"].propose(
+            self.engagement.engagement_id, vulnerability_class="BROKEN_ACCESS_CONTROL"
+        )
+        self.assertIn("proposal", proposal)
+        knowledge = self.store.list_knowledge_items(self.engagement.engagement_id)
+        self.assertTrue(
+            any(
+                item["knowledge_id"] == proposal["knowledge_id"]
+                for item in knowledge
+            )
+        )
+        review = self.system["blind_spot_agent"].review(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(review["gaps"])
+        self.assertTrue(
+            any(gap["kind"] == "UNINVESTIGATED_FEATURE" for gap in review["gaps"])
+        )
+        event_types = {
+            event["event_type"]
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+        }
+        self.assertIn("METHODOLOGY_RESEARCH_COMPLETED", event_types)
+        self.assertIn("BLIND_SPOT_REVIEW_COMPLETED", event_types)
+
+    def test_synthetic_test_account_lifecycle_and_rotation(self) -> None:
+        manager = self.system["test_accounts"]
+        created = manager.create(
+            self.engagement.engagement_id,
+            label="account-a",
+            role="USER",
+            tenant="tenant-1",
+            permissions=["read:self"],
+        )
+        self.assertNotIn("credential_hash", created)
+        session = manager.authenticate(
+            str(created["account_id"]), credential=str(created["credential"])
+        )
+        self.assertEqual(session["auth_state"], "AUTHENTICATED")
+        self.assertEqual(session["role"], "USER")
+        with self.assertRaises(PermissionError):
+            manager.authenticate(
+                str(created["account_id"]), credential="wrong-credential"
+            )
+
+        rotated = manager.rotate_credential(str(created["account_id"]))
+        with self.assertRaises(PermissionError):
+            manager.authenticate(
+                str(created["account_id"]), credential=str(created["credential"])
+            )
+        renewed = manager.authenticate(
+            str(created["account_id"]), credential=str(rotated["credential"])
+        )
+        self.assertEqual(renewed["tenant"], "tenant-1")
+
+        manager.set_state(str(created["account_id"]), state="DISABLED")
+        with self.assertRaisesRegex(PermissionError, "not active"):
+            manager.authenticate(
+                str(created["account_id"]), credential=str(rotated["credential"])
+            )
+        accounts = manager.list_accounts(self.engagement.engagement_id)
+        self.assertEqual(accounts[0]["state"], "DISABLED")
+
+    def test_mock_crawler_records_out_of_scope_as_denied(self) -> None:
+        from research_core.crawler import CrawlConfig, MockCrawler
+        from research_core.mock_targets import MockTargetRegistry
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "crawl-denied",
+                [
+                    ScopeRule.from_origin(
+                        "https://other.example.test",
+                        source_reference="fixture",
+                    )
+                ],
+            )
+            crawler = MockCrawler(store, MockTargetRegistry())
+            report = crawler.crawl(
+                engagement.engagement_id,
+                origin="https://app.example.test",
+                config=CrawlConfig(max_pages=5, max_depth=1, accounts=("account-a",)),
+            )
+            self.assertEqual(report["pages"], 0)
+            self.assertGreaterEqual(report["skipped_out_of_scope"], 1)
+            outcomes = [
+                event["outcome"] for event in store.list_egress_events(engagement.engagement_id)
+            ]
+            self.assertIn("DENIED", outcomes)
+
+    def test_evidence_retention_planning_preserves_artifacts(self) -> None:
+        result = self.system["execution"].execute(self._intent())
+        lifecycle = self.system["evidence_lifecycle"]
+        plan = lifecycle.plan_retention(
+            self.engagement.engagement_id, older_than_days=0
+        )
+        self.assertFalse(plan["deletion_performed"])
+        self.assertTrue(
+            any(
+                item["evidence_id"] == result.evidence_id
+                for item in plan["eligible"]
+            )
+        )
+        updated = lifecycle.set_state(
+            result.evidence_id,
+            state="RETENTION_ELIGIBLE",
+            rationale="Local retention review.",
+        )
+        self.assertEqual(updated["state"], "RETENTION_ELIGIBLE")
+        self.assertIsNotNone(self.store.get_evidence(result.evidence_id))
+        self.assertIn(
+            b"mock-access-control",
+            self.system["evidence"].read_verified(result.evidence_id),
+        )
+        held_plan = lifecycle.plan_retention(
+            self.engagement.engagement_id, older_than_days=0
+        )
+        lifecycle.set_state(
+            result.evidence_id,
+            state="HELD",
+            rationale="Hold for active investigation.",
+        )
+        held_plan = lifecycle.plan_retention(
+            self.engagement.engagement_id, older_than_days=0
+        )
+        self.assertFalse(
+            any(item["evidence_id"] == result.evidence_id for item in held_plan["eligible"])
+        )
+
+    def test_signed_approval_identity_and_role_enforcement(self) -> None:
+        from research_core.identity import IdentityDenied
+
+        authority = self.system["identity_authority"]
+        service = self.system["approval_identity"]
+        approval = self.store.create_approval(
+            self.engagement.engagement_id,
+            operation_id=None,
+            operation_fingerprint="identity-fixture",
+            policy_version=1,
+            request={"fixture": True},
+        )
+        token = authority.issue(
+            principal_id="researcher-alice",
+            role="APPROVER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        decided = service.decide(str(approval["approval_id"]), token=token, approved=True)
+        self.assertEqual(decided["state"], "APPROVED")
+        self.assertEqual(decided["decided_by"], "researcher-alice")
+
+        second = self.store.create_approval(
+            self.engagement.engagement_id,
+            operation_id=None,
+            operation_fingerprint="identity-fixture-2",
+            policy_version=1,
+            request={"fixture": True},
+        )
+        wrong_role = authority.issue(principal_id="agent-bob", role="AGENT")
+        with self.assertRaisesRegex(IdentityDenied, "APPROVER"):
+            service.decide(str(second["approval_id"]), token=wrong_role, approved=True)
+        with self.assertRaisesRegex(IdentityDenied, "signature"):
+            service.decide(
+                str(second["approval_id"]), token=token[:-2] + "xx", approved=True
+            )
+        foreign = authority.issue(
+            principal_id="researcher-eve",
+            role="APPROVER",
+            engagement_id="00000000-0000-0000-0000-000000000000",
+        )
+        with self.assertRaisesRegex(IdentityDenied, "another Engagement"):
+            service.decide(str(second["approval_id"]), token=foreign, approved=True)
+
+    def test_task_orchestrator_runs_dependency_chain(self) -> None:
+        from research_core.task_orchestrator import TaskSpec
+
+        runtime = self.system["agent_runtime"]
+
+        def echo_handler(payload):
+            return {"echo": payload.get("value")}
+
+        runtime.register("echo", echo_handler)
+        orchestrator = self.system["task_orchestrator"]
+        report = orchestrator.run_specs(
+            self.engagement.engagement_id,
+            [
+                TaskSpec(AgentRole.RECON, "echo", {"value": "one"}),
+                TaskSpec(
+                    AgentRole.HYPOTHESIS,
+                    "echo",
+                    {"value": "two"},
+                    depends_on_indexes=(0,),
+                ),
+                TaskSpec(
+                    AgentRole.VERIFICATION,
+                    "echo",
+                    {"value": "three"},
+                    depends_on_indexes=(1,),
+                ),
+            ],
+        )
+        self.assertEqual(report["tasks"], 3)
+        self.assertEqual(report["completed"], 3)
+        self.assertEqual(
+            [item.output["echo"] for item in report["executions"]],
+            ["one", "two", "three"],
+        )
+        event_types = {
+            event["event_type"]
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+        }
+        self.assertIn("TASK_WORKFLOW_STARTED", event_types)
+        self.assertIn("TASK_WORKFLOW_COMPLETED", event_types)
+
+    def test_parallel_agent_tasks_are_bounded_and_isolated(self) -> None:
+        runtime = self.system["agent_runtime"]
+        runtime.register("echo", lambda payload: {"echo": payload.get("value")})
+        manager = self.system["agents"]
+        task_ids = [
+            str(
+                manager.queue(
+                    self.engagement.engagement_id,
+                    role=AgentRole.HYPOTHESIS,
+                    task_type="echo",
+                    task_input={"value": f"task-{index}"},
+                )["task_id"]
+            )
+            for index in range(4)
+        ]
+        report = self.system["task_orchestrator"].run_parallel(
+            self.engagement.engagement_id, task_ids, max_workers=2
+        )
+        self.assertEqual(report["completed"], 4)
+        self.assertEqual(
+            {item.output["echo"] for item in report["executions"]},
+            {"task-0", "task-1", "task-2", "task-3"},
+        )
+
+    def test_mock_crawler_respects_bounds_accounts_and_forms(self) -> None:
+        from research_core.crawler import CrawlConfig
+
+        report = self.system["crawler"].crawl(
+            self.engagement.engagement_id,
+            origin="https://app.example.test",
+            config=CrawlConfig(
+                max_pages=20,
+                max_depth=2,
+                accounts=("account-a", "account-b"),
+            ),
+        )
+        self.assertGreaterEqual(report["pages"], 4)
+        self.assertEqual(report["accounts"], 2)
+        pages = self.store.list_crawl_pages(self.engagement.engagement_id)
+        self.assertEqual(len(pages), report["pages"])
+        self.assertEqual(
+            {page["account_context"] for page in pages}, {"account-a", "account-b"}
+        )
+        self.assertTrue(
+            any(json.loads(str(page["forms_json"])) for page in pages)
+        )
+        self.assertTrue(
+            all(
+                json.loads(str(page["forms_json"])) == []
+                or all(
+                    form["submitted"] is False
+                    for form in json.loads(str(page["forms_json"]))
+                )
+                for page in pages
+            )
+        )
+        bounded = self.system["crawler"].crawl(
+            self.engagement.engagement_id,
+            origin="https://app.example.test",
+            config=CrawlConfig(max_pages=2, max_depth=2, accounts=("account-a",)),
+        )
+        self.assertEqual(bounded["pages"], 2)
+        self.assertEqual(bounded["stop_reason"], "max_pages")
+
+    def test_egress_broker_denies_non_mock_and_reuse(self) -> None:
+        from research_core.egress import EgressDenied
+        from research_core.domain import PolicyDecision, PolicyOutcome, ScopeStatus, TestingEligibility
+
+        broker = self.system["egress_broker"]
+        decision = PolicyDecision(
+            outcome=PolicyOutcome.ALLOW,
+            reason="broker test",
+            scope_status=ScopeStatus.IN_SCOPE,
+            testing_eligibility=TestingEligibility.ELIGIBLE_FOR_ACTIVE_TESTING,
+            policy_version=1,
+            policy_snapshot_id=None,
+        )
+        live_intent = OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://real-target.example/api",
+            OperationClass.READ_ONLY,
+            "egress denial test",
+        )
+        with self.assertRaisesRegex(EgressDenied, "reserved local mock"):
+            broker.authorize("egress-op-1", live_intent, decision)
+
+        allowed = self._intent()
+        permit = broker.authorize("egress-op-2", allowed, decision)
+        broker.consume(permit, allowed)
+        with self.assertRaisesRegex(EgressDenied, "already consumed"):
+            broker.consume(permit, allowed)
+        outcomes = [
+            event["outcome"]
+            for event in self.store.list_egress_events(self.engagement.engagement_id)
+        ]
+        self.assertIn("DENIED", outcomes)
+        self.assertIn("AUTHORIZED", outcomes)
+        self.assertIn("DISPATCHED", outcomes)
+
+        result = self.system["execution"].execute(self._intent())
+        self.assertEqual(result.status, ExecutionStatus.COMPLETED)
+        self.assertIn(
+            "COMPLETED",
+            {
+                event["outcome"]
+                for event in self.store.list_egress_events(
+                    self.engagement.engagement_id
+                )
+            },
+        )
+
     def test_program_mandated_headers_are_enforced(self) -> None:
         from research_core.policy import PolicyEngine
 
