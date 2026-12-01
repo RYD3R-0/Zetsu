@@ -57,9 +57,33 @@ class LearningSystem:
 
 
 class ReportOutcomeIntelligence:
+    _CATEGORY_KEYWORDS = (
+        ("DUPLICATE", ("duplicate", "already reported")),
+        ("INSUFFICIENT_POC", ("insufficient proof", "insufficient poc", "poc is insufficient")),
+        ("MISSING_REPRODUCTION", ("missing reproduction", "reproduction steps")),
+        ("REPRODUCIBILITY_FAILURE", ("reproduc",)),
+        ("WEAK_IMPACT", ("weak impact", "impact is not", "unsupported impact")),
+        ("OUT_OF_SCOPE", ("out of scope", "oos", "not in scope")),
+        ("NOT_APPLICABLE", ("not applicable", "n/a")),
+        ("SEVERITY_DISAGREEMENT", ("severity",)),
+        ("MISSING_PRECONDITIONS", ("precondition",)),
+        ("UNSUPPORTED_CLAIMS", ("unsupported claim",)),
+        ("PROGRAM_REQUIREMENT_FAILURE", ("program requirement", "required header")),
+    )
+
     def __init__(self, store: Store, learning: LearningSystem):
         self.store = store
         self.learning = learning
+
+    @classmethod
+    def classify(cls, triager_message: str) -> list[str]:
+        text = triager_message.lower()
+        categories = [
+            category
+            for category, keywords in cls._CATEGORY_KEYWORDS
+            if any(keyword in text for keyword in keywords)
+        ]
+        return categories or ["UNCATEGORIZED"]
 
     def record_outcome(
         self,
@@ -72,19 +96,21 @@ class ReportOutcomeIntelligence:
         report = self.store.get_report(report_id)
         if report is None:
             raise KeyError("Report does not exist")
+        categories = self.classify(triager_message)
         outcome = self.store.create_report_outcome(
             report_id,
             status=status,
             triager_message=triager_message,
-            analysis=analysis,
+            analysis=f"{analysis}\nCategories: {', '.join(categories)}",
         )
         self.learning.record(
             layer="LESSONS",
             title=f"Report outcome: {status}",
-            body=analysis,
+            body=f"{analysis}\nCategories: {', '.join(categories)}",
             provenance=f"report:{report_id};outcome:{outcome['outcome_id']}",
             applicability="Program-specific observation; do not generalize without evidence.",
             confidence="MEDIUM",
             engagement_id=str(report["engagement_id"]),
         )
+        outcome["categories"] = categories
         return outcome

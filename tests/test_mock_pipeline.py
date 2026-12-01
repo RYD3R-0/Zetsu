@@ -137,6 +137,11 @@ class MockPipelineTests(unittest.TestCase):
         self.assertTrue(
             all(item["mode"] == "RELATIONSHIP" for item in composite)
         )
+        plan = self.hypotheses.create_test_plan(
+            self.engagement.engagement_id, composite[0]["hypothesis_id"]
+        )
+        variations = json.loads(plan["variations_json"])
+        self.assertGreaterEqual(len(variations), 3)
 
     def test_quick_recon_limits_feature_coverage(self) -> None:
         from research_core.entities import ReconDepth

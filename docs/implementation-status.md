@@ -28,6 +28,11 @@ Last updated after the full mock-only implementation milestone.
 - Local checkpoint service records state metadata without permitting replay.
 - Feature Review reconstruction from Evidence and cross-feature relationship
   hypotheses.
+- Composite Test Plans include endpoint context from all linked feature
+  Evidence records.
+- Report Outcome Intelligence deterministically categorizes triager messages
+  (duplicate, insufficient PoC, reproducibility, impact, scope, severity, and
+  related categories) while preserving the original message.
 - Recon depth profiles now affect mock feature coverage (Quick limits each
   application to its first fixture feature).
 - Account/session context records bound to Engagement, role, tenant, and auth

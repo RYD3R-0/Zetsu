@@ -162,6 +162,12 @@ class OperationsLayerTests(unittest.TestCase):
             analysis="Mock outcome only; not evidence of a live-target result.",
         )
         self.assertEqual(outcome["status"], "DUPLICATE")
+        self.assertIn("DUPLICATE", outcome["categories"])
+        classified = ReportOutcomeIntelligence.classify(
+            "Duplicate of prior report; impact is not sufficiently demonstrated."
+        )
+        self.assertIn("DUPLICATE", classified)
+        self.assertIn("WEAK_IMPACT", classified)
         lessons = [
             item
             for item in self.store.list_knowledge_items(self.engagement.engagement_id)

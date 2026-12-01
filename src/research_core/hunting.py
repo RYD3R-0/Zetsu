@@ -185,12 +185,26 @@ class HypothesisEngine:
         feature = self.store.get_feature(str(hypothesis["feature_id"]))
         if feature is None:
             raise ValueError("Hypothesis feature is missing")
-        raw = self.evidence_store.read_verified(str(feature["evidence_id"]))
-        feature_evidence = json.loads(raw)
-        endpoint_paths = [
-            endpoint["path_template"]
-            for endpoint in feature_evidence.get("endpoints", [])
-        ]
+        evidence_ids = json.loads(str(hypothesis["evidence_ids_json"]))
+        if not evidence_ids:
+            evidence_ids = [str(feature["evidence_id"])]
+        endpoint_paths: list[str] = []
+        for evidence_id in evidence_ids:
+            try:
+                raw = self.evidence_store.read_verified(
+                    str(evidence_id),
+                    accessor="hypothesis-engine",
+                    purpose="test-plan-construction",
+                )
+                evidence = json.loads(raw)
+            except (KeyError, ValueError, json.JSONDecodeError):
+                continue
+            for endpoint in evidence.get("endpoints", []):
+                path = str(endpoint.get("path_template", ""))
+                if path and path not in endpoint_paths:
+                    endpoint_paths.append(path)
+        if not endpoint_paths:
+            endpoint_paths = ["/"]
         baseline = (
             "Exercise the fixture as the owning authorized mock account and record "
             "the response for comparison."
