@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 from dataclasses import dataclass
 from typing import Callable
 
@@ -23,11 +24,22 @@ class DispatchReport:
     failures: int
     last_rowid: int
     stop_reason: str | None
+    lease_acquired: bool = True
 
 
 class EventDispatcher:
-    def __init__(self, store: Store):
+    def __init__(
+        self,
+        store: Store,
+        *,
+        owner_id: str | None = None,
+        lease_ttl_seconds: float = 60.0,
+    ):
+        if lease_ttl_seconds <= 0:
+            raise ValueError("Event lease TTL must be positive")
         self.store = store
+        self.owner_id = owner_id or uuid.uuid4().hex
+        self.lease_ttl_seconds = lease_ttl_seconds
         self._handlers: dict[str, list[Callable[[dict[str, object]], None]]] = {}
         self._locks: dict[str, threading.RLock] = {}
         self._locks_guard = threading.Lock()
@@ -53,9 +65,34 @@ class EventDispatcher:
         if not consumer_name.strip():
             raise ValueError("Consumer name is required")
         with self._consumer_lock(consumer_name):
-            return self._dispatch_locked(
-                engagement_id, consumer_name=consumer_name, limit=limit
+            acquired = self.store.acquire_event_consumer_lease(
+                consumer_name,
+                engagement_id,
+                owner_id=self.owner_id,
+                ttl_seconds=self.lease_ttl_seconds,
             )
+            if not acquired:
+                return DispatchReport(
+                    consumer=consumer_name,
+                    consumed=0,
+                    handled=0,
+                    failures=0,
+                    last_rowid=self.store.get_consumer_offset(
+                        consumer_name, engagement_id
+                    ),
+                    stop_reason="CONSUMER_LEASE_HELD",
+                    lease_acquired=False,
+                )
+            try:
+                return self._dispatch_locked(
+                    engagement_id, consumer_name=consumer_name, limit=limit
+                )
+            finally:
+                self.store.release_event_consumer_lease(
+                    consumer_name,
+                    engagement_id,
+                    owner_id=self.owner_id,
+                )
 
     def _dispatch_locked(
         self,

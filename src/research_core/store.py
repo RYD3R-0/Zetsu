@@ -927,6 +927,13 @@ class Store(ResearchStoreMixin):
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def list_all_evidence(self) -> list[dict[str, object]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM evidence ORDER BY captured_at, evidence_id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_evidence(self, engagement_id: str) -> list[dict[str, object]]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -1178,7 +1185,17 @@ class EvidenceStore:
         if self.root not in artifact.parents:
             raise ValueError("Evidence artifact escaped its storage root")
         try:
-            raw_bytes = self._decode_record(artifact.read_bytes())
+            stored_bytes = artifact.read_bytes()
+        except FileNotFoundError as exc:
+            self.store.record_evidence_access(
+                evidence_id,
+                accessor=accessor,
+                purpose=purpose,
+                outcome="MISSING_ARTIFACT",
+            )
+            raise FileNotFoundError("Evidence artifact is missing") from exc
+        try:
+            raw_bytes = self._decode_record(stored_bytes)
         except Exception as exc:
             self.store.record_evidence_access(
                 evidence_id,

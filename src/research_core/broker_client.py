@@ -1,0 +1,152 @@
+"""Client for the local authorization broker process."""
+from __future__ import annotations
+
+import base64
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from research_core.authority import operation_fingerprint
+from research_core.domain import OperationIntent
+
+
+class BrokerUnavailable(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class SignedPermit:
+    payload: dict[str, object]
+    signature: str
+    public_key: str
+
+    def verify(self, intent: OperationIntent, *, operation_id: str) -> None:
+        try:
+            public = Ed25519PublicKey.from_public_bytes(
+                base64.b64decode(self.public_key)
+            )
+            public.verify(
+                base64.b64decode(self.signature),
+                json.dumps(
+                    self.payload, sort_keys=True, separators=(",", ":")
+                ).encode("utf-8"),
+            )
+        except (InvalidSignature, ValueError) as exc:
+            raise PermissionError("Broker permit signature is invalid") from exc
+        if self.payload["operation_id"] != operation_id:
+            raise PermissionError("Broker permit belongs to another operation")
+        if self.payload["engagement_id"] != intent.engagement_id:
+            raise PermissionError("Broker permit belongs to another Engagement")
+        if self.payload["fingerprint"] != operation_fingerprint(intent):
+            raise PermissionError("Broker permit does not match the intent")
+        if int(self.payload["expires_at"]) < int(time.time()):
+            raise PermissionError("Broker permit has expired")
+
+
+class BrokerClient:
+    def __init__(self, database_path: Path):
+        self.database_path = Path(database_path)
+        self._temporary = tempfile.TemporaryDirectory(prefix="zetsu-broker-")
+        self.socket_path = Path(self._temporary.name) / "broker.sock"
+        self.process: subprocess.Popen | None = None
+        self.token = ""
+        self.public_key = ""
+
+    def start(self) -> None:
+        if self.process is not None:
+            return
+        self.process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "research_core.broker_process",
+                "--db",
+                str(self.database_path),
+                "--socket",
+                str(self.socket_path),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        assert self.process.stdout is not None
+        line = self.process.stdout.readline().strip()
+        try:
+            ready = json.loads(line)
+        except json.JSONDecodeError as exc:
+            self.stop()
+            raise BrokerUnavailable("Broker did not become ready") from exc
+        if ready.get("status") != "ready":
+            self.stop()
+            raise BrokerUnavailable("Broker failed to start")
+        self.token = Path(ready["token_path"]).read_text(encoding="utf-8")
+        self.public_key = str(ready["public_key"])
+
+    def authorize(
+        self, intent: OperationIntent, *, operation_id: str
+    ) -> SignedPermit:
+        if self.process is None:
+            raise BrokerUnavailable("Broker is not running")
+        if self.process.poll() is not None:
+            raise BrokerUnavailable("Broker process has exited")
+        request = {
+            "token": self.token,
+            "operation_id": operation_id,
+            "intent": {
+                "engagement_id": intent.engagement_id,
+                "method": intent.method,
+                "url": intent.url,
+                "operation_class": intent.operation_class.value,
+                "purpose": intent.purpose,
+                "account_context": intent.account_context,
+                "variation": intent.variation,
+            },
+        }
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(5.0)
+                client.connect(str(self.socket_path))
+                client.sendall(
+                    json.dumps(request, sort_keys=True).encode("utf-8") + b"\n"
+                )
+                response = b""
+                while not response.endswith(b"\n"):
+                    chunk = client.recv(4096)
+                    if not chunk:
+                        break
+                    response += chunk
+        except OSError as exc:
+            raise BrokerUnavailable("Broker IPC is unavailable") from exc
+        document = json.loads(response.decode("utf-8") or "{}")
+        if "denied" in document:
+            raise PermissionError(str(document["denied"]))
+        permit = SignedPermit(
+            payload=dict(document["permit"]),
+            signature=str(document["signature"]),
+            public_key=str(document["public_key"]),
+        )
+        permit.verify(intent, operation_id=operation_id)
+        return permit
+
+    def stop(self) -> None:
+        if self.process is not None:
+            process = self.process
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
+            self.process = None
+        self._temporary.cleanup()

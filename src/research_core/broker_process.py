@@ -1,0 +1,148 @@
+"""Local authorization broker process.
+
+The broker owns the Ed25519 private key and re-runs policy/scope checks in a
+separate process. It exposes only a permission-restricted Unix domain socket and
+never opens a network listener. Workers receive signed permits, not the private
+key.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import secrets
+import signal
+import socket
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from research_core.authority import operation_fingerprint
+from research_core.domain import OperationClass, OperationIntent, PolicyOutcome
+from research_core.egress import is_local_mock_destination
+from research_core.policy import PolicyEngine
+from research_core.store import Store
+
+_PERMIT_TTL_SECONDS = 30
+
+
+def _canonical(payload: dict[str, object]) -> bytes:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--db", required=True)
+    parser.add_argument("--socket", required=True)
+    args = parser.parse_args(argv)
+    socket_path = Path(args.socket)
+    socket_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if socket_path.exists():
+        socket_path.unlink()
+    token = secrets.token_urlsafe(32)
+    token_path = socket_path.with_suffix(socket_path.suffix + ".token")
+    descriptor = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w") as stream:
+        stream.write(token)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+    private_key = Ed25519PrivateKey.generate()
+    public_key = _b64(
+        private_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    )
+    store = Store(args.db)
+    policy = PolicyEngine(store)
+
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(socket_path))
+    os.chmod(socket_path, 0o600)
+    server.listen(4)
+    print(
+        json.dumps(
+            {
+                "status": "ready",
+                "socket": str(socket_path),
+                "token_path": str(token_path),
+                "public_key": public_key,
+            }
+        ),
+        flush=True,
+    )
+
+    def shutdown(signum, frame):  # pragma: no cover - signal path
+        server.close()
+        socket_path.unlink(missing_ok=True)
+        token_path.unlink(missing_ok=True)
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+
+    try:
+        while True:
+            connection, _ = server.accept()
+            with connection:
+                request = connection.makefile("rwb", buffering=0)
+                line = request.readline()
+                if not line:
+                    continue
+                try:
+                    document = json.loads(line)
+                    supplied = str(document.get("token", ""))
+                    if not secrets.compare_digest(supplied, token):
+                        response = {"denied": "Unauthorized broker IPC token"}
+                    else:
+                        response = _authorize(
+                            document, policy, private_key, public_key
+                        )
+                except Exception as exc:  # fail closed
+                    response = {"denied": f"Broker request failed: {type(exc).__name__}"}
+                request.write(_canonical(response) + b"\n")
+    finally:
+        server.close()
+        socket_path.unlink(missing_ok=True)
+        token_path.unlink(missing_ok=True)
+
+
+def _authorize(document, policy, private_key, public_key) -> dict[str, object]:
+    intent_document = document["intent"]
+    intent = OperationIntent(
+        str(intent_document["engagement_id"]),
+        str(intent_document["method"]),
+        str(intent_document["url"]),
+        OperationClass(str(intent_document["operation_class"])),
+        str(intent_document["purpose"]),
+        account_context=str(intent_document.get("account_context", "anonymous")),
+        variation=str(intent_document.get("variation", "baseline")),
+    )
+    decision = policy.evaluate(intent)
+    if decision.outcome is not PolicyOutcome.ALLOW:
+        return {"denied": decision.reason}
+    if not is_local_mock_destination(intent.url):
+        return {"denied": "Destination is not a reserved local mock destination"}
+    payload = {
+        "permit_id": str(uuid.uuid4()),
+        "operation_id": str(document["operation_id"]),
+        "engagement_id": intent.engagement_id,
+        "fingerprint": operation_fingerprint(intent),
+        "policy_version": int(decision.policy_version or 0),
+        "policy_snapshot_id": decision.policy_snapshot_id,
+        "expires_at": int(time.time()) + _PERMIT_TTL_SECONDS,
+        "public_key": public_key,
+    }
+    signature = private_key.sign(_canonical(payload))
+    return {"permit": payload, "signature": _b64(signature), "public_key": public_key}
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

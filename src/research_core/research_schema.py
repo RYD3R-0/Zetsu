@@ -487,6 +487,28 @@ CREATE TABLE IF NOT EXISTS event_consumer_offsets (
     PRIMARY KEY (consumer_name, engagement_id)
 );
 
+CREATE TABLE IF NOT EXISTS event_consumer_leases (
+    consumer_name TEXT NOT NULL,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    owner_id TEXT NOT NULL,
+    lease_until TEXT NOT NULL,
+    PRIMARY KEY (consumer_name, engagement_id)
+);
+
+CREATE TABLE IF NOT EXISTS task_leases (
+    task_id TEXT PRIMARY KEY REFERENCES agent_tasks(task_id),
+    owner_id TEXT NOT NULL,
+    lease_until TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scheduler_rate_events (
+    event_id TEXT PRIMARY KEY,
+    scheduler_key TEXT NOT NULL,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    origin TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS knowledge_generalizations (
     generalization_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

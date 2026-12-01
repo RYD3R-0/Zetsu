@@ -183,8 +183,18 @@ A researcher can:
   credential hashes.
 - Run methodology/blind-spot research agents, apply outcome-driven methodology
   feedback, and budget model context by usefulness.
-- Plan Evidence retention and export hash-only manifests without deleting raw
-  Evidence.
+- Plan Evidence retention, mark records eligible, and enforce deletion only after
+  explicit confirmation; export hash-only manifests.
+- Rotate Evidence encryption keys with atomic per-artifact re-encryption and
+  create passphrase-encrypted backups with integrity-verified restore.
+- Acquire durable SQLite leases for event consumers and Agent tasks, preventing
+  concurrent cross-process duplicate processing; leases expire for recovery.
+- Enforce persistent time-window rate limits that survive scheduler restarts.
+- Create versioned, SHA-256-integrity-checked checkpoints containing task,
+  investigation, and hypothesis review plans.
+- Request authorization from a separate local Unix-socket broker process that
+  returns Ed25519-signed, operation-bound permits without exposing its private
+  key; no network listener is opened.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

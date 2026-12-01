@@ -127,7 +127,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(len(evidence), 1)
         for record in evidence:
             stored = (self.root / "evidence" / str(record["artifact_path"])).read_bytes()
-            self.assertTrue(stored.startswith(b"ZETSENC1"))
+            self.assertTrue(stored.startswith(b"ZETSENC"))
 
         dashboard = self.system["dashboard"].summary(self.engagement.engagement_id)
         self.assertGreater(dashboard["counts"]["findings"], 0)
@@ -451,6 +451,21 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertFalse(restore["replay_permitted"])
         with self.assertRaises(KeyError):
             service.restore("missing-checkpoint")
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE checkpoints SET state_json = ? WHERE checkpoint_id = ?",
+                ('{"checkpoint_version": 2, "integrity_sha256": "bad"}', checkpoint.checkpoint_id),
+            )
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            service.inspect(checkpoint.checkpoint_id)
+        legacy = service.create(self.engagement.engagement_id)
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE checkpoints SET state_json = ? WHERE checkpoint_id = ?",
+                ('{"checkpoint_version": 1}', legacy.checkpoint_id),
+            )
+        with self.assertRaisesRegex(ValueError, "Unsupported or legacy"):
+            service.inspect(legacy.checkpoint_id)
 
         self.store.record_execution(
             operation_id="interrupted",
@@ -600,6 +615,279 @@ class FullMockIntegrationTests(unittest.TestCase):
                 expected_status=ExecutionStatus.PREPARED,
                 new_status=ExecutionStatus.COMPLETED,
             )
+
+    def test_local_broker_process_signed_permits_and_ipc_hardening(self) -> None:
+        import stat
+
+        from research_core.broker_client import BrokerClient, BrokerUnavailable, SignedPermit
+
+        client = BrokerClient(self.store.database_path)
+        client.start()
+        try:
+            permit = client.authorize(self._intent(), operation_id="broker-op-1")
+            permit.verify(self._intent(), operation_id="broker-op-1")
+            self.assertEqual(
+                permit.payload["engagement_id"], self.engagement.engagement_id
+            )
+            self.assertEqual(
+                permit.payload["fingerprint"],
+                __import__(
+                    "research_core.authority", fromlist=["operation_fingerprint"]
+                ).operation_fingerprint(self._intent()),
+            )
+            self.assertTrue(client.socket_path.exists())
+            self.assertTrue(stat.S_ISSOCK(client.socket_path.stat().st_mode))
+            self.assertEqual(client.socket_path.stat().st_mode & 0o777, 0o600)
+
+            with self.assertRaises(PermissionError):
+                permit.verify(self._intent(), operation_id="broker-op-other")
+            tampered = SignedPermit(
+                payload={**permit.payload, "fingerprint": "tampered"},
+                signature=permit.signature,
+                public_key=permit.public_key,
+            )
+            with self.assertRaises(PermissionError):
+                tampered.verify(self._intent(), operation_id="broker-op-1")
+
+            with self.assertRaises(PermissionError):
+                client.authorize(
+                    self._intent(url="https://real-target.example/api"),
+                    operation_id="broker-op-denied",
+                )
+            with self.assertRaises(PermissionError):
+                client.authorize(
+                    self._intent(
+                        method="POST",
+                        operation_class=OperationClass.STATE_CHANGING,
+                    ),
+                    operation_id="broker-op-approval",
+                )
+        finally:
+            client.stop()
+        with self.assertRaises(BrokerUnavailable):
+            client.authorize(self._intent(), operation_id="broker-op-stopped")
+
+        restarted = BrokerClient(self.store.database_path)
+        restarted.start()
+        try:
+            restarted.authorize(self._intent(), operation_id="broker-op-restart")
+        finally:
+            restarted.stop()
+
+    def test_evidence_key_rotation_and_encrypted_backup_restore(self) -> None:
+        from research_core.evidence_backup import EvidenceBackup
+        from research_core.evidence_crypto import (
+            EncryptedEvidenceStore,
+            EvidenceKeyManager,
+        )
+
+        result = self.system["execution"].execute(self._intent())
+        original = self.system["evidence"].read_verified(result.evidence_id)
+        rotation = self.system["evidence"].rotate_keys(self.engagement.engagement_id)
+        self.assertGreaterEqual(rotation["rotated"], 1)
+        self.assertEqual(rotation["target_version"], 2)
+        self.assertEqual(
+            self.system["evidence"].read_verified(result.evidence_id), original
+        )
+        record = self.store.get_evidence(result.evidence_id)
+        artifact = self.root / "evidence" / str(record["artifact_path"])
+        stored = artifact.read_bytes()
+        self.assertEqual(stored[:8], b"ZETSENC2")
+        self.assertEqual(int.from_bytes(stored[8:10], "big"), 2)
+        key_path = self.root / "keys" / "evidence.key.v2"
+        self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
+
+        backup = self.system["evidence_backup"].backup(
+            self.engagement.engagement_id,
+            self.root / "backup.zetsu",
+            passphrase="integration-backup-passphrase",
+        )
+        self.assertEqual(backup["entries"], 1)
+        corrupt = self.root / "backup-corrupt.zetsu"
+        blob = bytearray((self.root / "backup.zetsu").read_bytes())
+        blob[-1] ^= 0xFF
+        corrupt.write_bytes(bytes(blob))
+        with self.assertRaisesRegex(ValueError, "decryption"):
+            self.system["evidence_backup"].restore(
+                corrupt,
+                passphrase="integration-backup-passphrase",
+                target_engagement_id=self.engagement.engagement_id,
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "restore-target",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test", source_reference="fixture"
+                    )
+                ],
+            )
+            restored_store = EncryptedEvidenceStore(
+                Path(directory) / "evidence",
+                store,
+                EvidenceKeyManager(Path(directory) / "keys"),
+            )
+            restored = EvidenceBackup(store, restored_store).restore(
+                self.root / "backup.zetsu",
+                passphrase="integration-backup-passphrase",
+                target_engagement_id=engagement.engagement_id,
+            )
+            self.assertTrue(restored["integrity_verified"])
+            self.assertEqual(restored["restored"], 1)
+            self.assertEqual(
+                restored_store.read_verified(restored["evidence_ids"][0]),
+                original,
+            )
+
+    def test_retention_deletion_requires_marking_and_confirmation(self) -> None:
+        result = self.system["execution"].execute(self._intent())
+        lifecycle = self.system["evidence_lifecycle"]
+        lifecycle.set_state(
+            result.evidence_id,
+            state="RETENTION_ELIGIBLE",
+            rationale="Retention integration test.",
+        )
+        pending = lifecycle.enforce_retention(
+            self.engagement.engagement_id, older_than_days=0
+        )
+        self.assertTrue(pending["requires_confirmation"])
+        self.assertFalse(pending["deletion_performed"])
+        self.assertIn(b"mock-access-control", self.system["evidence"].read_verified(result.evidence_id))
+
+        enforced = lifecycle.enforce_retention(
+            self.engagement.engagement_id, older_than_days=0, confirm=True
+        )
+        self.assertTrue(enforced["deletion_performed"])
+        self.assertEqual(enforced["deleted_count"], 1)
+        self.assertEqual(
+            self.store.get_evidence_lifecycle(result.evidence_id)["state"],
+            "DELETED",
+        )
+        with self.assertRaises(FileNotFoundError):
+            self.system["evidence"].read_verified(result.evidence_id)
+
+    def test_cross_instance_event_and_task_leases(self) -> None:
+        import threading
+
+        from research_core.agent_runtime import AgentRuntime
+        from research_core.events import EventDispatcher
+
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        first = EventDispatcher(
+            self.store, owner_id="consumer-a", lease_ttl_seconds=30
+        )
+        second = EventDispatcher(
+            self.store, owner_id="consumer-b", lease_ttl_seconds=30
+        )
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow_handler(payload):
+            started.set()
+            release.wait(2)
+
+        first.subscribe("RECON_COMPLETED", slow_handler)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            running = pool.submit(
+                first.dispatch,
+                self.engagement.engagement_id,
+                consumer_name="cross-process-consumer",
+            )
+            self.assertTrue(started.wait(2))
+            blocked = second.dispatch(
+                self.engagement.engagement_id,
+                consumer_name="cross-process-consumer",
+            )
+            self.assertFalse(blocked.lease_acquired)
+            self.assertEqual(blocked.handled, 0)
+            self.assertEqual(blocked.stop_reason, "CONSUMER_LEASE_HELD")
+            release.set()
+            completed = running.result()
+        self.assertTrue(completed.lease_acquired)
+        self.assertGreater(completed.consumed, 0)
+
+        self.assertTrue(
+            self.store.acquire_event_consumer_lease(
+                "expiring-consumer",
+                self.engagement.engagement_id,
+                owner_id="owner-a",
+                ttl_seconds=0.1,
+            )
+        )
+        time.sleep(0.15)
+        self.assertTrue(
+            self.store.acquire_event_consumer_lease(
+                "expiring-consumer",
+                self.engagement.engagement_id,
+                owner_id="owner-b",
+                ttl_seconds=5,
+            )
+        )
+
+        manager = self.system["agents"]
+        task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="lease-test",
+            task_input={},
+        )
+        runtime_a = AgentRuntime(self.store, owner_id="task-a", lease_ttl_seconds=30)
+        runtime_b = AgentRuntime(self.store, owner_id="task-b", lease_ttl_seconds=30)
+        task_started = threading.Event()
+        task_release = threading.Event()
+
+        def handler(payload):
+            task_started.set()
+            task_release.wait(2)
+            return {"done": True}
+
+        runtime_a.register("lease-test", handler)
+        runtime_b.register("lease-test", handler)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            running = pool.submit(runtime_a.run_task, str(task["task_id"]))
+            self.assertTrue(task_started.wait(2))
+            with self.assertRaisesRegex(ValueError, "leased"):
+                runtime_b.run_task(str(task["task_id"]))
+            task_release.set()
+            completed_task = running.result()
+        self.assertEqual(completed_task.state, "COMPLETED")
+
+    def test_persistent_scheduler_rate_limits_survive_instances(self) -> None:
+        from research_core.scheduler import ExecutionScheduler, ScheduledOperation
+
+        first = ExecutionScheduler(
+            self.system["execution"],
+            max_operations=5,
+            max_per_origin=5,
+            max_per_window=2,
+            window_seconds=60,
+            persistent_rate_limit=True,
+            scheduler_key="persistent-rate",
+        )
+        initial = first.run_queue(
+            self.engagement.engagement_id,
+            [ScheduledOperation(self._intent()) for _ in range(2)],
+        )
+        self.assertEqual(len(initial.executed), 2)
+
+        second = ExecutionScheduler(
+            self.system["execution"],
+            max_operations=5,
+            max_per_origin=5,
+            max_per_window=2,
+            window_seconds=60,
+            persistent_rate_limit=True,
+            scheduler_key="persistent-rate",
+        )
+        blocked = second.run_queue(
+            self.engagement.engagement_id,
+            [ScheduledOperation(self._intent())],
+        )
+        self.assertEqual(len(blocked.executed), 0)
+        self.assertEqual(blocked.skipped, 1)
+        self.assertIn("Time-window", blocked.stop_reason or "")
 
     def test_concurrent_approval_consumption_has_one_effect(self) -> None:
         intent = self._intent(

@@ -11,6 +11,7 @@ from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
 from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
+from research_core.evidence_backup import EvidenceBackup
 from research_core.evidence_lifecycle import EvidenceLifecycle
 from research_core.evidence_manifest import EvidenceManifest
 from research_core.events import EventDispatcher
@@ -182,6 +183,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
         "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),
+        "evidence_backup": EvidenceBackup(store, evidence_store),
         "principals": principals,
         "evidence_access": evidence_access,
         "identity_authority": identity_authority,

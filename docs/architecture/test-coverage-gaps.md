@@ -2,7 +2,7 @@
 
 The matrix contains **263** audited decisions. **3** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
-Full Mock Integration & Testing added **19** integration, adversarial, failure-injection, and concurrency tests in `tests/test_full_mock_integration.py`. The full suite is **130 tests, all passing**. Two confirmed high-severity local defects were fixed with regression coverage; see `docs/testing/full-mock-integration-test-report.md` and `docs/testing/defect-registry.md`.
+Full Mock Integration & Testing added **19** integration, adversarial, failure-injection, and concurrency tests in `tests/test_full_mock_integration.py`. The Fix & Harden phase added **5** more hardening tests. The full suite is **135 tests, all passing**. Two confirmed high-severity local defects were fixed with regression coverage; see `docs/testing/full-mock-integration-test-report.md`, `docs/testing/defect-registry.md`, and `docs/security/hardening-report.md`.
 
 ## Requirements with no behavioral test evidence
 

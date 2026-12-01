@@ -57,6 +57,15 @@
   same durable consumer offset can still duplicate delivery; a database lease or
   single-consumer process is required for multi-process deployment.
 
+## Fix & Harden follow-up validation
+
+The two confirmed defects were re-tested in the Fix & Harden phase with the new
+cross-process leases and signed-permit broker tests. No regression was found.
+Additional hardening changes (event/task leases, persistent rate windows,
+versioned checkpoints, key rotation, encrypted backup/restore, confirmed
+retention deletion, explicit missing-artifact auditing) are documented in
+`docs/security/hardening-report.md`.
+
 ## Non-defect limitations observed
 
 These are documented limitations, not confirmed implementation defects:

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **130 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **135 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -165,9 +165,15 @@ Test modules:
   approvals, and stale capability.
 - `tests/test_operations.py`: scheduler, recovery, agents/models, dashboard,
   outcomes, mock runtime families, hypothesis reopening, and full CLI demo.
-- `tests/test_full_mock_integration.py`: 19 end-to-end, adversarial,
-  failure-injection, and concurrency tests; two confirmed defects fixed with
-  regression coverage. See `docs/testing/full-mock-integration-test-report.md`.
+- `tests/test_full_mock_integration.py`: 24 end-to-end, adversarial,
+  failure-injection, hardening, and concurrency tests; two confirmed defects
+  fixed with regression coverage. See
+  `docs/testing/full-mock-integration-test-report.md` and
+  `docs/security/hardening-report.md`.
+- Fix & Harden additions: local Unix-socket authorization broker with signed
+  Ed25519 permits; SQLite event/task leases; persistent rate windows; versioned
+  checkpoint integrity; AES-GCM key rotation; encrypted backup/restore;
+  confirmed retention deletion; explicit missing-artifact auditing.
 
 ## Partially implemented
 

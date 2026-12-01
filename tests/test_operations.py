@@ -888,7 +888,7 @@ class OperationsLayerTests(unittest.TestCase):
         record = self.store.get_evidence(result.evidence_id)
         artifact = self.root / "evidence" / str(record["artifact_path"])
         stored = artifact.read_bytes()
-        self.assertTrue(stored.startswith(b"ZETSENC1"))
+        self.assertTrue(stored.startswith(b"ZETSENC"))
         self.assertNotIn(b"mock-access-control", stored)
         plaintext = self.system["evidence"].read_verified(result.evidence_id)
         self.assertIn(b"mock-access-control", plaintext)

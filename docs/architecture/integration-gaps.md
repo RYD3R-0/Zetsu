@@ -7,18 +7,18 @@ requirement; it identifies the remaining integration and contract gaps.
 | Gap | Components involved | Current state | Remaining gap |
 |---|---|---|---|
 | Main pipeline still procedural | `orchestrator.py`, `task_orchestrator.py`, `events.py` | Direct mock pipeline plus dependency-aware task execution and durable event dispatch | `full-demo` does not drive every stage through the task/event control plane |
-| Application-level execution boundary | `execution.py`, `dispatch.py`, `authority.py`, `sandbox.py`, `egress.py` | Dispatch grants, process sandbox, and Egress Broker permits | Kernel/network-namespace isolation unavailable; broker is in-process |
+| Application-level execution boundary | `execution.py`, `dispatch.py`, `authority.py`, `sandbox.py`, `egress.py`, `broker_process.py` | Dispatch grants, process sandbox, Egress permits, and a local Unix-socket broker with signed permits | The broker is tested but not yet the mandatory default dispatch path; kernel isolation unavailable |
 | Live Browser/DNS/redirect handling | `crawler.py`, `browser.py`, `discovery.py`, `recon_planner.py` | Bounded mock crawling, fixture capture, static resolution | No live browser, DNS, redirect, or transport differential behavior |
 | Independent reasoning is local | `providers.py`, `review_agent.py`, `verification.py`, `feature_review.py` | Provider contract, local deterministic adapter, fallback, telemetry, review provenance | No external model provider or genuine independent reasoning |
 | Recon-to-Hunting handoff | `recon.py`, `recon_planner.py`, `orchestrator.py` | Record-level handoff, plan, coverage, readiness | No single structured handoff object with calibrated confidence and recommendations |
 | Public report research | `report_library.py`, `reporting.py` | Local Report Intelligence Library and reference sections | No public bug-bounty report ingestion or quality calibration corpus |
 | Live researcher interface | `dashboard.py`, `cli.py`, `identity.py` | Static HTML/CLI, signed local approver identity | No live dashboard, approval-center UI, notifications, or external SSO |
-| Checkpoint restoration | `checkpoint.py`, `recovery.py` | Metadata checkpoints and recovery marking | No full state restoration or replay-safe resume |
+| Checkpoint restoration | `checkpoint.py`, `recovery.py` | Versioned, integrity-checked checkpoints with task/investigation/hypothesis review plans | No live-state restoration or replay-safe resume |
 | In-flight cancellation | `execution.py`, `scheduler.py`, `agent_runtime.py` | Pre-dispatch cancellation and stop checks | No cooperative cancellation during a running effect |
-| Evidence key lifecycle | `evidence_crypto.py`, `evidence_lifecycle.py`, `access_control.py` | AES-256-GCM, owner-only key, principal gate, retention metadata | No key rotation, backup, deletion execution, or dedicated viewer UI |
+| Evidence key lifecycle | `evidence_crypto.py`, `evidence_backup.py`, `evidence_lifecycle.py`, `access_control.py` | AES-256-GCM, versioned rotation, encrypted backup/restore, principal gate, confirmed retention deletion | No key removal/escrow, hardware key store, or dedicated viewer UI |
 | Sensitive-data flow correlation | `sensitive_data.py` | Pattern observation producing redacted Leads | No full flow/third-party destination correlation |
 | External intelligence and MCP | none | Mock-Only fixtures only | `D06` and `RA21` are blocked by the environment boundary |
-| Concurrency breadth | `task_orchestrator.py`, `scheduler.py` | Bounded task parallelism and serialized scheduling | No multi-engagement or live-transport concurrency isolation |
+| Concurrency breadth | `task_orchestrator.py`, `scheduler.py`, `events.py`, `agent_runtime.py` | Bounded task parallelism, serialized scheduling, SQLite event/task leases, persistent rate windows | No multi-engagement live-transport isolation; crashed RUNNING tasks need review |
 | Model-driven orchestration | `research_agents.py`, `orchestrator.py` | Methodology/blind-spot agents and context budgeting | Agents do not yet autonomously reprioritize the main pipeline |
 
 ## Integration conclusion

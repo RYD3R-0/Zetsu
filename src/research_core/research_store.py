@@ -1464,6 +1464,15 @@ class ResearchStoreMixin:
             )
         return self.get_agent_task(task_id)  # type: ignore[return-value]
 
+    def list_agent_tasks(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM agent_tasks WHERE engagement_id = ? "
+                "ORDER BY created_at, task_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def get_agent_task(self, task_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
             row = connection.execute(
@@ -2329,6 +2338,131 @@ class ResearchStoreMixin:
                 (consumer_name, engagement_id),
             ).fetchone()
         return int(row["last_rowid"]) if row is not None else 0
+
+    def acquire_event_consumer_lease(
+        self,
+        consumer_name: str,
+        engagement_id: str,
+        *,
+        owner_id: str,
+        ttl_seconds: float,
+    ) -> bool:
+        if ttl_seconds <= 0:
+            raise ValueError("Lease TTL must be positive")
+        now = datetime.now(timezone.utc)
+        lease_until = (now + timedelta(seconds=ttl_seconds)).isoformat()
+        with self._connect(immediate=True) as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Lease Engagement does not exist")
+            row = connection.execute(
+                "SELECT owner_id, lease_until FROM event_consumer_leases "
+                "WHERE consumer_name = ? AND engagement_id = ?",
+                (consumer_name, engagement_id),
+            ).fetchone()
+            if row is not None and row["owner_id"] != owner_id:
+                current_until = datetime.fromisoformat(str(row["lease_until"]))
+                if current_until > now:
+                    return False
+            connection.execute(
+                """
+                INSERT INTO event_consumer_leases
+                    (consumer_name, engagement_id, owner_id, lease_until)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(consumer_name, engagement_id) DO UPDATE SET
+                    owner_id = excluded.owner_id,
+                    lease_until = excluded.lease_until
+                """,
+                (consumer_name, engagement_id, owner_id, lease_until),
+            )
+        return True
+
+    def release_event_consumer_lease(
+        self, consumer_name: str, engagement_id: str, *, owner_id: str
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM event_consumer_leases "
+                "WHERE consumer_name = ? AND engagement_id = ? AND owner_id = ?",
+                (consumer_name, engagement_id, owner_id),
+            )
+
+    def acquire_task_lease(
+        self, task_id: str, *, owner_id: str, ttl_seconds: float
+    ) -> bool:
+        if ttl_seconds <= 0:
+            raise ValueError("Lease TTL must be positive")
+        now = datetime.now(timezone.utc)
+        lease_until = (now + timedelta(seconds=ttl_seconds)).isoformat()
+        with self._connect(immediate=True) as connection:
+            if self.get_agent_task(task_id) is None:
+                raise KeyError("Agent task does not exist")
+            row = connection.execute(
+                "SELECT owner_id, lease_until FROM task_leases WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is not None and row["owner_id"] != owner_id:
+                current_until = datetime.fromisoformat(str(row["lease_until"]))
+                if current_until > now:
+                    return False
+            connection.execute(
+                """
+                INSERT INTO task_leases (task_id, owner_id, lease_until)
+                VALUES (?, ?, ?)
+                ON CONFLICT(task_id) DO UPDATE SET
+                    owner_id = excluded.owner_id,
+                    lease_until = excluded.lease_until
+                """,
+                (task_id, owner_id, lease_until),
+            )
+        return True
+
+    def release_task_lease(self, task_id: str, *, owner_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM task_leases WHERE task_id = ? AND owner_id = ?",
+                (task_id, owner_id),
+            )
+
+    def record_scheduler_rate_event(
+        self,
+        *,
+        scheduler_key: str,
+        engagement_id: str,
+        origin: str,
+    ) -> None:
+        event_id = _id()
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT INTO scheduler_rate_events "
+                "(event_id, scheduler_key, engagement_id, origin, occurred_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (event_id, scheduler_key, engagement_id, origin, _now()),
+            )
+
+    def count_scheduler_rate_events(
+        self,
+        *,
+        scheduler_key: str,
+        engagement_id: str,
+        origin: str,
+        since: str,
+    ) -> int:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS count FROM scheduler_rate_events "
+                "WHERE scheduler_key = ? AND engagement_id = ? AND origin = ? "
+                "AND occurred_at >= ?",
+                (scheduler_key, engagement_id, origin, since),
+            ).fetchone()
+        return int(row["count"])
+
+    def prune_scheduler_rate_events(self, *, older_than: str) -> int:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM scheduler_rate_events WHERE occurred_at < ?",
+                (older_than,),
+            )
+        return int(cursor.rowcount)
 
     def set_consumer_offset(
         self, consumer_name: str, engagement_id: str, last_rowid: int

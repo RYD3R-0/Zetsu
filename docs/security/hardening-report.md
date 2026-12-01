@@ -1,0 +1,131 @@
+# Security Hardening Report
+
+Scope: Fix & Harden phase after Full Mock Integration & Testing.
+Phase boundary: strictly Mock-Only. No live targets, external network clients,
+DNS, real accounts, or report submission were added.
+
+## WP-01 — Execution security and process boundaries
+
+### Implemented
+
+- **Local authorization broker process** (`src/research_core/broker_process.py`,
+  `broker_client.py`):
+  - Separate local process over a Unix domain socket only (`AF_UNIX`), mode
+    `0600`, with an owner-only IPC token file.
+  - No TCP/network listener.
+  - Broker owns the Ed25519 private key; clients receive signed permits and the
+    public key only.
+  - Broker re-runs the Policy Engine itself, rejects non-ALLOW decisions and
+    non-reserved mock destinations, and binds each permit to operation id,
+    intent fingerprint, Engagement, policy version/snapshot, expiry, and a
+    unique permit id.
+  - Client verifies the signature, operation id, Engagement, fingerprint, and
+    expiry before use.
+- **Egress permit intent binding** (`src/research_core/egress.py`): permits now
+  carry the exact operation fingerprint and reject altered/other intents.
+- **Dispatch grants** (`src/research_core/dispatch.py`): direct runtime calls
+  without a grant are rejected.
+- **Sandbox** (`src/research_core/sandbox.py`): resource-limited subprocess,
+  scrubbed environment, origin/method allowlists, best-effort network namespace.
+
+### Limitations
+
+- The broker process is available and tested but the default in-process
+  `ExecutionEngine` still uses the local authority/egress path; the broker is not
+  yet the mandatory dispatch path for every runtime.
+- Kernel network-namespace creation returns `EPERM` in this environment. The
+  sandbox reports `network_namespace_isolated: false`; no kernel isolation is
+  claimed.
+- Application-level controls remain bypassable by arbitrary same-process Python.
+
+## WP-02 — Multi-process event and task reliability
+
+### Implemented
+
+- `event_consumer_leases` table plus atomic acquire/release methods.
+- `EventDispatcher` now acquires a durable per-consumer lease and rejects
+  concurrent ownership with `CONSUMER_LEASE_HELD`; lease expiry enables crash
+  recovery.
+- `task_leases` table plus atomic task claim/release in `AgentRuntime`.
+- Per-consumer in-process lock remains as a fast local guard.
+- Regression tests cover cross-instance event/task contention and lease expiry.
+
+### Delivery semantics
+
+Events are **at-least-once** across process crashes: a handler can run and the
+process can crash before the offset commits, so handlers must be idempotent.
+Within a live lease, concurrent consumers are excluded. Task execution is
+at-most-one concurrent worker per lease; a crashed `RUNNING` task requires
+recovery review rather than silent replay.
+
+## WP-03 — Orchestration control plane
+
+Not completed in this pass. `full-demo` still uses the procedural
+`MockOrchestrator` path, while task/event orchestration is a separate integrated
+service. This remains the largest architectural integration gap and must not be
+represented as closed.
+
+## WP-04 — Recovery and scheduler hardening
+
+### Implemented
+
+- Versioned checkpoints (`checkpoint_version = 2`) with SHA-256 integrity,
+  Engagement binding, task/investigation/hypothesis snapshots, and a validated
+  restore plan.
+- Checkpoint tamper and legacy/unsupported-version detection.
+- Persistent time-window rate limits in SQLite (`scheduler_rate_events`) that
+  survive scheduler instances/process restarts.
+- Existing idempotency, pre-dispatch cancellation, recovery marking, and
+  serialized scheduling retained.
+
+### Limitations
+
+- Checkpoint restore remains metadata-only; it does not write live state.
+- In-flight cancellation is still refused.
+- Crashed `RUNNING` tasks with an expired lease are not auto-retried.
+
+## WP-05 — Evidence security lifecycle
+
+### Implemented
+
+- Versioned AES-256-GCM artifacts (`ZETSENC2` + key version), with legacy
+  `ZETSENC1` read compatibility.
+- `rotate_keys()` re-encrypts each artifact atomically via temp-file +
+  `os.replace`; interrupted rotation leaves a mixed but readable key-version
+  set.
+- Owner-only versioned key files (`evidence.key`, `evidence.key.vN`).
+- Encrypted passphrase-protected Evidence backup/restore (`ZETSBK1`) with
+  PBKDF2-HMAC-SHA256 and per-entry SHA-256 verification.
+- Retention enforcement after explicit `RETENTION_ELIGIBLE` marking and
+  confirmation; deleted artifacts are audited and reads raise a missing-artifact
+  error.
+- Missing Evidence artifacts now produce an explicit access-audit outcome and
+  `FileNotFoundError` rather than being reported as a decryption failure.
+
+### Limitations
+
+- Key removal after rotation and hardware-backed key storage are not implemented.
+- Backups are local files; no remote escrow.
+- Retention deletion leaves the Evidence metadata row and hash for audit.
+
+## WP-06 — Remaining hardening
+
+- Cross-Engagement leases, Evidence, sessions, events, and tasks remain scoped.
+- Added tests for concurrent approvals, idempotency, cross-instance leases,
+  broker IPC permissions, forged permits, key rotation, backup corruption,
+  retention deletion, and checkpoint tampering.
+- Live UI/SSO, external providers, and external MCP remain out of scope.
+
+## Test evidence
+
+- Full suite: **135 tests, all passing**.
+- New hardening tests in `tests/test_full_mock_integration.py`:
+  - `test_local_broker_process_signed_permits_and_ipc_hardening`
+  - `test_cross_instance_event_and_task_leases`
+  - `test_persistent_scheduler_rate_limits_survive_instances`
+  - `test_evidence_key_rotation_and_encrypted_backup_restore`
+  - `test_retention_deletion_requires_marking_and_confirmation`
+  - extended `test_checkpoint_recovery_and_idempotency_limits`
+- Static Mock-Only check: no HTTP/DNS/aiohttp clients. The only `socket` import is
+  the local `AF_UNIX` broker IPC in `broker_process.py`; no `AF_INET` listener
+  exists.

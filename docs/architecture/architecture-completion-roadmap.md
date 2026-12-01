@@ -101,6 +101,10 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Approved Program ROE required headers are enforced by the policy engine.
 - Recon analysis now parses captured mock traffic deterministically and
   catalogs normalized endpoint templates while retaining original records.
+- Fix & Harden pass implemented local broker-process signed permits, SQLite
+  event/task leases, persistent rate windows, versioned checkpoint integrity,
+  Evidence key rotation, encrypted backup/restore, and confirmed retention
+  deletion. `full-demo` orchestration control-plane integration remains open.
 - Full Mock Integration & Testing pass completed: 19 scenario/adversarial tests
   added; two high-severity local defects found and fixed (egress permit intent
   binding, concurrent event dispatch duplication).

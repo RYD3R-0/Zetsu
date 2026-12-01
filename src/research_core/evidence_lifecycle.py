@@ -12,7 +12,7 @@ from pathlib import Path
 from research_core.evidence_manifest import EvidenceManifest
 from research_core.store import EvidenceStore, Store
 
-_ALLOWED_STATES = {"ACTIVE", "RETENTION_ELIGIBLE", "HELD", "EXPORTED"}
+_ALLOWED_STATES = {"ACTIVE", "RETENTION_ELIGIBLE", "HELD", "EXPORTED", "DELETED"}
 
 
 class EvidenceLifecycle:
@@ -91,6 +91,55 @@ class EvidenceLifecycle:
             rationale=rationale,
         )
         return self.store.get_evidence_lifecycle(evidence_id)  # type: ignore[return-value]
+
+    def enforce_retention(
+        self,
+        engagement_id: str,
+        *,
+        older_than_days: int,
+        confirm: bool = False,
+    ) -> dict[str, object]:
+        plan = self.plan_retention(
+            engagement_id, older_than_days=older_than_days
+        )
+        eligible = [
+            item
+            for item in plan["eligible"]
+            if item["current_state"] == "RETENTION_ELIGIBLE"
+        ]
+        if not confirm:
+            return {
+                "engagement_id": engagement_id,
+                "requires_confirmation": True,
+                "deletion_performed": False,
+                "eligible": eligible,
+            }
+        deleted: list[str] = []
+        for item in eligible:
+            evidence = self.store.get_evidence(str(item["evidence_id"]))
+            if evidence is None:
+                continue
+            relative = Path(str(evidence["artifact_path"]))
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError("Unsafe evidence artifact reference")
+            artifact = (self.evidence_store.root / relative).resolve()
+            if self.evidence_store.root not in artifact.parents:
+                raise ValueError("Evidence artifact escaped its storage root")
+            artifact.unlink(missing_ok=True)
+            self.store.set_evidence_lifecycle(
+                str(item["evidence_id"]),
+                engagement_id=engagement_id,
+                state="DELETED",
+                rationale="Retention enforcement after explicit confirmation.",
+            )
+            deleted.append(str(item["evidence_id"]))
+        return {
+            "engagement_id": engagement_id,
+            "requires_confirmation": False,
+            "deletion_performed": True,
+            "deleted": deleted,
+            "deleted_count": len(deleted),
+        }
 
     def export_package(
         self,
