@@ -148,6 +148,14 @@ A researcher can:
 - Reject direct runtime invocation unless an authority dispatch grant is active.
 - Execute allowlisted mock operations in a separate, resource-limited local
   process with a scrubbed environment and best-effort network-namespace denial.
+- Enforce time-windowed scheduler limits and serialize scheduler runs.
+- Capture deterministic mock WebSocket/SSE stream events alongside traffic.
+- Dispatch structured events through durable consumer offsets.
+- Run local deterministic model adapters through a provider-agnostic gateway
+  with context allowlisting, fallback, and token/cost telemetry.
+- Record independent-review provenance for verification and critic stages.
+- Search a local Report Intelligence Library and include matching reference
+  research in report drafts.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
@@ -440,16 +448,16 @@ register here. A row never implies more than its evidence supports.
 | VE05 | Chain verification | PARTIALLY_IMPLEMENTED | `verification.py` ChainVerificationService; ordered Evidence checks | No independent model review of chain semantics |
 | VE06 | Outcome classification | PARTIALLY_IMPLEMENTED | Persisted outcomes |
 | CE01–CE04 | Critic authority/records | PARTIALLY_IMPLEMENTED | Persisted review; no independent Agent |
-| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration, task dependencies, structured events | No full event bus/concurrency |
+| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration, task dependencies, structured events, durable dispatcher offsets | No concurrent consumers |
 | LS01–LS06 | Learning system | PARTIALLY_IMPLEMENTED | Four-layer records; versioning/rollback/contradictions; TF-IDF retrieval |
 | ROI01–ROI07 | Report outcome intelligence | PARTIALLY_IMPLEMENTED | Outcomes, categories, pattern counts; no broad analytics |
 | DA01–DA06 | Unified data | PARTIALLY_IMPLEMENTED | Tables, foreign keys, audit, graph/search; no full graph query |
-| RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/idempotency/cancellation/checkpoint metadata; no replay restore |
-| AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task records/Agent runtime; no model calls |
+| RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/idempotency/cancellation/serialized scheduler/checkpoint metadata; no replay restore |
+| AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task runtime/provider gateway/telemetry/fallback/local deterministic adapter; no external provider |
 | UI01–UI06 | Researcher interface | PARTIALLY_IMPLEMENTED | CLI/static HTML; no live dashboard/auth |
 | EL01–EL06 | Engagement lifecycle | PARTIALLY_IMPLEMENTED | State transitions/orchestration; no full event lifecycle |
 | STF01–STF03 | Strict target focus | PARTIALLY_IMPLEMENTED | One active Engagement; awaiting state |
-| RWA01–RWA08 | Report writing | PARTIALLY_IMPLEMENTED | Draft/readiness; no reference library/submission |
+| RWA01–RWA08 | Report writing | PARTIALLY_IMPLEMENTED | Draft/readiness/local reference library; no public-report ingestion or submission |
 | RWA09 | Detailed design deferred | DEFERRED | No implementation assumption made |
 | GI01–GI12 | Global invariants | PARTIALLY_IMPLEMENTED | Applied to implemented paths; not all architecture paths exist |
 | Live execution | Production transition | BLOCKED | No live runtime; requires future isolation review |

@@ -98,6 +98,123 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertEqual(report.skipped, 1)
         self.assertIn("kill switch", report.stop_reason or "")
 
+    def test_pipeline_records_independent_review_provenance(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        invocations = self.store.list_model_invocations(
+            self.engagement.engagement_id
+        )
+        self.assertGreaterEqual(len(invocations), 2)
+        kinds = {item["task_type"] for item in invocations}
+        self.assertIn("verification", kinds)
+        self.assertIn("critic", kinds)
+        reviews = [
+            event
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+            if event["event_type"] == "INDEPENDENT_REVIEW_COMPLETED"
+        ]
+        self.assertGreaterEqual(len(reviews), 2)
+        payload = json.loads(str(reviews[0]["payload_json"]))
+        self.assertIn("content_sha256", payload)
+        self.assertEqual(payload["provider"], "local-deterministic")
+
+    def test_model_gateway_records_telemetry_and_uses_fallback(self) -> None:
+        from research_core.providers import ModelGateway
+
+        class FailingProvider:
+            name = "failing-local"
+
+            def complete(self, request):
+                raise RuntimeError("synthetic provider failure")
+
+        gateway = self.system["model_gateway"]
+        response = gateway.complete(
+            self.engagement.engagement_id,
+            task_type="critic",
+            prompt="Challenge the evidence claim.",
+            context={
+                "evidence_summary": "mock evidence summary",
+                "authorization_header": "must-not-be-forwarded",
+            },
+        )
+        self.assertIn("Deterministic local analysis", response.content)
+        telemetry = gateway.telemetry(self.engagement.engagement_id)
+        self.assertEqual(telemetry["invocations"], 1)
+        self.assertEqual(telemetry["failures"], 0)
+        self.assertEqual(telemetry["cost_usd"], 0.0)
+
+        fallback_gateway = ModelGateway(
+            self.store,
+            providers=[FailingProvider(), gateway.providers[0]],
+        )
+        fallback = fallback_gateway.complete(
+            self.engagement.engagement_id,
+            task_type="verification",
+            prompt="Review this verification claim.",
+        )
+        self.assertEqual(fallback.provider, "local-deterministic")
+        fallback_telemetry = fallback_gateway.telemetry(
+            self.engagement.engagement_id
+        )
+        self.assertEqual(fallback_telemetry["failures"], 1)
+        self.assertEqual(fallback_telemetry["fallbacks"], 1)
+
+    def test_event_dispatcher_advances_durable_offset(self) -> None:
+        dispatcher = self.system["events_dispatcher"]
+        seen: list[dict[str, object]] = []
+        dispatcher.subscribe("RECON_COMPLETED", seen.append)
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        first = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="orchestration-test"
+        )
+        self.assertGreater(first.consumed, 0)
+        self.assertEqual(first.handled, 1)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("assets", seen[0])
+        second = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="orchestration-test"
+        )
+        self.assertEqual(second.consumed, 0)
+        self.assertEqual(second.last_rowid, first.last_rowid)
+
+    def test_event_dispatcher_stops_on_handler_failure(self) -> None:
+        dispatcher = self.system["events_dispatcher"]
+
+        def failing(payload: dict[str, object]) -> None:
+            raise RuntimeError("synthetic handler failure")
+
+        dispatcher.subscribe("RECON_COMPLETED", failing)
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="failing-consumer"
+        )
+        self.assertEqual(report.failures, 1)
+        self.assertIn("RuntimeError", report.stop_reason or "")
+        self.assertEqual(
+            self.store.get_consumer_offset(
+                "failing-consumer", self.engagement.engagement_id
+            ),
+            0,
+        )
+
+    def test_scheduler_enforces_time_window_limit(self) -> None:
+        scheduler = ExecutionScheduler(
+            self.system["execution"],
+            max_operations=5,
+            max_per_origin=5,
+            max_per_window=2,
+            window_seconds=60,
+        )
+        operations = [ScheduledOperation(self._intent()) for _ in range(3)]
+        report = scheduler.run_queue(self.engagement.engagement_id, operations)
+        self.assertEqual(len(report.executed), 2)
+        self.assertEqual(report.skipped, 1)
+        self.assertIn("Time-window operation limit", report.stop_reason or "")
+        scheduler._window.clear()
+        refreshed = scheduler.run_queue(
+            self.engagement.engagement_id, [ScheduledOperation(self._intent())]
+        )
+        self.assertEqual(len(refreshed.executed), 1)
+
     def test_recovery_marks_started_operations_without_replay(self) -> None:
         operation_id = "recovery-fixture"
         self.store.record_execution(
@@ -449,6 +566,36 @@ class OperationsLayerTests(unittest.TestCase):
         actions = [item["action"] for item in advice["actions"]]
         self.assertIn("START_FEATURE_INVESTIGATION", actions)
 
+    def test_report_library_ranks_and_feeds_draft_reference_research(self) -> None:
+        library = self.system["report_library"]
+        library.add_reference(
+            title="Cross-tenant object reference",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            summary="Compare the owning account with an alternate account.",
+            lessons="Show the baseline and the boundary-failing request side by side.",
+            source="local-methodology-fixture",
+            quality_score=0.9,
+        )
+        library.add_reference(
+            title="Unrelated extension note",
+            vulnerability_class="FILE_UPLOAD",
+            summary="File extension handling.",
+            lessons="Not relevant to this class.",
+            source="local-methodology-fixture",
+            quality_score=0.2,
+        )
+        references = library.search(
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            query="alternate account ownership",
+        )
+        self.assertEqual(references[0]["vulnerability_class"], "BROKEN_ACCESS_CONTROL")
+        self.assertGreater(references[0]["score"], 0.5)
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        report = self.system["reporting"].draft(str(finding["finding_id"]))
+        self.assertIn("Reference research", report["body_markdown"])
+        self.assertIn("Cross-tenant object reference", report["body_markdown"])
+
     def test_report_readiness_blocks_before_qualification(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
         finding = self.store.list_findings(self.engagement.engagement_id)[0]
@@ -613,8 +760,14 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertGreater(capture.event_count, 0)
         traffic = self.store.list_browser_traffic(capture.session_id)
         self.assertEqual(len(traffic), capture.event_count)
+        streams = self.store.list_browser_stream_events(capture.session_id)
+        self.assertEqual(len(streams), capture.stream_event_count)
+        self.assertEqual(len(streams), 5)
+        self.assertEqual({item["stream_kind"] for item in streams}, {"WEBSOCKET", "SSE"})
+        self.assertIn("CLOSE", {item["direction"] for item in streams})
         raw = self.system["evidence"].read_verified(capture.evidence_id)
         self.assertIn(b"session_id", raw)
+        self.assertIn(b"stream_events", raw)
 
     def test_agent_runtime_executes_registered_hypothesis_task(self) -> None:
         self.system["recon"].run(self.engagement.engagement_id)

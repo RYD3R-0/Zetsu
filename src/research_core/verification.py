@@ -6,9 +6,15 @@ from research_core.store import EvidenceStore, Store
 
 
 class VerificationEngine:
-    def __init__(self, store: Store, evidence_store: EvidenceStore):
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        review_agent: object | None = None,
+    ):
         self.store = store
         self.evidence_store = evidence_store
+        self.review_agent = review_agent
 
     def verify(
         self,
@@ -60,6 +66,22 @@ class VerificationEngine:
             self.store.set_finding_qualification(
                 finding_id,
                 FindingQualification.NOT_EXPLOITABLE.value,
+            )
+        if self.review_agent is not None:
+            self.review_agent.review(
+                engagement_id=str(finding["engagement_id"]),
+                finding_id=finding_id,
+                review_kind="VERIFICATION",
+                prompt=(
+                    "Review a verification decision for "
+                    f"{finding['vulnerability_class']}. Deterministic outcome: "
+                    f"{outcome.value}. Challenge whether the evidence proves impact."
+                ),
+                context={
+                    "finding_summary": f"{finding['vulnerability_class']}",
+                    "verification_rationale": rationale,
+                },
+                task_type="verification",
             )
         return verification
 
@@ -123,8 +145,9 @@ class ChainVerificationService:
 
 
 class CriticEngine:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, review_agent: object | None = None):
         self.store = store
+        self.review_agent = review_agent
 
     def review(
         self,
@@ -144,9 +167,25 @@ class CriticEngine:
             if material_objection
             else CriticOutcome.NO_OBJECTION.value
         )
-        return self.store.create_critic_review(
+        review = self.store.create_critic_review(
             finding_id,
             outcome=outcome,
             objection=objection,
             evidence_ids=evidence_ids,
         )
+        if self.review_agent is not None:
+            self.review_agent.review(
+                engagement_id=str(finding["engagement_id"]),
+                finding_id=finding_id,
+                review_kind="CRITIC",
+                prompt=(
+                    "Challenge the finding claim for "
+                    f"{finding['vulnerability_class']}. Critic outcome: {outcome}."
+                ),
+                context={
+                    "finding_summary": f"{finding['vulnerability_class']}",
+                    "critic_objection": objection,
+                },
+                task_type="critic",
+            )
+        return review

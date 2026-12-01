@@ -9,6 +9,7 @@ from research_core.browser import MockBrowserCapture
 from research_core.dashboard import DashboardService
 from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
 from research_core.evidence_manifest import EvidenceManifest
+from research_core.events import EventDispatcher
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
@@ -16,10 +17,13 @@ from research_core.learning import LearningSystem, ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
+from research_core.providers import ModelGateway
 from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
 from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
+from research_core.report_library import ReportIntelligence
 from research_core.reporting import ReportWriter
+from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
 from research_core.store import Store
@@ -34,6 +38,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     policy = PolicyEngine(store)
     gateway = RequestPolicyGateway(store, policy)
+    model_gateway = ModelGateway(store)
+    review_agent = IndependentReviewAgent(store, model_gateway)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -42,10 +48,11 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     hunting = HuntingEngine(store, evidence_store)
     hypothesis = HypothesisEngine(store, evidence_store)
-    verification = VerificationEngine(store, evidence_store)
-    critic = CriticEngine(store)
+    verification = VerificationEngine(store, evidence_store, review_agent)
+    critic = CriticEngine(store, review_agent)
     learning = LearningSystem(store)
-    reporting = ReportWriter(store, evidence_store)
+    report_library = ReportIntelligence(store)
+    reporting = ReportWriter(store, evidence_store, report_library)
     registry = MockTargetRegistry()
     recon = ReconEngine(store, evidence_store, registry)
     feature_reviewer = FeatureReviewer(store, evidence_store)
@@ -143,4 +150,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
+        "events_dispatcher": EventDispatcher(store),
+        "model_gateway": model_gateway,
+        "review_agent": review_agent,
+        "report_library": report_library,
     }

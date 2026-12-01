@@ -95,7 +95,7 @@ The matrix contains **263** audited decisions. **58** have no behavioral test ev
 
 ## Test-suite properties actually demonstrated
 
-- Policy denial, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, and scheduler limits.
-- Evidence hashing, path confinement, permission checks, access audit, and operation/evidence ownership.
-- Mock Recon, browser fixture capture, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, drafts, learning, outcomes, task dependencies, coverage, search, dashboard export, and CLI.
-- These are deterministic mock/local properties; they do not establish OS isolation, live network behavior, model reasoning, or full requirement compliance.
+- Policy denial, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, scheduler limits/windows, and stop controls.
+- Evidence hashing, AES-GCM encryption at rest, key permissions, path confinement, access audit, and tamper rejection.
+- Mock Recon, browser traffic/WebSocket/SSE capture, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, drafts, learning, outcomes, task dependencies, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, independent-review provenance, and report-library reference research.
+- These are deterministic mock/local properties; they do not establish OS network isolation, live network behavior, external model reasoning, or full requirement compliance.

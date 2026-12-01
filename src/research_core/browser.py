@@ -16,6 +16,7 @@ from research_core.store import EvidenceStore, Store
 class BrowserCapture:
     session_id: str
     event_count: int
+    stream_event_count: int
     evidence_id: str
     evidence_sha256: str
 
@@ -72,8 +73,40 @@ class MockBrowserCapture:
                         "response": response,
                     }
                 )
+        streams: list[dict[str, object]] = []
+        websocket_url = f"{origin}/ws/notifications"
+        sse_url = f"{origin}/events"
+        for kind, url, direction, payload in (
+            ("WEBSOCKET", websocket_url, "OPEN", {"fixture": True}),
+            ("WEBSOCKET", websocket_url, "SENT", {"action": "subscribe", "channel": "notifications"}),
+            ("WEBSOCKET", websocket_url, "RECEIVED", {"event": "notification", "fixture": True}),
+            ("WEBSOCKET", websocket_url, "CLOSE", {"code": 1000}),
+            ("SSE", sse_url, "RECEIVED", {"event": "heartbeat", "fixture": True}),
+        ):
+            stream_event = self.store.add_browser_stream_event(
+                session_id,
+                stream_kind=kind,
+                stream_url=url,
+                direction=direction,
+                payload=payload,
+            )
+            streams.append(
+                {
+                    "event_id": stream_event["event_id"],
+                    "stream_kind": kind,
+                    "stream_url": url,
+                    "direction": direction,
+                    "payload": payload,
+                }
+            )
         raw = json.dumps(
-            {"session_id": session_id, "origin": origin, "label": label, "events": events},
+            {
+                "session_id": session_id,
+                "origin": origin,
+                "label": label,
+                "events": events,
+                "stream_events": streams,
+            },
             sort_keys=True,
         ).encode("utf-8")
         evidence_id, digest = self.evidence_store.save(
@@ -92,6 +125,7 @@ class MockBrowserCapture:
         return BrowserCapture(
             session_id=session_id,
             event_count=len(events),
+            stream_event_count=len(streams),
             evidence_id=evidence_id,
             evidence_sha256=digest,
         )

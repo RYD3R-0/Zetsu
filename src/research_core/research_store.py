@@ -2200,6 +2200,152 @@ class ResearchStoreMixin:
             rows = connection.execute(query, tuple(params)).fetchall()
         return [dict(row) for row in rows]
 
+    def add_report_reference(
+        self,
+        *,
+        title: str,
+        vulnerability_class: str,
+        summary: str,
+        lessons: str,
+        source: str,
+        quality_score: float,
+    ) -> dict[str, Any]:
+        if not title.strip() or not vulnerability_class.strip():
+            raise ValueError("Reference title and vulnerability class are required")
+        if not 0.0 <= quality_score <= 1.0:
+            raise ValueError("Reference quality score must be between 0 and 1")
+        reference_id = _id()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO report_library
+                    (reference_id, title, vulnerability_class, summary, lessons,
+                     source, quality_score, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    reference_id,
+                    title,
+                    vulnerability_class,
+                    summary,
+                    lessons,
+                    source,
+                    quality_score,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM report_library WHERE reference_id = ?", (reference_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_report_references(self) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM report_library ORDER BY created_at, reference_id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def record_model_invocation(
+        self,
+        engagement_id: str,
+        *,
+        provider: str,
+        model_id: str,
+        task_type: str,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        latency_ms: float,
+        outcome: str,
+        fallback_used: bool,
+    ) -> dict[str, Any]:
+        invocation_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Model invocation Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO model_invocations
+                    (invocation_id, engagement_id, provider, model_id, task_type,
+                     input_tokens, output_tokens, cost_usd, latency_ms, outcome,
+                     fallback_used, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    invocation_id,
+                    engagement_id,
+                    provider,
+                    model_id,
+                    task_type,
+                    input_tokens,
+                    output_tokens,
+                    cost_usd,
+                    latency_ms,
+                    outcome,
+                    1 if fallback_used else 0,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM model_invocations WHERE invocation_id = ?",
+                (invocation_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_model_invocations(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM model_invocations WHERE engagement_id = ? "
+                "ORDER BY created_at, invocation_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def events_after(
+        self,
+        engagement_id: str,
+        last_rowid: int,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        if limit <= 0:
+            raise ValueError("Event batch limit must be positive")
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT rowid AS event_rowid, * FROM system_events "
+                "WHERE engagement_id = ? AND rowid > ? ORDER BY rowid LIMIT ?",
+                (engagement_id, last_rowid, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_consumer_offset(self, consumer_name: str, engagement_id: str) -> int:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT last_rowid FROM event_consumer_offsets "
+                "WHERE consumer_name = ? AND engagement_id = ?",
+                (consumer_name, engagement_id),
+            ).fetchone()
+        return int(row["last_rowid"]) if row is not None else 0
+
+    def set_consumer_offset(
+        self, consumer_name: str, engagement_id: str, last_rowid: int
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO event_consumer_offsets
+                    (consumer_name, engagement_id, last_rowid, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(consumer_name, engagement_id) DO UPDATE SET
+                    last_rowid = excluded.last_rowid,
+                    updated_at = excluded.updated_at
+                """,
+                (consumer_name, engagement_id, last_rowid, _now()),
+            )
+
     # Mock browser traffic ----------------------------------------------------
     def create_browser_session(
         self, engagement_id: str, *, label: str
@@ -2288,6 +2434,66 @@ class ResearchStoreMixin:
         with self._connect() as connection:
             rows = connection.execute(
                 "SELECT * FROM browser_traffic_events WHERE session_id = ? "
+                "ORDER BY captured_at, event_id",
+                (session_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_browser_stream_event(
+        self,
+        session_id: str,
+        *,
+        stream_kind: str,
+        stream_url: str,
+        direction: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        event_id = _id()
+        with self._connect() as connection:
+            session = connection.execute(
+                "SELECT engagement_id FROM browser_sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if session is None:
+                raise KeyError("Browser session does not exist")
+            connection.execute(
+                """
+                INSERT INTO browser_stream_events
+                    (event_id, session_id, engagement_id, stream_kind,
+                     stream_url, direction, payload_json, captured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    session_id,
+                    session["engagement_id"],
+                    stream_kind,
+                    stream_url,
+                    direction,
+                    _dump(payload),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                session["engagement_id"],
+                "BROWSER_STREAM_EVENT_CAPTURED",
+                {
+                    "session_id": session_id,
+                    "stream_kind": stream_kind,
+                    "direction": direction,
+                },
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM browser_stream_events WHERE event_id = ?", (event_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_browser_stream_events(self, session_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM browser_stream_events WHERE session_id = ? "
                 "ORDER BY captured_at, event_id",
                 (session_id,),
             ).fetchall()

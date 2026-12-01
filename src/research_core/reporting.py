@@ -7,9 +7,15 @@ from research_core.store import Store
 
 
 class ReportWriter:
-    def __init__(self, store: Store, evidence_store: object | None = None):
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: object | None = None,
+        library: object | None = None,
+    ):
         self.store = store
         self.evidence_store = evidence_store
+        self.library = library
 
     def readiness(self, finding_id: str) -> dict[str, object]:
         finding = self.store.get_finding(finding_id)
@@ -67,6 +73,26 @@ class ReportWriter:
         verifications = self.store.list_verifications(finding_id)
         evidence_ids = verifications[-1]["evidence_ids_json"]
         body = self._render(finding, verifications[-1], evidence_ids)
+        if self.library is not None:
+            brief = self.library.brief(
+                vulnerability_class=str(finding["vulnerability_class"]),
+                query=f"{finding['vulnerability_class']} {finding_id}",
+            )
+            if brief["used"]:
+                lines = [
+                    "",
+                    "## Reference research",
+                    "",
+                    "Local Report Intelligence Library references reviewed for this class:",
+                    "",
+                ]
+                for reference in brief["references"]:
+                    lines.append(
+                        f"- **{reference['title']}** "
+                        f"(score {reference['score']}, source: {reference['source']}). "
+                        f"{reference['lessons']}"
+                    )
+                body += "\n".join(lines) + "\n"
         return self.store.create_report(
             str(finding["engagement_id"]),
             finding_id=finding_id,

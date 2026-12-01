@@ -86,5 +86,16 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 
 - WP-01, WP-02, WP-03, WP-05 implemented locally.
 - WP-03 is integrated into Deep Recon for in-scope fixture applications.
-- WP-04 partial (cancellation/idempotency/checkpoint semantics).
+- WP-04 expanded with time-windowed limits, serialized scheduler runs, and
+  mock WebSocket/SSE capture; checkpoint restore remains metadata-only.
+- WP-08 partially implemented: AES-256-GCM Evidence encryption and local key
+  management; rotation/retention/protected viewer remain.
+- WP-09 partially implemented: provider contract, local deterministic adapter,
+  fallback, token/cost telemetry, and independent-review provenance; external
+  providers remain disabled.
+- WP-10 partially implemented: local Report Intelligence Library and reference
+  research in drafts; public-report ingestion remains.
+- Execution Authority now requires a dispatch grant and offers a local process
+  boundary; kernel network-namespace isolation is unavailable in this
+  environment and is reported as such.
 - WP-06, WP-07, WP-08, WP-09, WP-10 remain blocked/deferred as above.

@@ -358,12 +358,57 @@ CREATE TABLE IF NOT EXISTS browser_traffic_events (
     captured_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS browser_stream_events (
+    event_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES browser_sessions(session_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    stream_kind TEXT NOT NULL,
+    stream_url TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    captured_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     idempotency_key TEXT NOT NULL,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
     operation_id TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (engagement_id, idempotency_key)
+);
+
+CREATE TABLE IF NOT EXISTS report_library (
+    reference_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    vulnerability_class TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    lessons TEXT NOT NULL,
+    source TEXT NOT NULL,
+    quality_score REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS model_invocations (
+    invocation_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    provider TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    task_type TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    cost_usd REAL NOT NULL,
+    latency_ms REAL NOT NULL,
+    outcome TEXT NOT NULL,
+    fallback_used INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS event_consumer_offsets (
+    consumer_name TEXT NOT NULL,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    last_rowid INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (consumer_name, engagement_id)
 );
 
 CREATE TABLE IF NOT EXISTS knowledge_generalizations (
