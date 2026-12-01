@@ -19,6 +19,9 @@ Last updated after the full mock-only implementation milestone.
   same-Engagement Evidence link validation.
 - Ordinary URL metadata minimization (origin only) in policy audit and
   operation rows; full URL retained only in local Raw Evidence.
+- Account/session context records bound to Engagement, role, tenant, and auth
+  state; execution intents with a session ID are denied if the session is
+  foreign or unauthenticated.
 - One-use mock execution capabilities bound to operation fingerprint, policy
   version, and stop-state generation, with pre-runtime revalidation.
 - Operation-bound approval records with expiry, approval/rejection, fingerprint
@@ -55,7 +58,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **52 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **53 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

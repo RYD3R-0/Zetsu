@@ -124,6 +124,7 @@ class OperationIntent:
     purpose: str
     account_context: str = "anonymous"
     variation: str = "baseline"
+    session_id: str | None = None
 
 
 @dataclass(frozen=True)

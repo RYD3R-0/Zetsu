@@ -225,4 +225,16 @@ CREATE TABLE IF NOT EXISTS recon_runs (
     created_at TEXT NOT NULL,
     completed_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS account_sessions (
+    session_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    label TEXT NOT NULL,
+    role TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    auth_state TEXT NOT NULL,
+    permissions_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, label)
+);
 """

@@ -60,6 +60,12 @@ class MockOrchestrator:
 
         recon = self.recon_engine.run(engagement_id)
         investigations = hypotheses = attempts = findings = reports = 0
+        baseline_session = self._ensure_session(
+            engagement_id, "account-a", "USER", "tenant-a"
+        )
+        alternate_session = self._ensure_session(
+            engagement_id, "account-b", "USER", "tenant-b"
+        )
 
         for feature in self.store.list_features(engagement_id):
             application = self.store.get_application(str(feature["application_id"]))
@@ -104,6 +110,8 @@ class MockOrchestrator:
                 application,
                 attempt,
                 hypothesis,
+                baseline_session_id=str(baseline_session["session_id"]),
+                alternate_session_id=str(alternate_session["session_id"]),
             )
             if finding is not None:
                 findings += 1
@@ -155,6 +163,9 @@ class MockOrchestrator:
         application: dict[str, object],
         attempt: dict[str, object],
         hypothesis: dict[str, object],
+        *,
+        baseline_session_id: str,
+        alternate_session_id: str,
     ) -> dict[str, object] | None:
         feature_evidence = json.loads(
             self.evidence_store.read_verified(str(feature["evidence_id"]))
@@ -194,6 +205,7 @@ class MockOrchestrator:
                 "Baseline authorized mock ownership request.",
                 account_context="account-a",
                 variation="baseline",
+                session_id=baseline_session_id,
             )
         )
         alternate = self.execution_engine.execute(
@@ -205,6 +217,7 @@ class MockOrchestrator:
                 "Controlled alternate-account mock comparison.",
                 account_context="account-b",
                 variation="alternate-account",
+                session_id=alternate_session_id,
             )
         )
         if not baseline.evidence_id or not alternate.evidence_id:
@@ -258,3 +271,16 @@ class MockOrchestrator:
         )
         self.store.set_finding_qualification(str(finding["finding_id"]), "REPORTABLE")
         return self.store.get_finding(str(finding["finding_id"]))
+
+    def _ensure_session(
+        self, engagement_id: str, label: str, role: str, tenant: str
+    ) -> dict[str, object]:
+        for session in self.store.list_account_sessions(engagement_id):
+            if session["label"] == label:
+                return session
+        return self.store.create_account_session(
+            engagement_id,
+            label=label,
+            role=role,
+            tenant=tenant,
+        )

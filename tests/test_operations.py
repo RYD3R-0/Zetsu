@@ -208,6 +208,51 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertEqual(reopened["conclusion"], "UNRESOLVED")
         self.assertEqual(reopened["lifecycle"], "READY_FOR_TESTING")
 
+    def test_account_session_must_belong_to_engagement_and_be_authenticated(self) -> None:
+        other = self.store.create_engagement(
+            "other session engagement",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test",
+                    source_reference="fixture",
+                )
+            ],
+        )
+        foreign_session = self.store.create_account_session(
+            other.engagement_id,
+            label="foreign",
+            role="USER",
+            tenant="tenant-x",
+        )
+        foreign_intent = OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.READ_ONLY,
+            "cross-engagement session test",
+            session_id=foreign_session["session_id"],
+        )
+        blocked = self.system["execution"].execute(foreign_intent)
+        self.assertEqual(blocked.status, ExecutionStatus.BLOCKED_BY_POLICY)
+
+        pending_session = self.store.create_account_session(
+            self.engagement.engagement_id,
+            label="pending",
+            role="USER",
+            tenant="tenant-a",
+            auth_state="PENDING",
+        )
+        pending_intent = OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.READ_ONLY,
+            "unauthenticated session test",
+            session_id=pending_session["session_id"],
+        )
+        blocked = self.system["execution"].execute(pending_intent)
+        self.assertEqual(blocked.status, ExecutionStatus.BLOCKED_BY_POLICY)
+
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()
         with redirect_stdout(output):

@@ -23,6 +23,7 @@ def operation_fingerprint(intent: OperationIntent) -> str:
         "purpose": intent.purpose,
         "account_context": intent.account_context,
         "variation": intent.variation,
+        "session_id": intent.session_id,
     }
     raw = json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()

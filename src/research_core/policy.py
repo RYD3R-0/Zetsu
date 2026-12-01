@@ -40,6 +40,25 @@ class PolicyEngine:
                 engagement.policy_version,
             )
 
+        if intent.session_id is not None:
+            session = self.store.get_account_session(intent.session_id)
+            if session is None or session["engagement_id"] != intent.engagement_id:
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    "Account session is unknown or belongs to another Engagement.",
+                    ScopeStatus.SCOPE_UNRESOLVED,
+                    TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                    engagement.policy_version,
+                )
+            if session["auth_state"] != "AUTHENTICATED":
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    "Account session is not authenticated.",
+                    ScopeStatus.SCOPE_UNRESOLVED,
+                    TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                    engagement.policy_version,
+                )
+
         try:
             target = parse_target_url(intent.url)
         except ValueError as exc:

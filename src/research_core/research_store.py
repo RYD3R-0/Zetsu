@@ -1488,3 +1488,67 @@ class ResearchStoreMixin:
                 {"recon_run_id": recon_run_id, "coverage": coverage},
             )
         return self.get_recon_run(recon_run_id)  # type: ignore[return-value]
+
+    # Account/session contexts ------------------------------------------------
+    def create_account_session(
+        self,
+        engagement_id: str,
+        *,
+        label: str,
+        role: str,
+        tenant: str,
+        auth_state: str = "AUTHENTICATED",
+        permissions: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Session Engagement does not exist")
+        session_id = _id()
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO account_sessions
+                    (session_id, engagement_id, label, role, tenant,
+                     auth_state, permissions_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    session_id,
+                    engagement_id,
+                    label,
+                    role,
+                    tenant,
+                    auth_state,
+                    _dump(permissions or []),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "ACCOUNT_SESSION_REGISTERED",
+                {
+                    "session_id": session_id,
+                    "label": label,
+                    "role": role,
+                    "tenant": tenant,
+                    "auth_state": auth_state,
+                },
+            )
+        return self.get_account_session(session_id)  # type: ignore[return-value]
+
+    def get_account_session(self, session_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM account_sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_account_sessions(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM account_sessions WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
