@@ -592,6 +592,112 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertEqual(chain["outcome"], "VERIFIED")
         self.assertEqual(len(self.store.list_verification_chains(finding["finding_id"])), 1)
 
+    def test_structured_events_and_browser_traffic_capture(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        events = self.store.list_system_events(self.engagement.engagement_id)
+        types = [item["event_type"] for item in events]
+        self.assertIn("RECON_COMPLETED", types)
+        self.assertIn("ENGAGEMENT_AWAITING_RESEARCHER", types)
+        capture = self.system["browser"].capture(
+            self.engagement.engagement_id,
+            origin="https://app.example.test",
+            label="account-a-browser",
+        )
+        self.assertGreater(capture.event_count, 0)
+        traffic = self.store.list_browser_traffic(capture.session_id)
+        self.assertEqual(len(traffic), capture.event_count)
+        raw = self.system["evidence"].read_verified(capture.evidence_id)
+        self.assertIn(b"session_id", raw)
+
+    def test_agent_runtime_executes_registered_hypothesis_task(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a"]},
+        )
+        task = self.system["agents"].queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="hypothesis",
+            task_input={
+                "engagement_id": self.engagement.engagement_id,
+                "investigation_id": investigation["investigation_id"],
+            },
+        )
+        execution = self.system["agent_runtime"].run_task(task["task_id"])
+        self.assertEqual(execution.state, "COMPLETED")
+        self.assertGreaterEqual(execution.output["created"], 1)
+
+    def test_semantic_retrieval_ranks_relevant_knowledge(self) -> None:
+        first = self.system["learning"].record(
+            layer="TARGET",
+            title="Tenant isolation observation",
+            body="The tenant boundary controls account records.",
+            provenance="test:semantic-1",
+            applicability="Engagement only",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        self.system["learning"].record(
+            layer="TARGET",
+            title="Unrelated file note",
+            body="A mock file extension observation.",
+            provenance="test:semantic-2",
+            applicability="Engagement only",
+            confidence="LOW",
+            engagement_id=self.engagement.engagement_id,
+        )
+        results = self.system["semantic"].search(
+            self.engagement.engagement_id, "tenant boundary records"
+        )
+        self.assertTrue(results)
+        self.assertEqual(results[0]["knowledge_id"], first["knowledge_id"])
+
+    def test_idempotency_and_pre_dispatch_cancellation(self) -> None:
+        intent = OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.READ_ONLY,
+            "idempotency test",
+            idempotency_key="idem-001",
+        )
+        first = self.system["execution"].execute(intent)
+        second = self.system["execution"].execute(intent)
+        self.assertEqual(first.status, ExecutionStatus.COMPLETED)
+        self.assertEqual(second.status, ExecutionStatus.DUPLICATE_SUPPRESSED)
+        self.store.record_execution(
+            operation_id="cancel-fixture",
+            intent={
+                "engagement_id": self.engagement.engagement_id,
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "operation_class": "READ_ONLY",
+                "purpose": "cancel fixture",
+            },
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="cancel fixture",
+            evidence_id=None,
+        )
+        cancelled = self.store.cancel_operation(
+            "cancel-fixture", reason="researcher cancelled before dispatch"
+        )
+        self.assertEqual(cancelled["execution_status"], ExecutionStatus.CANCELLED.value)
+
+    def test_checkpoint_restore_is_metadata_only(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        service = CheckpointService(self.store)
+        checkpoint = service.create(self.engagement.engagement_id)
+        restored = service.restore(checkpoint.checkpoint_id)
+        self.assertEqual(restored["restore_mode"], "metadata-only")
+        self.assertFalse(restored["replay_permitted"])
+        self.assertIn("operations_requiring_review", restored)
+
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()
         with redirect_stdout(output):

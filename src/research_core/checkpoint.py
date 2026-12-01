@@ -64,3 +64,21 @@ class CheckpointService:
             "state": json.loads(str(checkpoint["state_json"])),
             "replay_permitted": False,
         }
+
+    def restore(self, checkpoint_id: str) -> dict[str, object]:
+        inspected = self.inspect(checkpoint_id)
+        state = inspected["state"]
+        operations = state.get("operations", [])
+        return {
+            **inspected,
+            "restore_mode": "metadata-only",
+            "replay_permitted": False,
+            "operations_requiring_review": [
+                item for item in operations
+                if item.get("execution_status") in {"STARTED", "RECOVERY_REQUIRED"}
+            ],
+            "note": (
+                "Checkpoint restoration does not replay operations or overwrite "
+                "live state; each operation requires explicit review."
+            ),
+        }

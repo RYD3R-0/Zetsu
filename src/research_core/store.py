@@ -29,6 +29,7 @@ _ALLOWED_OPERATION_TRANSITIONS = {
     ExecutionStatus.PREPARED: {
         ExecutionStatus.STARTED,
         ExecutionStatus.BLOCKED_BY_POLICY,
+        ExecutionStatus.CANCELLED,
     },
     ExecutionStatus.STARTED: {
         ExecutionStatus.COMPLETED,
@@ -629,6 +630,8 @@ class Store(ResearchStoreMixin):
             ExecutionStatus.PREPARED,
             ExecutionStatus.BLOCKED_BY_POLICY,
             ExecutionStatus.AWAITING_APPROVAL,
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.DUPLICATE_SUPPRESSED,
         }
         if status not in initial_statuses:
             raise ValueError(f"{status.value} is not a valid initial operation state")

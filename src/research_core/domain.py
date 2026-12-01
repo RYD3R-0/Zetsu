@@ -47,6 +47,8 @@ class ExecutionStatus(StrEnum):
     EXECUTION_ERROR = "EXECUTION_ERROR"
     EVIDENCE_CAPTURE_FAILED = "EVIDENCE_CAPTURE_FAILED"
     RECOVERY_REQUIRED = "RECOVERY_REQUIRED"
+    CANCELLED = "CANCELLED"
+    DUPLICATE_SUPPRESSED = "DUPLICATE_SUPPRESSED"
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,7 @@ class OperationIntent:
     variation: str = "baseline"
     session_id: str | None = None
     agent_role: str | None = None
+    idempotency_key: str | None = None
 
 
 @dataclass(frozen=True)

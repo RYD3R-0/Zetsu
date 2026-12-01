@@ -133,6 +133,13 @@ A researcher can:
 - Track guarded report lifecycle history from draft through triage outcomes.
 - Persist Target Memory and Lessons Learned with provenance.
 - Create and inspect local checkpoints that explicitly prohibit replay.
+- Use metadata-only checkpoint restore validation to identify operations needing
+  review without replaying them.
+- Suppress duplicate mock effects with idempotency keys and cancel prepared
+  operations before dispatch.
+- Execute registered local Agent tasks with dependency and role checks.
+- Capture deterministic mock Browser traffic and link it to Raw Evidence.
+- Retrieve knowledge through local TF-IDF semantic ranking.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
@@ -194,6 +201,15 @@ Agents.
   feature Evidence.
 - **Adaptive investigation:** deterministic next-action recommendations exist;
   no autonomous model loop.
+- **Structured events:** orchestration stages publish typed system events with
+  aggregate references and provenance.
+- **Agent task runtime:** registered local handlers execute ready tasks with
+  role checks, dependency gating, context copies, and failure records.
+- **Mock Browser traffic:** deterministic sessions capture page/request/
+  response events and Evidence without a browser process or socket. Deep Recon
+  runs this capture automatically for in-scope fixture applications.
+- **Semantic retrieval:** TF-IDF ranking over Engagement-scoped and global
+  knowledge, preserving target isolation.
 - **Learning:** four-layer persistence and provenance; retrieval is basic
   structured search, not semantic retrieval.
 
@@ -367,8 +383,8 @@ register here. A row never implies more than its evidence supports.
 | RE04 | Asset history/provenance | PARTIALLY_IMPLEMENTED | Asset timestamps/source references |
 | RE05 | Dedicated Recon Engine | PARTIALLY_IMPLEMENTED | `recon.py` under local orchestration |
 | RE06 | Depth profiles | PARTIALLY_IMPLEMENTED | Quick limits coverage; Standard/Deep partial |
-| RE07 | Browser crawling | DESIGNED_NOT_IMPLEMENTED | No browser runtime |
-| RE08 | Browser traffic capture | DESIGNED_NOT_IMPLEMENTED | No browser network capture |
+| RE07 | Browser crawling | PARTIALLY_IMPLEMENTED | `browser.py` deterministic mock session; no real browser |
+| RE08 | Browser traffic capture | PARTIALLY_IMPLEMENTED | Mock page/request/response events and Evidence; no real network capture |
 | RE09 | Browser Gateway enforcement | DESIGNED_NOT_IMPLEMENTED | No browser egress |
 | RE10 | Raw traffic Evidence | PARTIALLY_IMPLEMENTED | Mock fixture Evidence only |
 | RE11 | Recon workspace | PARTIALLY_IMPLEMENTED | SQLite tables; no full workspace layout |
@@ -416,12 +432,12 @@ register here. A row never implies more than its evidence supports.
 | VE05 | Chain verification | PARTIALLY_IMPLEMENTED | `verification.py` ChainVerificationService; ordered Evidence checks | No independent model review of chain semantics |
 | VE06 | Outcome classification | PARTIALLY_IMPLEMENTED | Persisted outcomes |
 | CE01–CE04 | Critic authority/records | PARTIALLY_IMPLEMENTED | Persisted review; no independent Agent |
-| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration; task dependencies/readiness | No full event bus/concurrency |
-| LS01–LS06 | Learning system | PARTIALLY_IMPLEMENTED | Four-layer records; versioning/rollback/contradictions; retrieval basic |
+| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration, task dependencies, structured events | No full event bus/concurrency |
+| LS01–LS06 | Learning system | PARTIALLY_IMPLEMENTED | Four-layer records; versioning/rollback/contradictions; TF-IDF retrieval |
 | ROI01–ROI07 | Report outcome intelligence | PARTIALLY_IMPLEMENTED | Outcomes, categories, pattern counts; no broad analytics |
-| DA01–DA06 | Unified data | PARTIALLY_IMPLEMENTED | Tables, foreign keys, audit; no full graph/search |
-| RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/checkpoints; no restore |
-| AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task records; no model calls |
+| DA01–DA06 | Unified data | PARTIALLY_IMPLEMENTED | Tables, foreign keys, audit, graph/search; no full graph query |
+| RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/idempotency/cancellation/checkpoint metadata; no replay restore |
+| AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task records/Agent runtime; no model calls |
 | UI01–UI06 | Researcher interface | PARTIALLY_IMPLEMENTED | CLI/static HTML; no live dashboard/auth |
 | EL01–EL06 | Engagement lifecycle | PARTIALLY_IMPLEMENTED | State transitions/orchestration; no full event lifecycle |
 | STF01–STF03 | Strict target focus | PARTIALLY_IMPLEMENTED | One active Engagement; awaiting state |

@@ -61,6 +61,17 @@ class MockOrchestrator:
             raise PermissionError("Orchestrator requires an active, approved Engagement")
 
         recon = self.recon_engine.run(engagement_id)
+        self.store.publish_event(
+            engagement_id,
+            event_type="RECON_COMPLETED",
+            aggregate_type="recon_run",
+            aggregate_id=recon.recon_run_id,
+            payload={
+                "assets": recon.assets,
+                "applications": recon.applications,
+                "features": recon.features,
+            },
+        )
         investigations = hypotheses = attempts = findings = reports = 0
         baseline_session = self._ensure_session(
             engagement_id, "account-a", "USER", "tenant-a"
@@ -92,6 +103,13 @@ class MockOrchestrator:
                 str(investigation["investigation_id"]),
             )
             hypotheses += len(generated)
+            self.store.publish_event(
+                engagement_id,
+                event_type="FEATURE_HYPOTHESES_GENERATED",
+                aggregate_type="feature",
+                aggregate_id=str(feature["feature_id"]),
+                payload={"count": len(generated)},
+            )
             if not generated:
                 continue
             hypothesis = generated[0]
@@ -128,6 +146,13 @@ class MockOrchestrator:
                     impact=str(finding["impact"]),
                 )
                 self.store.set_report_lifecycle(str(report["report_id"]), "READY")
+                self.store.publish_event(
+                    engagement_id,
+                    event_type="FINDING_REPORT_DRAFTED",
+                    aggregate_type="finding",
+                    aggregate_id=str(finding["finding_id"]),
+                    payload={"report_id": str(report["report_id"])},
+                )
                 review_outcome = "REQUIRES_FURTHER_INVESTIGATION"
                 review_rationale = "A simulated boundary difference was recorded; coverage remains open."
             else:
@@ -156,6 +181,13 @@ class MockOrchestrator:
         self.store.await_researcher(
             engagement_id,
             reason="Mock-only orchestration pass completed; awaiting researcher direction.",
+        )
+        self.store.publish_event(
+            engagement_id,
+            event_type="ENGAGEMENT_AWAITING_RESEARCHER",
+            aggregate_type="engagement",
+            aggregate_id=engagement_id,
+            payload={"reason": "Mock-only orchestration pass completed"},
         )
         return OrchestrationSummary(
             recon_run_id=recon.recon_run_id,

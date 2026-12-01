@@ -326,4 +326,43 @@ CREATE TABLE IF NOT EXISTS verification_chains (
     rationale TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS system_events (
+    event_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    event_type TEXT NOT NULL,
+    aggregate_type TEXT NOT NULL,
+    aggregate_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS browser_sessions (
+    session_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS browser_traffic_events (
+    event_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES browser_sessions(session_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    page_url TEXT NOT NULL,
+    request_method TEXT NOT NULL,
+    request_url TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    initiator TEXT NOT NULL,
+    request_json TEXT NOT NULL,
+    response_json TEXT NOT NULL,
+    captured_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    idempotency_key TEXT NOT NULL,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    operation_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (engagement_id, idempotency_key)
+);
 """

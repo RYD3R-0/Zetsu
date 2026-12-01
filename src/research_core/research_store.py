@@ -10,6 +10,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from research_core.domain import ExecutionStatus
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -2128,3 +2130,212 @@ class ResearchStoreMixin:
                 (finding_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    # Structured system events -------------------------------------------------
+    def publish_event(
+        self,
+        engagement_id: str,
+        *,
+        event_type: str,
+        aggregate_type: str,
+        aggregate_id: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        event_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Event Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO system_events
+                    (event_id, engagement_id, event_type, aggregate_type,
+                     aggregate_id, payload_json, occurred_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    engagement_id,
+                    event_type,
+                    aggregate_type,
+                    aggregate_id,
+                    _dump(payload),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "SYSTEM_EVENT_PUBLISHED",
+                {
+                    "system_event_id": event_id,
+                    "event_type": event_type,
+                    "aggregate": f"{aggregate_type}:{aggregate_id}",
+                },
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM system_events WHERE event_id = ?", (event_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_system_events(
+        self,
+        engagement_id: str | None = None,
+        *,
+        event_type: str | None = None,
+    ) -> list[dict[str, Any]]:
+        query = "SELECT * FROM system_events"
+        clauses: list[str] = []
+        params: list[str] = []
+        if engagement_id is not None:
+            clauses.append("engagement_id = ?")
+            params.append(engagement_id)
+        if event_type is not None:
+            clauses.append("event_type = ?")
+            params.append(event_type)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY occurred_at, event_id"
+        with self._connect() as connection:
+            rows = connection.execute(query, tuple(params)).fetchall()
+        return [dict(row) for row in rows]
+
+    # Mock browser traffic ----------------------------------------------------
+    def create_browser_session(
+        self, engagement_id: str, *, label: str
+    ) -> dict[str, Any]:
+        session_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Browser session Engagement does not exist")
+            connection.execute(
+                "INSERT INTO browser_sessions (session_id, engagement_id, label, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (session_id, engagement_id, label, _now()),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "BROWSER_SESSION_STARTED",
+                {"session_id": session_id, "label": label},
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM browser_sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def add_browser_traffic_event(
+        self,
+        session_id: str,
+        *,
+        page_url: str,
+        request_method: str,
+        request_url: str,
+        status: int,
+        initiator: str,
+        request: dict[str, Any],
+        response: dict[str, Any],
+    ) -> dict[str, Any]:
+        event_id = _id()
+        with self._connect() as connection:
+            session = connection.execute(
+                "SELECT engagement_id FROM browser_sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if session is None:
+                raise KeyError("Browser session does not exist")
+            connection.execute(
+                """
+                INSERT INTO browser_traffic_events
+                    (event_id, session_id, engagement_id, page_url,
+                     request_method, request_url, status, initiator,
+                     request_json, response_json, captured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    session_id,
+                    session["engagement_id"],
+                    page_url,
+                    request_method,
+                    request_url,
+                    status,
+                    initiator,
+                    _dump(request),
+                    _dump(response),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                session["engagement_id"],
+                "BROWSER_TRAFFIC_CAPTURED",
+                {
+                    "session_id": session_id,
+                    "request_method": request_method,
+                    "request_url": request_url,
+                    "status": status,
+                },
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM browser_traffic_events WHERE event_id = ?", (event_id,)
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_browser_traffic(self, session_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM browser_traffic_events WHERE session_id = ? "
+                "ORDER BY captured_at, event_id",
+                (session_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_browser_sessions(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM browser_sessions WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    # Idempotency and cancellation -------------------------------------------
+    def claim_idempotency_key(
+        self,
+        engagement_id: str,
+        idempotency_key: str,
+        operation_id: str,
+    ) -> str | None:
+        if not idempotency_key.strip():
+            raise ValueError("Idempotency key is required")
+        with self._connect(immediate=True) as connection:
+            existing = connection.execute(
+                "SELECT operation_id FROM idempotency_keys "
+                "WHERE engagement_id = ? AND idempotency_key = ?",
+                (engagement_id, idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                return str(existing["operation_id"])
+            connection.execute(
+                """
+                INSERT INTO idempotency_keys
+                    (idempotency_key, engagement_id, operation_id, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (idempotency_key, engagement_id, operation_id, _now()),
+            )
+        return None
+
+    def cancel_operation(self, operation_id: str, *, reason: str) -> dict[str, Any]:
+        if not reason.strip():
+            raise ValueError("Cancellation reason is required")
+        self.transition_execution(
+            operation_id,
+            expected_status=ExecutionStatus.PREPARED,
+            new_status=ExecutionStatus.CANCELLED,
+            details={"reason": reason.strip(), "replay_permitted": False},
+        )
+        return self.get_execution_operation(operation_id)  # type: ignore[return-value]

@@ -20,8 +20,8 @@
 | Status | Count |
 |---|---:|
 | IMPLEMENTED | 9 |
-| PARTIALLY_IMPLEMENTED | 193 |
-| NOT_IMPLEMENTED | 60 |
+| PARTIALLY_IMPLEMENTED | 196 |
+| NOT_IMPLEMENTED | 57 |
 | BLOCKED | 0 |
 | DEFERRED | 1 |
 | BLOCKED_BY_ENVIRONMENT | 0 |
@@ -31,7 +31,7 @@ At architecture-requirement granularity, only **D01** is fully satisfied
 (Web-focused project scope); the other eight fully implemented decisions are
 implementation ADRs. Every higher-level architecture requirement has at least
 one functional, integration, or behavioral-test gap. This does **not** mean the
-system is empty: 193 decisions have working partial implementations, including
+system is empty: 196 decisions have working partial implementations, including
 the complete deterministic mock research pipeline.
 
 **Blocked/deferred note:** no individual decision ID is marked `BLOCKED`,

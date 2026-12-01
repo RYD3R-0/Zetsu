@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 
 from research_core.domain import EngagementState, ScopeRule, parse_target_url
+from research_core.browser import MockBrowserCapture
 from research_core.entities import (
     AssetEligibility,
     AssetKind,
@@ -43,6 +44,7 @@ class ReconEngine:
         self.store = store
         self.evidence_store = evidence_store
         self.registry = registry
+        self.browser = MockBrowserCapture(store, evidence_store, registry)
 
     def run(self, engagement_id: str, *, depth: ReconDepth = ReconDepth.STANDARD) -> ReconResult:
         engagement = self.store.get_engagement(engagement_id)
@@ -115,6 +117,12 @@ class ReconEngine:
                 provenance=f"recon_run:{recon_run['recon_run_id']}",
                 confidence="HIGH",
             )
+            if depth is ReconDepth.DEEP:
+                self.browser.capture(
+                    engagement_id,
+                    origin=application.origin,
+                    label=f"deep-recon:{mapped_application['application_id']}",
+                )
             for feature in application.features:
                 if depth is ReconDepth.QUICK and feature is not application.features[0]:
                     continue

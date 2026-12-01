@@ -56,6 +56,15 @@ Last updated after the full mock-only implementation milestone.
 - Report Outcome Intelligence pattern analysis across local triage outcomes.
 - Ordered composite-chain verification requires Evidence for every chain step
   and records both the chain and a verification outcome.
+- Structured system-event publication for orchestration stages.
+- Executing local Agent task runtime with role checks, dependencies, handlers,
+  context copies, and failed-task records.
+- Mock Browser session/traffic capture with page visits, request/response
+  events, Evidence linkage, and no sockets or real browser; Deep Recon invokes
+  the mock capture workflow.
+- TF-IDF knowledge retrieval with Engagement isolation.
+- Idempotency-key duplicate suppression and pre-dispatch operation cancellation.
+- Metadata-only checkpoint restore validation with no replay.
 - Recon depth profiles now affect mock feature coverage (Quick limits each
   application to its first fixture feature).
 - Account/session context records bound to Engagement, role, tenant, and auth
@@ -102,7 +111,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **74 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **80 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

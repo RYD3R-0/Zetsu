@@ -164,6 +164,19 @@ class MockPipelineTests(unittest.TestCase):
             any("eligible" in reason for reason in ranked[0]["reasons"])
         )
 
+    def test_deep_recon_captures_mock_browser_traffic(self) -> None:
+        from research_core.entities import ReconDepth
+
+        result = self.recon.run(
+            self.engagement.engagement_id, depth=ReconDepth.DEEP
+        )
+        self.assertGreaterEqual(result.features, 3)
+        sessions = self.store.list_browser_sessions(self.engagement.engagement_id)
+        self.assertEqual(len(sessions), 1)
+        traffic = self.store.list_browser_traffic(sessions[0]["session_id"])
+        self.assertGreaterEqual(len(traffic), 1)
+        self.assertTrue(all(event["status"] == 200 for event in traffic))
+
     def test_hypothesis_and_test_plan_are_persisted_and_versioned(self) -> None:
         recon = self.recon.run(self.engagement.engagement_id)
         feature = self.store.list_features(self.engagement.engagement_id)[0]

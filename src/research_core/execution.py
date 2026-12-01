@@ -206,6 +206,21 @@ class ExecutionEngine:
                 policy_snapshot_id=decision.policy_snapshot_id,
             )
 
+        if intent.idempotency_key is not None:
+            existing = self.store.claim_idempotency_key(
+                intent.engagement_id,
+                intent.idempotency_key,
+                operation_id,
+            )
+            if existing is not None:
+                return self._record_blocked(
+                    operation_id,
+                    intent,
+                    decision,
+                    ExecutionStatus.DUPLICATE_SUPPRESSED,
+                    reason=f"Duplicate idempotency key; existing operation {existing}",
+                )
+
         return self._execute_allowed(operation_id, intent, decision)
 
     def _execute_allowed(
@@ -439,4 +454,5 @@ def _intent_record(intent: OperationIntent) -> dict[str, object]:
         "variation": intent.variation,
         "session_id": intent.session_id,
         "agent_role": intent.agent_role,
+        "idempotency_key": intent.idempotency_key,
     }

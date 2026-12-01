@@ -25,6 +25,7 @@ def operation_fingerprint(intent: OperationIntent) -> str:
         "variation": intent.variation,
         "session_id": intent.session_id,
         "agent_role": intent.agent_role,
+        "idempotency_key": intent.idempotency_key,
     }
     raw = json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()

@@ -1,6 +1,6 @@
 # Test Coverage Gaps
 
-The matrix contains **263** audited decisions. **61** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
+The matrix contains **263** audited decisions. **58** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
 ## Requirements with no behavioral test evidence
 
@@ -23,11 +23,8 @@ The matrix contains **263** audited decisions. **61** have no behavioral test ev
 | RA21 | Shared Tool/MCP Availability | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA34 | Token Effectiveness, Not Token Minimization | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RE03 | Broad Discovery, Web-Focused Mission | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RE07 | Browser-Driven Application Crawling | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RE08 | Capture All Observable Browser Network Traffic Without Content-Based Filtering | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RE09 | Mandatory Scope and Request-Gateway Enforcement for Browser Traffic | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | ROI05 | Evidence-Backed Methodology Improvement | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RR03 | Idempotency and Duplicate-Operation Protection | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW02 | Dependency-Aware Stages With Parallel Execution | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW07 | Engagement Default With Per-Asset Overrides | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW08 | Evidence-Driven Depth Escalation | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
@@ -100,5 +97,5 @@ The matrix contains **263** audited decisions. **61** have no behavioral test ev
 
 - Policy denial, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, and scheduler limits.
 - Evidence hashing, path confinement, permission checks, access audit, and operation/evidence ownership.
-- Mock Recon, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, drafts, learning, outcomes, task dependencies, coverage, search, dashboard export, and CLI.
+- Mock Recon, browser fixture capture, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, drafts, learning, outcomes, task dependencies, coverage, search, dashboard export, and CLI.
 - These are deterministic mock/local properties; they do not establish OS isolation, live network behavior, model reasoning, or full requirement compliance.
