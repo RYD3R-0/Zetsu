@@ -2418,6 +2418,67 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def has_event_receipt(
+        self, consumer_name: str, engagement_id: str, event_rowid: int
+    ) -> bool:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM event_processing_receipts "
+                "WHERE consumer_name = ? AND engagement_id = ? AND event_rowid = ?",
+                (consumer_name, engagement_id, event_rowid),
+            ).fetchone()
+        return row is not None
+
+    def commit_event_progress(
+        self,
+        consumer_name: str,
+        engagement_id: str,
+        *,
+        event_rowid: int,
+        event_type: str,
+        status: str,
+    ) -> None:
+        if not consumer_name.strip():
+            raise ValueError("Consumer name is required")
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO event_processing_receipts
+                    (receipt_id, consumer_name, engagement_id, event_rowid,
+                     event_type, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _id(),
+                    consumer_name,
+                    engagement_id,
+                    event_rowid,
+                    event_type,
+                    status,
+                    _now(),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO event_consumer_offsets
+                    (consumer_name, engagement_id, last_rowid, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(consumer_name, engagement_id) DO UPDATE SET
+                    last_rowid = MAX(last_rowid, excluded.last_rowid),
+                    updated_at = excluded.updated_at
+                """,
+                (consumer_name, engagement_id, event_rowid, _now()),
+            )
+
+    def list_event_receipts(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM event_processing_receipts WHERE engagement_id = ? "
+                "ORDER BY event_rowid, consumer_name",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def record_task_attempt(
         self,
         task_id: str,
@@ -2541,6 +2602,15 @@ class ResearchStoreMixin:
                 (scheduler_key, engagement_id, origin, since),
             ).fetchone()
         return int(row["count"])
+
+    def list_scheduler_rate_events(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM scheduler_rate_events WHERE engagement_id = ? "
+                "ORDER BY occurred_at, event_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def prune_scheduler_rate_events(self, *, older_than: str) -> int:
         with self._connect() as connection:

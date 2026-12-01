@@ -501,6 +501,17 @@ CREATE TABLE IF NOT EXISTS recovery_epochs (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS event_processing_receipts (
+    receipt_id TEXT PRIMARY KEY,
+    consumer_name TEXT NOT NULL,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    event_rowid INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(consumer_name, engagement_id, event_rowid)
+);
+
 CREATE TABLE IF NOT EXISTS task_attempt_history (
     attempt_id TEXT PRIMARY KEY,
     task_id TEXT NOT NULL REFERENCES agent_tasks(task_id),

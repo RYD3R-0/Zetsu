@@ -108,8 +108,22 @@ class EventDispatcher:
         failures = 0
         stop_reason: str | None = None
         for event in events:
+            event_rowid = int(event["event_rowid"])
             event_type = str(event["event_type"])
             payload = json.loads(str(event["payload_json"]))
+            if self.store.has_event_receipt(
+                consumer_name, engagement_id, event_rowid
+            ):
+                self.store.commit_event_progress(
+                    consumer_name,
+                    engagement_id,
+                    event_rowid=event_rowid,
+                    event_type=event_type,
+                    status="DUPLICATE_SKIPPED",
+                )
+                offset = event_rowid
+                consumed += 1
+                continue
             handlers = self._handlers.get(event_type, [])
             try:
                 for handler in handlers:
@@ -122,8 +136,14 @@ class EventDispatcher:
                 break
             consumed += 1
             handled += 1 if handlers else 0
-            offset = int(event["event_rowid"])
-            self.store.set_consumer_offset(consumer_name, engagement_id, offset)
+            offset = event_rowid
+            self.store.commit_event_progress(
+                consumer_name,
+                engagement_id,
+                event_rowid=event_rowid,
+                event_type=event_type,
+                status="HANDLED" if handlers else "SKIPPED",
+            )
         return DispatchReport(
             consumer=consumer_name,
             consumed=consumed,

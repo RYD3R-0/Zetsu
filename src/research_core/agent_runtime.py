@@ -172,7 +172,7 @@ class AgentRuntime:
 class TaskRepairService:
     """Classifies failed tasks and safely retries only transient failures."""
 
-    TRANSIENT_ERRORS = {"OSError", "TimeoutError", "RuntimeError"}
+    TRANSIENT_ERRORS = {"OSError", "TimeoutError", "ConnectionError", "BlockingIOError"}
     PERMANENT_ERRORS = {"ValueError", "KeyError", "TypeError"}
 
     def __init__(self, store: Store):
@@ -195,12 +195,13 @@ class TaskRepairService:
                 return "NEEDS_RESEARCHER"
             output = json.loads(str(last["output_json"]))
             error = str(output.get("error", ""))
+            if error == "PermissionError":
+                return "BLOCKED_BY_POLICY"
             if error in self.TRANSIENT_ERRORS:
                 return "TRANSIENT_FAILURE"
             if error in self.PERMANENT_ERRORS:
                 return "PERMANENT_FAILURE"
-            if error == "PermissionError":
-                return "BLOCKED_BY_POLICY"
+            return "NEEDS_RESEARCHER"
         if task["state"] == "FAILED":
             return "PERMANENT_FAILURE"
         return "UNKNOWN_EFFECT"

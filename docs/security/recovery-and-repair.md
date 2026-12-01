@@ -15,12 +15,20 @@ Restoration is transactional over the live database:
    fabricated.
 3. Restore investigations, hypothesis conclusion/lifecycle, and safe task states.
 4. Re-insert missing task dependencies only (no destructive graph replacement).
-5. Advance consumer offsets to `max(current, checkpoint)` — offsets never roll
-   back, so events already handled after the checkpoint are not replayed.
-6. Write a new recovery epoch.
-7. Commit all relational changes in one transaction.
-8. Completed tasks are never regressed; `RUNNING`/`FAILED` tasks become `BLOCKED`
+5. If any current consumer offset is **newer** than the checkpoint, do not
+   restore older task/investigation/hypothesis state. This avoids combining
+   newer event progress with older workflow state. Dependencies, receipts, and
+   rate events are still restored additively; the result reports
+   `post_checkpoint_progress=true` and requires review.
+6. Otherwise advance consumer offsets to `max(current, checkpoint)` — offsets
+   never roll back, so events already handled after the checkpoint are not
+   replayed.
+7. Write a new recovery epoch.
+8. Commit all relational changes in one transaction.
+9. Completed tasks are never regressed; `RUNNING`/`FAILED` tasks become `BLOCKED`
    for review.
+10. Event processing receipts are restored additively; a completed receipt with a
+    lost offset causes duplicate handling to be skipped and the offset advanced.
 
 ## Consistency boundary
 
@@ -84,11 +92,11 @@ tasks are never retried.
 
 ## Limitations
 
-- Event-processing receipts are represented by durable offsets and task attempt
-  history; there is no separate receipt row per event.
-- Task results are restored only for safe states, not rewound for completed
-  tasks.
-- Rate-event history is not fully restored.
+- Event receipts are durable, but effects outside the same transaction are still
+  at-least-once; receipts do not make arbitrary handler side effects atomic.
+- Task outputs are restored for safe states; completed task outputs are not
+  rewound.
+- Rate-event history is restored additively.
 - Evidence payloads are restored from validated encrypted backups, not from the
   checkpoint itself.
 - Offsets kept at the current (newer) value may leave restored task state older

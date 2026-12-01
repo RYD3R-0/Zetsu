@@ -91,6 +91,7 @@ class CheckpointService:
                     "task_id": task["task_id"],
                     "task_type": task["task_type"],
                     "state": task["state"],
+                    "output": json.loads(str(task["output_json"])),
                 }
                 for task in source.list_agent_tasks(engagement_id)
             ],
@@ -110,7 +111,14 @@ class CheckpointService:
                 for item in source.list_hypotheses(engagement_id)
             ],
             "task_dependencies": source.list_task_dependencies(engagement_id),
+            "task_attempts": [
+                attempt
+                for task in source.list_agent_tasks(engagement_id)
+                for attempt in source.list_task_attempts(str(task["task_id"]))
+            ],
+            "event_receipts": source.list_event_receipts(engagement_id),
             "consumer_offsets": source.list_consumer_offsets(engagement_id),
+            "rate_events": source.list_scheduler_rate_events(engagement_id),
             "recovery_epoch": source.get_recovery_epoch(engagement_id),
             "evidence_manifest": [
                 {
@@ -161,6 +169,16 @@ class CheckpointService:
         if self.store.get_engagement(engagement_id) is None:
             raise ValueError("Checkpoint Engagement no longer exists")
         state = inspected["state"]
+        current_offsets = {
+            item["consumer_name"]: int(item["last_rowid"])
+            for item in self.store.list_consumer_offsets(engagement_id)
+        }
+        post_checkpoint_progress = any(
+            current_offsets.get(str(item["consumer_name"]), 0)
+            > int(item["last_rowid"])
+            for item in state.get("consumer_offsets", [])
+        )
+        state_restored = not post_checkpoint_progress
         restored_tasks = 0
         skipped_tasks = 0
         restored_investigations = 0
@@ -180,7 +198,7 @@ class CheckpointService:
                 except (KeyError, ValueError, FileNotFoundError):
                     missing_evidence.append(str(item["evidence_id"]))
         with self.store._connect(immediate=True) as connection:
-            for task in state.get("tasks", []):
+            for task in state.get("tasks", []) if state_restored else []:
                 row = connection.execute(
                     "SELECT state FROM agent_tasks WHERE task_id = ? AND engagement_id = ?",
                     (task["task_id"], engagement_id),
@@ -204,12 +222,20 @@ class CheckpointService:
                     skipped_tasks += 1
                     continue
                 connection.execute(
-                    "UPDATE agent_tasks SET state = ?, updated_at = ? "
+                    "UPDATE agent_tasks SET state = ?, output_json = ?, updated_at = ? "
                     "WHERE task_id = ? AND engagement_id = ?",
-                    (task["state"], inspected["created_at"], task["task_id"], engagement_id),
+                    (
+                        task["state"],
+                        json.dumps(task.get("output", {})),
+                        inspected["created_at"],
+                        task["task_id"],
+                        engagement_id,
+                    ),
                 )
                 restored_tasks += 1
-            for investigation in state.get("investigations", []):
+            for investigation in (
+                state.get("investigations", []) if state_restored else []
+            ):
                 row = connection.execute(
                     "SELECT investigation_id FROM feature_investigations "
                     "WHERE investigation_id = ? AND engagement_id = ?",
@@ -226,7 +252,9 @@ class CheckpointService:
                     (investigation["state"], inspected["created_at"], investigation["investigation_id"]),
                 )
                 restored_investigations += 1
-            for hypothesis in state.get("hypotheses", []):
+            for hypothesis in (
+                state.get("hypotheses", []) if state_restored else []
+            ):
                 row = connection.execute(
                     "SELECT hypothesis_id FROM hypotheses "
                     "WHERE hypothesis_id = ? AND engagement_id = ?",
@@ -255,6 +283,58 @@ class CheckpointService:
                     (dependency["task_id"], dependency["depends_on_task_id"]),
                 )
                 restored_dependencies += cursor.rowcount
+            for attempt in state.get("task_attempts", []):
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO task_attempt_history
+                        (attempt_id, task_id, engagement_id, attempt_no, state,
+                         reason, output_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        attempt["attempt_id"],
+                        attempt["task_id"],
+                        engagement_id,
+                        attempt["attempt_no"],
+                        attempt["state"],
+                        attempt["reason"],
+                        attempt["output_json"],
+                        attempt["created_at"],
+                    ),
+                )
+            for receipt in state.get("event_receipts", []):
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO event_processing_receipts
+                        (receipt_id, consumer_name, engagement_id, event_rowid,
+                         event_type, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        receipt["receipt_id"],
+                        receipt["consumer_name"],
+                        engagement_id,
+                        receipt["event_rowid"],
+                        receipt["event_type"],
+                        receipt["status"],
+                        receipt["created_at"],
+                    ),
+                )
+            for rate_event in state.get("rate_events", []):
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO scheduler_rate_events
+                        (event_id, scheduler_key, engagement_id, origin, occurred_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        rate_event["event_id"],
+                        rate_event["scheduler_key"],
+                        engagement_id,
+                        rate_event["origin"],
+                        rate_event["occurred_at"],
+                    ),
+                )
             for offset in state.get("consumer_offsets", []):
                 current = connection.execute(
                     "SELECT last_rowid FROM event_consumer_offsets "
@@ -313,6 +393,8 @@ class CheckpointService:
             "restored_hypotheses": restored_hypotheses,
             "restored_dependencies": restored_dependencies,
             "offset_adjustments": offset_adjustments,
+            "state_restored": state_restored,
+            "post_checkpoint_progress": post_checkpoint_progress,
             "missing_records": missing,
             "missing_evidence": missing_evidence,
             "new_recovery_epoch": new_epoch,

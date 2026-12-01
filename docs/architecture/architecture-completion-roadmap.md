@@ -101,6 +101,10 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Approved Program ROE required headers are enforced by the policy engine.
 - Recon analysis now parses captured mock traffic deterministically and
   catalogs normalized endpoint templates while retaining original records.
+- Final Mock-Only acceptance completed: event receipts, task-output/attempt and
+  rate-event restoration, post-checkpoint progress protection, retry
+  classification hardening, and Final Acceptance Report
+  (`docs/architecture/final-mock-only-acceptance-report.md`).
 - Fix & Harden Iteration 4 added consistent snapshot checkpoints, durable task
   retry/repair, a persistent supervised broker, and tested x86_64 seccomp
   restrictions with fail-closed behavior. Remaining: AArch64 seccomp, distinct

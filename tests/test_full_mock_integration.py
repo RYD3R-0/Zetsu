@@ -267,6 +267,74 @@ class FullMockIntegrationTests(unittest.TestCase):
         attempts = self.store.list_task_attempts(task_id)
         self.assertEqual(attempts[-1]["state"], "BLOCKED")
 
+    def test_event_receipts_prevent_duplicate_logical_effect(self) -> None:
+        from research_core.events import EventDispatcher
+
+        self.store.publish_event(
+            self.engagement.engagement_id,
+            event_type="RECEIPT_TEST",
+            aggregate_type="engagement",
+            aggregate_id=self.engagement.engagement_id,
+            payload={"sequence": 1},
+        )
+        dispatcher = EventDispatcher(self.store, owner_id="receipt-consumer")
+        calls: list[int] = []
+        dispatcher.subscribe("RECEIPT_TEST", lambda payload: calls.append(1))
+        first = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="receipt-consumer"
+        )
+        self.assertGreaterEqual(first.handled, 1)
+        self.assertEqual(len(calls), 1)
+        receipts = self.store.list_event_receipts(self.engagement.engagement_id)
+        self.assertTrue(
+            any(item["consumer_name"] == "receipt-consumer" for item in receipts)
+        )
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE event_consumer_offsets SET last_rowid = 0 "
+                "WHERE consumer_name = ? AND engagement_id = ?",
+                ("receipt-consumer", self.engagement.engagement_id),
+            )
+        duplicate = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="receipt-consumer"
+        )
+        self.assertEqual(len(calls), 1)
+        self.assertGreaterEqual(duplicate.consumed, 1)
+
+        self.store.publish_event(
+            self.engagement.engagement_id,
+            event_type="CRASH_WINDOW_TEST",
+            aggregate_type="engagement",
+            aggregate_id=self.engagement.engagement_id,
+            payload={"sequence": 2},
+        )
+        crash_dispatcher = EventDispatcher(self.store, owner_id="crash-consumer")
+        crash_calls: list[int] = []
+
+        def crash_handler(payload):
+            crash_calls.append(1)
+            raise OSError("synthetic effect-before-offset crash")
+
+        crash_dispatcher.subscribe("CRASH_WINDOW_TEST", crash_handler)
+        first_crash = crash_dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="crash-consumer"
+        )
+        self.assertEqual(first_crash.failures, 1)
+        self.assertFalse(
+            any(
+                item["consumer_name"] == "crash-consumer"
+                and item["event_type"] == "CRASH_WINDOW_TEST"
+                for item in self.store.list_event_receipts(
+                    self.engagement.engagement_id
+                )
+            )
+        )
+        second_crash = crash_dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="crash-consumer"
+        )
+        self.assertGreaterEqual(second_crash.failures, 1)
+        self.assertEqual(len(crash_calls), 2)
+
     def test_task_retry_repair_classification_and_budget(self) -> None:
         from research_core.agent_runtime import TaskRepairService
 
@@ -349,6 +417,23 @@ class FullMockIntegrationTests(unittest.TestCase):
                     break
         with self.assertRaisesRegex(ValueError, "not safely retryable|budget exhausted"):
             repair.retry(budget_id, max_attempts=3)
+
+        def runtime_error(payload):
+            raise RuntimeError("ambiguous runtime failure")
+
+        runtime.register("runtime-error", runtime_error)
+        runtime_task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="runtime-error",
+            task_input={},
+        )
+        runtime.run_task(str(runtime_task["task_id"]))
+        self.assertEqual(
+            repair.classify(str(runtime_task["task_id"])), "NEEDS_RESEARCHER"
+        )
+        with self.assertRaisesRegex(ValueError, "not safely retryable"):
+            repair.retry(str(runtime_task["task_id"]))
 
         unknown_task = manager.queue(
             self.engagement.engagement_id,
@@ -1136,7 +1221,22 @@ class FullMockIntegrationTests(unittest.TestCase):
 
         old_epoch = self.store.get_recovery_epoch(self.engagement.engagement_id)
         restored = service.restore_live_state(checkpoint.checkpoint_id)
+        self.assertTrue(restored["state_restored"])
         self.assertGreaterEqual(restored["restored_dependencies"], 1)
+        task = self.store.list_agent_tasks(self.engagement.engagement_id)[0]
+        self.store.update_agent_task(str(task["task_id"]), state="BLOCKED", output={})
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE event_consumer_offsets SET last_rowid = last_rowid + 10 "
+                "WHERE consumer_name = ? AND engagement_id = ?",
+                (offsets["consumer_name"], self.engagement.engagement_id),
+            )
+        skipped = service.restore_live_state(checkpoint.checkpoint_id)
+        self.assertFalse(skipped["state_restored"])
+        self.assertTrue(skipped["post_checkpoint_progress"])
+        self.assertEqual(
+            self.store.get_agent_task(str(task["task_id"]))["state"], "BLOCKED"
+        )
         self.assertIn(
             {
                 "task_id": removed["task_id"],
@@ -1157,7 +1257,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(
             self.store.get_recovery_epoch(self.engagement.engagement_id),
-            restored["new_recovery_epoch"],
+            skipped["new_recovery_epoch"],
         )
         artifact.write_bytes(original)
         self.system["evidence"].read_verified(evidence["evidence_id"])
