@@ -52,13 +52,13 @@ approved architecture.
    CLI inspection exist. Remaining functional gaps are live Browser/DNS,
    external intelligence, external model reasoning, kernel-level isolation, and
    full checkpoint restore.
-2. **Integration:** the `full-demo` pipeline integrates onboarding → Recon →
-   hunting → hypotheses → Test Plans → mock execution → Evidence → verification
-   → critic → report → learning → `AWAITING_RESEARCHER`. Task orchestration,
-   model gateway, browser capture, Recon analysis, and report-library reference
-   research are integrated as services; the main pipeline remains procedural.
-3. **Test evidence:** 135 tests pass, including 24 Full Mock Integration,
-   adversarial, and hardening tests. Coverage includes the mock pipeline, policy/scope,
+2. **Integration:** `full-demo` now executes Recon, per-Feature work, and
+   finalization as dependency-linked tasks; `RECON_COMPLETED` consumers create
+   downstream Feature tasks, and a finalize task depends on every Feature. The
+   per-Feature pipeline itself remains one handler rather than one task per
+   internal stage.
+3. **Test evidence:** 141 tests pass, including 30 Full Mock Integration,
+   adversarial, multi-process, and hardening tests. Coverage includes the mock pipeline, policy/scope,
    program headers, egress denial, encrypted Evidence, principal access,
    retention lifecycle, crawling, traffic parsing/templates, dependency and
    parallel task orchestration, Recon planning, discovery, synthetic data,
@@ -139,8 +139,8 @@ approved architecture.
   execution, durable event dispatch, coverage, relationship graph, search,
   four-layer knowledge, versioning/rollback, contradictions, and outcome pattern
   counts exist.
-- The main `full-demo` path remains a direct Python pipeline; task-driven
-  orchestration is integrated as a separate service.
+- `full-demo` runs through the task/event control plane; internal per-Feature
+  stages remain a single handler.
 - Full graph querying and calibrated scheduling remain partial.
 
 ### Reliability, agents, models, and interface
@@ -153,11 +153,10 @@ approved architecture.
 
 ## Highest-priority remaining work
 
-1. Provide kernel-level network isolation and an out-of-process Egress Broker
-   for any future live runtime. The local broker and process boundary are in
-   place but do not replace OS enforcement.
-2. Integrate external model providers and route the main pipeline through the
-   task/event orchestration plane without weakening deterministic checks.
+1. Provide kernel-level network isolation and mandatory out-of-process
+   enforcement that resists arbitrary same-UID code.
+2. Integrate external model providers and split the per-Feature handler into
+   separately addressable task stages without weakening deterministic checks.
 3. Implement real Browser/DNS/redirect handling, or explicitly re-scope those
    live portions with researcher approval.
 4. Complete in-flight cancellation and full checkpoint state restoration.

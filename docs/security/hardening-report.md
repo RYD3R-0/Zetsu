@@ -4,6 +4,73 @@ Scope: Fix & Harden phase after Full Mock Integration & Testing.
 Phase boundary: strictly Mock-Only. No live targets, external network clients,
 DNS, real accounts, or report submission were added.
 
+## Iteration 2 — mandatory enforcement, real processes, control plane, restore
+
+### WP-01 mandatory broker path
+
+- `ExecutionEngine` now requires a broker-signed permit before every dispatch,
+  for HTTP, Browser, Tool, Script, and access-control runtimes.
+- Broker unavailability or denial fails closed to `BLOCKED_BY_POLICY`; there is
+  no in-process fallback.
+- Broker re-runs policy, validates approval consumption for state-changing
+  operations, checks reserved mock destinations, and binds permits to the full
+  intent fingerprint, operation id, Engagement, policy version/snapshot, expiry,
+  and one-time permit id.
+- Tests cover every mock runtime, broker outage, forged/tampered permits, wrong
+  operation/Engagement, non-mock destinations, approval-required operations, and
+  IPC socket/token permissions.
+
+### WP-02 genuine multi-process reliability
+
+- Added deterministic `spawn`-based multiprocessing tests for:
+  - concurrent event ownership across independent OS processes;
+  - dynamic lease ownership and crash/timeout transfer;
+  - a worker exiting inside a handler, leaving a lease that expires safely;
+  - concurrent Agent task claiming with exactly one completed worker.
+- Event/task leases are SQLite-backed and atomic; per-process locks remain only
+  as a local fast path.
+- Delivery remains **at-least-once**; handlers must be idempotent because a crash
+  after a handler effect but before offset commit can redeliver.
+
+### WP-03 control plane is the main workflow
+
+- `MockOrchestrator.run_mock_engagement` now runs through the task/event control
+  plane:
+  1. A registered `control_recon` task performs Recon and publishes
+     `RECON_COMPLETED`.
+  2. A durable event consumer creates one `control_feature` task per Feature with
+     an explicit dependency on the Recon task.
+  3. Each feature task performs investigation → hypothesis → Test Plan →
+     broker-mediated execution → Verification → Critic → report → learning.
+  4. A `control_finalize` task depends on every feature task, generates composite
+     hypotheses, and transitions to `AWAITING_RESEARCHER`.
+- `full-demo` exercises this path. A regression test asserts task types, task
+  states, dependency edges, and control-plane events.
+- A defect was found during integration: Recon originally ran and published twice,
+  creating duplicate feature tasks that failed with "Feature already has an
+  investigation." Fixed by moving Recon inside the `control_recon` task and
+  publishing `RECON_COMPLETED` exactly once.
+
+### WP-04 safe checkpoint restoration
+
+- `restore_live_state` applies locally safe checkpoint state transactionally:
+  investigations, hypothesis conclusion/lifecycle, and task states.
+- Completed tasks are never regressed; `RUNNING`/`FAILED` tasks become `BLOCKED`
+  for review; operation effects are never replayed.
+- Checkpoint integrity, version, and Engagement binding are re-validated.
+- Restore is idempotent and tested from a fresh spawned process.
+
+### Remaining limitations
+
+- Broker remains an application-level, same-UID process boundary; arbitrary
+  same-process Python can bypass it. Kernel isolation is unavailable.
+- Control-plane feature handlers still contain the per-feature procedural body;
+  every workflow stage is not yet an independently addressable task.
+- Checkpoint restoration does not recreate missing records or restore live
+  Evidence payloads; event offsets and task dependencies are not restored.
+- Multi-process tests cover the shared-SQLite lease paths, not every possible
+  crash window or network-filesystem behavior.
+
 ## WP-01 — Execution security and process boundaries
 
 ### Implemented
@@ -30,13 +97,12 @@ DNS, real accounts, or report submission were added.
 
 ### Limitations
 
-- The broker process is available and tested but the default in-process
-  `ExecutionEngine` still uses the local authority/egress path; the broker is not
-  yet the mandatory dispatch path for every runtime.
+- Broker authorization is now mandatory for every `ExecutionEngine` dispatch,
+  but direct calls that first forge an in-process dispatch grant remain an
+  application-level limitation; arbitrary same-process Python can bypass it.
 - Kernel network-namespace creation returns `EPERM` in this environment. The
   sandbox reports `network_namespace_isolated: false`; no kernel isolation is
   claimed.
-- Application-level controls remain bypassable by arbitrary same-process Python.
 
 ## WP-02 — Multi-process event and task reliability
 
@@ -60,10 +126,11 @@ recovery review rather than silent replay.
 
 ## WP-03 — Orchestration control plane
 
-Not completed in this pass. `full-demo` still uses the procedural
-`MockOrchestrator` path, while task/event orchestration is a separate integrated
-service. This remains the largest architectural integration gap and must not be
-represented as closed.
+Completed for the main `full-demo` path in Iteration 2. Recon, per-feature
+pipelines, and finalization execute as dependency-linked registered tasks, with
+downstream Feature tasks created by a durable `RECON_COMPLETED` consumer. The
+per-feature body is still a single handler rather than one task per internal
+stage; this is the remaining control-plane granularity limitation.
 
 ## WP-04 — Recovery and scheduler hardening
 
@@ -118,7 +185,9 @@ represented as closed.
 
 ## Test evidence
 
-- Full suite: **135 tests, all passing**.
+- Full suite: **141 tests, all passing** (30 integration/adversarial/hardening
+  tests, including spawned-process lease, task-claim, and checkpoint-restore
+  tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
   - `test_local_broker_process_signed_permits_and_ipc_hardening`
   - `test_cross_instance_event_and_task_leases`

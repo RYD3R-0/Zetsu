@@ -192,9 +192,17 @@ A researcher can:
 - Enforce persistent time-window rate limits that survive scheduler restarts.
 - Create versioned, SHA-256-integrity-checked checkpoints containing task,
   investigation, and hypothesis review plans.
-- Request authorization from a separate local Unix-socket broker process that
-  returns Ed25519-signed, operation-bound permits without exposing its private
-  key; no network listener is opened.
+- Require a separate local Unix-socket broker process to authorize every
+  ExecutionEngine dispatch (HTTP, Browser, Tool, Script, access-control); it
+  returns Ed25519-signed, operation-bound, one-time permits without exposing its
+  private key. Broker outage fails closed. No network listener is opened.
+- Run `full-demo` through dependency-linked Recon, per-Feature, and finalize
+  tasks, with Feature tasks created by a durable `RECON_COMPLETED` consumer.
+- Acquire event/task leases across genuinely independent OS processes and test
+  process crashes, lease expiry, and exclusive task claiming.
+- Restore safe checkpoint state transactionally into investigations, hypothesis
+  state, and non-completed task states from a fresh process, without replaying
+  effects or regressing completed tasks.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

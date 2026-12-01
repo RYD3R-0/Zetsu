@@ -4,6 +4,7 @@
 |---|---|---|---|
 | ZETSU-DEF-001 | High | Egress Broker (`egress.py`) | Fixed, regression-tested |
 | ZETSU-DEF-002 | High | Event Dispatcher (`events.py`) | Fixed, regression-tested |
+| ZETSU-DEF-003 | Medium | Orchestrator control plane (`orchestrator.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -56,6 +57,29 @@
 - **Residual risk:** Serialization is per process only. Two processes using the
   same durable consumer offset can still duplicate delivery; a database lease or
   single-consumer process is required for multi-process deployment.
+
+## ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
+
+- **Severity:** Medium
+- **Requirement area:** Orchestration control plane; task idempotency; dependency
+  integrity (OR07, D08, RW02).
+- **Affected component:** `src/research_core/orchestrator.py`.
+- **Discovery:** Fix & Harden Iteration 2 control-plane integration probe.
+- **Reproduction:** The control-plane Recon handler published
+  `RECON_COMPLETED` while the top-level method also ran Recon and published the
+  same event. The event consumer created one feature-task set per event, yielding
+  duplicate `control_feature` tasks. Extra tasks failed with
+  `Feature already has an investigation`.
+- **Expected:** Recon executes once; the event consumer creates exactly one
+  feature task per Feature.
+- **Actual:** Two Recon publications produced six feature tasks for three
+  Features, with three failures.
+- **Fix:** Moved Recon execution inside the `control_recon` task and publishes
+  `RECON_COMPLETED` exactly once from that task.
+- **Regression test:**
+  `test_full_demo_is_driven_by_tasks_dependencies_and_events` asserts one Recon
+  task, one finalize task, one feature task per Feature, and exact dependency
+  edges.
 
 ## Fix & Harden follow-up validation
 

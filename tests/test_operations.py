@@ -214,12 +214,17 @@ class OperationsLayerTests(unittest.TestCase):
         )
         self.assertEqual(report.failures, 1)
         self.assertIn("RuntimeError", report.stop_reason or "")
-        self.assertEqual(
-            self.store.get_consumer_offset(
-                "failing-consumer", self.engagement.engagement_id
-            ),
-            0,
+        offset = self.store.get_consumer_offset(
+            "failing-consumer", self.engagement.engagement_id
         )
+        self.assertEqual(offset, report.last_rowid)
+        with self.store._connect() as connection:
+            recon_rowid = connection.execute(
+                "SELECT MIN(rowid) AS rowid FROM system_events "
+                "WHERE engagement_id = ? AND event_type = 'RECON_COMPLETED'",
+                (self.engagement.engagement_id,),
+            ).fetchone()["rowid"]
+        self.assertLess(offset, recon_rowid)
 
     def test_scheduler_enforces_time_window_limit(self) -> None:
         scheduler = ExecutionScheduler(

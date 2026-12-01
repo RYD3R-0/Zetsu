@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
                         response = {"denied": "Unauthorized broker IPC token"}
                     else:
                         response = _authorize(
-                            document, policy, private_key, public_key
+                            document, policy, store, private_key, public_key
                         )
                 except Exception as exc:  # fail closed
                     response = {"denied": f"Broker request failed: {type(exc).__name__}"}
@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         token_path.unlink(missing_ok=True)
 
 
-def _authorize(document, policy, private_key, public_key) -> dict[str, object]:
+def _authorize(document, policy, store, private_key, public_key) -> dict[str, object]:
     intent_document = document["intent"]
     intent = OperationIntent(
         str(intent_document["engagement_id"]),
@@ -124,8 +124,32 @@ def _authorize(document, policy, private_key, public_key) -> dict[str, object]:
         str(intent_document["purpose"]),
         account_context=str(intent_document.get("account_context", "anonymous")),
         variation=str(intent_document.get("variation", "baseline")),
+        session_id=intent_document.get("session_id"),
+        agent_role=intent_document.get("agent_role"),
+        idempotency_key=intent_document.get("idempotency_key"),
+        request_headers=tuple(
+            (str(pair[0]), str(pair[1]))
+            for pair in intent_document.get("request_headers", [])
+        ),
     )
     decision = policy.evaluate(intent)
+    approval_id = document.get("approval_id")
+    if decision.outcome is PolicyOutcome.REQUIRE_APPROVAL and approval_id:
+        approval = store.get_approval(str(approval_id))
+        if (
+            approval is not None
+            and approval["state"] == "CONSUMED"
+            and approval["operation_fingerprint"] == operation_fingerprint(intent)
+            and int(approval["policy_version"]) == int(decision.policy_version or 0)
+        ):
+            decision = type(decision)(
+                outcome=PolicyOutcome.ALLOW,
+                reason="Approved operation consumed for this exact context.",
+                scope_status=decision.scope_status,
+                testing_eligibility=decision.testing_eligibility,
+                policy_version=decision.policy_version,
+                policy_snapshot_id=decision.policy_snapshot_id,
+            )
     if decision.outcome is not PolicyOutcome.ALLOW:
         return {"denied": decision.reason}
     if not is_local_mock_destination(intent.url):

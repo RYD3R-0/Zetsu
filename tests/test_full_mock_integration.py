@@ -6,6 +6,8 @@ deliberately scenario-oriented rather than duplicating unit coverage.
 from __future__ import annotations
 
 import json
+import multiprocessing as mp
+import os
 import tempfile
 import time
 import unittest
@@ -32,6 +34,84 @@ from research_core.mock_targets import MockTargetRegistry
 from research_core.sandbox import SandboxUnavailable
 from research_core.store import Store
 from research_core.task_orchestrator import TaskSpec
+
+
+def _process_event_dispatch(
+    db_path: str,
+    engagement_id: str,
+    owner_id: str,
+    consumer_name: str,
+    started,
+    release,
+    result_queue,
+) -> None:
+    from research_core.events import EventDispatcher
+    from research_core.store import Store
+
+    store = Store(Path(db_path))
+    dispatcher = EventDispatcher(
+        store, owner_id=owner_id, lease_ttl_seconds=30
+    )
+
+    def handler(payload):
+        started.set()
+        release.wait(10)
+
+    dispatcher.subscribe("MP_LEASE_TEST", handler)
+    report = dispatcher.dispatch(engagement_id, consumer_name=consumer_name)
+    result_queue.put(
+        (owner_id, report.lease_acquired, report.handled, report.stop_reason)
+    )
+
+
+def _process_crashing_event_dispatch(
+    db_path: str,
+    engagement_id: str,
+    owner_id: str,
+    consumer_name: str,
+    started,
+) -> None:
+    from research_core.events import EventDispatcher
+    from research_core.store import Store
+
+    store = Store(Path(db_path))
+    dispatcher = EventDispatcher(
+        store, owner_id=owner_id, lease_ttl_seconds=1
+    )
+
+    def handler(payload):
+        started.set()
+        os._exit(17)
+
+    dispatcher.subscribe("MP_LEASE_TEST", handler)
+    dispatcher.dispatch(engagement_id, consumer_name=consumer_name)
+
+
+def _process_task_claim(db_path: str, task_id: str, owner_id: str, result_queue) -> None:
+    from research_core.agent_runtime import AgentRuntime
+    from research_core.store import Store
+
+    runtime = AgentRuntime(Store(Path(db_path)), owner_id=owner_id, lease_ttl_seconds=30)
+    runtime.register("mp-task", lambda payload: {"owner": owner_id})
+    try:
+        execution = runtime.run_task(task_id)
+        result_queue.put((owner_id, execution.state))
+    except Exception as exc:
+        result_queue.put((owner_id, type(exc).__name__, str(exc)))
+
+
+def _process_restore_checkpoint(
+    db_path: str, checkpoint_id: str, result_queue
+) -> None:
+    from research_core.checkpoint import CheckpointService
+    from research_core.store import Store
+
+    try:
+        service = CheckpointService(Store(Path(db_path)))
+        result = service.restore_live_state(checkpoint_id)
+        result_queue.put(("ok", result))
+    except Exception as exc:
+        result_queue.put(("error", type(exc).__name__, str(exc)))
 
 
 class FullMockIntegrationTests(unittest.TestCase):
@@ -133,6 +213,104 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertGreater(dashboard["counts"]["findings"], 0)
         self.assertGreater(dashboard["counts"]["system_events"], 0)
         self.assertEqual(dashboard["readiness"]["state"], "INITIAL_RECON_READY")
+
+    def test_broker_is_mandatory_for_all_mock_runtimes_and_fails_closed(self) -> None:
+        from unittest.mock import patch
+
+        from research_core.broker_client import BrokerUnavailable
+        from research_core.execution import (
+            ExecutionEngine,
+            MockBrowserRuntime,
+            MockRuntime,
+            MockScriptRuntime,
+            MockToolRuntime,
+        )
+
+        for runtime in (
+            MockRuntime(),
+            MockBrowserRuntime(),
+            MockToolRuntime(),
+            MockScriptRuntime(),
+        ):
+            engine = ExecutionEngine(
+                self.store,
+                self.system["evidence"],
+                self.system["gateway"],
+                runtime,
+            )
+            result = engine.execute(self._intent())
+            self.assertEqual(result.status, ExecutionStatus.COMPLETED)
+            events = self.store.get_execution_events(result.operation_id)
+            details = [
+                json.loads(str(event["details_json"]))
+                for event in events
+                if event["to_status"] == "STARTED"
+            ]
+            self.assertTrue(details)
+            self.assertIsNotNone(details[-1].get("broker_permit_id"))
+
+        failing_engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            self.system["gateway"],
+            MockRuntime(),
+        )
+        with patch(
+            "research_core.execution.BrokerClient.start",
+            side_effect=BrokerUnavailable("synthetic broker outage"),
+        ):
+            failed = failing_engine.execute(self._intent())
+        self.assertEqual(failed.status, ExecutionStatus.BLOCKED_BY_POLICY)
+        self.assertIn("broker", failed.message.lower())
+        operation = self.store.get_execution_operation(failed.operation_id)
+        self.assertEqual(operation["execution_status"], "BLOCKED_BY_POLICY")
+
+    def test_full_demo_is_driven_by_tasks_dependencies_and_events(self) -> None:
+        summary = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(summary.awaiting_researcher)
+        tasks = self.store.list_agent_tasks(self.engagement.engagement_id)
+        by_type: dict[str, list[dict]] = {}
+        for task in tasks:
+            by_type.setdefault(str(task["task_type"]), []).append(task)
+        self.assertEqual(len(by_type.get("control_recon", [])), 1)
+        self.assertGreaterEqual(len(by_type.get("control_feature", [])), 1)
+        self.assertEqual(len(by_type.get("control_finalize", [])), 1)
+        self.assertTrue(
+            all(task["state"] == "COMPLETED" for task in tasks)
+        )
+        feature_ids = {
+            str(task["task_id"]) for task in by_type["control_feature"]
+        }
+        finalize_id = str(by_type["control_finalize"][0]["task_id"])
+        dependencies = self.store.list_task_dependencies(
+            self.engagement.engagement_id
+        )
+        finalize_dependencies = {
+            str(row["depends_on_task_id"])
+            for row in dependencies
+            if str(row["task_id"]) == finalize_id
+        }
+        self.assertEqual(finalize_dependencies, feature_ids)
+        recon_id = str(by_type["control_recon"][0]["task_id"])
+        for task in by_type["control_feature"]:
+            self.assertIn(
+                recon_id,
+                {
+                    str(row["depends_on_task_id"])
+                    for row in dependencies
+                    if str(row["task_id"]) == str(task["task_id"])
+                },
+            )
+        event_types = {
+            event["event_type"]
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+        }
+        self.assertIn("CONTROL_PLANE_STARTED", event_types)
+        self.assertIn("RECON_COMPLETED", event_types)
+        self.assertIn("CONTROL_PLANE_COMPLETED", event_types)
+        self.assertIn("ENGAGEMENT_AWAITING_RESEARCHER", event_types)
 
     def test_multi_asset_recon_and_crawling_stay_scope_consistent(self) -> None:
         second = self.store.create_engagement(
@@ -322,12 +500,17 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.engagement.engagement_id, consumer_name="failing-integration"
         )
         self.assertEqual(failed.failures, 1)
-        self.assertEqual(
-            self.store.get_consumer_offset(
-                "failing-integration", self.engagement.engagement_id
-            ),
-            0,
+        offset = self.store.get_consumer_offset(
+            "failing-integration", self.engagement.engagement_id
         )
+        self.assertEqual(offset, failed.last_rowid)
+        with self.store._connect() as connection:
+            recon_rowid = connection.execute(
+                "SELECT MIN(rowid) AS rowid FROM system_events "
+                "WHERE engagement_id = ? AND event_type = 'RECON_COMPLETED'",
+                (self.engagement.engagement_id,),
+            ).fetchone()["rowid"]
+        self.assertLess(offset, recon_rowid)
 
     def test_task_dependency_bypass_failure_and_batch_isolation(self) -> None:
         runtime = self.system["agent_runtime"]
@@ -616,6 +799,103 @@ class FullMockIntegrationTests(unittest.TestCase):
                 new_status=ExecutionStatus.COMPLETED,
             )
 
+    def test_checkpoint_restore_from_fresh_process(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        checkpoint = CheckpointService(self.store).create(
+            self.engagement.engagement_id
+        )
+        context = mp.get_context("spawn")
+        results = context.Queue()
+        process = context.Process(
+            target=_process_restore_checkpoint,
+            args=(
+                str(self.store.database_path),
+                checkpoint.checkpoint_id,
+                results,
+            ),
+        )
+        process.start()
+        outcome = results.get(timeout=20)
+        process.join(timeout=10)
+        self.assertEqual(process.exitcode, 0)
+        self.assertEqual(outcome[0], "ok")
+        self.assertEqual(
+            outcome[1]["checkpoint_id"], checkpoint.checkpoint_id
+        )
+        self.assertFalse(outcome[1]["replay_permitted"])
+
+    def test_checkpoint_live_state_restore_is_safe_and_idempotent(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        task = self.system["agents"].queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="restore-fixture",
+            task_input={},
+        )
+        original_hypothesis = self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))
+        original_investigation = self.store.get_feature_investigation(
+            str(investigation["investigation_id"])
+        )
+        service = CheckpointService(self.store)
+        checkpoint = service.create(self.engagement.engagement_id)
+
+        self.store.update_agent_task(str(task["task_id"]), state="FAILED", output={})
+        self.store.update_hypothesis(
+            str(hypothesis["hypothesis_id"]),
+            conclusion="DISPROVEN",
+            lifecycle="CONCLUDED",
+            rationale="Synthetic mutation before restore.",
+        )
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE feature_investigations SET state = 'CLOSED' "
+                "WHERE investigation_id = ?",
+                (investigation["investigation_id"],),
+            )
+        restored = service.restore_live_state(checkpoint.checkpoint_id)
+        self.assertGreaterEqual(restored["restored_investigations"], 1)
+        self.assertGreaterEqual(restored["restored_hypotheses"], 1)
+        self.assertGreaterEqual(restored["skipped_tasks"], 1)
+        self.assertEqual(
+            self.store.get_feature_investigation(
+                str(investigation["investigation_id"])
+            )["state"],
+            original_investigation["state"],
+        )
+        restored_hypothesis = self.store.get_hypothesis(
+            str(hypothesis["hypothesis_id"])
+        )
+        self.assertEqual(
+            restored_hypothesis["conclusion"], original_hypothesis["conclusion"]
+        )
+        self.assertEqual(
+            restored_hypothesis["lifecycle"], original_hypothesis["lifecycle"]
+        )
+        self.assertEqual(
+            self.store.get_agent_task(str(task["task_id"]))["state"], "BLOCKED"
+        )
+        second = service.restore_live_state(checkpoint.checkpoint_id)
+        self.assertEqual(
+            self.store.get_feature_investigation(
+                str(investigation["investigation_id"])
+            )["state"],
+            original_investigation["state"],
+        )
+        self.assertTrue(second["replay_permitted"] is False)
+
     def test_local_broker_process_signed_permits_and_ipc_hardening(self) -> None:
         import stat
 
@@ -767,6 +1047,128 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         with self.assertRaises(FileNotFoundError):
             self.system["evidence"].read_verified(result.evidence_id)
+
+    def test_separate_processes_event_lease_and_crash_expiry(self) -> None:
+        context = mp.get_context("spawn")
+        self.store.publish_event(
+            self.engagement.engagement_id,
+            event_type="MP_LEASE_TEST",
+            aggregate_type="engagement",
+            aggregate_id=self.engagement.engagement_id,
+            payload={"fixture": True},
+        )
+        started = context.Event()
+        release = context.Event()
+        results = context.Queue()
+        first = context.Process(
+            target=_process_event_dispatch,
+            args=(
+                str(self.store.database_path),
+                self.engagement.engagement_id,
+                "process-a",
+                "mp-consumer",
+                started,
+                release,
+                results,
+            ),
+        )
+        second = context.Process(
+            target=_process_event_dispatch,
+            args=(
+                str(self.store.database_path),
+                self.engagement.engagement_id,
+                "process-b",
+                "mp-consumer",
+                started,
+                release,
+                results,
+            ),
+        )
+        first.start()
+        self.assertTrue(started.wait(10))
+        second.start()
+        blocked = results.get(timeout=10)
+        self.assertEqual(blocked[0], "process-b")
+        self.assertFalse(blocked[1])
+        self.assertEqual(blocked[2], 0)
+        release.set()
+        completed = results.get(timeout=10)
+        self.assertEqual(completed[0], "process-a")
+        self.assertTrue(completed[1])
+        first.join(timeout=10)
+        second.join(timeout=10)
+        self.assertEqual(first.exitcode, 0)
+        self.assertEqual(second.exitcode, 0)
+
+        crash_started = context.Event()
+        crashing = context.Process(
+            target=_process_crashing_event_dispatch,
+            args=(
+                str(self.store.database_path),
+                self.engagement.engagement_id,
+                "crashing-process",
+                "mp-crash-consumer",
+                crash_started,
+            ),
+        )
+        crashing.start()
+        self.assertTrue(crash_started.wait(10))
+        crashing.join(timeout=10)
+        self.assertEqual(crashing.exitcode, 17)
+        self.assertFalse(
+            self.store.acquire_event_consumer_lease(
+                "mp-crash-consumer",
+                self.engagement.engagement_id,
+                owner_id="new-owner",
+                ttl_seconds=5,
+            )
+        )
+        time.sleep(1.1)
+        self.assertTrue(
+            self.store.acquire_event_consumer_lease(
+                "mp-crash-consumer",
+                self.engagement.engagement_id,
+                owner_id="new-owner",
+                ttl_seconds=5,
+            )
+        )
+
+    def test_separate_processes_task_claim_is_exclusive(self) -> None:
+        context = mp.get_context("spawn")
+        task = self.system["agents"].queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="mp-task",
+            task_input={},
+        )
+        results = context.Queue()
+        first = context.Process(
+            target=_process_task_claim,
+            args=(
+                str(self.store.database_path),
+                str(task["task_id"]),
+                "task-process-a",
+                results,
+            ),
+        )
+        second = context.Process(
+            target=_process_task_claim,
+            args=(
+                str(self.store.database_path),
+                str(task["task_id"]),
+                "task-process-b",
+                results,
+            ),
+        )
+        first.start()
+        second.start()
+        outcomes = [results.get(timeout=15), results.get(timeout=15)]
+        first.join(timeout=10)
+        second.join(timeout=10)
+        completed = [item for item in outcomes if item[1] == "COMPLETED"]
+        refused = [item for item in outcomes if item[1] != "COMPLETED"]
+        self.assertEqual(len(completed), 1)
+        self.assertEqual(len(refused), 1)
 
     def test_cross_instance_event_and_task_leases(self) -> None:
         import threading

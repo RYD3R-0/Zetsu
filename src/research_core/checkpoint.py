@@ -106,6 +106,119 @@ class CheckpointService:
             "replay_permitted": False,
         }
 
+    def restore_live_state(self, checkpoint_id: str) -> dict[str, object]:
+        """Apply locally safe, non-effect state from an integrity-checked checkpoint.
+
+        Completed tasks are never regressed, and started operations are never
+        replayed. Records absent from the live database are not recreated; they
+        are reported for review.
+        """
+        inspected = self.inspect(checkpoint_id)
+        engagement_id = str(inspected["engagement_id"])
+        if self.store.get_engagement(engagement_id) is None:
+            raise ValueError("Checkpoint Engagement no longer exists")
+        state = inspected["state"]
+        restored_tasks = 0
+        skipped_tasks = 0
+        restored_investigations = 0
+        restored_hypotheses = 0
+        missing: list[dict[str, object]] = []
+        with self.store._connect(immediate=True) as connection:
+            for task in state.get("tasks", []):
+                row = connection.execute(
+                    "SELECT state FROM agent_tasks WHERE task_id = ? AND engagement_id = ?",
+                    (task["task_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append({"type": "task", "id": task["task_id"]})
+                    continue
+                if row["state"] == "COMPLETED" or task["state"] == "COMPLETED":
+                    skipped_tasks += 1
+                    continue
+                if row["state"] in {"RUNNING", "FAILED"}:
+                    connection.execute(
+                        "UPDATE agent_tasks SET state = 'BLOCKED', output_json = ?, "
+                        "updated_at = ? WHERE task_id = ?",
+                        (
+                            json.dumps({"recovery_review": "checkpoint restore"}),
+                            inspected["created_at"],
+                            task["task_id"],
+                        ),
+                    )
+                    skipped_tasks += 1
+                    continue
+                connection.execute(
+                    "UPDATE agent_tasks SET state = ?, updated_at = ? "
+                    "WHERE task_id = ? AND engagement_id = ?",
+                    (task["state"], inspected["created_at"], task["task_id"], engagement_id),
+                )
+                restored_tasks += 1
+            for investigation in state.get("investigations", []):
+                row = connection.execute(
+                    "SELECT investigation_id FROM feature_investigations "
+                    "WHERE investigation_id = ? AND engagement_id = ?",
+                    (investigation["investigation_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append(
+                        {"type": "investigation", "id": investigation["investigation_id"]}
+                    )
+                    continue
+                connection.execute(
+                    "UPDATE feature_investigations SET state = ?, updated_at = ? "
+                    "WHERE investigation_id = ?",
+                    (investigation["state"], inspected["created_at"], investigation["investigation_id"]),
+                )
+                restored_investigations += 1
+            for hypothesis in state.get("hypotheses", []):
+                row = connection.execute(
+                    "SELECT hypothesis_id FROM hypotheses "
+                    "WHERE hypothesis_id = ? AND engagement_id = ?",
+                    (hypothesis["hypothesis_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append(
+                        {"type": "hypothesis", "id": hypothesis["hypothesis_id"]}
+                    )
+                    continue
+                connection.execute(
+                    "UPDATE hypotheses SET conclusion = ?, lifecycle = ?, updated_at = ? "
+                    "WHERE hypothesis_id = ?",
+                    (
+                        hypothesis["conclusion"],
+                        hypothesis["lifecycle"],
+                        inspected["created_at"],
+                        hypothesis["hypothesis_id"],
+                    ),
+                )
+                restored_hypotheses += 1
+            self.store._insert_event(
+                connection,
+                engagement_id,
+                "CHECKPOINT_LIVE_RESTORED",
+                {
+                    "checkpoint_id": checkpoint_id,
+                    "tasks": restored_tasks,
+                    "investigations": restored_investigations,
+                    "hypotheses": restored_hypotheses,
+                    "missing": len(missing),
+                },
+            )
+        return {
+            "checkpoint_id": checkpoint_id,
+            "engagement_id": engagement_id,
+            "restored_tasks": restored_tasks,
+            "skipped_tasks": skipped_tasks,
+            "restored_investigations": restored_investigations,
+            "restored_hypotheses": restored_hypotheses,
+            "missing_records": missing,
+            "replay_permitted": False,
+            "note": (
+                "Completed tasks are not regressed. RUNNING/FAILED tasks become "
+                "BLOCKED for review. Operation effects are never replayed."
+            ),
+        }
+
     def restore(self, checkpoint_id: str) -> dict[str, object]:
         inspected = self.inspect(checkpoint_id)
         state = inspected["state"]

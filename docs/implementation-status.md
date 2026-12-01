@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **135 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **141 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -165,15 +165,18 @@ Test modules:
   approvals, and stale capability.
 - `tests/test_operations.py`: scheduler, recovery, agents/models, dashboard,
   outcomes, mock runtime families, hypothesis reopening, and full CLI demo.
-- `tests/test_full_mock_integration.py`: 24 end-to-end, adversarial,
-  failure-injection, hardening, and concurrency tests; two confirmed defects
-  fixed with regression coverage. See
+- `tests/test_full_mock_integration.py`: 30 end-to-end, adversarial,
+  failure-injection, multiprocessing, hardening, and concurrency tests; three
+  confirmed defects fixed with regression coverage. See
   `docs/testing/full-mock-integration-test-report.md` and
   `docs/security/hardening-report.md`.
-- Fix & Harden additions: local Unix-socket authorization broker with signed
-  Ed25519 permits; SQLite event/task leases; persistent rate windows; versioned
-  checkpoint integrity; AES-GCM key rotation; encrypted backup/restore;
-  confirmed retention deletion; explicit missing-artifact auditing.
+- Fix & Harden additions: mandatory broker-signed authorization for every
+  ExecutionEngine runtime; SQLite event/task leases; persistent rate windows;
+  versioned checkpoint integrity and transactional live restore; AES-GCM key
+  rotation; encrypted backup/restore; confirmed retention deletion; explicit
+  missing-artifact auditing; spawned-process lease/task/restore tests.
+- `full-demo` now executes Recon, per-Feature work, and finalization through
+  dependency-linked tasks and a durable `RECON_COMPLETED` consumer.
 
 ## Partially implemented
 

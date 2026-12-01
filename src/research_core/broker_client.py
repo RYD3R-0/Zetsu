@@ -91,7 +91,11 @@ class BrokerClient:
         self.public_key = str(ready["public_key"])
 
     def authorize(
-        self, intent: OperationIntent, *, operation_id: str
+        self,
+        intent: OperationIntent,
+        *,
+        operation_id: str,
+        approval_id: str | None = None,
     ) -> SignedPermit:
         if self.process is None:
             raise BrokerUnavailable("Broker is not running")
@@ -100,6 +104,7 @@ class BrokerClient:
         request = {
             "token": self.token,
             "operation_id": operation_id,
+            "approval_id": approval_id,
             "intent": {
                 "engagement_id": intent.engagement_id,
                 "method": intent.method,
@@ -108,6 +113,10 @@ class BrokerClient:
                 "purpose": intent.purpose,
                 "account_context": intent.account_context,
                 "variation": intent.variation,
+                "session_id": intent.session_id,
+                "agent_role": intent.agent_role,
+                "idempotency_key": intent.idempotency_key,
+                "request_headers": [list(pair) for pair in intent.request_headers],
             },
         }
         try:

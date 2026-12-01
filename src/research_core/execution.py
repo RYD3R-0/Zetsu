@@ -12,6 +12,7 @@ from research_core.authority import (
     RuntimeCapability,
     operation_fingerprint,
 )
+from research_core.broker_client import BrokerClient, BrokerUnavailable
 from research_core.dispatch import dispatch_grant, require_dispatch_grant
 from research_core.egress import EgressDenied, LocalEgressBroker
 from research_core.domain import (
@@ -150,6 +151,7 @@ class ExecutionEngine:
         runtime: ExecutionRuntime,
         authority: ExecutionAuthority | None = None,
         egress_broker: LocalEgressBroker | None = None,
+        broker_required: bool = True,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -157,6 +159,7 @@ class ExecutionEngine:
         self.runtime = runtime
         self.authority = authority or ExecutionAuthority(store)
         self.egress_broker = egress_broker or LocalEgressBroker(store)
+        self.broker_required = broker_required
 
     def execute(
         self,
@@ -230,13 +233,17 @@ class ExecutionEngine:
                     reason=f"Duplicate idempotency key; existing operation {existing}",
                 )
 
-        return self._execute_allowed(operation_id, intent, decision)
+        return self._execute_allowed(
+            operation_id, intent, decision, approval_id=approval_id
+        )
 
     def _execute_allowed(
         self,
         operation_id: str,
         intent: OperationIntent,
         decision,
+        *,
+        approval_id: str | None = None,
     ) -> ExecutionResult:
         # Intent is durable before a runtime capability is requested.
         self.store.record_execution(
@@ -320,6 +327,27 @@ class ExecutionEngine:
                 message=str(exc),
             )
 
+        broker_permit_id: str | None = None
+        if self.broker_required:
+            broker_permit_id = self._broker_authorize(
+                operation_id, intent, approval_id=approval_id
+            )
+            if broker_permit_id is None:
+                self.store.transition_execution(
+                    operation_id,
+                    expected_status=ExecutionStatus.PREPARED,
+                    new_status=ExecutionStatus.BLOCKED_BY_POLICY,
+                    details={"broker_error": "Broker authorization unavailable"},
+                )
+                return ExecutionResult(
+                    operation_id=operation_id,
+                    status=ExecutionStatus.BLOCKED_BY_POLICY,
+                    policy_decision=decision,
+                    evidence_id=None,
+                    evidence_sha256=None,
+                    message="Broker authorization unavailable; dispatch failed closed.",
+                )
+
         try:
             egress_permit = self.egress_broker.authorize(
                 operation_id, intent, decision
@@ -349,6 +377,7 @@ class ExecutionEngine:
                 "runtime": type(self.runtime).__name__,
                 "capability_id": capability.capability_id,
                 "egress_permit_id": egress_permit.permit_id,
+                "broker_permit_id": broker_permit_id,
             },
         )
 
@@ -450,6 +479,7 @@ class ExecutionEngine:
                 "evidence_id": evidence_id,
                 "capability_id": capability.capability_id,
                 "egress_permit_id": egress_permit.permit_id,
+                "broker_permit_id": broker_permit_id,
             },
         )
         return ExecutionResult(
@@ -460,6 +490,30 @@ class ExecutionEngine:
             evidence_sha256=evidence_sha256,
             message=message,
         )
+
+    def _broker_authorize(
+        self,
+        operation_id: str,
+        intent: OperationIntent,
+        *,
+        approval_id: str | None,
+    ) -> str | None:
+        if not self.broker_required:
+            return None
+        client = BrokerClient(self.store.database_path)
+        try:
+            client.start()
+            permit = client.authorize(
+                intent,
+                operation_id=operation_id,
+                approval_id=approval_id,
+            )
+            return str(permit.payload["permit_id"])
+        except Exception:
+            # Fail closed: no dispatch without a valid broker permit.
+            return None
+        finally:
+            client.stop()
 
     def _record_blocked(
         self,

@@ -32,13 +32,13 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden) | **135** |
-| Passed | **135** |
+| Total automated tests (after Fix & Harden Iteration 2) | **141** |
+| Passed | **141** |
 | Failed | **0** |
-| New integration/adversarial tests | **19** (+5 hardening tests) |
+| New integration/adversarial tests | **30** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **2** |
+| Confirmed defects found | **3** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -117,9 +117,15 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-Both confirmed defects are recorded in
+All three confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
+0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
+   (Medium).** Recon ran outside the control-plane task and the Recon handler
+   published `RECON_COMPLETED` again, creating duplicate feature-task sets.
+   Fixed by moving Recon inside the `control_recon` task with one event
+   publication. Regression test:
+   `test_full_demo_is_driven_by_tasks_dependencies_and_events`.
 1. **ZETSU-DEF-001 — Egress permit not bound to intent fingerprint (High).**
    An issued permit could be consumed for a different intent with the same
    Engagement. Fixed by adding the operation fingerprint to `EgressPermit` and
@@ -135,10 +141,11 @@ Both confirmed defects are recorded in
 
 - The `full-demo` orchestration path is integrated end-to-end and produces
   consistent events, egress records, encrypted Evidence, findings, and reports.
-- Task/event orchestration, crawling, Recon planning, traffic analysis, model
-  gateway, identity, Evidence lifecycle, and report library are integrated as
-  services but do not all drive `full-demo`; this remains an architectural
-  integration gap rather than a broken contract.
+- `full-demo` runs through the task/event control plane for Recon, per-Feature
+  work, and finalization. Crawling, Recon planning, traffic analysis, model
+  gateway, identity, Evidence lifecycle, and report library remain integrated
+  services, but every internal Feature stage is not yet a separate task; this is
+  the remaining control-plane granularity gap.
 - Dashboard/CLI views agree with persisted counts and do not expose raw Evidence.
 - Egress and policy decisions agree for tested scope, exclusion, and wildcard
   cases.
@@ -205,8 +212,8 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 135 automated tests pass, including 19 integration/adversarial tests and
-5 Fix & Harden tests. Two real defects were found and fixed with regression tests.
+scenarios. All 141 automated tests pass, including 30 integration/adversarial, multiprocess,
+control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live
 capabilities, external providers, kernel isolation, and several full-intent
