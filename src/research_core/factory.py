@@ -7,6 +7,7 @@ from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
 from research_core.browser import MockBrowserCapture
 from research_core.dashboard import DashboardService
+from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
 from research_core.evidence_manifest import EvidenceManifest
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
@@ -17,15 +18,20 @@ from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
+from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
 from research_core.reporting import ReportWriter
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
-from research_core.store import EvidenceStore, Store
+from research_core.store import Store
 from research_core.verification import CriticEngine, VerificationEngine
 
 
 def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
-    evidence_store = EvidenceStore(Path(data_dir) / "evidence", store)
+    evidence_store = EncryptedEvidenceStore(
+        Path(data_dir) / "evidence",
+        store,
+        EvidenceKeyManager(Path(data_dir) / "keys"),
+    )
     policy = PolicyEngine(store)
     gateway = RequestPolicyGateway(store, policy)
     execution = ExecutionEngine(
@@ -40,7 +46,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     critic = CriticEngine(store)
     learning = LearningSystem(store)
     reporting = ReportWriter(store, evidence_store)
-    recon = ReconEngine(store, evidence_store, MockTargetRegistry())
+    registry = MockTargetRegistry()
+    recon = ReconEngine(store, evidence_store, registry)
     feature_reviewer = FeatureReviewer(store, evidence_store)
     orchestrator = MockOrchestrator(
         store,
@@ -56,6 +63,11 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         feature_reviewer,
     )
     agent_runtime = AgentRuntime(store)
+    sandbox_broker = LocalProcessBroker(
+        allowed_origins={
+            target.application.origin for target in registry.list_targets()
+        }
+    )
 
     def recon_handler(payload):
         result = recon.run(str(payload["engagement_id"]))
@@ -122,8 +134,12 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "dashboard": DashboardService(store),
         "agents": AgentTaskManager(store, ModelRegistry()),
         "agent_runtime": agent_runtime,
-        "browser": MockBrowserCapture(store, evidence_store, MockTargetRegistry()),
+        "browser": MockBrowserCapture(store, evidence_store, registry),
         "semantic": SemanticKnowledgeIndex(store),
+        "sandbox_broker": sandbox_broker,
+        "sandbox_runtime": SandboxedMockRuntime(
+            sandbox_broker, kind="mock.access_control"
+        ),
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),

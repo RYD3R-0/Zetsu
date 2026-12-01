@@ -1,0 +1,144 @@
+"""Real local process boundary for mock operation execution.
+
+This module executes deterministic mock handlers in a separate Python process,
+with a scrubbed environment, a temporary working directory, resource limits, and
+a best-effort network-namespace attempt. It is used only for local mock
+operations: the worker has no HTTP, browser, socket, DNS, or subprocess clients.
+
+The network namespace cannot always be created without additional privileges.
+The worker reports whether isolation was actually established so callers do not
+mistake a failed namespace attempt for success.
+"""
+from __future__ import annotations
+
+import json
+import os
+import resource
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from research_core.dispatch import require_dispatch_grant
+from research_core.execution import RuntimeExchange
+
+_WORKER = Path(__file__).with_name("_sandbox_worker.py")
+_ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+_KINDS = {
+    "mock.http",
+    "mock.access_control",
+    "mock.browser",
+    "mock.tool",
+    "mock.script",
+}
+
+
+class SandboxUnavailable(RuntimeError):
+    """Raised when the local process boundary cannot be established safely."""
+
+
+def _parent_netns() -> int | None:
+    try:
+        return os.stat("/proc/self/ns/net").st_ino
+    except OSError:
+        return None
+
+
+def _apply_limits() -> None:
+    """Child pre-exec hook: resource limits plus a best-effort new netns."""
+    resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
+    resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024,) * 2)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
+    resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    try:
+        os.unshare(os.CLONE_NEWNET)  # type: ignore[attr-defined]
+    except (AttributeError, OSError):
+        # Unprivileged namespaces may be disabled. The worker never calls a
+        # network API; this only records that kernel-level egress denial was not
+        # available in the current environment.
+        pass
+
+
+class LocalProcessBroker:
+    """Executes an allowlisted mock kind in a separate, resource-limited process."""
+
+    def __init__(
+        self,
+        *,
+        allowed_origins: set[str] | None = None,
+        timeout_seconds: float = 10.0,
+    ):
+        self.allowed_origins = set(allowed_origins or set())
+        self.timeout_seconds = timeout_seconds
+
+    def execute(self, kind: str, intent) -> RuntimeExchange:
+        require_dispatch_grant()
+        if kind not in _KINDS:
+            raise SandboxUnavailable(f"Unknown sandboxed operation kind: {kind}")
+        method = intent.method.upper()
+        if method not in _ALLOWED_METHODS:
+            raise SandboxUnavailable(f"Method is not allowed in the sandbox: {method}")
+        parts = urlsplit(intent.url)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        if self.allowed_origins and origin not in self.allowed_origins:
+            raise SandboxUnavailable("Destination is not an allowed local mock origin")
+
+        payload = json.dumps(
+            {
+                "kind": kind,
+                "intent": {
+                    "method": method,
+                    "url": intent.url,
+                    "account_context": intent.account_context,
+                    "variation": intent.variation,
+                },
+            }
+        )
+        parent_netns = _parent_netns()
+        with tempfile.TemporaryDirectory(prefix="zetsu-sandbox-") as working_dir:
+            try:
+                completed = subprocess.run(
+                    [sys.executable, "-I", "-S", str(_WORKER)],
+                    input=payload,
+                    capture_output=True,
+                    text=True,
+                    timeout=self.timeout_seconds,
+                    env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0"},
+                    cwd=working_dir,
+                    preexec_fn=_apply_limits,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise SandboxUnavailable(f"Sandbox process failed to run: {exc}") from exc
+        if completed.returncode != 0:
+            detail = (completed.stderr or "").strip().splitlines()[-1:] or ["unknown error"]
+            raise SandboxUnavailable(f"Sandbox worker failed: {detail[0]}")
+        try:
+            output = json.loads(completed.stdout)
+        except json.JSONDecodeError as exc:
+            raise SandboxUnavailable("Sandbox worker returned invalid JSON") from exc
+        sandbox = output.get("sandbox", {})
+        sandbox["process_boundary"] = True
+        sandbox["network_namespace_isolated"] = (
+            sandbox.get("netns_inode") is not None
+            and parent_netns is not None
+            and sandbox.get("netns_inode") != parent_netns
+        )
+        response = dict(output["response"])
+        response["_sandbox"] = sandbox
+        return RuntimeExchange(request=dict(output["request"]), response=response)
+
+
+class SandboxedMockRuntime:
+    """Mock runtime whose handler executes in the local process boundary."""
+
+    def __init__(self, broker: LocalProcessBroker, *, kind: str):
+        if kind not in _KINDS:
+            raise ValueError("Unsupported sandboxed mock kind")
+        self.broker = broker
+        self.kind = kind
+
+    def execute(self, intent) -> RuntimeExchange:
+        return self.broker.execute(self.kind, intent)

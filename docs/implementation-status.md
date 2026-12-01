@@ -65,6 +65,10 @@ Last updated after the full mock-only implementation milestone.
 - Coverage-based Recon readiness evaluation and dashboard exposure.
 - Evidence manifest export with hashes and metadata only.
 - Researcher-reviewed knowledge generalization into global Pattern Knowledge.
+- AES-256-GCM Evidence encryption at rest with an owner-only local key file.
+- Authority dispatch grants that reject direct runtime invocation.
+- Local process-boundary sandbox with resource limits, scrubbed environment,
+  origin/method allowlists, and best-effort network-namespace denial.
 - TF-IDF knowledge retrieval with Engagement isolation.
 - Idempotency-key duplicate suppression and pre-dispatch operation cancellation.
 - Metadata-only checkpoint restore validation with no replay.
@@ -114,7 +118,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **83 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **85 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

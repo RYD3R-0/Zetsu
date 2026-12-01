@@ -1070,6 +1070,14 @@ class EvidenceStore:
         _require_private_path(self.root, "Evidence root", directory=True)
         self.store = store
 
+    def _encode_record(self, raw_bytes: bytes) -> tuple[bytes, dict[str, object]]:
+        """Return stored bytes plus metadata describing any at-rest transform."""
+        return raw_bytes, {}
+
+    def _decode_record(self, stored_bytes: bytes) -> bytes:
+        """Reverse any at-rest transform before integrity verification."""
+        return stored_bytes
+
     def save(
         self,
         *,
@@ -1101,11 +1109,12 @@ class EvidenceStore:
         if resolved_engagement_dir.parent != self.root:
             raise ValueError("Evidence Engagement directory escaped its storage root")
         artifact = resolved_engagement_dir / f"{evidence_id}.bin"
+        stored_bytes, transform_metadata = self._encode_record(raw_bytes)
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         descriptor = os.open(artifact, flags, 0o600)
         try:
             with os.fdopen(descriptor, "wb") as stream:
-                stream.write(raw_bytes)
+                stream.write(stored_bytes)
                 stream.flush()
                 os.fsync(stream.fileno())
         except Exception:
@@ -1123,7 +1132,7 @@ class EvidenceStore:
             sha256=digest,
             byte_length=len(raw_bytes),
             evidence_type=evidence_type,
-            metadata=metadata,
+            metadata={**metadata, **transform_metadata},
         )
         return evidence_id, digest
 
@@ -1145,7 +1154,16 @@ class EvidenceStore:
         artifact = (self.root / relative).resolve()
         if self.root not in artifact.parents:
             raise ValueError("Evidence artifact escaped its storage root")
-        raw_bytes = artifact.read_bytes()
+        try:
+            raw_bytes = self._decode_record(artifact.read_bytes())
+        except Exception as exc:
+            self.store.record_evidence_access(
+                evidence_id,
+                accessor=accessor,
+                purpose=purpose,
+                outcome="DECRYPTION_FAILURE",
+            )
+            raise ValueError("Evidence decryption failed") from exc
         digest = hashlib.sha256(raw_bytes).hexdigest()
         if digest != record["sha256"]:
             self.store.record_evidence_access(

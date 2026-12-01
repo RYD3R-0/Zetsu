@@ -7,7 +7,7 @@ name = "research-system-foundation"
 version = "0.1.0"
 description = "Local-first, mock-only foundation for evidence-driven web security research."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["cryptography>=42"]
 
 [project.scripts]
 zetsu = "research_core.cli:main"

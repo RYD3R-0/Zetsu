@@ -25,6 +25,7 @@ from research_core.execution import (
     MockScriptRuntime,
     MockToolRuntime,
 )
+from research_core.dispatch import DispatchDenied, dispatch_grant
 from research_core.factory import build_mock_system
 from research_core.learning import ReportOutcomeIntelligence
 from research_core.coverage import CoverageService
@@ -181,17 +182,23 @@ class OperationsLayerTests(unittest.TestCase):
 
     def test_mock_runtime_families_are_deterministic_and_networkless(self) -> None:
         intent = self._intent()
-        for runtime in (
+        runtimes = (
             MockRuntime(),
             MockBrowserRuntime(),
             MockToolRuntime(),
             MockScriptRuntime(),
             MockAccessControlRuntime(),
-        ):
-            first = runtime.execute(intent).response
-            second = runtime.execute(intent).response
-            self.assertEqual(first, second)
-            self.assertNotIn("http", json.dumps(first).lower().replace("mock-http", ""))
+        )
+        with self.assertRaises(DispatchDenied):
+            runtimes[0].execute(intent)
+        with dispatch_grant("runtime-family-test"):
+            for runtime in runtimes:
+                first = runtime.execute(intent).response
+                second = runtime.execute(intent).response
+                self.assertEqual(first, second)
+                self.assertNotIn(
+                    "http", json.dumps(first).lower().replace("mock-http", "")
+                )
 
     def test_disproven_hypothesis_reopens_only_with_new_evidence(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
@@ -697,6 +704,61 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertEqual(restored["restore_mode"], "metadata-only")
         self.assertFalse(restored["replay_permitted"])
         self.assertIn("operations_requiring_review", restored)
+
+    def test_evidence_is_encrypted_at_rest_and_tamper_is_rejected(self) -> None:
+        result = self.system["execution"].execute(self._intent())
+        record = self.store.get_evidence(result.evidence_id)
+        artifact = self.root / "evidence" / str(record["artifact_path"])
+        stored = artifact.read_bytes()
+        self.assertTrue(stored.startswith(b"ZETSENC1"))
+        self.assertNotIn(b"mock-access-control", stored)
+        plaintext = self.system["evidence"].read_verified(result.evidence_id)
+        self.assertIn(b"mock-access-control", plaintext)
+        key_path = self.root / "keys" / "evidence.key"
+        self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(len(key_path.read_bytes()), 32)
+
+        tampered = bytearray(stored)
+        tampered[-1] ^= 0xFF
+        artifact.write_bytes(bytes(tampered))
+        with self.assertRaisesRegex(ValueError, "decryption"):
+            self.system["evidence"].read_verified(result.evidence_id)
+
+    def test_sandbox_process_boundary_and_dispatch_grant(self) -> None:
+        from research_core.sandbox import SandboxUnavailable
+
+        runtime = self.system["sandbox_runtime"]
+        intent = self._intent()
+        with self.assertRaises(DispatchDenied):
+            runtime.execute(intent)
+        with dispatch_grant("sandbox-direct"):
+            exchange = runtime.execute(intent)
+        sandbox = exchange.response["_sandbox"]
+        self.assertTrue(sandbox["process_boundary"])
+        self.assertTrue(sandbox["environment_scrubbed"])
+        self.assertIn("network_namespace_isolated", sandbox)
+        self.assertEqual(exchange.response["status"], 200)
+
+        blocked = OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://not-a-mock-origin.example/api/accounts/1",
+            OperationClass.READ_ONLY,
+            "sandbox origin denial",
+        )
+        with dispatch_grant("sandbox-denied"), self.assertRaises(SandboxUnavailable):
+            runtime.execute(blocked)
+
+        engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            self.system["gateway"],
+            runtime,
+        )
+        result = engine.execute(self._intent())
+        self.assertEqual(result.status, ExecutionStatus.COMPLETED)
+        self.assertIsNotNone(result.evidence_id)
+        self.assertIn("_sandbox", self.system["evidence"].read_verified(result.evidence_id).decode())
 
     def test_recon_readiness_and_dashboard_export(self) -> None:
         from research_core.entities import ReconDepth

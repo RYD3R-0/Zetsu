@@ -12,6 +12,7 @@ from research_core.authority import (
     RuntimeCapability,
     operation_fingerprint,
 )
+from research_core.dispatch import dispatch_grant, require_dispatch_grant
 from research_core.domain import (
     EngagementState,
     ExecutionResult,
@@ -42,6 +43,7 @@ class MockRuntime:
         self.calls = 0
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
         if getattr(self, "fail", False):
             raise OSError("synthetic runtime failure")
         return RuntimeExchange(
@@ -63,6 +65,7 @@ class MockAccessControlRuntime(MockRuntime):
     """
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
         if intent.variation == "alternate-account":
             body = {
                 "fixture": "mock-access-control",
@@ -95,6 +98,7 @@ class MockAccessControlRuntime(MockRuntime):
 class MockBrowserRuntime:
     """Deterministic simulated navigation; never launches a browser."""
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
         return RuntimeExchange(
             request={"navigation": intent.url, "runtime": "mock-browser"},
             response={
@@ -109,6 +113,7 @@ class MockToolRuntime:
     """Deterministic local tool result; no external tool or socket is invoked."""
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
         return RuntimeExchange(
             request={"tool_target": intent.url, "runtime": "mock-tool"},
             response={
@@ -123,6 +128,7 @@ class MockScriptRuntime:
     """Deterministic script result with no host process execution."""
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
         return RuntimeExchange(
             request={"script_target": intent.url, "runtime": "mock-script"},
             response={
@@ -323,7 +329,8 @@ class ExecutionEngine:
 
         runtime_status = ExecutionStatus.COMPLETED
         try:
-            exchange = self.runtime.execute(intent)
+            with dispatch_grant(capability.capability_id):
+                exchange = self.runtime.execute(intent)
             raw = json.dumps(
                 {
                     "operation_id": operation_id,

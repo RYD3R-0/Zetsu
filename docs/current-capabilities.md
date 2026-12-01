@@ -144,6 +144,10 @@ A researcher can:
 - Export an Evidence manifest containing hashes and metadata only.
 - Propose target knowledge for global Pattern review; only approved proposals
   create reusable global knowledge.
+- Encrypt Evidence at rest with AES-256-GCM and a local owner-only key file.
+- Reject direct runtime invocation unless an authority dispatch grant is active.
+- Execute allowlisted mock operations in a separate, resource-limited local
+  process with a scrubbed environment and best-effort network-namespace denial.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
@@ -360,10 +364,10 @@ register here. A row never implies more than its evidence supports.
 | ID | Requirement | Status | Implementation / evidence |
 |---|---|---|---|
 | EA01 | Full raw Evidence retention | PARTIALLY_IMPLEMENTED | Local artifacts; mock data only |
-| EA02 | Immutable Evidence records | PARTIALLY_IMPLEMENTED | Hashes, triggers, access audit; not tamper-proof |
+| EA02 | Immutable Evidence records | PARTIALLY_IMPLEMENTED | Hashes, AES-256-GCM at rest, key file, access audit; no rotation/backup/retention |
 | EA03 | Independent Policy Engine | PARTIALLY_IMPLEMENTED | `policy.py`; deterministic, application-level |
 | EA04 | Program onboarding | PARTIALLY_IMPLEMENTED | Local Program/ROE records; no external parser |
-| EA05 | Request Gateway | PARTIALLY_IMPLEMENTED | Engine path; direct runtime calls remain possible |
+| EA05 | Request Gateway | PARTIALLY_IMPLEMENTED | Engine path; dispatch requires authority grant; in-process, not OS-enforced |
 | EA06 | Program-mandated requirements | DESIGNED_NOT_IMPLEMENTED | No required-header registry |
 | EA07 | Sensitive-data analysis | PARTIALLY_IMPLEMENTED | `sensitive_data.py` pattern observation; no flow engine |
 
