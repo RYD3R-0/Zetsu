@@ -1363,6 +1363,23 @@ class ResearchStoreMixin:
                     _now(),
                 ),
             )
+            connection.execute(
+                """
+                INSERT INTO knowledge_versions
+                    (knowledge_id, version, title, body, provenance,
+                     applicability, confidence, change_reason, recorded_at)
+                VALUES (?, 1, ?, ?, ?, ?, ?, 'initial creation', ?)
+                """,
+                (
+                    knowledge_id,
+                    title,
+                    body,
+                    provenance,
+                    applicability,
+                    confidence,
+                    _now(),
+                ),
+            )
             self._insert_event(
                 connection,
                 engagement_id,
@@ -1837,6 +1854,212 @@ class ResearchStoreMixin:
         with self._connect() as connection:
             rows = connection.execute(
                 "SELECT * FROM checkpoints WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    # Task dependencies -------------------------------------------------------
+    def add_task_dependency(self, task_id: str, depends_on_task_id: str) -> None:
+        with self._connect() as connection:
+            task = connection.execute(
+                "SELECT engagement_id FROM agent_tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            dependency = connection.execute(
+                "SELECT engagement_id FROM agent_tasks WHERE task_id = ?",
+                (depends_on_task_id,),
+            ).fetchone()
+            if task is None or dependency is None:
+                raise KeyError("Both tasks must exist")
+            if task["engagement_id"] != dependency["engagement_id"]:
+                raise ValueError("Task dependencies must stay within one Engagement")
+            connection.execute(
+                "INSERT OR IGNORE INTO task_dependencies (task_id, depends_on_task_id) "
+                "VALUES (?, ?)",
+                (task_id, depends_on_task_id),
+            )
+            self._insert_event(
+                connection,
+                task["engagement_id"],
+                "AGENT_TASK_DEPENDENCY_ADDED",
+                {"task_id": task_id, "depends_on": depends_on_task_id},
+            )
+
+    def list_task_dependencies(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT dependency.* FROM task_dependencies AS dependency
+                JOIN agent_tasks AS task ON task.task_id = dependency.task_id
+                WHERE task.engagement_id = ?
+                ORDER BY dependency.task_id, dependency.depends_on_task_id
+                """,
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def ready_tasks(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT task.* FROM agent_tasks AS task
+                WHERE task.engagement_id = ?
+                  AND task.state IN ('QUEUED', 'READY')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM task_dependencies AS dependency
+                      JOIN agent_tasks AS prerequisite
+                        ON prerequisite.task_id = dependency.depends_on_task_id
+                      WHERE dependency.task_id = task.task_id
+                        AND prerequisite.state != 'COMPLETED'
+                  )
+                ORDER BY task.created_at, task.task_id
+                """,
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def complete_task(self, task_id: str, *, output: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.update_agent_task(task_id, state="COMPLETED", output=output)
+
+    def block_task(self, task_id: str, *, reason: str) -> dict[str, Any]:
+        if not reason.strip():
+            raise ValueError("A block reason is required")
+        return self.update_agent_task(
+            task_id, state="BLOCKED", output={"reason": reason.strip()}
+        )
+
+    # Knowledge versioning and contradictions ---------------------------------
+    def update_knowledge_item(
+        self,
+        knowledge_id: str,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+        confidence: str | None = None,
+        change_reason: str,
+    ) -> dict[str, Any]:
+        if not change_reason.strip():
+            raise ValueError("A knowledge change reason is required")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM knowledge_items WHERE knowledge_id = ?",
+                (knowledge_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Knowledge item does not exist")
+            new_title = title if title is not None else row["title"]
+            new_body = body if body is not None else row["body"]
+            new_confidence = confidence if confidence is not None else row["confidence"]
+            version = int(row["version"]) + 1
+            now = _now()
+            connection.execute(
+                """
+                UPDATE knowledge_items
+                SET title = ?, body = ?, confidence = ?, version = ?
+                WHERE knowledge_id = ?
+                """,
+                (new_title, new_body, new_confidence, version, knowledge_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO knowledge_versions
+                    (knowledge_id, version, title, body, provenance,
+                     applicability, confidence, change_reason, recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    knowledge_id,
+                    version,
+                    new_title,
+                    new_body,
+                    row["provenance"],
+                    row["applicability"],
+                    new_confidence,
+                    change_reason.strip(),
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "KNOWLEDGE_ITEM_UPDATED",
+                {"knowledge_id": knowledge_id, "version": version, "reason": change_reason.strip()},
+            )
+        return self.get_knowledge_item(knowledge_id)  # type: ignore[return-value]
+
+    def list_knowledge_versions(self, knowledge_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM knowledge_versions WHERE knowledge_id = ? ORDER BY version",
+                (knowledge_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def rollback_knowledge(
+        self, knowledge_id: str, *, version: int, change_reason: str
+    ) -> dict[str, Any]:
+        versions = self.list_knowledge_versions(knowledge_id)
+        target = next((item for item in versions if int(item["version"]) == version), None)
+        if target is None:
+            raise KeyError("Knowledge version does not exist")
+        return self.update_knowledge_item(
+            knowledge_id,
+            title=target["title"],
+            body=target["body"],
+            confidence=target["confidence"],
+            change_reason=f"Rollback to version {version}: {change_reason}",
+        )
+
+    def record_contradiction(
+        self,
+        engagement_id: str,
+        *,
+        knowledge_id_a: str,
+        knowledge_id_b: str,
+        description: str,
+    ) -> dict[str, Any]:
+        contradiction_id = _id()
+        with self._connect() as connection:
+            for knowledge_id in (knowledge_id_a, knowledge_id_b):
+                item = connection.execute(
+                    "SELECT engagement_id FROM knowledge_items WHERE knowledge_id = ?",
+                    (knowledge_id,),
+                ).fetchone()
+                if item is None or item["engagement_id"] != engagement_id:
+                    raise ValueError("Contradiction knowledge must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO knowledge_contradictions
+                    (contradiction_id, engagement_id, knowledge_id_a,
+                     knowledge_id_b, description, status, created_at)
+                VALUES (?, ?, ?, ?, ?, 'UNRESOLVED', ?)
+                """,
+                (
+                    contradiction_id,
+                    engagement_id,
+                    knowledge_id_a,
+                    knowledge_id_b,
+                    description,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "KNOWLEDGE_CONTRADICTION_RECORDED",
+                {"contradiction_id": contradiction_id},
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM knowledge_contradictions WHERE contradiction_id = ?",
+                (contradiction_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_contradictions(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM knowledge_contradictions WHERE engagement_id = ? "
                 "ORDER BY created_at",
                 (engagement_id,),
             ).fetchall()

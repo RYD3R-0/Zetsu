@@ -126,6 +126,9 @@ A researcher can:
 - Record report outcomes and deterministic triage categories.
 - Retrieve Engagement-scoped knowledge plus global Pattern Knowledge without
   mixing other target-specific facts.
+- Version knowledge, roll them back, and record unresolved contradictions.
+- Queue Agent tasks with explicit dependencies and inspect ready work.
+- Analyze recurring report-outcome categories across local mock outcomes.
 - Track guarded report lifecycle history from draft through triage outcomes.
 - Persist Target Memory and Lessons Learned with provenance.
 - Create and inspect local checkpoints that explicitly prohibit replay.
@@ -412,9 +415,9 @@ register here. A row never implies more than its evidence supports.
 | VE05 | Chain verification | DESIGNED_NOT_IMPLEMENTED | No chain verifier |
 | VE06 | Outcome classification | PARTIALLY_IMPLEMENTED | Persisted outcomes |
 | CE01–CE04 | Critic authority/records | PARTIALLY_IMPLEMENTED | Persisted review; no independent Agent |
-| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration; no full event bus |
-| LS01–LS06 | Learning system | PARTIALLY_IMPLEMENTED | Four-layer records; retrieval basic |
-| ROI01–ROI07 | Report outcome intelligence | PARTIALLY_IMPLEMENTED | Outcomes/categories; no broad analytics |
+| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration; task dependencies/readiness | No full event bus/concurrency |
+| LS01–LS06 | Learning system | PARTIALLY_IMPLEMENTED | Four-layer records; versioning/rollback/contradictions; retrieval basic |
+| ROI01–ROI07 | Report outcome intelligence | PARTIALLY_IMPLEMENTED | Outcomes, categories, pattern counts; no broad analytics |
 | DA01–DA06 | Unified data | PARTIALLY_IMPLEMENTED | Tables, foreign keys, audit; no full graph/search |
 | RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/checkpoints; no restore |
 | AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task records; no model calls |

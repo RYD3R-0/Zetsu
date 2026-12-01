@@ -449,6 +449,96 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertTrue(readiness["checks"]["verified"])
         self.assertTrue(readiness["checks"]["evidence_available"])
 
+    def test_task_dependencies_gate_ready_work(self) -> None:
+        manager = self.system["agents"]
+        prerequisite = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.RECON,
+            task_type="recon",
+            task_input={"step": "first"},
+        )
+        dependent = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HUNTING,
+            task_type="hypothesis",
+            task_input={"step": "second"},
+            depends_on=[prerequisite["task_id"]],
+        )
+        ready = [task["task_id"] for task in self.store.ready_tasks(self.engagement.engagement_id)]
+        self.assertIn(prerequisite["task_id"], ready)
+        self.assertNotIn(dependent["task_id"], ready)
+        self.store.complete_task(prerequisite["task_id"], output={"done": True})
+        ready = [task["task_id"] for task in self.store.ready_tasks(self.engagement.engagement_id)]
+        self.assertIn(dependent["task_id"], ready)
+
+    def test_knowledge_versioning_rollback_and_contradiction(self) -> None:
+        first = self.system["learning"].record(
+            layer="TARGET",
+            title="Versioned mock fact",
+            body="version one",
+            provenance="test:knowledge",
+            applicability="Engagement only",
+            confidence="MEDIUM",
+            engagement_id=self.engagement.engagement_id,
+        )
+        second = self.system["learning"].update(
+            first["knowledge_id"],
+            body="version two",
+            confidence="HIGH",
+            reason="new mock Evidence",
+        )
+        self.assertEqual(second["version"], 2)
+        third = self.system["learning"].update(
+            first["knowledge_id"],
+            body="version three",
+            reason="additional mock Evidence",
+        )
+        self.assertEqual(third["version"], 3)
+        rolled = self.system["learning"].rollback(
+            first["knowledge_id"], version=1, reason="correction"
+        )
+        self.assertEqual(rolled["body"], "version one")
+        self.assertEqual(rolled["version"], 4)
+        versions = self.store.list_knowledge_versions(first["knowledge_id"])
+        self.assertEqual([item["version"] for item in versions], [1, 2, 3, 4])
+        other = self.system["learning"].record(
+            layer="TARGET",
+            title="Conflicting mock fact",
+            body="different observation",
+            provenance="test:knowledge-2",
+            applicability="Engagement only",
+            confidence="LOW",
+            engagement_id=self.engagement.engagement_id,
+        )
+        contradiction = self.system["learning"].record_contradiction(
+            self.engagement.engagement_id,
+            knowledge_id_a=first["knowledge_id"],
+            knowledge_id_b=other["knowledge_id"],
+            description="Synthetic unresolved contradiction.",
+        )
+        self.assertEqual(contradiction["status"], "UNRESOLVED")
+
+    def test_report_outcome_pattern_analysis(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        reports = self.store.list_reports(self.engagement.engagement_id)
+        intelligence = ReportOutcomeIntelligence(self.store, self.system["learning"])
+        intelligence.record_outcome(
+            reports[0]["report_id"],
+            status="DUPLICATE",
+            triager_message="Duplicate of a prior report.",
+            analysis="Mock duplicate.",
+        )
+        intelligence.record_outcome(
+            reports[1]["report_id"],
+            status="REJECTED",
+            triager_message="Severity is too high and impact is not demonstrated.",
+            analysis="Mock severity disagreement.",
+        )
+        patterns = intelligence.analyze_patterns(self.engagement.engagement_id)
+        self.assertEqual(patterns["outcome_count"], 2)
+        self.assertGreaterEqual(patterns["category_counts"]["DUPLICATE"], 1)
+        self.assertGreaterEqual(patterns["category_counts"]["SEVERITY_DISAGREEMENT"], 1)
+
     def test_coverage_report_surfaces_visible_gaps(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
         report = CoverageService(self.store).report(self.engagement.engagement_id)

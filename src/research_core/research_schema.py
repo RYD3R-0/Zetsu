@@ -286,4 +286,34 @@ CREATE TABLE IF NOT EXISTS report_lifecycle_events (
     to_lifecycle TEXT NOT NULL,
     changed_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS task_dependencies (
+    task_id TEXT NOT NULL REFERENCES agent_tasks(task_id),
+    depends_on_task_id TEXT NOT NULL REFERENCES agent_tasks(task_id),
+    PRIMARY KEY (task_id, depends_on_task_id),
+    CHECK (task_id != depends_on_task_id)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_versions (
+    knowledge_id TEXT NOT NULL REFERENCES knowledge_items(knowledge_id),
+    version INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    applicability TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    change_reason TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY (knowledge_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_contradictions (
+    contradiction_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    knowledge_id_a TEXT NOT NULL REFERENCES knowledge_items(knowledge_id),
+    knowledge_id_b TEXT NOT NULL REFERENCES knowledge_items(knowledge_id),
+    description TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """

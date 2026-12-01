@@ -50,6 +50,7 @@ class AgentTaskManager:
         role: AgentRole,
         task_type: str,
         task_input: dict[str, object],
+        depends_on: list[str] | None = None,
     ) -> dict[str, object]:
         model = self.registry.select(task_type)
         payload = dict(task_input)
@@ -61,9 +62,12 @@ class AgentTaskManager:
             task_type=task_type,
             task_input=payload,
         )
+        for dependency in depends_on or []:
+            self.store.add_task_dependency(str(task["task_id"]), dependency)
+        state = "QUEUED" if depends_on else "READY"
         self.store.update_agent_task(
             str(task["task_id"]),
-            state="READY",
+            state=state,
             output={"selected_model": model.model_id},
         )
         return self.store.get_agent_task(str(task["task_id"]))  # type: ignore[return-value]

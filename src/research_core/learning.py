@@ -89,6 +89,45 @@ class LearningSystem:
             )
         return results
 
+    def update(
+        self,
+        knowledge_id: str,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+        confidence: str | None = None,
+        reason: str,
+    ) -> dict[str, object]:
+        return self.store.update_knowledge_item(
+            knowledge_id,
+            title=title,
+            body=body,
+            confidence=confidence,
+            change_reason=reason,
+        )
+
+    def rollback(
+        self, knowledge_id: str, *, version: int, reason: str
+    ) -> dict[str, object]:
+        return self.store.rollback_knowledge(
+            knowledge_id, version=version, change_reason=reason
+        )
+
+    def record_contradiction(
+        self,
+        engagement_id: str,
+        *,
+        knowledge_id_a: str,
+        knowledge_id_b: str,
+        description: str,
+    ) -> dict[str, object]:
+        return self.store.record_contradiction(
+            engagement_id,
+            knowledge_id_a=knowledge_id_a,
+            knowledge_id_b=knowledge_id_b,
+            description=description,
+        )
+
 
 class ReportOutcomeIntelligence:
     _CATEGORY_KEYWORDS = (
@@ -148,3 +187,23 @@ class ReportOutcomeIntelligence:
         )
         outcome["categories"] = categories
         return outcome
+
+    def analyze_patterns(self, engagement_id: str) -> dict[str, object]:
+        outcomes = []
+        for report in self.store.list_reports(engagement_id):
+            outcomes.extend(self.store.list_report_outcomes(str(report["report_id"])))
+        counts: dict[str, int] = {}
+        for outcome in outcomes:
+            for category in self.classify(str(outcome["triager_message"])):
+                counts[category] = counts.get(category, 0) + 1
+        return {
+            "engagement_id": engagement_id,
+            "outcome_count": len(outcomes),
+            "category_counts": dict(
+                sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+            ),
+            "note": (
+                "Deterministic keyword categorization of local mock outcomes; "
+                "not a generalized methodology rule."
+            ),
+        }
