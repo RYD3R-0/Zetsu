@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **151 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **154 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -187,6 +187,10 @@ Test modules:
   hypothesis quality/priority/information-gain/preconditions/dedup metadata;
   event receipts and expanded checkpoint restoration; hardened retry
   classification.
+- Capability expansion: broader synthetic fixtures (search, checkout, GraphQL,
+  notifications, bulk export); baseline-first Test Plan depth; local report
+  reference ingestion, duplicate suppression, completeness scoring, and escaped
+  reference rendering.
 
 ## Partially implemented
 

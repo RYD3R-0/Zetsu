@@ -223,6 +223,13 @@ A researcher can:
   approvals, readiness, and events without raw Evidence.
 - Inspect persisted hypothesis quality, priority ranking, information gain,
   expected secure behavior, preconditions, and deduplication groups.
+- Use expanded synthetic fixtures covering search/pagination, checkout workflow,
+  GraphQL profile/API, notifications, and bulk export.
+- Generate Test Plans with baseline-first instructions, expected secure behavior,
+  preconditions, success/failure criteria, and independent-verification
+  requirements.
+- Ingest supplied local report references, reject duplicates, assess report
+  completeness, and escape untrusted reference text before report insertion.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

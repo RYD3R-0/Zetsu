@@ -6,7 +6,9 @@ overlap plus a vulnerability-class bonus and a quality-weighted tiebreak.
 """
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 from research_core.store import Store
 
@@ -79,6 +81,63 @@ class ReportIntelligence:
             )
         scored.sort(key=lambda item: (-item[0], str(item[1]["reference_id"])))
         return [item for _, item in scored[:limit]]
+
+    def import_references(self, path: Path) -> dict[str, object]:
+        """Ingest a local JSON reference file; never fetches external corpora."""
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+        entries = document.get("references", []) if isinstance(document, dict) else document
+        if not isinstance(entries, list):
+            raise ValueError("Reference file must contain a list of references")
+        existing = {
+            (str(item["title"]), str(item["source"]))
+            for item in self.store.list_report_references()
+        }
+        imported: list[str] = []
+        skipped = 0
+        for entry in entries:
+            title = str(entry.get("title", "")).strip()
+            source = str(entry.get("source", "local-supplied")).strip()
+            if not title or not str(entry.get("vulnerability_class", "")).strip():
+                skipped += 1
+                continue
+            if (title, source) in existing:
+                skipped += 1
+                continue
+            reference = self.add_reference(
+                title=title,
+                vulnerability_class=str(entry["vulnerability_class"]),
+                summary=str(entry.get("summary", "Locally supplied reference.")),
+                lessons=str(entry.get("lessons", "")),
+                source=source,
+                quality_score=float(entry.get("quality_score", 0.5)),
+            )
+            imported.append(str(reference["reference_id"]))
+            existing.add((title, source))
+        return {
+            "imported": len(imported),
+            "skipped": skipped,
+            "reference_ids": imported,
+            "source": "local-file",
+        }
+
+    @staticmethod
+    def assess_completeness(body_markdown: str) -> dict[str, object]:
+        text = body_markdown.lower()
+        checks = {
+            "summary": "## summary" in text,
+            "impact": "## business impact" in text or "## impact" in text,
+            "reproduction": "## reproduction" in text or "## proof of concept" in text,
+            "evidence": "## evidence" in text or "evidence references" in text,
+            "limitations": "## impact and limitations" in text or "## limitations" in text,
+        }
+        passed = sum(1 for value in checks.values() if value)
+        return {
+            "checks": checks,
+            "passed": passed,
+            "total": len(checks),
+            "complete": all(checks.values()),
+            "score": round(passed / len(checks), 2),
+        }
 
     def brief(self, *, vulnerability_class: str, query: str = "") -> dict[str, object]:
         references = self.search(

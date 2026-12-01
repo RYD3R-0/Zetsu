@@ -251,15 +251,49 @@ class HypothesisEngine:
             f"Baseline ownership request for {path}" for path in endpoint_paths[:3]
         ] or ["Baseline authorized feature request"]
         variations.append("Repeat with a controlled alternate mock account/role context.")
+        quality = next(
+            (
+                item
+                for item in self.store.list_hypothesis_quality(engagement_id)
+                if item["hypothesis_id"] == hypothesis_id
+            ),
+            None,
+        )
+        expected = (
+            quality["expected_secure_behavior"]
+            if quality is not None
+            else "The owning account/tenant is denied access to another context's resource."
+        )
+        preconditions = (
+            quality["preconditions"]
+            if quality is not None
+            else "Authorized mock accounts and policy-approved Engagement."
+        )
         plan = self.store.create_test_plan(
             engagement_id,
             hypothesis_id=hypothesis_id,
-            objective=f"Test whether {hypothesis['claim']}",
-            baseline=baseline,
+            objective=(
+                f"Test whether {hypothesis['claim']} Expected secure behavior: {expected}"
+            ),
+            baseline=(
+                baseline
+                + " Baseline-first: record the owning account's authorized response "
+                "before any variation is executed."
+            ),
             variations=variations,
-            success_criteria="A reproducible, evidence-backed authorization difference is observed.",
-            failure_criteria="Equivalent authorized behavior or an explained non-security difference.",
-            evidence_requirements="Baseline and variation mock exchanges, account contexts, and response digests.",
+            success_criteria=(
+                "A reproducible, Evidence-backed authorization difference is observed, "
+                "with baseline and variation responses available for independent verification."
+            ),
+            failure_criteria=(
+                "Equivalent authorized behavior, a non-security explanation, or missing "
+                "baseline/Evidence makes the hypothesis unsupported."
+            ),
+            evidence_requirements=(
+                "Baseline and variation mock exchanges, account/role/tenant contexts, "
+                "response digests, and Verification/Critic review. Preconditions: "
+                + preconditions
+            ),
         )
         self.store.update_hypothesis(
             hypothesis_id,

@@ -1,6 +1,7 @@
 """Draft-only report writing from qualified, verified local mock findings."""
 from __future__ import annotations
 
+import html
 import json
 
 from research_core.store import Store
@@ -87,10 +88,13 @@ class ReportWriter:
                     "",
                 ]
                 for reference in brief["references"]:
+                    safe_title = html.escape(str(reference["title"]))
+                    safe_source = html.escape(str(reference["source"]))
+                    safe_lessons = html.escape(str(reference["lessons"]))
                     lines.append(
-                        f"- **{reference['title']}** "
-                        f"(score {reference['score']}, source: {reference['source']}). "
-                        f"{reference['lessons']}"
+                        f"- **{safe_title}** "
+                        f"(score {reference['score']}, source: {safe_source}). "
+                        f"{safe_lessons}"
                     )
                 body += "\n".join(lines) + "\n"
         return self.store.create_report(

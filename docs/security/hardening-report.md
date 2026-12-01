@@ -6,6 +6,28 @@ DNS, real accounts, or report submission were added.
 
 ## Iteration 2 — mandatory enforcement, real processes, control plane, restore
 
+## Capability-expansion Security Iteration (post-acceptance)
+
+Newly implemented surfaces reviewed:
+
+- Detailed dashboard HTML/JSON: raw Evidence/encryption markers excluded;
+  dashboard values are HTML-escaped.
+- Hypothesis quality metadata: bounded scores, Engagement-scoped storage,
+  dedup groups, expected behavior/preconditions preserved.
+- Expanded synthetic fixtures: all remain local in-memory definitions; no
+  network, DNS, or browser execution.
+- Test Plan depth: baseline-first text, expected secure behavior, preconditions,
+  and verification requirements persisted.
+- Local report-reference ingestion: local files only; duplicate suppression;
+  untrusted title/source/lessons escaped before report insertion.
+
+Confirmed defect: **DEF-006** — unescaped report-reference Markdown/HTML could
+inject active content into a drafted report. Fixed and regression-tested.
+
+No new bypass of Broker, policy, egress, sandbox, Evidence, or recovery controls
+was found. At-least-once event semantics, same-UID limits, kernel isolation, and
+AArch64 seccomp limitations remain unchanged.
+
 ## Iteration 4 — recovery consistency, repair, broker lifecycle, portability
 
 ### Consistent checkpoint snapshot
@@ -38,7 +60,7 @@ DNS, real accounts, or report submission were added.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 151 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 154 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -293,7 +315,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **151 tests, all passing** (40 integration/adversarial/hardening
+- Full suite: **154 tests, all passing** (43 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

@@ -127,6 +127,86 @@ def _default_targets() -> list[MockTarget]:
                             ),
                         ),
                     ),
+                    MockFeature(
+                        name="Search and pagination",
+                        description="Users search records with filters, sorting, and pagination cursors.",
+                        security_assumptions=(
+                            "Search results are filtered to the caller's authorized records.",
+                            "Pagination cursors cannot be tampered with to escape the result set.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/search",
+                                methods=("GET",),
+                                function_class="SEARCH",
+                                security_notes="Filter and cursor authorization candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/api/search/{saved_search_id}",
+                                methods=("GET", "PUT"),
+                                function_class="SEARCH",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="Checkout workflow",
+                        description="Customers manage carts, orders, and payment state transitions.",
+                        security_assumptions=(
+                            "Order state transitions follow the approved workflow.",
+                            "A customer cannot read or mutate another customer's order.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/cart",
+                                methods=("GET", "POST"),
+                                function_class="BUSINESS_LOGIC",
+                                security_notes="State-transition and price-integrity candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/api/orders/{order_id}",
+                                methods=("GET", "PATCH"),
+                                function_class="BUSINESS_LOGIC",
+                                security_notes="Object ownership and workflow-order candidate.",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="GraphQL profile",
+                        description="SPA profile view queries and mutates data through GraphQL.",
+                        security_assumptions=(
+                            "GraphQL resolvers enforce the same authorization as REST endpoints.",
+                            "Node identifiers cannot be used to resolve another account's data.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/graphql",
+                                methods=("POST",),
+                                function_class="GRAPHQL",
+                                security_notes="Resolver-level authorization candidate.",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="Notifications",
+                        description="Users receive real-time notifications over WebSocket and SSE.",
+                        security_assumptions=(
+                            "Subscriptions are scoped to the authenticated account and tenant.",
+                            "Reconnect tokens cannot be reused across sessions.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/notifications",
+                                methods=("GET",),
+                                function_class="REALTIME",
+                            ),
+                            MockEndpoint(
+                                path_template="/ws/notifications",
+                                methods=("GET",),
+                                function_class="REALTIME",
+                                security_notes="WebSocket subscription authorization candidate.",
+                            ),
+                        ),
+                    ),
                 ),
             )
         ),
@@ -170,6 +250,43 @@ def _default_targets() -> list[MockTarget]:
                                 methods=("GET",),
                                 function_class="BILLING",
                                 security_notes="Tenant isolation candidate.",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="GraphQL API",
+                        description="Tenant-scoped GraphQL queries and mutations.",
+                        security_assumptions=(
+                            "GraphQL field authorization matches REST policy.",
+                            "Tenant identifiers cannot cross resolver boundaries.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/graphql",
+                                methods=("POST",),
+                                function_class="GRAPHQL",
+                                security_notes="Field-level tenant isolation candidate.",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="Bulk export",
+                        description="Tenants export filtered records asynchronously.",
+                        security_assumptions=(
+                            "Export jobs return only the requesting tenant's records.",
+                            "Download tokens are single-use and expire.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/v1/exports",
+                                methods=("POST",),
+                                function_class="DATA_EXPORT",
+                            ),
+                            MockEndpoint(
+                                path_template="/v1/exports/{export_id}/download",
+                                methods=("GET",),
+                                function_class="DATA_EXPORT",
+                                security_notes="Export ownership and token reuse candidate.",
                             ),
                         ),
                     ),

@@ -7,6 +7,7 @@
 | ZETSU-DEF-003 | Medium | Orchestrator control plane (`orchestrator.py`) | Fixed, regression-tested |
 | ZETSU-DEF-004 | High | Agent task runtime (`agent_runtime.py`) | Fixed, regression-tested |
 | ZETSU-DEF-005 | High | Task repair classification (`agent_runtime.py`) | Fixed, regression-tested |
+| ZETSU-DEF-006 | High | Report reference rendering (`reporting.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -121,6 +122,23 @@
   `NEEDS_RESEARCHER` and are not retryable.
 - **Regression test:** `test_task_retry_repair_classification_and_budget` now
   asserts `RuntimeError` yields `NEEDS_RESEARCHER` and retry refusal.
+
+## ZETSU-DEF-006 — Untrusted local report-reference Markdown/HTML rendered unescaped
+
+- **Severity:** High
+- **Requirement area:** Report Intelligence, Evidence-backed report integrity,
+  untrusted content handling (RWA03/RWA04, UI rendering safety).
+- **Affected component:** `src/research_core/reporting.py`.
+- **Discovery:** Security iteration against the newly added local report-reference
+  ingestion.
+- **Reproduction:** Add a local reference whose title/lessons contain
+  `<script>alert(1)</script>` or an image `onerror` payload, then draft a report
+  that includes reference research.
+- **Expected:** Untrusted reference text must not be emitted as raw HTML/Markdown.
+- **Actual:** Reference title, source, and lessons were interpolated directly into
+  the report body.
+- **Fix:** HTML-escape reference title, source, and lessons before insertion.
+- **Regression test:** `test_report_reference_markdown_is_escaped`.
 
 ## Fix & Harden follow-up validation
 
