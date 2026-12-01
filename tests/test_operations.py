@@ -339,6 +339,36 @@ class OperationsLayerTests(unittest.TestCase):
             self.assertEqual(exit_code, 0, argv)
             json.loads(output.getvalue())
 
+    def test_agent_role_capabilities_constrain_methods(self) -> None:
+        from research_core.capabilities import capability_profile
+        from research_core.domain import PolicyOutcome
+
+        allowed = self.system["policy"].evaluate(
+            OperationIntent(
+                self.engagement.engagement_id,
+                "GET",
+                "https://app.example.test/api/accounts/1",
+                OperationClass.READ_ONLY,
+                "agent role capability test",
+                agent_role="RECON",
+            )
+        )
+        self.assertEqual(allowed.outcome, PolicyOutcome.ALLOW)
+        denied = self.system["policy"].evaluate(
+            OperationIntent(
+                self.engagement.engagement_id,
+                "POST",
+                "https://app.example.test/api/accounts/1",
+                OperationClass.STATE_CHANGING,
+                "agent role capability test",
+                agent_role="RECON",
+            )
+        )
+        self.assertEqual(denied.outcome, PolicyOutcome.DENY)
+        self.assertIn("capability", denied.reason.lower())
+        profile = capability_profile("RECON")
+        self.assertIn("GET", profile["allowed_methods"])
+
     def test_sensitive_data_analyzer_creates_redacted_lead(self) -> None:
         evidence_id, _ = self.system["evidence"].save(
             engagement_id=self.engagement.engagement_id,

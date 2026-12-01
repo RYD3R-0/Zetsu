@@ -199,6 +199,8 @@ Implemented:
   consumption.
 - Account/session ownership and authentication checks for session-bound
   operations.
+- Agent-role capability profiles constrain operation methods when a role is
+  declared; they do not grant authorization.
 - Write-ahead `PREPARED → STARTED → final` operation lifecycle.
 - Total-queue and per-origin scheduler limits.
 - Kill switch and Engagement stop checks before each scheduled operation.
@@ -280,6 +282,7 @@ No real-target testing or live network activity is performed.
 | EA05 Gateway | Route mock execution through policy | `policy.py`, `execution.py` | PARTIALLY_IMPLEMENTED | execution tests | Application-level only |
 | EA07 sensitive data | Observe redacted sensitive patterns | `sensitive_data.py` | PARTIALLY_IMPLEMENTED | sensitive-data test | Pattern-only; no flow engine |
 | EE01–EE13 execution | Capabilities, approvals, limits, Evidence | `execution.py`, `authority.py`, `scheduler.py`, `checkpoint.py` | PARTIALLY_IMPLEMENTED | execution/scheduler/approval tests | No OS isolation/in-flight cancel |
+| EE03 Agent capabilities | Constrain methods by declared role | `capabilities.py`, `policy.py` | PARTIALLY_IMPLEMENTED | agent-role capability test | No runtime Agent; policy remains authoritative |
 | EE09 sessions | Bind mock operations to identities | `research_store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | session test | No credential vault |
 | HE01–HE05 Hunting | Feature Investigations and review | `hunting.py`, `feature_review.py` | PARTIALLY_IMPLEMENTED | feature-review tests | Deterministic reviewer |
 | SHE01–SHE09 hypotheses | Generate/version/composite hypotheses and plans | `hunting.py`, `research_store.py` | PARTIALLY_IMPLEMENTED | hypothesis/composite tests | Template-based generation |

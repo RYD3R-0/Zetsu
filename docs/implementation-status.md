@@ -33,6 +33,9 @@ Last updated after the full mock-only implementation milestone.
 - Report Outcome Intelligence deterministically categorizes triager messages
   (duplicate, insufficient PoC, reproducibility, impact, scope, severity, and
   related categories) while preserving the original message.
+- Agent role capability profiles constrain operation methods for operations that
+  declare an Agent role; every operation still requires policy, capability,
+  and approval checks.
 - Sensitive-data observation over captured Evidence creates redacted Leads
   without copying raw values.
 - Adaptive-investigation advisor recommends next dependency-aware mock actions.
@@ -84,7 +87,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **64 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **65 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

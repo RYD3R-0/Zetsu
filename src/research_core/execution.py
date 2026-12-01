@@ -438,4 +438,5 @@ def _intent_record(intent: OperationIntent) -> dict[str, object]:
         "account_context": intent.account_context,
         "variation": intent.variation,
         "session_id": intent.session_id,
+        "agent_role": intent.agent_role,
     }

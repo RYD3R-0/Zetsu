@@ -1,6 +1,7 @@
 """Deterministic, fail-closed policy checks and the mandatory request gateway."""
 from __future__ import annotations
 
+from research_core.capabilities import role_allows_method
 from research_core.domain import (
     EngagementState,
     OperationClass,
@@ -56,6 +57,17 @@ class PolicyEngine:
                 return self._decision(
                     PolicyOutcome.DENY,
                     "Account session is not authenticated.",
+                    ScopeStatus.SCOPE_UNRESOLVED,
+                    TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                    engagement.policy_version,
+                    None,
+                )
+
+        if intent.agent_role is not None:
+            if not role_allows_method(intent.agent_role, intent.method):
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    "Agent role capability does not permit this operation method.",
                     ScopeStatus.SCOPE_UNRESOLVED,
                     TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
                     engagement.policy_version,
