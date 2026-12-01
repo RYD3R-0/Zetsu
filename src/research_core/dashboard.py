@@ -1,6 +1,11 @@
 """Local researcher dashboard/command service. It is not an HTTP server."""
 from __future__ import annotations
 
+import html
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
 from research_core.domain import EngagementState
 from research_core.store import Store
 
@@ -46,6 +51,46 @@ class DashboardService:
             "kill_switch": self.store.control_state(),
             "pending_approvals": approvals,
         }
+
+    def export_html(self, engagement_id: str, output_path: Path) -> Path:
+        summary = self.summary(engagement_id)
+        counts = summary["counts"]
+        engagement = summary["engagement"]
+        program = summary["program"]
+        program_name = program["name"] if program else "Not onboarded"
+        rows = "\n".join(
+            f"<tr><th>{html.escape(str(key))}</th><td>{html.escape(str(value))}</td></tr>"
+            for key, value in counts.items()
+        )
+        document = f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Zetsu mock dashboard</title>
+<style>
+body {{ font-family: system-ui, sans-serif; margin: 2rem; color: #111; }}
+table {{ border-collapse: collapse; min-width: 24rem; }}
+th, td {{ border: 1px solid #bbb; padding: .35rem .6rem; text-align: left; }}
+.banner {{ background: #fff3cd; padding: .75rem; border: 1px solid #d4a72c; }}
+</style></head>
+<body>
+<h1>Zetsu — local mock dashboard</h1>
+<p class="banner">Mock-only view. No live target is contacted. Raw Evidence and
+credentials are not included in this export.</p>
+<h2>{html.escape(str(engagement['name']))}</h2>
+<table>
+<tr><th>Engagement state</th><td>{html.escape(str(engagement['state']))}</td></tr>
+<tr><th>Program</th><td>{html.escape(str(program_name))}</td></tr>
+<tr><th>Policy version</th><td>{html.escape(str(engagement['policy_version']))}</td></tr>
+<tr><th>Kill switch</th><td>{html.escape(str(summary['kill_switch']['kill_switch_active']))}</td></tr>
+{rows}
+</table>
+<p>Generated at {html.escape(datetime.now(timezone.utc).isoformat())}.</p>
+</body></html>
+"""
+        output = Path(output_path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(document, encoding="utf-8")
+        os.chmod(output, 0o600)
+        return output
 
     def pending_approvals(self, engagement_id: str) -> list[dict[str, object]]:
         with self.store._connect() as connection:

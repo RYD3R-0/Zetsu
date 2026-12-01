@@ -144,6 +144,10 @@ def main(argv: list[str] | None = None) -> int:
     dashboard_summary = dashboard_commands.add_parser("summary")
     dashboard_summary.add_argument("engagement_id")
     _add_data_dir(dashboard_summary)
+    dashboard_export = dashboard_commands.add_parser("export")
+    dashboard_export.add_argument("engagement_id")
+    dashboard_export.add_argument("--output", required=True, type=Path)
+    _add_data_dir(dashboard_export)
 
     approvals_parser = subparsers.add_parser(
         "approvals", help="inspect and decide local approvals"
@@ -418,6 +422,10 @@ def _run_events_command(store: Store, args: argparse.Namespace) -> int:
 def _run_dashboard_command(store: Store, args: argparse.Namespace) -> int:
     system = build_mock_system(store, args.data_dir)
     dashboard = system["dashboard"]
+    if args.dashboard_action == "export":
+        output = dashboard.export_html(args.engagement_id, args.output)
+        _print_json({"exported": str(output), "mock_only": True})
+        return 0
     _print_json(dashboard.summary(args.engagement_id))
     return 0
 

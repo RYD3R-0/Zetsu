@@ -333,6 +333,13 @@ class OperationsLayerTests(unittest.TestCase):
             ["assets", "rank", self.engagement.engagement_id],
             ["checkpoints", "create", self.engagement.engagement_id],
             ["checkpoints", "list", self.engagement.engagement_id],
+            [
+                "dashboard",
+                "export",
+                self.engagement.engagement_id,
+                "--output",
+                str(self.root / "cli-dashboard.html"),
+            ],
         ):
             output = StringIO()
             with redirect_stdout(output):
@@ -369,6 +376,34 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIn("capability", denied.reason.lower())
         profile = capability_profile("RECON")
         self.assertIn("GET", profile["allowed_methods"])
+
+    def test_report_lifecycle_history_and_transition_guards(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = self.store.list_reports(self.engagement.engagement_id)[0]
+        history = self.store.list_report_lifecycle(report["report_id"])
+        self.assertGreaterEqual(len(history), 2)
+        self.assertEqual(history[0]["to_lifecycle"], "DRAFT")
+        self.assertEqual(history[-1]["to_lifecycle"], "READY")
+        self.store.set_report_lifecycle(report["report_id"], "SUBMITTED")
+        self.assertEqual(
+            self.store.list_report_lifecycle(report["report_id"])[-1]["to_lifecycle"],
+            "SUBMITTED",
+        )
+        with self.assertRaisesRegex(ValueError, "not permitted"):
+            self.store.set_report_lifecycle(report["report_id"], "DRAFT")
+
+    def test_dashboard_exports_static_mock_html_without_evidence(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        output = self.root / "dashboard.html"
+        exported = self.system["dashboard"].export_html(
+            self.engagement.engagement_id, output
+        )
+        self.assertEqual(exported, output)
+        content = output.read_text(encoding="utf-8")
+        self.assertIn("Mock-only view", content)
+        self.assertIn("mock-only", content.lower())
+        self.assertNotIn("evidence_id", content.lower())
+        self.assertEqual(output.stat().st_mode & 0o077, 0)
 
     def test_sensitive_data_analyzer_creates_redacted_lead(self) -> None:
         evidence_id, _ = self.system["evidence"].save(

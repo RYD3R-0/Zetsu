@@ -23,6 +23,14 @@ def _id() -> str:
     return str(uuid.uuid4())
 
 
+_REPORT_TRANSITIONS = {
+    "DRAFT": {"READY"},
+    "READY": {"SUBMITTED"},
+    "SUBMITTED": {"TRIAGED", "DUPLICATE", "ACCEPTED", "REJECTED"},
+    "TRIAGED": {"ACCEPTED", "REJECTED", "DUPLICATE"},
+}
+
+
 class ResearchStoreMixin:
     """CRUD, state transitions, and audit for research entities."""
 
@@ -1140,6 +1148,14 @@ class ResearchStoreMixin:
                     now,
                 ),
             )
+            connection.execute(
+                """
+                INSERT INTO report_lifecycle_events
+                    (event_id, report_id, from_lifecycle, to_lifecycle, changed_at)
+                VALUES (?, ?, NULL, 'DRAFT', ?)
+                """,
+                (_id(), report_id, now),
+            )
             self._insert_event(
                 connection,
                 engagement_id,
@@ -1174,21 +1190,49 @@ class ResearchStoreMixin:
     def set_report_lifecycle(self, report_id: str, lifecycle: str) -> dict[str, Any]:
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT engagement_id FROM reports WHERE report_id = ?", (report_id,)
+                "SELECT engagement_id, lifecycle FROM reports WHERE report_id = ?",
+                (report_id,),
             ).fetchone()
             if row is None:
                 raise KeyError("Report does not exist")
+            current = str(row["lifecycle"])
+            if lifecycle not in _REPORT_TRANSITIONS.get(current, set()):
+                raise ValueError(
+                    f"Report transition {current} -> {lifecycle} is not permitted"
+                )
+            now = _now()
             connection.execute(
                 "UPDATE reports SET lifecycle = ?, updated_at = ? WHERE report_id = ?",
-                (lifecycle, _now(), report_id),
+                (lifecycle, now, report_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO report_lifecycle_events
+                    (event_id, report_id, from_lifecycle, to_lifecycle, changed_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (_id(), report_id, current, lifecycle, now),
             )
             self._insert_event(
                 connection,
                 row["engagement_id"],
                 "REPORT_LIFECYCLE_CHANGED",
-                {"report_id": report_id, "lifecycle": lifecycle},
+                {
+                    "report_id": report_id,
+                    "from_lifecycle": current,
+                    "to_lifecycle": lifecycle,
+                },
             )
         return self.get_report(report_id)  # type: ignore[return-value]
+
+    def list_report_lifecycle(self, report_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM report_lifecycle_events WHERE report_id = ? "
+                "ORDER BY changed_at, event_id",
+                (report_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def create_report_outcome(
         self,

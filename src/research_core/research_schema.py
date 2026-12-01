@@ -278,4 +278,12 @@ CREATE TABLE IF NOT EXISTS checkpoints (
     state_json TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS report_lifecycle_events (
+    event_id TEXT PRIMARY KEY,
+    report_id TEXT NOT NULL REFERENCES reports(report_id),
+    from_lifecycle TEXT,
+    to_lifecycle TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
 """
