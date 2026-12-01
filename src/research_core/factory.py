@@ -28,6 +28,7 @@ from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
 from research_core.store import Store
+from research_core.traffic_analysis import TrafficAnalysis
 from research_core.verification import CriticEngine, VerificationEngine
 
 
@@ -165,4 +166,5 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "model_gateway": model_gateway,
         "review_agent": review_agent,
         "report_library": report_library,
+        "traffic_analysis": TrafficAnalysis(store),
     }

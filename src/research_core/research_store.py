@@ -2439,6 +2439,57 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def upsert_endpoint_template(
+        self,
+        engagement_id: str,
+        *,
+        method: str,
+        template: str,
+        sample_url: str,
+    ) -> dict[str, Any]:
+        if not template.startswith("/"):
+            raise ValueError("Endpoint template must be an absolute path template")
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            existing = connection.execute(
+                "SELECT * FROM endpoint_templates "
+                "WHERE engagement_id = ? AND method = ? AND template = ?",
+                (engagement_id, method, template),
+            ).fetchone()
+            if existing is None:
+                template_id = _id()
+                connection.execute(
+                    """
+                    INSERT INTO endpoint_templates
+                        (template_id, engagement_id, method, template, sample_url,
+                         occurrences, first_seen, last_seen)
+                    VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                    """,
+                    (template_id, engagement_id, method, template, sample_url, now, now),
+                )
+            else:
+                template_id = str(existing["template_id"])
+                connection.execute(
+                    "UPDATE endpoint_templates SET occurrences = occurrences + 1, "
+                    "last_seen = ? WHERE template_id = ?",
+                    (now, template_id),
+                )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM endpoint_templates WHERE template_id = ?",
+                (template_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_endpoint_templates(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM endpoint_templates WHERE engagement_id = ? "
+                "ORDER BY method, template",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def add_browser_stream_event(
         self,
         session_id: str,

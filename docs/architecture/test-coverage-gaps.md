@@ -1,6 +1,6 @@
 # Test Coverage Gaps
 
-The matrix contains **263** audited decisions. **50** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
+The matrix contains **263** audited decisions. **45** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
 ## Requirements with no behavioral test evidence
 
@@ -45,13 +45,8 @@ The matrix contains **263** audited decisions. **50** have no behavioral test ev
 | RW29 | Read-Only Navigation by Default; State Changes Need Explicit Policy | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW30 | Synthetic Test Data Only for Permitted Data Entry | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW32 | Configurable Crawl Bounds and Loop Prevention | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW35 | Preserve Original Representation and Derived Decoded View | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW36 | Preserve Every Occurrence; Deduplicate Only Analytical Views | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW37 | Capture WebSocket Messages Where Observable | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW38 | Initiator and Causal Context Tracking | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW40 | Out-of-Scope Browser Requests Are Recorded as Policy Decisions, Not Sent | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW42 | Deterministic Baseline Parsing for Every Captured Record | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| RW43 | Endpoint Template Normalization Without Evidence Loss | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW46 | Tiered Analysis; No LLM Call Per Request by Default | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW53 | Background Recon Under the Main Scheduler | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RW58 | Controlled Parallel Browser Sessions | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
@@ -89,5 +84,5 @@ The matrix contains **263** audited decisions. **50** have no behavioral test ev
 
 - Policy denial, wildcard/exclusion/CIDR scope semantics, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, scheduler limits/windows, and stop controls.
 - Evidence hashing, AES-GCM encryption at rest, key permissions, path confinement, principal authorization, access audit, and tamper rejection.
-- Mock Recon, browser traffic/WebSocket/SSE capture, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, feature review, drafts, learning, outcomes, task dependencies, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, independent-review provenance, and report-library reference research.
+- Mock Recon, browser traffic/WebSocket/SSE capture, deterministic traffic parsing, endpoint-template normalization, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, feature review, drafts, learning, outcomes, task dependencies, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, independent-review provenance, and report-library reference research.
 - These are deterministic mock/local properties; they do not establish OS network isolation, live network behavior, external model reasoning, or full requirement compliance.

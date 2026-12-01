@@ -162,6 +162,8 @@ A researcher can:
   protected Evidence reads, recording denied attempts.
 - Record independent-review provenance for Feature Review as well as
   verification and critic stages.
+- Parse captured mock traffic deterministically and catalog normalized endpoint
+  templates without discarding the original records.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

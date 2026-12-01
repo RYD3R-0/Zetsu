@@ -98,6 +98,8 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Execution Authority now requires a dispatch grant and offers a local process
   boundary; kernel network-namespace isolation is unavailable in this
   environment and is reported as such.
+- Recon analysis now parses captured mock traffic deterministically and
+  catalogs normalized endpoint templates while retaining original records.
 - WP-06 scope grammar: wildcard subdomains, exclusions, and CIDR implemented
   with exclusion-first evaluation and snapshot persistence; DNS/redirect
   resolution remains unimplemented because it requires live resolution.

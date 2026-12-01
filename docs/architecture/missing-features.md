@@ -197,15 +197,15 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | RW32 | Configurable Crawl Bounds and Loop Prevention | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW33 | Capture All Observable Browser Network Event Categories | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py |
 | RW34 | Preserve Full Request/Response Bodies Where Observable | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py |
-| RW35 | Preserve Original Representation and Derived Decoded View | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
+| RW35 | Preserve Original Representation and Derived Decoded View | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=traffic_analysis.py original-preserving parse |
 | RW36 | Preserve Every Occurrence; Deduplicate Only Analytical Views | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
-| RW37 | Capture WebSocket Messages Where Observable | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
-| RW38 | Initiator and Causal Context Tracking | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
+| RW37 | Capture WebSocket Messages Where Observable | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; research_store.py browser_stream_events |
+| RW38 | Initiator and Causal Context Tracking | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=browser.py; traffic_analysis.py |
 | RW39 | Record Failed, Cancelled, Blocked, and Incomplete Events | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW40 | Out-of-Scope Browser Requests Are Recorded as Policy Decisions, Not Sent | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW41 | Protected Raw Secrets With Least-Privilege Access | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
-| RW42 | Deterministic Baseline Parsing for Every Captured Record | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
-| RW43 | Endpoint Template Normalization Without Evidence Loss | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
+| RW42 | Deterministic Baseline Parsing for Every Captured Record | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=traffic_analysis.py parse_exchange |
+| RW43 | Endpoint Template Normalization Without Evidence Loss | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=traffic_analysis.py normalize_endpoint; research_store.py endpoint_templates |
 | RW44 | Functional Endpoint Classification | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW45 | Security-Signal Analysis Over Captured Traffic | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |
 | RW46 | Tiered Analysis; No LLM Call Per Request by Default | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=recon.py; mock_targets.py; research_store.py; coverage.py |

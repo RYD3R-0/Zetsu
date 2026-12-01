@@ -82,6 +82,8 @@ Last updated after the full mock-only implementation milestone.
 - Protected Evidence reads require a registered principal role and Engagement
   authorization, with denied-access auditing.
 - Feature Review records independent-review provenance through the model gateway.
+- Deterministic traffic parsing and endpoint-template normalization preserve the
+  original captured records while cataloging derived templates.
 - TF-IDF knowledge retrieval with Engagement isolation.
 - Idempotency-key duplicate suppression and pre-dispatch operation cancellation.
 - Metadata-only checkpoint restore validation with no replay.
@@ -131,7 +133,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **94 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **95 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

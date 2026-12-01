@@ -358,6 +358,18 @@ CREATE TABLE IF NOT EXISTS browser_traffic_events (
     captured_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS endpoint_templates (
+    template_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    method TEXT NOT NULL,
+    template TEXT NOT NULL,
+    sample_url TEXT NOT NULL,
+    occurrences INTEGER NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    UNIQUE(engagement_id, method, template)
+);
+
 CREATE TABLE IF NOT EXISTS browser_stream_events (
     event_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES browser_sessions(session_id),

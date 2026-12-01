@@ -1005,6 +1005,40 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIn("Recent system events", text)
         self.assertNotIn("session_id", text.lower())
 
+    def test_traffic_analysis_normalizes_endpoint_templates(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        session = self.store.create_browser_session(
+            self.engagement.engagement_id, label="template-analysis"
+        )
+        self.store.add_browser_traffic_event(
+            str(session["session_id"]),
+            page_url="https://app.example.test/app/accounts",
+            request_method="GET",
+            request_url="https://app.example.test/api/accounts/12345?limit=10",
+            status=200,
+            initiator="fetch",
+            request={"method": "GET", "url": "https://app.example.test/api/accounts/12345"},
+            response={"status": 200, "content_type": "application/json"},
+        )
+        report = self.system["traffic_analysis"].analyze(
+            self.engagement.engagement_id
+        )
+        self.assertGreater(report["records"], 0)
+        templates = {
+            item["template"]
+            for item in self.store.list_endpoint_templates(
+                self.engagement.engagement_id
+            )
+        }
+        self.assertIn("/api/accounts/{id}?limit={value}", templates)
+        event_types = {
+            event["event_type"]
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+        }
+        self.assertIn("BROWSER_TRAFFIC_ANALYZED", event_types)
+
     def test_protected_evidence_access_requires_authorized_principal(self) -> None:
         result = self.system["execution"].execute(self._intent())
         access = self.system["evidence_access"]

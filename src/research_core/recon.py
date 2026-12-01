@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from research_core.domain import EngagementState, ScopeRule, parse_target_url
 from research_core.browser import MockBrowserCapture
+from research_core.traffic_analysis import TrafficAnalysis
 from research_core.entities import (
     AssetEligibility,
     AssetKind,
@@ -45,6 +46,7 @@ class ReconEngine:
         self.evidence_store = evidence_store
         self.registry = registry
         self.browser = MockBrowserCapture(store, evidence_store, registry)
+        self.traffic_analysis = TrafficAnalysis(store)
 
     def run(self, engagement_id: str, *, depth: ReconDepth = ReconDepth.STANDARD) -> ReconResult:
         engagement = self.store.get_engagement(engagement_id)
@@ -123,6 +125,7 @@ class ReconEngine:
                     origin=application.origin,
                     label=f"deep-recon:{mapped_application['application_id']}",
                 )
+                self.traffic_analysis.analyze(engagement_id)
             for feature in application.features:
                 if depth is ReconDepth.QUICK and feature is not application.features[0]:
                     continue
