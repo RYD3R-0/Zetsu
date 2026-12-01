@@ -5,6 +5,7 @@
 | ZETSU-DEF-001 | High | Egress Broker (`egress.py`) | Fixed, regression-tested |
 | ZETSU-DEF-002 | High | Event Dispatcher (`events.py`) | Fixed, regression-tested |
 | ZETSU-DEF-003 | Medium | Orchestrator control plane (`orchestrator.py`) | Fixed, regression-tested |
+| ZETSU-DEF-004 | High | Agent task runtime (`agent_runtime.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -80,6 +81,26 @@
   `test_full_demo_is_driven_by_tasks_dependencies_and_events` asserts one Recon
   task, one finalize task, one feature task per Feature, and exact dependency
   edges.
+
+## ZETSU-DEF-004 — Worker crashed when another process won a task claim
+
+- **Severity:** High
+- **Requirement area:** Multi-process task reliability; lease contention
+  (D08, EE08, OR07).
+- **Affected component:** `src/research_core/agent_runtime.py`.
+- **Discovery:** Multiprocess task stress test with four workers and eight ready
+  tasks.
+- **Reproduction:** `run_ready` read a ready task, another worker claimed and
+  completed it before this worker acquired the lease, and `run_task` raised
+  `ValueError` ("leased", "queued/ready", or "dependencies"). The exception
+  escaped `run_ready`, crashing the worker process.
+- **Expected:** A lost claim is a normal contention outcome; the worker continues
+  with other ready work.
+- **Actual:** The worker process terminated, leaving remaining tasks unprocessed.
+- **Fix:** `run_ready` catches only the known lost-claim/value errors and
+  continues; unexpected exceptions still propagate.
+- **Regression test:** `test_multiprocess_task_stress_has_no_duplicate_execution`
+  with four spawned workers and eight tasks; all tasks complete exactly once.
 
 ## Fix & Harden follow-up validation
 

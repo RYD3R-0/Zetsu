@@ -2386,6 +2386,38 @@ class ResearchStoreMixin:
                 (consumer_name, engagement_id, owner_id),
             )
 
+    def get_recovery_epoch(self, engagement_id: str) -> str:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT epoch FROM recovery_epochs WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+        return str(row["epoch"]) if row is not None else ""
+
+    def set_recovery_epoch(self, engagement_id: str, epoch: str) -> None:
+        if not epoch.strip():
+            raise ValueError("Recovery epoch is required")
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO recovery_epochs (engagement_id, epoch, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(engagement_id) DO UPDATE SET
+                    epoch = excluded.epoch,
+                    updated_at = excluded.updated_at
+                """,
+                (engagement_id, epoch, _now()),
+            )
+
+    def list_consumer_offsets(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT consumer_name, last_rowid FROM event_consumer_offsets "
+                "WHERE engagement_id = ? ORDER BY consumer_name",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def acquire_task_lease(
         self, task_id: str, *, owner_id: str, ttl_seconds: float
     ) -> bool:

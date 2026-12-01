@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from dataclasses import dataclass
 
-from research_core.store import Store
+from research_core.store import EvidenceStore, Store
 
 _CHECKPOINT_VERSION = 2
 
@@ -18,8 +19,9 @@ class CheckpointResult:
 
 
 class CheckpointService:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, evidence_store: EvidenceStore | None = None):
         self.store = store
+        self.evidence_store = evidence_store
 
     def create(self, engagement_id: str) -> CheckpointResult:
         engagement = self.store.get_engagement(engagement_id)
@@ -69,6 +71,17 @@ class CheckpointService:
                     "lifecycle": item["lifecycle"],
                 }
                 for item in self.store.list_hypotheses(engagement_id)
+            ],
+            "task_dependencies": self.store.list_task_dependencies(engagement_id),
+            "consumer_offsets": self.store.list_consumer_offsets(engagement_id),
+            "recovery_epoch": self.store.get_recovery_epoch(engagement_id),
+            "evidence_manifest": [
+                {
+                    "evidence_id": item["evidence_id"],
+                    "sha256": item["sha256"],
+                    "artifact_path": item["artifact_path"],
+                }
+                for item in self.store.list_evidence(engagement_id)
             ],
             "checkpoint_version": _CHECKPOINT_VERSION,
             "recovery_note": "Checkpoint is state metadata only; no operation may be replayed.",
@@ -122,7 +135,20 @@ class CheckpointService:
         skipped_tasks = 0
         restored_investigations = 0
         restored_hypotheses = 0
+        restored_dependencies = 0
+        offset_adjustments = 0
         missing: list[dict[str, object]] = []
+        missing_evidence: list[str] = []
+        if self.evidence_store is not None:
+            for item in state.get("evidence_manifest", []):
+                try:
+                    self.evidence_store.read_verified(
+                        str(item["evidence_id"]),
+                        accessor="checkpoint-restore",
+                        purpose="checkpoint-evidence-verification",
+                    )
+                except (KeyError, ValueError, FileNotFoundError):
+                    missing_evidence.append(str(item["evidence_id"]))
         with self.store._connect(immediate=True) as connection:
             for task in state.get("tasks", []):
                 row = connection.execute(
@@ -192,6 +218,46 @@ class CheckpointService:
                     ),
                 )
                 restored_hypotheses += 1
+            for dependency in state.get("task_dependencies", []):
+                cursor = connection.execute(
+                    "INSERT OR IGNORE INTO task_dependencies "
+                    "(task_id, depends_on_task_id) VALUES (?, ?)",
+                    (dependency["task_id"], dependency["depends_on_task_id"]),
+                )
+                restored_dependencies += cursor.rowcount
+            for offset in state.get("consumer_offsets", []):
+                current = connection.execute(
+                    "SELECT last_rowid FROM event_consumer_offsets "
+                    "WHERE consumer_name = ? AND engagement_id = ?",
+                    (offset["consumer_name"], engagement_id),
+                ).fetchone()
+                target = int(offset["last_rowid"])
+                if current is not None and int(current["last_rowid"]) > target:
+                    target = int(current["last_rowid"])
+                if current is None or int(current["last_rowid"]) != target:
+                    offset_adjustments += 1
+                connection.execute(
+                    """
+                    INSERT INTO event_consumer_offsets
+                        (consumer_name, engagement_id, last_rowid, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(consumer_name, engagement_id) DO UPDATE SET
+                        last_rowid = excluded.last_rowid,
+                        updated_at = excluded.updated_at
+                    """,
+                    (offset["consumer_name"], engagement_id, target, inspected["created_at"]),
+                )
+            new_epoch = uuid.uuid4().hex
+            connection.execute(
+                """
+                INSERT INTO recovery_epochs (engagement_id, epoch, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(engagement_id) DO UPDATE SET
+                    epoch = excluded.epoch,
+                    updated_at = excluded.updated_at
+                """,
+                (engagement_id, new_epoch, inspected["created_at"]),
+            )
             self.store._insert_event(
                 connection,
                 engagement_id,
@@ -201,7 +267,11 @@ class CheckpointService:
                     "tasks": restored_tasks,
                     "investigations": restored_investigations,
                     "hypotheses": restored_hypotheses,
+                    "dependencies": restored_dependencies,
+                    "offset_adjustments": offset_adjustments,
+                    "new_epoch": new_epoch,
                     "missing": len(missing),
+                    "missing_evidence": len(missing_evidence),
                 },
             )
         return {
@@ -211,7 +281,11 @@ class CheckpointService:
             "skipped_tasks": skipped_tasks,
             "restored_investigations": restored_investigations,
             "restored_hypotheses": restored_hypotheses,
+            "restored_dependencies": restored_dependencies,
+            "offset_adjustments": offset_adjustments,
             "missing_records": missing,
+            "missing_evidence": missing_evidence,
+            "new_recovery_epoch": new_epoch,
             "replay_permitted": False,
             "note": (
                 "Completed tasks are not regressed. RUNNING/FAILED tasks become "

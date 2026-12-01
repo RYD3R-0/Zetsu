@@ -6,6 +6,68 @@ DNS, real accounts, or report submission were added.
 
 ## Iteration 2 — mandatory enforcement, real processes, control plane, restore
 
+## Iteration 3 — OS restrictions, per-stage tasks, consistent recovery, stress
+
+### OS enforcement directly tested
+
+The sandbox child now applies and the tests directly observe:
+
+- `PR_SET_NO_NEW_PRIVS` (`NoNewPrivs: 1` in `/proc/self/status`).
+- `CapEff: 0000000000000000` (no effective capabilities).
+- A seccomp BPF filter (`Seccomp: 2`) that denies `socket(2)` with `EPERM`; a
+  spawned subprocess attempting `socket.socket()` fails with "Operation not
+  permitted".
+- Closed inherited descriptors (`open_fds` reported as 4 in the worker).
+- Temporary working directory, scrubbed environment, `umask 077`, and resource
+  limits.
+- Best-effort `unshare(CLONE_NEWNET)` still returns `EPERM`; the worker reports
+  `network_namespace_isolated: false`. No kernel network isolation is claimed.
+
+Broker enforcement is mandatory for every `ExecutionEngine` runtime and fails
+closed on broker outage. The broker remains same-UID and application-level; a
+separate unprivileged OS identity was not available without privilege changes.
+
+### Per-stage Feature workflow
+
+Each Feature now has independently scheduled tasks:
+
+`investigate → hypothesize → plan → attempt → execute → verify → critic →
+qualify → report → learn`, with `review` depending on `execute`. Finalize depends
+on each Feature's `learn` and `review` terminals. Exact dependency edges and task
+states are asserted by tests. A synthetic verification failure leaves critic,
+qualify, report, and learn incomplete and finalize queued.
+
+### Consistent checkpoint recovery
+
+Checkpoints now capture task dependencies, consumer offsets, recovery epoch, and
+an Evidence manifest. Restore:
+
+- re-inserts missing task dependencies;
+- advances consumer offsets to `max(current, checkpoint)` so offsets never roll
+  back (avoiding duplicate processing) while not silently discarding newer
+  progress;
+- verifies available Evidence and reports missing IDs;
+- writes a new recovery epoch;
+- blocks any in-flight task that finishes after the epoch changed instead of
+  committing stale results.
+
+Limitations: Evidence payload restoration still relies on the encrypted backup
+service rather than checkpoint-inline payloads; consumer offsets are not rolled
+back; task results are not fully rewritten.
+
+### Multi-process stress
+
+Four spawned processes competed for eight tasks; all eight completed exactly
+once, with contention handled by the lease/claim retry path. A four-process
+event-lease test confirms exclusive ownership, crash timeout transfer, and
+at-least-once redelivery semantics.
+
+### Iteration 3 defect
+
+`run_ready` crashed a worker when another process won a task claim. Fixed by
+treating only known lost-claim outcomes as contention and continuing. Regression:
+`test_multiprocess_task_stress_has_no_duplicate_execution`.
+
 ### WP-01 mandatory broker path
 
 - `ExecutionEngine` now requires a broker-signed permit before every dispatch,
@@ -185,7 +247,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **141 tests, all passing** (30 integration/adversarial/hardening
+- Full suite: **145 tests, all passing** (34 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

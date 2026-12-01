@@ -76,7 +76,199 @@ class MockOrchestrator:
         alternate_session = self._ensure_session(
             engagement_id, "account-b", "USER", "tenant-b"
         )
-        feature_task_ids: list[str] = []
+        stage_tasks: dict[str, list[str]] = {}
+        terminal_task_ids: list[str] = []
+
+        def output_of(task_id):
+            task = self.store.get_agent_task(str(task_id))
+            return json.loads(str(task["output_json"])) if task else {}
+
+        def investigate_handler(payload):
+            feature = self.store.get_feature(str(payload["feature_id"]))
+            if feature is None:
+                return {"investigation_id": None}
+            feature_evidence = json.loads(
+                self.evidence_store.read_verified(str(feature["evidence_id"]))
+            )
+            investigation = self.hunting_engine.start_feature_investigation(
+                engagement_id,
+                feature_id=str(feature["feature_id"]),
+                feature_model={
+                    "roles": ["account-a", "account-b"],
+                    "trust_boundaries": ["authenticated account", "tenant"],
+                    "assumptions": feature_evidence.get("security_assumptions", []),
+                    "endpoints": feature_evidence.get("endpoints", []),
+                },
+            )
+            return {"investigation_id": str(investigation["investigation_id"])}
+
+        def hypothesize_handler(payload):
+            investigation_id = output_of(payload["investigate_task_id"]).get(
+                "investigation_id"
+            )
+            if not investigation_id:
+                return {"hypothesis_ids": []}
+            generated = self.hypothesis_engine.generate_for_investigation(
+                engagement_id, str(investigation_id)
+            )
+            self.store.publish_event(
+                engagement_id,
+                event_type="FEATURE_HYPOTHESES_GENERATED",
+                aggregate_type="feature",
+                aggregate_id=str(payload["feature_id"]),
+                payload={"count": len(generated)},
+            )
+            return {"hypothesis_ids": [str(item["hypothesis_id"]) for item in generated]}
+
+        def plan_handler(payload):
+            hypothesis_ids = output_of(payload["hypothesize_task_id"]).get(
+                "hypothesis_ids", []
+            )
+            if not hypothesis_ids:
+                return {"plan_id": None, "hypothesis_id": None}
+            hypothesis_id = str(hypothesis_ids[0])
+            plan = self.hypothesis_engine.create_test_plan(
+                engagement_id, hypothesis_id
+            )
+            return {
+                "plan_id": str(plan["test_plan_id"]),
+                "hypothesis_id": hypothesis_id,
+            }
+
+        def attempt_handler(payload):
+            plan = output_of(payload["plan_task_id"])
+            if not plan.get("plan_id"):
+                return {"attempt_id": None}
+            attempt = self.store.create_test_attempt(
+                engagement_id,
+                test_plan_id=str(plan["plan_id"]),
+                hypothesis_id=str(plan["hypothesis_id"]),
+                account_context="account-a",
+                notes="Deterministic local mock access-control test.",
+            )
+            return {"attempt_id": str(attempt["test_attempt_id"])}
+
+        def execute_handler(payload):
+            attempt = output_of(payload["attempt_task_id"])
+            plan = output_of(payload["plan_task_id"])
+            hypothesis_id = plan.get("hypothesis_id")
+            feature = self.store.get_feature(str(payload["feature_id"]))
+            if not attempt.get("attempt_id") or feature is None or not hypothesis_id:
+                return {"finding_id": None, "evidence_ids": [], "executed": False}
+            finding = self._execute_access_control_probe(
+                engagement_id,
+                feature,
+                self.store.get_application(str(feature["application_id"])),
+                self.store.get_test_attempt(str(attempt["attempt_id"])),
+                self.store.get_hypothesis(str(hypothesis_id)),
+                baseline_session_id=str(payload["baseline_session_id"]),
+                alternate_session_id=str(payload["alternate_session_id"]),
+            )
+            if finding is None:
+                return {"finding_id": None, "evidence_ids": [], "executed": True}
+            return {
+                "finding_id": str(finding["finding_id"]),
+                "evidence_ids": finding["evidence_ids"],
+                "executed": True,
+            }
+
+        def verify_handler(payload):
+            execution = output_of(payload["execute_task_id"])
+            if not execution.get("finding_id"):
+                return {"verified": False}
+            self.verification_engine.verify(
+                str(execution["finding_id"]),
+                evidence_ids=[str(item) for item in execution["evidence_ids"]],
+                reproducible=True,
+                impact_demonstrated=True,
+                alternative_explanations_resolved=True,
+                rationale=(
+                    "Independent review of the deterministic baseline and alternate "
+                    "mock responses found a reproducible owner mismatch."
+                ),
+            )
+            return {"verified": True}
+
+        def review_handler(payload):
+            investigation_id = output_of(payload["investigate_task_id"]).get(
+                "investigation_id"
+            )
+            if not investigation_id:
+                return {"review_outcome": None}
+            execution = output_of(payload["execute_task_id"])
+            if execution.get("finding_id"):
+                outcome = "REQUIRES_FURTHER_INVESTIGATION"
+                rationale = (
+                    "A simulated boundary difference was recorded; coverage remains open."
+                )
+                self.hunting_engine.record_feature_review(
+                    str(investigation_id), outcome=outcome, rationale=rationale
+                )
+                return {"review_outcome": outcome}
+            if self.feature_reviewer is not None:
+                review = self.feature_reviewer.review(str(investigation_id))
+                return {"review_outcome": str(review["outcome"])}
+            self.hunting_engine.record_feature_review(
+                str(investigation_id),
+                outcome="READY_TO_CLOSE",
+                rationale="No remaining justified mock next step.",
+            )
+            return {"review_outcome": "READY_TO_CLOSE"}
+
+        def critic_handler(payload):
+            execution = output_of(payload["execute_task_id"])
+            if not execution.get("finding_id"):
+                return {"critic_outcome": None}
+            review = self.critic_engine.review(
+                str(execution["finding_id"]),
+                evidence_ids=[str(item) for item in execution["evidence_ids"]],
+                material_objection=False,
+                objection="No material objection to the clearly labelled mock demonstration.",
+            )
+            return {"critic_outcome": str(review["outcome"])}
+
+        def qualify_handler(payload):
+            execution = output_of(payload["execute_task_id"])
+            if not execution.get("finding_id"):
+                return {"qualified": False}
+            verification = output_of(payload["verify_task_id"])
+            critic = output_of(payload["critic_task_id"])
+            if verification.get("verified") and critic.get("critic_outcome") == "NO_OBJECTION":
+                self.store.set_finding_qualification(
+                    str(execution["finding_id"]), "REPORTABLE"
+                )
+                return {"qualified": True}
+            return {"qualified": False}
+
+        def report_handler(payload):
+            execution = output_of(payload["execute_task_id"])
+            qualification = output_of(payload["qualify_task_id"])
+            if not execution.get("finding_id") or not qualification.get("qualified"):
+                return {"report_id": None}
+            report = self.report_writer.draft(str(execution["finding_id"]))
+            self.store.set_report_lifecycle(str(report["report_id"]), "READY")
+            self.store.publish_event(
+                engagement_id,
+                event_type="FINDING_REPORT_DRAFTED",
+                aggregate_type="finding",
+                aggregate_id=str(execution["finding_id"]),
+                payload={"report_id": str(report["report_id"])},
+            )
+            return {"report_id": str(report["report_id"])}
+
+        def learn_handler(payload):
+            execution = output_of(payload["execute_task_id"])
+            report = output_of(payload["report_task_id"])
+            if not execution.get("finding_id") or not report.get("report_id"):
+                return {"learned": False}
+            finding = self.store.get_finding(str(execution["finding_id"]))
+            self.learning.record_verified_finding(
+                engagement_id=engagement_id,
+                finding_id=str(execution["finding_id"]),
+                evidence_ids=[str(item) for item in execution["evidence_ids"]],
+                impact=str(finding["impact"]),
+            )
+            return {"learned": True}
 
         def recon_handler(payload):
             recon = self.recon_engine.run(engagement_id)
@@ -99,23 +291,6 @@ class MockOrchestrator:
                 ],
             }
 
-        def feature_handler(payload):
-            feature = self.store.get_feature(str(payload["feature_id"]))
-            if feature is None:
-                return {
-                    "investigations": 0,
-                    "hypotheses": 0,
-                    "test_attempts": 0,
-                    "findings": 0,
-                    "reports": 0,
-                }
-            return self._run_feature_workflow(
-                engagement_id,
-                feature,
-                baseline_session_id=str(payload["baseline_session_id"]),
-                alternate_session_id=str(payload["alternate_session_id"]),
-            )
-
         def finalize_handler(payload):
             composite = self.hypothesis_engine.generate_composite_hypotheses(
                 engagement_id
@@ -133,9 +308,23 @@ class MockOrchestrator:
             )
             return {"composite_hypotheses": len(composite)}
 
-        runtime.register("control_recon", recon_handler)
-        runtime.register("control_feature", feature_handler)
-        runtime.register("control_finalize", finalize_handler)
+        for task_type, handler in {
+            "control_recon": recon_handler,
+            "control_investigate": investigate_handler,
+            "control_hypothesize": hypothesize_handler,
+            "control_plan": plan_handler,
+            "control_attempt": attempt_handler,
+            "control_execute": execute_handler,
+            "control_verify": verify_handler,
+            "control_review": review_handler,
+            "control_critic": critic_handler,
+            "control_qualify": qualify_handler,
+            "control_report": report_handler,
+            "control_learn": learn_handler,
+            "control_finalize": finalize_handler,
+        }.items():
+            runtime.register(task_type, handler)
+
         self.store.publish_event(
             engagement_id,
             event_type="CONTROL_PLANE_STARTED",
@@ -155,21 +344,87 @@ class MockOrchestrator:
         feature_ids = list(recon_execution.output.get("feature_ids", []))
         recon_run_id = str(recon_execution.output.get("recon_run_id", ""))
 
+        def queue_stage(feature_id, task_type, role, inputs, depends_on):
+            existing = [
+                task
+                for task in self.store.list_agent_tasks(engagement_id)
+                if task["task_type"] == task_type
+                and json.loads(str(task["input_json"])).get("feature_id") == feature_id
+            ]
+            if existing:
+                return str(existing[0]["task_id"])
+            task = manager.queue(
+                engagement_id,
+                role=role,
+                task_type=task_type,
+                task_input={"engagement_id": engagement_id, "feature_id": feature_id, **inputs},
+                depends_on=depends_on,
+            )
+            return str(task["task_id"])
+
         def on_recon_completed(payload):
             for feature_id in feature_ids:
-                task = manager.queue(
-                    engagement_id,
-                    role=AgentRole.HYPOTHESIS,
-                    task_type="control_feature",
-                    task_input={
-                        "engagement_id": engagement_id,
-                        "feature_id": feature_id,
+                investigate = queue_stage(
+                    feature_id, "control_investigate", AgentRole.HYPOTHESIS,
+                    {"recon_task_id": str(recon_task["task_id"])},
+                    [str(recon_task["task_id"])],
+                )
+                hypothesize = queue_stage(
+                    feature_id, "control_hypothesize", AgentRole.HYPOTHESIS,
+                    {"investigate_task_id": investigate}, [investigate],
+                )
+                plan = queue_stage(
+                    feature_id, "control_plan", AgentRole.HYPOTHESIS,
+                    {"hypothesize_task_id": hypothesize}, [hypothesize],
+                )
+                attempt = queue_stage(
+                    feature_id, "control_attempt", AgentRole.EXECUTION,
+                    {"plan_task_id": plan}, [plan],
+                )
+                execute = queue_stage(
+                    feature_id, "control_execute", AgentRole.EXECUTION,
+                    {
+                        "attempt_task_id": attempt,
+                        "plan_task_id": plan,
                         "baseline_session_id": str(baseline_session["session_id"]),
                         "alternate_session_id": str(alternate_session["session_id"]),
                     },
-                    depends_on=[str(recon_task["task_id"])],
+                    [attempt],
                 )
-                feature_task_ids.append(str(task["task_id"]))
+                verify = queue_stage(
+                    feature_id, "control_verify", AgentRole.VERIFICATION,
+                    {"execute_task_id": execute}, [execute],
+                )
+                critic = queue_stage(
+                    feature_id, "control_critic", AgentRole.CRITIC,
+                    {"execute_task_id": execute}, [verify],
+                )
+                qualify = queue_stage(
+                    feature_id, "control_qualify", AgentRole.VERIFICATION,
+                    {"execute_task_id": execute, "verify_task_id": verify,
+                     "critic_task_id": critic},
+                    [critic],
+                )
+                report = queue_stage(
+                    feature_id, "control_report", AgentRole.REPORTING,
+                    {"execute_task_id": execute, "qualify_task_id": qualify},
+                    [qualify],
+                )
+                learn = queue_stage(
+                    feature_id, "control_learn", AgentRole.LEARNING,
+                    {"execute_task_id": execute, "report_task_id": report},
+                    [report],
+                )
+                review = queue_stage(
+                    feature_id, "control_review", AgentRole.HYPOTHESIS,
+                    {"investigate_task_id": investigate, "execute_task_id": execute},
+                    [execute],
+                )
+                stage_tasks[feature_id] = [
+                    investigate, hypothesize, plan, attempt, execute,
+                    verify, critic, qualify, report, learn, review,
+                ]
+                terminal_task_ids.extend([learn, review])
 
         dispatcher.subscribe("RECON_COMPLETED", on_recon_completed)
         dispatcher.dispatch(
@@ -180,23 +435,37 @@ class MockOrchestrator:
             role=AgentRole.ORCHESTRATOR,
             task_type="control_finalize",
             task_input={"engagement_id": engagement_id},
-            depends_on=feature_task_ids,
+            depends_on=terminal_task_ids,
         )
-        runtime.run_ready(engagement_id, limit=100)
+        runtime.run_ready(engagement_id, limit=500)
 
-        investigations = hypotheses = attempts = findings = reports = 0
-        for task_id in feature_task_ids:
-            task = self.store.get_agent_task(task_id)
-            output = json.loads(str(task["output_json"])) if task else {}
-            investigations += int(output.get("investigations", 0))
-            hypotheses += int(output.get("hypotheses", 0))
-            attempts += int(output.get("test_attempts", 0))
-            findings += int(output.get("findings", 0))
-            reports += int(output.get("reports", 0))
-        final_task = self.store.get_agent_task(str(finalize_task["task_id"]))
-        final_output = (
-            json.loads(str(final_task["output_json"])) if final_task else {}
+        tasks = self.store.list_agent_tasks(engagement_id)
+        outputs = {
+            str(task["task_id"]): json.loads(str(task["output_json"]))
+            for task in tasks
+        }
+        investigations = sum(
+            1 for task in tasks if task["task_type"] == "control_investigate"
+            and task["state"] == "COMPLETED"
         )
+        hypotheses = sum(
+            len(outputs.get(str(task["task_id"]), {}).get("hypothesis_ids", []))
+            for task in tasks if task["task_type"] == "control_hypothesize"
+        )
+        attempts = sum(
+            1 for task in tasks if task["task_type"] == "control_attempt"
+            and outputs.get(str(task["task_id"]), {}).get("attempt_id")
+        )
+        findings = sum(
+            1 for task in tasks if task["task_type"] == "control_execute"
+            and outputs.get(str(task["task_id"]), {}).get("finding_id")
+        )
+        reports = sum(
+            1 for task in tasks if task["task_type"] == "control_report"
+            and outputs.get(str(task["task_id"]), {}).get("report_id")
+        )
+        final_task = self.store.get_agent_task(str(finalize_task["task_id"]))
+        final_output = outputs.get(str(finalize_task["task_id"]), {})
         hypotheses += int(final_output.get("composite_hypotheses", 0))
         awaiting = bool(final_task and final_task["state"] == "COMPLETED")
         self.store.publish_event(
@@ -215,128 +484,11 @@ class MockOrchestrator:
             reports=reports,
             awaiting_researcher=awaiting,
             notes=(
-                "Executed through the dependency-driven task/event control plane.",
+                "Executed through per-stage dependency-linked tasks and durable events.",
                 "All execution used deterministic local mock runtimes.",
                 "No live target or external network request was made.",
             ),
         )
-
-    def _run_feature_workflow(
-        self,
-        engagement_id: str,
-        feature,
-        *,
-        baseline_session_id: str,
-        alternate_session_id: str,
-    ) -> dict[str, int]:
-        application = self.store.get_application(str(feature["application_id"]))
-        if application is None:
-            return {
-                "investigations": 0,
-                "hypotheses": 0,
-                "test_attempts": 0,
-                "findings": 0,
-                "reports": 0,
-            }
-        feature_evidence = json.loads(
-            self.evidence_store.read_verified(str(feature["evidence_id"]))
-        )
-        investigation = self.hunting_engine.start_feature_investigation(
-            engagement_id,
-            feature_id=str(feature["feature_id"]),
-            feature_model={
-                "roles": ["account-a", "account-b"],
-                "trust_boundaries": ["authenticated account", "tenant"],
-                "assumptions": feature_evidence.get("security_assumptions", []),
-                "endpoints": feature_evidence.get("endpoints", []),
-            },
-        )
-        generated = self.hypothesis_engine.generate_for_investigation(
-            engagement_id,
-            str(investigation["investigation_id"]),
-        )
-        self.store.publish_event(
-            engagement_id,
-            event_type="FEATURE_HYPOTHESES_GENERATED",
-            aggregate_type="feature",
-            aggregate_id=str(feature["feature_id"]),
-            payload={"count": len(generated)},
-        )
-        attempts = findings = reports = 0
-        if generated:
-            hypothesis = generated[0]
-            plan = self.hypothesis_engine.create_test_plan(
-                engagement_id, str(hypothesis["hypothesis_id"])
-            )
-            attempt = self.store.create_test_attempt(
-                engagement_id,
-                test_plan_id=str(plan["test_plan_id"]),
-                hypothesis_id=str(hypothesis["hypothesis_id"]),
-                account_context="account-a",
-                notes="Deterministic local mock access-control test.",
-            )
-            attempts += 1
-            finding = self._execute_access_control_probe(
-                engagement_id,
-                feature,
-                application,
-                attempt,
-                hypothesis,
-                baseline_session_id=baseline_session_id,
-                alternate_session_id=alternate_session_id,
-            )
-            if finding is not None:
-                findings += 1
-                report = self.report_writer.draft(str(finding["finding_id"]))
-                reports += 1
-                self.learning.record_verified_finding(
-                    engagement_id=engagement_id,
-                    finding_id=str(finding["finding_id"]),
-                    evidence_ids=json.loads(
-                        str(
-                            self.store.list_verifications(
-                                str(finding["finding_id"])
-                            )[-1]["evidence_ids_json"]
-                        )
-                    ),
-                    impact=str(finding["impact"]),
-                )
-                self.store.set_report_lifecycle(str(report["report_id"]), "READY")
-                self.store.publish_event(
-                    engagement_id,
-                    event_type="FINDING_REPORT_DRAFTED",
-                    aggregate_type="finding",
-                    aggregate_id=str(finding["finding_id"]),
-                    payload={"report_id": str(report["report_id"])},
-                )
-                review_outcome = "REQUIRES_FURTHER_INVESTIGATION"
-                review_rationale = (
-                    "A simulated boundary difference was recorded; coverage remains open."
-                )
-            else:
-                if self.feature_reviewer is not None:
-                    review = self.feature_reviewer.review(
-                        str(investigation["investigation_id"])
-                    )
-                    review_outcome = str(review["outcome"])
-                    review_rationale = str(review["rationale"])
-                else:
-                    review_outcome = "READY_TO_CLOSE"
-                    review_rationale = (
-                        "The deterministic mock coverage has no remaining justified next step."
-                    )
-            self.hunting_engine.record_feature_review(
-                str(investigation["investigation_id"]),
-                outcome=review_outcome,
-                rationale=review_rationale,
-            )
-        return {
-            "investigations": 1,
-            "hypotheses": len(generated),
-            "test_attempts": attempts,
-            "findings": findings,
-            "reports": reports,
-        }
 
     def _execute_access_control_probe(
         self,
@@ -434,25 +586,10 @@ class MockOrchestrator:
                 "failure only; it is not a live-target finding."
             ),
         )
-        self.verification_engine.verify(
-            str(finding["finding_id"]),
-            evidence_ids=[baseline.evidence_id, alternate.evidence_id],
-            reproducible=True,
-            impact_demonstrated=True,
-            alternative_explanations_resolved=True,
-            rationale=(
-                "Independent review of the deterministic baseline and alternate mock "
-                "responses found a reproducible owner mismatch."
-            ),
-        )
-        self.critic_engine.review(
-            str(finding["finding_id"]),
-            evidence_ids=[baseline.evidence_id, alternate.evidence_id],
-            material_objection=False,
-            objection="No material objection to the clearly labelled mock demonstration.",
-        )
-        self.store.set_finding_qualification(str(finding["finding_id"]), "REPORTABLE")
-        return self.store.get_finding(str(finding["finding_id"]))
+        return {
+            "finding_id": str(finding["finding_id"]),
+            "evidence_ids": [baseline.evidence_id, alternate.evidence_id],
+        }
 
     def _ensure_session(
         self, engagement_id: str, label: str, role: str, tenant: str

@@ -48,6 +48,8 @@ class AgentRuntime:
         task = self.store.get_agent_task(task_id)
         if task is None:
             raise KeyError("Agent task does not exist")
+        engagement_id = str(task["engagement_id"])
+        start_epoch = self.store.get_recovery_epoch(engagement_id)
         if not self.store.acquire_task_lease(
             task_id,
             owner_id=self.owner_id,
@@ -79,8 +81,18 @@ class AgentRuntime:
                 output = handler(isolated_input)
             except Exception as exc:
                 payload = {"error": type(exc).__name__, "message": str(exc)}
+                if self.store.get_recovery_epoch(engagement_id) != start_epoch:
+                    payload = {"error": "RECOVERY_EPOCH_CHANGED"}
+                    self.store.update_agent_task(
+                        task_id, state="BLOCKED", output=payload
+                    )
+                    return AgentExecution(task_id=task_id, state="BLOCKED", output=payload)
                 self.store.update_agent_task(task_id, state="FAILED", output=payload)
                 return AgentExecution(task_id=task_id, state="FAILED", output=payload)
+            if self.store.get_recovery_epoch(engagement_id) != start_epoch:
+                payload = {"error": "RECOVERY_EPOCH_CHANGED"}
+                self.store.update_agent_task(task_id, state="BLOCKED", output=payload)
+                return AgentExecution(task_id=task_id, state="BLOCKED", output=payload)
             self.store.update_agent_task(task_id, state="COMPLETED", output=output)
             return AgentExecution(task_id=task_id, state="COMPLETED", output=output)
         finally:
@@ -94,5 +106,17 @@ class AgentRuntime:
             ready = self.store.ready_tasks(engagement_id)
             if not ready:
                 break
-            executions.append(self.run_task(str(ready[0]["task_id"])))
+            try:
+                executions.append(self.run_task(str(ready[0]["task_id"])))
+            except ValueError as exc:
+                message = str(exc)
+                if (
+                    "leased by another worker" in message
+                    or "queued/ready task" in message
+                    or "dependencies are not complete" in message
+                ):
+                    # Another worker won the claim between readiness lookup and
+                    # lease acquisition; continue with the next ready task.
+                    continue
+                raise
         return executions

@@ -196,8 +196,16 @@ A researcher can:
   ExecutionEngine dispatch (HTTP, Browser, Tool, Script, access-control); it
   returns Ed25519-signed, operation-bound, one-time permits without exposing its
   private key. Broker outage fails closed. No network listener is opened.
-- Run `full-demo` through dependency-linked Recon, per-Feature, and finalize
-  tasks, with Feature tasks created by a durable `RECON_COMPLETED` consumer.
+- Run `full-demo` through dependency-linked Recon and finalize tasks plus
+  independently scheduled per-Feature stages: investigate, hypothesize, plan,
+  attempt, execute, verify, review, critic, qualify, report, and learn.
+- Enforce `no_new_privs`, zero effective capabilities, a seccomp filter denying
+  socket creation, closed inherited descriptors, a temporary cwd, scrubbed
+  environment, `umask 077`, and resource limits in the mock worker. Network
+  namespaces remain unavailable (`EPERM`) and are reported false.
+- Restore checkpoint task dependencies, consumer offsets without rollback,
+  recovery epochs that block stale in-flight commits, and Evidence availability
+  verification.
 - Acquire event/task leases across genuinely independent OS processes and test
   process crashes, lease expiry, and exclusive task claiming.
 - Restore safe checkpoint state transactionally into investigations, hypothesis

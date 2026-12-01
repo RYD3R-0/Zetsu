@@ -17,6 +17,28 @@ def _netns_inode() -> int | None:
         return None
 
 
+def _process_status() -> dict[str, object]:
+    status: dict[str, object] = {}
+    try:
+        with open("/proc/self/status", encoding="utf-8") as stream:
+            for line in stream:
+                if line.startswith(("NoNewPrivs:", "Seccomp:", "CapEff:")):
+                    key, value = line.split(":", 1)
+                    status[key.lower()] = value.strip()
+    except OSError:
+        pass
+    try:
+        status["open_fds"] = len(os.listdir("/proc/self/fd"))
+    except OSError:
+        status["open_fds"] = None
+    try:
+        status["cwd"] = os.getcwd()
+    except OSError:
+        status["cwd"] = None
+    status["uid"] = os.getuid()
+    return status
+
+
 def _http(intent: dict) -> tuple[dict, dict]:
     return (
         {"method": intent["method"], "url": intent["url"]},
@@ -111,6 +133,7 @@ def main() -> int:
                     "worker": "local-process",
                     "netns_inode": _netns_inode(),
                     "environment_scrubbed": True,
+                    **_process_status(),
                 },
             },
             sort_keys=True,

@@ -52,12 +52,12 @@ approved architecture.
    CLI inspection exist. Remaining functional gaps are live Browser/DNS,
    external intelligence, external model reasoning, kernel-level isolation, and
    full checkpoint restore.
-2. **Integration:** `full-demo` now executes Recon, per-Feature work, and
-   finalization as dependency-linked tasks; `RECON_COMPLETED` consumers create
-   downstream Feature tasks, and a finalize task depends on every Feature. The
-   per-Feature pipeline itself remains one handler rather than one task per
-   internal stage.
-3. **Test evidence:** 141 tests pass, including 30 Full Mock Integration,
+2. **Integration:** `full-demo` executes Recon and every Feature stage
+   (investigate, hypothesize, plan, attempt, execute, verify, review, critic,
+   qualify, report, learn) as dependency-linked tasks; a finalize task depends on
+   each Feature's terminal tasks. Task inputs are resolved from predecessor
+   outputs; retry/repair automation remains minimal.
+3. **Test evidence:** 145 tests pass, including 34 Full Mock Integration,
    adversarial, multi-process, and hardening tests. Coverage includes the mock pipeline, policy/scope,
    program headers, egress denial, encrypted Evidence, principal access,
    retention lifecycle, crawling, traffic parsing/templates, dependency and
@@ -153,10 +153,10 @@ approved architecture.
 
 ## Highest-priority remaining work
 
-1. Provide kernel-level network isolation and mandatory out-of-process
-   enforcement that resists arbitrary same-UID code.
-2. Integrate external model providers and split the per-Feature handler into
-   separately addressable task stages without weakening deterministic checks.
+1. Provide kernel-level network isolation and mandatory execution under a
+   distinct unprivileged OS identity that resists arbitrary same-UID code.
+2. Add automated task retry/repair and integrate external model providers without
+   weakening deterministic checks.
 3. Implement real Browser/DNS/redirect handling, or explicitly re-scope those
    live portions with researcher approval.
 4. Complete in-flight cancellation and full checkpoint state restoration.

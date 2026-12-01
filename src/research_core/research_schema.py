@@ -495,6 +495,12 @@ CREATE TABLE IF NOT EXISTS event_consumer_leases (
     PRIMARY KEY (consumer_name, engagement_id)
 );
 
+CREATE TABLE IF NOT EXISTS recovery_epochs (
+    engagement_id TEXT PRIMARY KEY REFERENCES engagements(engagement_id),
+    epoch TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS task_leases (
     task_id TEXT PRIMARY KEY REFERENCES agent_tasks(task_id),
     owner_id TEXT NOT NULL,

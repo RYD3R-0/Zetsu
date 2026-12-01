@@ -11,8 +11,10 @@ mistake a failed namespace attempt for success.
 """
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import platform
 import resource
 import subprocess
 import sys
@@ -45,13 +47,63 @@ def _parent_netns() -> int | None:
         return None
 
 
+def _apply_seccomp_socket_filter() -> bool:
+    """Best-effort seccomp filter denying socket creation in the worker."""
+    if platform.machine() not in {"x86_64", "amd64"}:
+        return False
+
+    class SockFilter(ctypes.Structure):
+        _fields_ = [
+            ("code", ctypes.c_ushort),
+            ("jt", ctypes.c_ubyte),
+            ("jf", ctypes.c_ubyte),
+            ("k", ctypes.c_uint32),
+        ]
+
+    class SockFprog(ctypes.Structure):
+        _fields_ = [
+            ("len", ctypes.c_ushort),
+            ("filter", ctypes.POINTER(SockFilter)),
+        ]
+
+    # BPF: verify x86_64 arch, load syscall number, deny socket(41), allow all else.
+    instructions = (SockFilter * 7)(
+        SockFilter(0x20, 0, 0, 4),          # BPF_LD | BPF_W | BPF_ABS arch
+        SockFilter(0x15, 1, 0, 0xC000003E), # JEQ AUDIT_ARCH_X86_64 -> +1
+        SockFilter(0x06, 0, 0, 0x80000000), # KILL on unsupported arch
+        SockFilter(0x20, 0, 0, 0),          # load syscall nr
+        SockFilter(0x15, 0, 1, 41),         # JEQ socket -> next, else allow
+        SockFilter(0x06, 0, 0, 0x00050001), # ERRNO EPERM
+        SockFilter(0x06, 0, 0, 0x7FFF0000), # ALLOW
+    )
+    program = SockFprog(len(instructions), instructions)
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl.argtypes = [
+        ctypes.c_int,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+    ]
+    if libc.prctl(38, 1, 0, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS
+        return False
+    if libc.prctl(22, 2, ctypes.addressof(program), 0, 0) != 0:  # SECCOMP
+        return False
+    return True
+
+
 def _apply_limits() -> None:
-    """Child pre-exec hook: resource limits plus a best-effort new netns."""
+    """Child pre-exec hook: privileges, resources, fds, filesystem, netns."""
     resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
     resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024,) * 2)
     resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
     resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.umask(0o077)
+    try:
+        _apply_seccomp_socket_filter()
+    except Exception:
+        pass
     try:
         os.unshare(os.CLONE_NEWNET)  # type: ignore[attr-defined]
     except (AttributeError, OSError):
@@ -108,6 +160,7 @@ class LocalProcessBroker:
                     env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0"},
                     cwd=working_dir,
                     preexec_fn=_apply_limits,
+                    close_fds=True,
                     check=False,
                 )
             except (OSError, subprocess.SubprocessError) as exc:

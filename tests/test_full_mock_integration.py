@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import multiprocessing as mp
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -98,6 +100,20 @@ def _process_task_claim(db_path: str, task_id: str, owner_id: str, result_queue)
         result_queue.put((owner_id, execution.state))
     except Exception as exc:
         result_queue.put((owner_id, type(exc).__name__, str(exc)))
+
+
+def _process_run_ready_tasks(
+    db_path: str, engagement_id: str, owner_id: str, result_queue
+) -> None:
+    from research_core.agent_runtime import AgentRuntime
+    from research_core.store import Store
+
+    runtime = AgentRuntime(Store(Path(db_path)), owner_id=owner_id, lease_ttl_seconds=30)
+    runtime.register("stress", lambda payload: {"owner": owner_id})
+    executions = runtime.run_ready(engagement_id, limit=20)
+    result_queue.put(
+        (owner_id, [execution.state for execution in executions])
+    )
 
 
 def _process_restore_checkpoint(
@@ -274,35 +290,71 @@ class FullMockIntegrationTests(unittest.TestCase):
         by_type: dict[str, list[dict]] = {}
         for task in tasks:
             by_type.setdefault(str(task["task_type"]), []).append(task)
-        self.assertEqual(len(by_type.get("control_recon", [])), 1)
-        self.assertGreaterEqual(len(by_type.get("control_feature", [])), 1)
-        self.assertEqual(len(by_type.get("control_finalize", [])), 1)
-        self.assertTrue(
-            all(task["state"] == "COMPLETED" for task in tasks)
-        )
-        feature_ids = {
-            str(task["task_id"]) for task in by_type["control_feature"]
+        expected_stages = {
+            "control_investigate",
+            "control_hypothesize",
+            "control_plan",
+            "control_attempt",
+            "control_execute",
+            "control_verify",
+            "control_review",
+            "control_critic",
+            "control_qualify",
+            "control_report",
+            "control_learn",
         }
-        finalize_id = str(by_type["control_finalize"][0]["task_id"])
+        self.assertEqual(len(by_type.get("control_recon", [])), 1)
+        self.assertEqual(len(by_type.get("control_finalize", [])), 1)
+        for stage in expected_stages:
+            self.assertGreaterEqual(len(by_type.get(stage, [])), 1)
+        self.assertTrue(all(task["state"] == "COMPLETED" for task in tasks))
+        feature_tasks: dict[str, dict[str, str]] = {}
+        for task in tasks:
+            if task["task_type"] == "control_recon" or task["task_type"] == "control_finalize":
+                continue
+            input_doc = json.loads(str(task["input_json"]))
+            feature_id = input_doc.get("feature_id")
+            if feature_id:
+                feature_tasks.setdefault(feature_id, {})[str(task["task_type"])] = str(
+                    task["task_id"]
+                )
+        self.assertEqual(len(feature_tasks), len(by_type["control_investigate"]))
         dependencies = self.store.list_task_dependencies(
             self.engagement.engagement_id
         )
-        finalize_dependencies = {
-            str(row["depends_on_task_id"])
-            for row in dependencies
-            if str(row["task_id"]) == finalize_id
-        }
-        self.assertEqual(finalize_dependencies, feature_ids)
-        recon_id = str(by_type["control_recon"][0]["task_id"])
-        for task in by_type["control_feature"]:
-            self.assertIn(
-                recon_id,
-                {
-                    str(row["depends_on_task_id"])
-                    for row in dependencies
-                    if str(row["task_id"]) == str(task["task_id"])
-                },
+        dependency_map: dict[str, set[str]] = {}
+        for row in dependencies:
+            dependency_map.setdefault(str(row["task_id"]), set()).add(
+                str(row["depends_on_task_id"])
             )
+        chain = [
+            "control_investigate",
+            "control_hypothesize",
+            "control_plan",
+            "control_attempt",
+            "control_execute",
+            "control_verify",
+            "control_critic",
+            "control_qualify",
+            "control_report",
+            "control_learn",
+        ]
+        finalize_id = str(by_type["control_finalize"][0]["task_id"])
+        terminals: set[str] = set()
+        for mapping in feature_tasks.values():
+            for index in range(1, len(chain)):
+                self.assertIn(
+                    mapping[chain[index - 1]],
+                    dependency_map.get(mapping[chain[index]], set()),
+                )
+            self.assertIn(
+                mapping["control_execute"],
+                dependency_map.get(mapping["control_review"], set()),
+            )
+            terminals.update(
+                {mapping["control_learn"], mapping["control_review"]}
+            )
+        self.assertEqual(dependency_map.get(finalize_id, set()), terminals)
         event_types = {
             event["event_type"]
             for event in self.store.list_system_events(self.engagement.engagement_id)
@@ -311,6 +363,36 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("RECON_COMPLETED", event_types)
         self.assertIn("CONTROL_PLANE_COMPLETED", event_types)
         self.assertIn("ENGAGEMENT_AWAITING_RESEARCHER", event_types)
+
+    def test_feature_stage_failure_blocks_downstream_tasks(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(
+            self.system["verification"],
+            "verify",
+            side_effect=RuntimeError("synthetic verification failure"),
+        ):
+            summary = self.system["orchestrator"].run_mock_engagement(
+                self.engagement.engagement_id
+            )
+        self.assertFalse(summary.awaiting_researcher)
+        tasks = self.store.list_agent_tasks(self.engagement.engagement_id)
+        by_type: dict[str, list[dict]] = {}
+        for task in tasks:
+            by_type.setdefault(str(task["task_type"]), []).append(task)
+        self.assertTrue(by_type["control_verify"])
+        self.assertTrue(
+            all(task["state"] == "FAILED" for task in by_type["control_verify"])
+        )
+        for blocked_type in (
+            "control_critic",
+            "control_qualify",
+            "control_report",
+            "control_learn",
+        ):
+            for task in by_type.get(blocked_type, []):
+                self.assertNotEqual(task["state"], "COMPLETED")
+        self.assertEqual(by_type["control_finalize"][0]["state"], "QUEUED")
 
     def test_multi_asset_recon_and_crawling_stay_scope_consistent(self) -> None:
         second = self.store.create_engagement(
@@ -414,16 +496,42 @@ class FullMockIntegrationTests(unittest.TestCase):
             exchange = sandbox.execute(self._intent())
         self.assertTrue(exchange.response["_sandbox"]["process_boundary"])
         self.assertTrue(exchange.response["_sandbox"]["environment_scrubbed"])
-        self.assertIn(
-            exchange.response["_sandbox"]["network_namespace_isolated"],
-            {True, False},
-        )
+        sandbox_meta = exchange.response["_sandbox"]
+        self.assertIn(sandbox_meta["network_namespace_isolated"], {True, False})
+        self.assertEqual(sandbox_meta["nonewprivs"], "1")
+        self.assertIn(sandbox_meta["seccomp"], {"1", "2"})
+        self.assertEqual(sandbox_meta["capeff"], "0000000000000000")
+        self.assertLessEqual(int(sandbox_meta["open_fds"]), 8)
+        self.assertIn("/zetsu-sandbox-", str(sandbox_meta["cwd"]))
         with dispatch_grant("sandbox-bad-origin"), self.assertRaises(SandboxUnavailable):
             sandbox.execute(
                 self._intent(url="https://real-target.example/api")
             )
         with dispatch_grant("sandbox-bad-method"), self.assertRaises(SandboxUnavailable):
             sandbox.execute(self._intent(method="TRACE"))
+
+    def test_sandbox_seccomp_actually_denies_socket_creation(self) -> None:
+        from research_core.sandbox import _apply_limits
+
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import socket; socket.socket()",
+            ],
+            capture_output=True,
+            text=True,
+            preexec_fn=_apply_limits,
+            close_fds=True,
+            timeout=15,
+        )
+        self.assertNotEqual(completed.returncode, 0)
+        combined = (completed.stdout + completed.stderr).lower()
+        self.assertTrue(
+            "operation not permitted" in combined
+            or "permissionerror" in combined
+            or "permission denied" in combined
+        )
 
     def test_approval_expiry_reuse_and_policy_change(self) -> None:
         intent = self._intent(
@@ -798,6 +906,107 @@ class FullMockIntegrationTests(unittest.TestCase):
                 expected_status=ExecutionStatus.PREPARED,
                 new_status=ExecutionStatus.COMPLETED,
             )
+
+    def test_multiprocess_task_stress_has_no_duplicate_execution(self) -> None:
+        context = mp.get_context("spawn")
+        manager = self.system["agents"]
+        task_ids = [
+            str(
+                manager.queue(
+                    self.engagement.engagement_id,
+                    role=AgentRole.HYPOTHESIS,
+                    task_type="stress",
+                    task_input={"index": index},
+                )["task_id"]
+            )
+            for index in range(8)
+        ]
+        results = context.Queue()
+        started = time.monotonic()
+        processes = [
+            context.Process(
+                target=_process_run_ready_tasks,
+                args=(
+                    str(self.store.database_path),
+                    self.engagement.engagement_id,
+                    f"stress-{index}",
+                    results,
+                ),
+            )
+            for index in range(4)
+        ]
+        for process in processes:
+            process.start()
+        outcomes = [results.get(timeout=30) for _ in processes]
+        for process in processes:
+            process.join(timeout=30)
+            self.assertEqual(process.exitcode, 0)
+        elapsed = time.monotonic() - started
+        states = [state for _, states in outcomes for state in states]
+        self.assertEqual(states.count("COMPLETED"), 8)
+        for task_id in task_ids:
+            self.assertEqual(
+                self.store.get_agent_task(task_id)["state"], "COMPLETED"
+            )
+        self.assertLess(elapsed, 30)
+
+    def test_checkpoint_restores_dependencies_offsets_and_reports_missing_evidence(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        service = CheckpointService(self.store, self.system["evidence"])
+        checkpoint = service.create(self.engagement.engagement_id)
+        dependencies = self.store.list_task_dependencies(self.engagement.engagement_id)
+        self.assertTrue(dependencies)
+        removed = dependencies[0]
+        with self.store._connect() as connection:
+            connection.execute(
+                "DELETE FROM task_dependencies WHERE task_id = ? AND depends_on_task_id = ?",
+                (removed["task_id"], removed["depends_on_task_id"]),
+            )
+            offsets = connection.execute(
+                "SELECT consumer_name, last_rowid FROM event_consumer_offsets "
+                "WHERE engagement_id = ? ORDER BY consumer_name LIMIT 1",
+                (self.engagement.engagement_id,),
+            ).fetchone()
+            self.assertIsNotNone(offsets)
+            connection.execute(
+                "UPDATE event_consumer_offsets SET last_rowid = 0 "
+                "WHERE consumer_name = ? AND engagement_id = ?",
+                (offsets["consumer_name"], self.engagement.engagement_id),
+            )
+        evidence = self.store.list_evidence(self.engagement.engagement_id)[0]
+        artifact = self.root / "evidence" / str(evidence["artifact_path"])
+        original = artifact.read_bytes()
+        artifact.unlink()
+
+        old_epoch = self.store.get_recovery_epoch(self.engagement.engagement_id)
+        restored = service.restore_live_state(checkpoint.checkpoint_id)
+        self.assertGreaterEqual(restored["restored_dependencies"], 1)
+        self.assertIn(
+            {
+                "task_id": removed["task_id"],
+                "depends_on_task_id": removed["depends_on_task_id"],
+            },
+            self.store.list_task_dependencies(self.engagement.engagement_id),
+        )
+        self.assertGreaterEqual(
+            self.store.get_consumer_offset(
+                str(offsets["consumer_name"]), self.engagement.engagement_id
+            ),
+            int(offsets["last_rowid"]),
+        )
+        self.assertIn(str(evidence["evidence_id"]), restored["missing_evidence"])
+        self.assertNotEqual(
+            restored["new_recovery_epoch"],
+            old_epoch,
+        )
+        self.assertEqual(
+            self.store.get_recovery_epoch(self.engagement.engagement_id),
+            restored["new_recovery_epoch"],
+        )
+        artifact.write_bytes(original)
+        self.system["evidence"].read_verified(evidence["evidence_id"])
 
     def test_checkpoint_restore_from_fresh_process(self) -> None:
         from research_core.checkpoint import CheckpointService
