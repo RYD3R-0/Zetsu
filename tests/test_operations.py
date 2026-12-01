@@ -330,6 +330,7 @@ class OperationsLayerTests(unittest.TestCase):
         for argv in (
             ["search", self.engagement.engagement_id, "account"],
             ["relationships", self.engagement.engagement_id],
+            ["assets", "rank", self.engagement.engagement_id],
             ["checkpoints", "create", self.engagement.engagement_id],
             ["checkpoints", "list", self.engagement.engagement_id],
         ):

@@ -152,6 +152,18 @@ class MockPipelineTests(unittest.TestCase):
         self.assertEqual(result.features, 1)
         self.assertEqual(result.depth, ReconDepth.QUICK)
 
+    def test_asset_prioritization_is_explainable_and_scope_aware(self) -> None:
+        from research_core.prioritization import AssetPrioritizer
+
+        self.recon.run(self.engagement.engagement_id)
+        ranked = AssetPrioritizer(self.store).rank(self.engagement.engagement_id)
+        self.assertEqual(ranked[0]["origin"], "https://app.example.test")
+        self.assertGreater(ranked[0]["score"], ranked[1]["score"])
+        self.assertTrue(any("in scope" in reason for reason in ranked[0]["reasons"]))
+        self.assertTrue(
+            any("eligible" in reason for reason in ranked[0]["reasons"])
+        )
+
     def test_hypothesis_and_test_plan_are_persisted_and_versioned(self) -> None:
         recon = self.recon.run(self.engagement.engagement_id)
         feature = self.store.list_features(self.engagement.engagement_id)[0]

@@ -210,6 +210,16 @@ def main(argv: list[str] | None = None) -> int:
     checkpoints_inspect.add_argument("checkpoint_id")
     _add_data_dir(checkpoints_inspect)
 
+    assets_parser = subparsers.add_parser(
+        "assets", help="inspect and rank registered assets"
+    )
+    assets_commands = assets_parser.add_subparsers(
+        dest="assets_action", required=True
+    )
+    assets_rank = assets_commands.add_parser("rank")
+    assets_rank.add_argument("engagement_id")
+    _add_data_dir(assets_rank)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -239,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_relationships_command(store, args)
     if args.command == "checkpoints":
         return _run_checkpoints_command(store, args)
+    if args.command == "assets":
+        return _run_assets_command(store, args)
     return 2
 
 
@@ -494,6 +506,13 @@ def _run_checkpoints_command(store: Store, args: argparse.Namespace) -> int:
         )
         return 0
     _print_json(service.inspect(args.checkpoint_id))
+    return 0
+
+
+def _run_assets_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.prioritization import AssetPrioritizer
+
+    _print_json(AssetPrioritizer(store).rank(args.engagement_id))
     return 0
 
 

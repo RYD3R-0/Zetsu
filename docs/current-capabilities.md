@@ -58,6 +58,7 @@ A researcher can:
 - Register in-scope and out-of-scope Assets separately from testing eligibility.
 - Build an Application Map and discover features/endpoints.
 - Inspect coverage and out-of-scope origins.
+- Rank in-scope eligible assets with an explainable score and reasons.
 - Review Evidence-backed discovery Leads.
 - Traverse stored asset→application and application→feature relationships.
 - Search features, hypotheses, findings, Leads, and knowledge items.
