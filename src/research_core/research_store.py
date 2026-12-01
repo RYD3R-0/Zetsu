@@ -1399,6 +1399,14 @@ class ResearchStoreMixin:
                 ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_global_knowledge(self) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM knowledge_items WHERE engagement_id IS NULL "
+                "ORDER BY created_at"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def create_agent_task(
         self,
         engagement_id: str,

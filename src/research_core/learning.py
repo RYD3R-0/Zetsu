@@ -55,6 +55,40 @@ class LearningSystem:
             engagement_id=engagement_id,
         )
 
+    def retrieve(
+        self,
+        engagement_id: str,
+        query: str,
+        *,
+        layer: str | None = None,
+    ) -> list[dict[str, object]]:
+        if layer is not None and layer not in self.LAYERS:
+            raise ValueError("Unknown learning layer")
+        needle = query.strip().lower()
+        if not needle:
+            raise ValueError("Knowledge search query is required")
+        results: list[dict[str, object]] = []
+        candidates = self.store.list_knowledge_items(engagement_id)
+        candidates += self.store.list_global_knowledge()
+        for item in candidates:
+            if layer is not None and item["layer"] != layer:
+                continue
+            haystack = f"{item['title']}\n{item['body']}".lower()
+            if needle not in haystack:
+                continue
+            results.append(
+                {
+                    "knowledge_id": item["knowledge_id"],
+                    "layer": item["layer"],
+                    "title": item["title"],
+                    "body": item["body"],
+                    "provenance": item["provenance"],
+                    "applicability": item["applicability"],
+                    "confidence": item["confidence"],
+                }
+            )
+        return results
+
 
 class ReportOutcomeIntelligence:
     _CATEGORY_KEYWORDS = (

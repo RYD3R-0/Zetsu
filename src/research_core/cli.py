@@ -224,6 +224,24 @@ def main(argv: list[str] | None = None) -> int:
     assets_rank.add_argument("engagement_id")
     _add_data_dir(assets_rank)
 
+    coverage_parser = subparsers.add_parser(
+        "coverage", help="show dimensional coverage and visible gaps"
+    )
+    coverage_parser.add_argument("engagement_id")
+    _add_data_dir(coverage_parser)
+
+    knowledge_parser = subparsers.add_parser(
+        "knowledge", help="retrieve Engagement-scoped learning records"
+    )
+    knowledge_commands = knowledge_parser.add_subparsers(
+        dest="knowledge_action", required=True
+    )
+    knowledge_search = knowledge_commands.add_parser("search")
+    knowledge_search.add_argument("engagement_id")
+    knowledge_search.add_argument("query")
+    knowledge_search.add_argument("--layer")
+    _add_data_dir(knowledge_search)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -255,6 +273,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_checkpoints_command(store, args)
     if args.command == "assets":
         return _run_assets_command(store, args)
+    if args.command == "coverage":
+        return _run_coverage_command(store, args)
+    if args.command == "knowledge":
+        return _run_knowledge_command(store, args)
     return 2
 
 
@@ -521,6 +543,26 @@ def _run_assets_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.prioritization import AssetPrioritizer
 
     _print_json(AssetPrioritizer(store).rank(args.engagement_id))
+    return 0
+
+
+def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.coverage import CoverageService
+
+    _print_json(CoverageService(store).report(args.engagement_id))
+    return 0
+
+
+def _run_knowledge_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.learning import LearningSystem
+
+    _print_json(
+        LearningSystem(store).retrieve(
+            args.engagement_id,
+            args.query,
+            layer=args.layer,
+        )
+    )
     return 0
 
 

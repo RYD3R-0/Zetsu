@@ -27,6 +27,7 @@ from research_core.execution import (
 )
 from research_core.factory import build_mock_system
 from research_core.learning import ReportOutcomeIntelligence
+from research_core.coverage import CoverageService
 from research_core.mock_targets import MockTargetRegistry
 from research_core.investigation_loop import InvestigationLoopAdvisor
 from research_core.recon import ReconEngine
@@ -331,6 +332,8 @@ class OperationsLayerTests(unittest.TestCase):
             ["search", self.engagement.engagement_id, "account"],
             ["relationships", self.engagement.engagement_id],
             ["assets", "rank", self.engagement.engagement_id],
+            ["coverage", self.engagement.engagement_id],
+            ["knowledge", "search", self.engagement.engagement_id, "mock"],
             ["checkpoints", "create", self.engagement.engagement_id],
             ["checkpoints", "list", self.engagement.engagement_id],
             [
@@ -445,6 +448,41 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertTrue(readiness["ready"])
         self.assertTrue(readiness["checks"]["verified"])
         self.assertTrue(readiness["checks"]["evidence_available"])
+
+    def test_coverage_report_surfaces_visible_gaps(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = CoverageService(self.store).report(self.engagement.engagement_id)
+        self.assertGreaterEqual(report["counts"]["features"], 1)
+        self.assertGreaterEqual(report["counts"]["hypotheses"], 1)
+        self.assertIn("gaps", report)
+        self.assertIn("coverage_note", report)
+
+    def test_knowledge_retrieval_preserves_engagement_isolation(self) -> None:
+        target = self.system["learning"].record(
+            layer="TARGET",
+            title="Engagement A mock fact",
+            body="A-only observation about account-a.",
+            provenance="test:engagement-a",
+            applicability="Engagement A only.",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        other = self.store.create_engagement("knowledge other", [])
+        self.store.create_knowledge_item(
+            other.engagement_id,
+            layer="TARGET",
+            title="Engagement B mock fact",
+            body="B-only observation about account-b.",
+            provenance="test:engagement-b",
+            applicability="Engagement B only.",
+            confidence="HIGH",
+        )
+        results = self.system["learning"].retrieve(
+            self.engagement.engagement_id, "observation"
+        )
+        ids = [item["knowledge_id"] for item in results]
+        self.assertIn(target["knowledge_id"], ids)
+        self.assertFalse(any(item["provenance"] == "test:engagement-b" for item in results))
 
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()

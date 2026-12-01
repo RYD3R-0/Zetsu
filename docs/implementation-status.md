@@ -43,6 +43,14 @@ Last updated after the full mock-only implementation milestone.
   verification, Critic state, and Evidence availability.
 - Explainable Asset prioritization scores in-scope/eligible assets using kind,
   mapped applications, and feature coverage.
+- Coverage reporting exposes dimensional counts and visible gaps without
+  collapsing coverage into a single percentage.
+- Engagement-isolated knowledge retrieval returns target-scoped and global
+  Pattern Knowledge without mixing other Engagements.
+- Static HTML dashboard export produces a local mock-only researcher view
+  without a server or raw Evidence.
+- Report lifecycle history records guarded `DRAFT → READY → SUBMITTED → …`
+  transitions.
 - Recon depth profiles now affect mock feature coverage (Quick limits each
   application to its first fixture feature).
 - Account/session context records bound to Engagement, role, tenant, and auth
@@ -89,7 +97,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **66 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **70 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

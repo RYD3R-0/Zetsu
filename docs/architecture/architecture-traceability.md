@@ -73,6 +73,9 @@ controls are not an OS boundary.
 | EA07 — Sensitive-data observation | PARTIALLY_IMPLEMENTED | `sensitive_data.py` pattern analysis over captured Evidence; redacted Leads | Sensitive-data test; no flow/correlation engine |
 | SHE03/RA26 — Adaptive investigation advisor | PARTIALLY_IMPLEMENTED | `investigation_loop.py` deterministic next-action recommendations | Advisor test; no autonomous model loop |
 | RWA08/EL05 — Report readiness | PARTIALLY_IMPLEMENTED | `reporting.py` readiness checklist and draft gating | Readiness/pipeline tests; no authenticated submission |
+| OR06/RW50 — Coverage reporting | PARTIALLY_IMPLEMENTED | `coverage.py` dimensional counts/gaps; CLI `coverage` | Coverage test; no calibrated readiness thresholds |
+| LS03 — Context-aware retrieval | PARTIALLY_IMPLEMENTED | `learning.py` `retrieve`; Engagement isolation + global patterns | Knowledge-isolation test; no semantic retrieval |
+| UI01/UI06 — Researcher visibility | PARTIALLY_IMPLEMENTED | `dashboard.py` static HTML export; CLI dashboard/search/coverage | Dashboard export test; no server/auth |
 | VE01–VE06, CE01–CE04 — Verification and Critic | PARTIALLY_IMPLEMENTED | `src/research_core/verification.py`, verification/critic methods in `research_store.py` | Full-pipeline test; deterministic caller-provided criteria, no independent model review |
 | OR01–OR07 — Main Orchestrator | PARTIALLY_IMPLEMENTED | `src/research_core/orchestrator.py` | Full-pipeline test; serial mock workflow, limited dependency/event coordination |
 | LS01–LS06, ROI01–ROI07 — Learning and report outcomes | PARTIALLY_IMPLEMENTED | `src/research_core/learning.py`, knowledge/outcome methods | `test_report_outcome_intelligence_records_lessons_learned`; no semantic retrieval/rollback UI |

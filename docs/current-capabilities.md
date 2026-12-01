@@ -5,15 +5,22 @@ security researcher's perspective. It describes the current mock-only system,
 not future production capabilities. Implementation claims are grounded in
 `src/research_core/`, the CLI, SQLite records, and the test suite.
 
+**Current status framing:** the complete end-to-end **mock** research workflow
+is operational, but the full approved architecture is still
+**partially implemented**. An end-to-end mock demonstration does not mean
+every approved requirement, reasoning role, UI surface, or security boundary
+is complete.
+
 ## 1. System Overview
 
-Zetsu is a local, evidence-driven Web Bug Bounty research system. Its current
-implementation is a **complete mock-only research loop**: it manages an
-authorized Engagement, maps deterministic fixture applications, builds
+Zetsu is a local, evidence-driven Web Bug Bounty research system. The current
+implementation provides an operational **mock-only research loop**: it manages
+an authorized Engagement, maps deterministic fixture applications, builds
 persistent Feature Investigations, generates structured hypotheses, plans
 tests, executes them through policy and capability controls using mock
-runtimes, preserves Evidence, records Verification and Critic review, drafts a
-report for qualified findings, and records learning and report outcomes.
+runtimes, preserves Evidence, records deterministic Verification and Critic
+records, drafts a report for qualified findings, and records learning and
+report outcomes.
 
 The major subsystems are:
 
@@ -59,6 +66,8 @@ A researcher can:
 - Build an Application Map and discover features/endpoints.
 - Inspect coverage and out-of-scope origins.
 - Rank in-scope eligible assets with an explainable score and reasons.
+- View dimensional coverage counts and explicit remaining gaps.
+- Export a static local HTML dashboard summary without running a server.
 - Review Evidence-backed discovery Leads.
 - Traverse stored asset→application and application→feature relationships.
 - Search features, hypotheses, findings, Leads, and knowledge items.
@@ -115,6 +124,9 @@ A researcher can:
 - Generate a complete draft report only when the finding is qualified,
   verified, Evidence-backed, and not materially objected to.
 - Record report outcomes and deterministic triage categories.
+- Retrieve Engagement-scoped knowledge plus global Pattern Knowledge without
+  mixing other target-specific facts.
+- Track guarded report lifecycle history from draft through triage outcomes.
 - Persist Target Memory and Lessons Learned with provenance.
 - Create and inspect local checkpoints that explicitly prohibit replay.
 - View a dashboard summary and issue basic local commands.
@@ -178,14 +190,22 @@ Agents.
   feature Evidence.
 - **Adaptive investigation:** deterministic next-action recommendations exist;
   no autonomous model loop.
-- **Independent Feature Review:** deterministic Evidence reconstruction and
-  checkpoint outcome; not model reasoning.
-- **Verification/Critic:** real persisted records and gating behavior, but the
-  judgments are supplied by deterministic local checks/callers.
 - **Learning:** four-layer persistence and provenance; retrieval is basic
   structured search, not semantic retrieval.
 
+### Reasoning distinctions
+
+| Mechanism | What it actually does | Status |
+|---|---|---|
+| Deterministic policy/capability/approval logic | Evaluates scope, snapshots, sessions, roles, approvals, and stop state | IMPLEMENTED / TESTED |
+| Deterministic Evidence reconstruction | `FeatureReviewer` reads feature Evidence and reconstructs assumptions/endpoints before recording a checkpoint | IMPLEMENTED / TESTED |
+| Deterministic Verification/Critic records | Persists outcomes and gating based on explicit caller-supplied criteria; does not reason independently | PARTIALLY_IMPLEMENTED |
+| Independent Agent/model reasoning | A separate model-driven reviewer, verifier, or critic that forms its own conclusions | DESIGNED_NOT_IMPLEMENTED |
+| Semantic knowledge retrieval | Embedding/context-aware retrieval across memory layers | DESIGNED_NOT_IMPLEMENTED |
+
 No component currently makes independent LLM-based security judgments.
+Deterministic reconstruction is independent of the Hunting model in the sense
+that it re-reads Evidence, but it is not independent Agent reasoning.
 
 ## 5. Execution and Security Capabilities
 
@@ -208,6 +228,18 @@ Implemented:
 - Evidence hashes, access logs, path containment, symlink rejection, and POSIX
   permission checks.
 - Mock HTTP, Browser, Tool, Script, and access-control runtimes.
+- Static local HTML dashboard export (no server/socket) with mock-only banner
+  and no Raw Evidence contents.
+
+### Application-level vs OS-level enforcement
+
+| Layer | Current implementation | What it establishes |
+|---|---|---|
+| Application policy | Deterministic Policy Engine, snapshots, sessions, role profiles | Application-level authorization decisions for the current process |
+| Capability/approval | One-use capability, approval consumption, stop generation | Binding of a decision to a mock dispatch inside the application |
+| Runtime | Mock runtimes only; no network client | Deterministic external-behavior simulation |
+| OS isolation | Not implemented | Nothing about process/socket/egress confinement |
+| Live network | Blocked | No live-target security property |
 
 Not implemented:
 
@@ -276,25 +308,120 @@ No real-target testing or live network activity is performed.
 
 ## 9. Architecture Coverage Matrix
 
-| Approved requirement | Researcher capability | Implemented components | Status | Test evidence | Remaining limitation |
-|---|---|---|---|---|---|
-| D01/STF01 one active Engagement | Manage one active research engagement | `store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | activation/concurrency tests | Direct DB writer can bypass |
-| EA03/EA04 policy/onboarding | Record Program/ROE, activate reviewed scope | `research_store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | onboarding/recon tests | No external program parser |
-| EA05 Gateway | Route mock execution through policy | `policy.py`, `execution.py` | PARTIALLY_IMPLEMENTED | execution tests | Application-level only |
-| EA07 sensitive data | Observe redacted sensitive patterns | `sensitive_data.py` | PARTIALLY_IMPLEMENTED | sensitive-data test | Pattern-only; no flow engine |
-| EE01–EE13 execution | Capabilities, approvals, limits, Evidence | `execution.py`, `authority.py`, `scheduler.py`, `checkpoint.py` | PARTIALLY_IMPLEMENTED | execution/scheduler/approval tests | No OS isolation/in-flight cancel |
-| EE03 Agent capabilities | Constrain methods by declared role | `capabilities.py`, `policy.py` | PARTIALLY_IMPLEMENTED | agent-role capability test | No runtime Agent; policy remains authoritative |
-| EE09 sessions | Bind mock operations to identities | `research_store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | session test | No credential vault |
-| HE01–HE05 Hunting | Feature Investigations and review | `hunting.py`, `feature_review.py` | PARTIALLY_IMPLEMENTED | feature-review tests | Deterministic reviewer |
-| SHE01–SHE09 hypotheses | Generate/version/composite hypotheses and plans | `hunting.py`, `research_store.py` | PARTIALLY_IMPLEMENTED | hypothesis/composite tests | Template-based generation |
-| VE01–VE06 verification | Record Evidence-backed verification | `verification.py` | PARTIALLY_IMPLEMENTED | pipeline test | Caller-supplied criteria |
-| CE01–CE04 Critic | Record objections and block drafts | `verification.py` | PARTIALLY_IMPLEMENTED | pipeline test | No independent model |
-| OR01–OR07 orchestration | Run full mock pipeline | `orchestrator.py` | PARTIALLY_IMPLEMENTED | pipeline tests | Serial, limited event coordination |
-| LS01–LS06 learning | Persist Target Memory/Lessons | `learning.py` | PARTIALLY_IMPLEMENTED | outcome test | Basic retrieval |
-| ROI01–ROI07 outcomes | Track/categorize report outcomes | `learning.py` | PARTIALLY_IMPLEMENTED | outcome test | Keyword categorization only |
-| RWA01–RWA08 reports | Draft verified mock reports | `reporting.py` | PARTIALLY_IMPLEMENTED | readiness/pipeline tests | No reference library/submission |
-| DA01–DA06 data | Persist entities, audit, relationships, search | `research_schema.py`, `research_store.py` | PARTIALLY_IMPLEMENTED | relationship/search tests | No semantic graph/search |
-| RR01–RR06 reliability | Operation history, recovery, checkpoints | `recovery.py`, `checkpoint.py` | PARTIALLY_IMPLEMENTED | recovery/checkpoint tests | No replay/restore |
-| AM01–AM05 models | Registry/task records | `agents.py` | PARTIALLY_IMPLEMENTED | agent test | No model calls |
-| UI01–UI06 interface | CLI dashboard/approval/search | `dashboard.py`, `cli.py` | PARTIALLY_IMPLEMENTED | CLI tests | No browser UI/auth |
-| Live execution | None | None | BLOCKED | No live tests | Requires future isolation review |
+This matrix expands the high-level groups into individual decision IDs where
+the implementation has meaningful, testable behavior. Recon workflow IDs
+`RW01–RW59` remain tracked individually in
+`docs/architecture/architecture-traceability.md` to avoid duplicating the full
+register here. A row never implies more than its evidence supports.
+
+### Core v0.7 decisions
+
+| ID | Requirement | Status | Implementation / evidence |
+|---|---|---|---|
+| D01 | Web Bug Bounty focus | PARTIALLY_IMPLEMENTED | Mock web/API fixtures; `mock_targets.py` |
+| D02 | L3 investigation autonomy | DESIGNED_NOT_IMPLEMENTED | No autonomous Agent runtime |
+| D03 | Autonomous + assistant modes | DESIGNED_NOT_IMPLEMENTED | Single CLI workflow only |
+| D04 | Code-enforced boundaries | PARTIALLY_IMPLEMENTED | Policy/capability/approval controls; application-level only |
+| D05 | Hybrid intelligence | PARTIALLY_IMPLEMENTED | Feature + evidence + pattern + relationship templates |
+| D06 | Black-box/authenticated/source/external sources | DESIGNED_NOT_IMPLEMENTED | Deterministic fixtures only |
+| D07 | Adaptive investigation | PARTIALLY_IMPLEMENTED | `investigation_loop.py` recommendations; no autonomous loop |
+| D08 | Parallel specialist Agents | DESIGNED_NOT_IMPLEMENTED | Task records and role profiles only |
+| D09 | Dynamic scheduling | PARTIALLY_IMPLEMENTED | Serial scheduler with limits; no prioritization engine |
+| D10 | Provider-agnostic models | PARTIALLY_IMPLEMENTED | `agents.py` registry; no model calls |
+| D11 | Shared knowledge/Critic | PARTIALLY_IMPLEMENTED | Persisted reviews/knowledge; no independent Agent |
+| D12 | Memory and Leads | PARTIALLY_IMPLEMENTED | Four-layer records and Leads; basic retrieval |
+
+### Evidence and policy
+
+| ID | Requirement | Status | Implementation / evidence |
+|---|---|---|---|
+| EA01 | Full raw Evidence retention | PARTIALLY_IMPLEMENTED | Local artifacts; mock data only |
+| EA02 | Immutable Evidence records | PARTIALLY_IMPLEMENTED | Hashes, triggers, access audit; not tamper-proof |
+| EA03 | Independent Policy Engine | PARTIALLY_IMPLEMENTED | `policy.py`; deterministic, application-level |
+| EA04 | Program onboarding | PARTIALLY_IMPLEMENTED | Local Program/ROE records; no external parser |
+| EA05 | Request Gateway | PARTIALLY_IMPLEMENTED | Engine path; direct runtime calls remain possible |
+| EA06 | Program-mandated requirements | DESIGNED_NOT_IMPLEMENTED | No required-header registry |
+| EA07 | Sensitive-data analysis | PARTIALLY_IMPLEMENTED | `sensitive_data.py` pattern observation; no flow engine |
+
+### Recon, assets, and hunting
+
+| ID | Requirement | Status | Implementation / evidence |
+|---|---|---|---|
+| RA05 | Asset prioritization | PARTIALLY_IMPLEMENTED | `prioritization.py`; explainable heuristic |
+| RA09–RA12 | Program rules, identity, test accounts | PARTIALLY_IMPLEMENTED | Program records; no mailbox/account subsystem |
+| RA13–RA16 | Approvals, test accounts, limits | PARTIALLY_IMPLEMENTED | Approval/limits implemented; no authenticated identity |
+| RA17–RA22 | Agent roster and synthesis | PARTIALLY_IMPLEMENTED | Role profiles/task records; no Agents |
+| RA23–RA30 | Plans, Leads, verification, critic | PARTIALLY_IMPLEMENTED | Persisted plans/Leads/reviews; deterministic |
+| RA31 | Evidence/sensitive data controls | PARTIALLY_IMPLEMENTED | Permissions/hashes/access audit; no encryption |
+| RA32 | Chaining | PARTIALLY_IMPLEMENTED | Composite hypotheses; no full chain verifier |
+| RA33–RA35 | Scheduler, token effectiveness, recovery | PARTIALLY_IMPLEMENTED | Limits/recovery/checkpoints; no token engine |
+| RA36–RA40 | Reporting, POC, readiness, commands | PARTIALLY_IMPLEMENTED | Draft/readiness/commands; no submission |
+| RA41–RA45 | Local-first, private repo, V1 success | PARTIALLY_IMPLEMENTED | Local CLI/Git; no live readiness |
+| RE01 | Balanced coverage | PARTIALLY_IMPLEMENTED | Mock fixture coverage |
+| RE02 | Multi-stage Recon | PARTIALLY_IMPLEMENTED | Deterministic discovery stages |
+| RE03 | Broad web discovery | DESIGNED_NOT_IMPLEMENTED | No live discovery sources |
+| RE04 | Asset history/provenance | PARTIALLY_IMPLEMENTED | Asset timestamps/source references |
+| RE05 | Dedicated Recon Engine | PARTIALLY_IMPLEMENTED | `recon.py` under local orchestration |
+| RE06 | Depth profiles | PARTIALLY_IMPLEMENTED | Quick limits coverage; Standard/Deep partial |
+| RE07 | Browser crawling | DESIGNED_NOT_IMPLEMENTED | No browser runtime |
+| RE08 | Browser traffic capture | DESIGNED_NOT_IMPLEMENTED | No browser network capture |
+| RE09 | Browser Gateway enforcement | DESIGNED_NOT_IMPLEMENTED | No browser egress |
+| RE10 | Raw traffic Evidence | PARTIALLY_IMPLEMENTED | Mock fixture Evidence only |
+| RE11 | Recon workspace | PARTIALLY_IMPLEMENTED | SQLite tables; no full workspace layout |
+| RE12 | Incremental handoff | PARTIALLY_IMPLEMENTED | Orchestrator uses Recon records |
+| RE13 | Coverage readiness | PARTIALLY_IMPLEMENTED | Basic coverage JSON |
+| RE14 | Connected Asset Map/Leads | PARTIALLY_IMPLEMENTED | Relationship graph and Leads |
+| HE01 | Hybrid Hunting | PARTIALLY_IMPLEMENTED | Feature/evidence/pattern/relationship templates |
+| HE02 | Persistent Feature Investigations | PARTIALLY_IMPLEMENTED | Investigation records/state |
+| HE03 | Reassessment/reopening | PARTIALLY_IMPLEMENTED | Evidence-gated reopening method |
+| HE04 | Independent Feature Review | PARTIALLY_IMPLEMENTED | `feature_review.py` deterministic reconstruction |
+| HE05 | Mandatory Review Checkpoint | PARTIALLY_IMPLEMENTED | Review outcome recorded; no independent Agent |
+| SHE01 | Four generation strategies | PARTIALLY_IMPLEMENTED | Deterministic templates |
+| SHE02 | Structured/versioned hypotheses | PARTIALLY_IMPLEMENTED | Hypothesis/version tables |
+| SHE03 | Validation/prioritization | PARTIALLY_IMPLEMENTED | Test-plan eligibility; basic confidence |
+| SHE04 | Hypothesis graph/dedup | PARTIALLY_IMPLEMENTED | Exact-claim dedup; limited graph |
+| SHE05 | Lifecycle ≠ conclusion | IMPLEMENTED / TESTED | Separate fields; status tests |
+| SHE06 | Test Strategy Planning | PARTIALLY_IMPLEMENTED | Plans/baseline/variations |
+| SHE07 | Revision/reopening/lineage | PARTIALLY_IMPLEMENTED | Versioning/reopening; no merge/split UI |
+| SHE08 | Composite hypotheses | PARTIALLY_IMPLEMENTED | `generate_composite_hypotheses`, composite plans |
+| SHE09 | Learning integration | PARTIALLY_IMPLEMENTED | Knowledge records; no semantic retrieval |
+
+### Execution and verification (v0.8)
+
+| ID | Requirement | Status | Implementation / evidence |
+|---|---|---|---|
+| EE01 | Centralized execution | PARTIALLY_IMPLEMENTED | `execution.py`; direct Python runtime call remains possible |
+| EE02 | Specialized runtimes | PARTIALLY_IMPLEMENTED | Mock HTTP/Browser/Tool/Script classes |
+| EE03 | Capability-based execution | PARTIALLY_IMPLEMENTED | Role profiles + one-use capability; no OS boundary |
+| EE04 | Plan/Attempt/Operation separation | PARTIALLY_IMPLEMENTED | Persisted separate records; no full attempt workflow |
+| EE05 | Structured instructions | PARTIALLY_IMPLEMENTED | `OperationIntent`; limited request context |
+| EE06 | Baseline-first | PARTIALLY_IMPLEMENTED | Mock baseline/alternate execution |
+| EE07 | Execution Scheduler | PARTIALLY_IMPLEMENTED | Serial scheduler/limits |
+| EE08 | Concurrency/isolation | DESIGNED_NOT_IMPLEMENTED | No concurrency isolation |
+| EE09 | Account/session contexts | PARTIALLY_IMPLEMENTED | Session records/validation |
+| EE10 | Per-operation policy | PARTIALLY_IMPLEMENTED | Gateway + pre-runtime checks; not atomic at OS effect |
+| EE11 | Risk-based approval | PARTIALLY_IMPLEMENTED | Approval records/identity/expiry; no authenticated IdP |
+| EE12 | Limits/stop conditions | PARTIALLY_IMPLEMENTED | Queue/per-origin/kill switch; no in-flight cancel |
+| EE13 | Mandatory Evidence capture | PARTIALLY_IMPLEMENTED | Mock exchanges/errors/audit; state-store failure limitation |
+| EE14 | Result classification | PARTIALLY_IMPLEMENTED | Attempt result enum; not all outcomes exercised |
+| EE15 | Retry/recovery | PARTIALLY_IMPLEMENTED | Recovery marking; no replay |
+| VE01 | Independent verification | PARTIALLY_IMPLEMENTED | Deterministic Evidence checks |
+| VE02 | Reproducibility | PARTIALLY_IMPLEMENTED | Mock baseline/alternate comparison |
+| VE03 | Impact validation | PARTIALLY_IMPLEMENTED | Caller/evidence criteria; no independent model |
+| VE04 | Alternatives | PARTIALLY_IMPLEMENTED | Explicit flag/rationale |
+| VE05 | Chain verification | DESIGNED_NOT_IMPLEMENTED | No chain verifier |
+| VE06 | Outcome classification | PARTIALLY_IMPLEMENTED | Persisted outcomes |
+| CE01–CE04 | Critic authority/records | PARTIALLY_IMPLEMENTED | Persisted review; no independent Agent |
+| OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration; no full event bus |
+| LS01–LS06 | Learning system | PARTIALLY_IMPLEMENTED | Four-layer records; retrieval basic |
+| ROI01–ROI07 | Report outcome intelligence | PARTIALLY_IMPLEMENTED | Outcomes/categories; no broad analytics |
+| DA01–DA06 | Unified data | PARTIALLY_IMPLEMENTED | Tables, foreign keys, audit; no full graph/search |
+| RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/checkpoints; no restore |
+| AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task records; no model calls |
+| UI01–UI06 | Researcher interface | PARTIALLY_IMPLEMENTED | CLI/static HTML; no live dashboard/auth |
+| EL01–EL06 | Engagement lifecycle | PARTIALLY_IMPLEMENTED | State transitions/orchestration; no full event lifecycle |
+| STF01–STF03 | Strict target focus | PARTIALLY_IMPLEMENTED | One active Engagement; awaiting state |
+| RWA01–RWA08 | Report writing | PARTIALLY_IMPLEMENTED | Draft/readiness; no reference library/submission |
+| RWA09 | Detailed design deferred | DEFERRED | No implementation assumption made |
+| GI01–GI12 | Global invariants | PARTIALLY_IMPLEMENTED | Applied to implemented paths; not all architecture paths exist |
+| Live execution | Production transition | BLOCKED | No live runtime; requires future isolation review |
