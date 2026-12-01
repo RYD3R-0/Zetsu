@@ -52,8 +52,8 @@ class SignedPermit:
 
 
 class BrokerClient:
-    def __init__(self, database_path: Path):
-        self.database_path = Path(database_path)
+    def __init__(self, database_path: Path | None = None):
+        self.database_path = Path(database_path) if database_path is not None else None
         self._temporary = tempfile.TemporaryDirectory(prefix="zetsu-broker-")
         self.socket_path = Path(self._temporary.name) / "broker.sock"
         self.process: subprocess.Popen | None = None
@@ -63,16 +63,17 @@ class BrokerClient:
     def start(self) -> None:
         if self.process is not None:
             return
+        command = [
+            sys.executable,
+            "-m",
+            "research_core.broker_process",
+            "--socket",
+            str(self.socket_path),
+        ]
+        if self.database_path is not None:
+            command.extend(["--db", str(self.database_path)])
         self.process = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "research_core.broker_process",
-                "--db",
-                str(self.database_path),
-                "--socket",
-                str(self.socket_path),
-            ],
+            command,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -96,6 +97,7 @@ class BrokerClient:
         *,
         operation_id: str,
         approval_id: str | None = None,
+        database_path: Path | str | None = None,
     ) -> SignedPermit:
         if self.process is None:
             raise BrokerUnavailable("Broker is not running")
@@ -105,6 +107,7 @@ class BrokerClient:
             "token": self.token,
             "operation_id": operation_id,
             "approval_id": approval_id,
+            "database_path": str(database_path or self.database_path or ""),
             "intent": {
                 "engagement_id": intent.engagement_id,
                 "method": intent.method,
@@ -159,3 +162,47 @@ class BrokerClient:
                     stream.close()
             self.process = None
         self._temporary.cleanup()
+
+
+_BROKER_LOCK = __import__("threading").RLock()
+_BROKER_CLIENT: BrokerClient | None = None
+_ATEXIT_REGISTERED = False
+
+
+def get_broker_client() -> BrokerClient:
+    global _BROKER_CLIENT, _ATEXIT_REGISTERED
+    with _BROKER_LOCK:
+        if not _ATEXIT_REGISTERED:
+            import atexit
+
+            atexit.register(shutdown_broker_client)
+            _ATEXIT_REGISTERED = True
+        stale = (
+            _BROKER_CLIENT is None
+            or _BROKER_CLIENT.process is None
+            or _BROKER_CLIENT.process.poll() is not None
+        )
+        if stale:
+            if _BROKER_CLIENT is not None:
+                _BROKER_CLIENT.stop()
+            client = BrokerClient()
+            client.start()
+            _BROKER_CLIENT = client
+        return _BROKER_CLIENT
+
+
+def restart_broker_client() -> BrokerClient:
+    global _BROKER_CLIENT
+    with _BROKER_LOCK:
+        if _BROKER_CLIENT is not None:
+            _BROKER_CLIENT.stop()
+        _BROKER_CLIENT = None
+        return get_broker_client()
+
+
+def shutdown_broker_client() -> None:
+    global _BROKER_CLIENT
+    with _BROKER_LOCK:
+        if _BROKER_CLIENT is not None:
+            _BROKER_CLIENT.stop()
+            _BROKER_CLIENT = None

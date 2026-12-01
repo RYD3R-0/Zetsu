@@ -41,7 +41,7 @@ def _b64(raw: bytes) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--db", required=True)
+    parser.add_argument("--db", default="")
     parser.add_argument("--socket", required=True)
     args = parser.parse_args(argv)
     socket_path = Path(args.socket)
@@ -60,8 +60,17 @@ def main(argv: list[str] | None = None) -> int:
     public_key = _b64(
         private_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     )
-    store = Store(args.db)
-    policy = PolicyEngine(store)
+    stores: dict[str, tuple[Store, PolicyEngine]] = {}
+
+    def policy_for(db_path: str):
+        if not db_path:
+            db_path = args.db
+        if not db_path:
+            raise ValueError("Broker request did not provide a database path")
+        if db_path not in stores:
+            store = Store(db_path)
+            stores[db_path] = (store, PolicyEngine(store))
+        return stores[db_path]
 
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(socket_path))
@@ -103,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
                         response = {"denied": "Unauthorized broker IPC token"}
                     else:
                         response = _authorize(
-                            document, policy, store, private_key, public_key
+                            document, policy_for, private_key, public_key
                         )
                 except Exception as exc:  # fail closed
                     response = {"denied": f"Broker request failed: {type(exc).__name__}"}
@@ -114,7 +123,8 @@ def main(argv: list[str] | None = None) -> int:
         token_path.unlink(missing_ok=True)
 
 
-def _authorize(document, policy, store, private_key, public_key) -> dict[str, object]:
+def _authorize(document, policy_for, private_key, public_key) -> dict[str, object]:
+    store, policy = policy_for(str(document.get("database_path", "")))
     intent_document = document["intent"]
     intent = OperationIntent(
         str(intent_document["engagement_id"]),

@@ -6,6 +6,52 @@ DNS, real accounts, or report submission were added.
 
 ## Iteration 2 — mandatory enforcement, real processes, control plane, restore
 
+## Iteration 4 — recovery consistency, repair, broker lifecycle, portability
+
+### Consistent checkpoint snapshot
+
+- Checkpoint state is read from a **SQLite backup snapshot** created in a private
+  0700 directory with a 0600 database, so task state, dependencies, hypotheses,
+  offsets, Evidence manifest, and recovery epoch come from one consistent image.
+- Restore dependencies additively, never rolls consumer offsets backward, writes
+  a new recovery epoch, and blocks stale in-flight commits.
+- Full protocol and failure-window table: `docs/security/recovery-and-repair.md`.
+
+### Task retry and repair
+
+- Every task run records `RUNNING`/`COMPLETED`/`FAILED`/`BLOCKED` attempts in
+  `task_attempt_history`.
+- `TaskRepairService` classifies `TRANSIENT_FAILURE`, `PERMANENT_FAILURE`,
+  `BLOCKED_BY_POLICY`, `NEEDS_RESEARCHER`, `UNKNOWN_EFFECT`, and
+  `RECOVERY_REQUIRED`.
+- Only transient failures retry, with a bounded budget and optional backoff; every
+  retry is a new durable attempt. Permanent, policy, unknown-effect, and
+  recovery-required tasks require researcher action.
+- Tests cover transient success, permanent refusal, policy refusal, budget
+  exhaustion, unknown effect, and stale-worker epoch blocking.
+
+### Persistent Broker lifecycle
+
+- A module-level supervised broker process is reused across all dispatch requests
+  and database paths. Requests carry the database path; the broker caches
+  per-database Store/PolicyEngine instances.
+- The broker keeps its Ed25519 private key in-process, validates the IPC token and
+  policy on every request, and restarts on process death. Previously issued
+  permits are not reusable after restart because the signing key changes.
+- Startup is no longer paid per dispatch. The suite grew from 145 to 148 tests
+  while total runtime fell from ~224s to ~193s in this environment.
+- Existing broker adversarial tests still pass.
+
+### OS portability
+
+- Seccomp is x86_64-specific; the worker reports `Seccomp: 2` and a spawned
+  socket attempt is denied with `EPERM`.
+- `LocalProcessBroker` now fails closed (`SandboxUnavailable`) when a required
+  seccomp mode is unavailable.
+- AArch64 syscall mappings are not implemented; such platforms fail closed for
+  the required sandbox profile.
+- Distinct-UID execution and network namespaces remain unavailable.
+
 ## Iteration 3 — OS restrictions, per-stage tasks, consistent recovery, stress
 
 ### OS enforcement directly tested
@@ -247,7 +293,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **145 tests, all passing** (34 integration/adversarial/hardening
+- Full suite: **148 tests, all passing** (37 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

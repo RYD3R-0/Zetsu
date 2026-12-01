@@ -32,10 +32,10 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 3) | **145** |
-| Passed | **145** |
+| Total automated tests (after Fix & Harden Iteration 4) | **148** |
+| Passed | **148** |
 | Failed | **0** |
-| New integration/adversarial tests | **34** |
+| New integration/adversarial tests | **37** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
 | Confirmed defects found | **4** |
@@ -76,9 +76,10 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
     artifact.
 11. **Report integrity:** material Critic objection blocks readiness and drafting;
     orchestrator refuses a non-active Engagement.
-12. **Reliability:** checkpoint metadata-only restore, missing checkpoint
-    rejection, interrupted operation recovery, invalid transition rejection,
-    idempotent duplicates, and concurrent duplicate idempotency.
+12. **Reliability:** consistent-snapshot checkpoint creation, transactional live
+    restore of safe state/dependencies/offsets, missing checkpoint rejection,
+    interrupted operation recovery, invalid transition rejection, idempotent
+    duplicates, and concurrent duplicate idempotency.
 13. **Concurrency:** concurrent approval consumption yields exactly one effect;
     concurrent scheduler runs are serialized.
 14. **Cancellation:** pre-dispatch cancellation succeeds; started-operation
@@ -152,8 +153,10 @@ All four confirmed defects are recorded in
 
 ## 7. Reliability and recovery findings
 
-- Checkpoint restore is metadata-only and correctly identifies operations
-  requiring review; full state restoration is not implemented.
+- Checkpoints are read from a consistent SQLite snapshot. Restore applies safe
+  task/investigation/hypothesis state, dependencies, non-rollback offsets, and a
+  new recovery epoch; it does not recreate missing records or restore Evidence
+  payloads.
 - Recovery marks started operations `RECOVERY_REQUIRED` and refuses invalid
   transitions.
 - Pre-dispatch cancellation works; in-flight cancellation is not supported and
@@ -161,8 +164,8 @@ All four confirmed defects are recorded in
 - Idempotency is atomic under two concurrent requests.
 - Event offsets survive handler failure; failed handlers do not advance the
   offset. Concurrent dispatch is now serialized per consumer in-process.
-- Scheduler runs are serialized by a run lock; time-window state is in-memory and
-  intentionally resets on process restart (documented limitation).
+- Scheduler runs are serialized by a run lock; time-window limits can use durable
+  SQLite events that survive restarts.
 
 ## 8. Requirement-level validation coverage
 
@@ -212,7 +215,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 145 automated tests pass, including 34 integration/adversarial, multiprocess,
+scenarios. All 148 automated tests pass, including 37 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

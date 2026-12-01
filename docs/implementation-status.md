@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **145 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **148 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -175,8 +175,14 @@ Test modules:
   versioned checkpoint integrity and transactional live restore; AES-GCM key
   rotation; encrypted backup/restore; confirmed retention deletion; explicit
   missing-artifact auditing; spawned-process lease/task/restore tests.
-- `full-demo` now executes Recon, per-Feature work, and finalization through
-  dependency-linked tasks and a durable `RECON_COMPLETED` consumer.
+- `full-demo` now executes Recon and every Feature stage through dependency-linked
+  tasks and a durable `RECON_COMPLETED` consumer.
+- Fix & Harden Iteration 4: consistent SQLite-snapshot checkpoints; task attempt
+  history and bounded transient-only retry/repair; supervised persistent broker
+  reuse/restart; fail-closed seccomp requirement; x86_64 syscall denial verified
+  in a spawned process; stale-worker epoch blocking.
+- Recovery protocol and failure-window guarantees are documented in
+  `docs/security/recovery-and-repair.md`.
 
 ## Partially implemented
 

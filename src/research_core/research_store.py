@@ -2418,6 +2418,60 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def record_task_attempt(
+        self,
+        task_id: str,
+        *,
+        engagement_id: str,
+        attempt_no: int,
+        state: str,
+        reason: str,
+        output: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        attempt_id = _id()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO task_attempt_history
+                    (attempt_id, task_id, engagement_id, attempt_no, state,
+                     reason, output_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    attempt_id,
+                    task_id,
+                    engagement_id,
+                    attempt_no,
+                    state,
+                    reason,
+                    _dump(output or {}),
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM task_attempt_history WHERE attempt_id = ?",
+                (attempt_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_task_attempts(self, task_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM task_attempt_history WHERE task_id = ? "
+                "ORDER BY attempt_no, created_at",
+                (task_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def count_task_attempts(self, task_id: str) -> int:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(DISTINCT attempt_no) AS count FROM task_attempt_history WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+        return int(row["count"])
+
     def acquire_task_lease(
         self, task_id: str, *, owner_id: str, ttl_seconds: float
     ) -> bool:

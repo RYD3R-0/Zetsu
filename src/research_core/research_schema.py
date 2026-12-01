@@ -501,6 +501,17 @@ CREATE TABLE IF NOT EXISTS recovery_epochs (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS task_attempt_history (
+    attempt_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES agent_tasks(task_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    attempt_no INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    output_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS task_leases (
     task_id TEXT PRIMARY KEY REFERENCES agent_tasks(task_id),
     owner_id TEXT NOT NULL,

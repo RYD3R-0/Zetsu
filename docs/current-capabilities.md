@@ -205,7 +205,14 @@ A researcher can:
   namespaces remain unavailable (`EPERM`) and are reported false.
 - Restore checkpoint task dependencies, consumer offsets without rollback,
   recovery epochs that block stale in-flight commits, and Evidence availability
-  verification.
+  verification. Checkpoints are read from a consistent SQLite snapshot.
+- Retry only classified transient task failures with durable attempt history,
+  bounded budgets, and optional backoff; refuse permanent, policy, unknown-effect,
+  and recovery-required cases.
+- Reuse one supervised local Broker process across dispatches and database paths,
+  with per-request authentication and automatic restart on process death.
+- Fail closed when required seccomp restrictions are unavailable; x86_64
+  restrictions are tested with a real denied socket syscall.
 - Acquire event/task leases across genuinely independent OS processes and test
   process crashes, lease expiry, and exclusive task claiming.
 - Restore safe checkpoint state transactionally into investigations, hypothesis

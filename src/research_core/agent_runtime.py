@@ -50,6 +50,7 @@ class AgentRuntime:
             raise KeyError("Agent task does not exist")
         engagement_id = str(task["engagement_id"])
         start_epoch = self.store.get_recovery_epoch(engagement_id)
+        attempt_no = self.store.count_task_attempts(task_id) + 1
         if not self.store.acquire_task_lease(
             task_id,
             owner_id=self.owner_id,
@@ -68,13 +69,27 @@ class AgentRuntime:
                 raise ValueError("Task dependencies are not complete")
             handler = self._handlers.get(str(task["task_type"]))
             if handler is None:
+                payload = {"error": "No handler registered for task type"}
                 self.store.update_agent_task(
-                    task_id,
-                    state="FAILED",
-                    output={"error": "No handler registered for task type"},
+                    task_id, state="FAILED", output=payload
                 )
-                return AgentExecution(task_id=task_id, state="FAILED", output={})
+                self.store.record_task_attempt(
+                    task_id,
+                    engagement_id=engagement_id,
+                    attempt_no=attempt_no,
+                    state="FAILED",
+                    reason="NoHandler",
+                    output=payload,
+                )
+                return AgentExecution(task_id=task_id, state="FAILED", output=payload)
             self.store.update_agent_task(task_id, state="RUNNING")
+            self.store.record_task_attempt(
+                task_id,
+                engagement_id=engagement_id,
+                attempt_no=attempt_no,
+                state="RUNNING",
+                reason="execution started",
+            )
             task_input = json.loads(str(task["input_json"]))
             isolated_input = dict(task_input)
             try:
@@ -86,14 +101,46 @@ class AgentRuntime:
                     self.store.update_agent_task(
                         task_id, state="BLOCKED", output=payload
                     )
+                    self.store.record_task_attempt(
+                        task_id,
+                        engagement_id=engagement_id,
+                        attempt_no=attempt_no,
+                        state="BLOCKED",
+                        reason="recovery epoch changed",
+                        output=payload,
+                    )
                     return AgentExecution(task_id=task_id, state="BLOCKED", output=payload)
                 self.store.update_agent_task(task_id, state="FAILED", output=payload)
+                self.store.record_task_attempt(
+                    task_id,
+                    engagement_id=engagement_id,
+                    attempt_no=attempt_no,
+                    state="FAILED",
+                    reason=type(exc).__name__,
+                    output=payload,
+                )
                 return AgentExecution(task_id=task_id, state="FAILED", output=payload)
             if self.store.get_recovery_epoch(engagement_id) != start_epoch:
                 payload = {"error": "RECOVERY_EPOCH_CHANGED"}
                 self.store.update_agent_task(task_id, state="BLOCKED", output=payload)
+                self.store.record_task_attempt(
+                    task_id,
+                    engagement_id=engagement_id,
+                    attempt_no=attempt_no,
+                    state="BLOCKED",
+                    reason="recovery epoch changed",
+                    output=payload,
+                )
                 return AgentExecution(task_id=task_id, state="BLOCKED", output=payload)
             self.store.update_agent_task(task_id, state="COMPLETED", output=output)
+            self.store.record_task_attempt(
+                task_id,
+                engagement_id=engagement_id,
+                attempt_no=attempt_no,
+                state="COMPLETED",
+                reason="execution completed",
+                output=output,
+            )
             return AgentExecution(task_id=task_id, state="COMPLETED", output=output)
         finally:
             self.store.release_task_lease(task_id, owner_id=self.owner_id)
@@ -120,3 +167,80 @@ class AgentRuntime:
                     continue
                 raise
         return executions
+
+
+class TaskRepairService:
+    """Classifies failed tasks and safely retries only transient failures."""
+
+    TRANSIENT_ERRORS = {"OSError", "TimeoutError", "RuntimeError"}
+    PERMANENT_ERRORS = {"ValueError", "KeyError", "TypeError"}
+
+    def __init__(self, store: Store):
+        self.store = store
+
+    def classify(self, task_id: str) -> str:
+        task = self.store.get_agent_task(task_id)
+        if task is None:
+            raise KeyError("Agent task does not exist")
+        if task["state"] == "RUNNING":
+            return "UNKNOWN_EFFECT"
+        if task["state"] == "COMPLETED":
+            return "COMPLETED"
+        attempts = self.store.list_task_attempts(task_id)
+        last = attempts[-1] if attempts else None
+        if last is not None:
+            if last["state"] == "BLOCKED":
+                if "RECOVERY_EPOCH_CHANGED" in str(last["output_json"]):
+                    return "RECOVERY_REQUIRED"
+                return "NEEDS_RESEARCHER"
+            output = json.loads(str(last["output_json"]))
+            error = str(output.get("error", ""))
+            if error in self.TRANSIENT_ERRORS:
+                return "TRANSIENT_FAILURE"
+            if error in self.PERMANENT_ERRORS:
+                return "PERMANENT_FAILURE"
+            if error == "PermissionError":
+                return "BLOCKED_BY_POLICY"
+        if task["state"] == "FAILED":
+            return "PERMANENT_FAILURE"
+        return "UNKNOWN_EFFECT"
+
+    def retry(
+        self,
+        task_id: str,
+        *,
+        max_attempts: int = 3,
+        backoff_seconds: float = 0.0,
+    ) -> dict[str, object]:
+        if max_attempts <= 0:
+            raise ValueError("Retry budget must be positive")
+        classification = self.classify(task_id)
+        if classification != "TRANSIENT_FAILURE":
+            raise ValueError(
+                f"Task is not safely retryable: {classification}"
+            )
+        attempts = self.store.count_task_attempts(task_id)
+        if attempts >= max_attempts:
+            raise ValueError("Retry budget exhausted")
+        if backoff_seconds > 0:
+            import time
+
+            time.sleep(backoff_seconds)
+        task = self.store.update_agent_task(
+            task_id,
+            state="READY",
+            output={
+                "retry": True,
+                "previous_attempts": attempts,
+                "classification": classification,
+            },
+        )
+        return {
+            "task_id": task_id,
+            "state": task["state"],
+            "attempts": attempts,
+            "classification": classification,
+        }
+
+    def history(self, task_id: str) -> list[dict[str, object]]:
+        return self.store.list_task_attempts(task_id)

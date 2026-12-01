@@ -12,7 +12,11 @@ from research_core.authority import (
     RuntimeCapability,
     operation_fingerprint,
 )
-from research_core.broker_client import BrokerClient, BrokerUnavailable
+from research_core.broker_client import (
+    BrokerUnavailable,
+    get_broker_client,
+    restart_broker_client,
+)
 from research_core.dispatch import dispatch_grant, require_dispatch_grant
 from research_core.egress import EgressDenied, LocalEgressBroker
 from research_core.domain import (
@@ -500,20 +504,28 @@ class ExecutionEngine:
     ) -> str | None:
         if not self.broker_required:
             return None
-        client = BrokerClient(self.store.database_path)
         try:
-            client.start()
+            client = get_broker_client()
             permit = client.authorize(
                 intent,
                 operation_id=operation_id,
                 approval_id=approval_id,
+                database_path=self.store.database_path,
             )
             return str(permit.payload["permit_id"])
         except Exception:
-            # Fail closed: no dispatch without a valid broker permit.
-            return None
-        finally:
-            client.stop()
+            try:
+                client = restart_broker_client()
+                permit = client.authorize(
+                    intent,
+                    operation_id=operation_id,
+                    approval_id=approval_id,
+                    database_path=self.store.database_path,
+                )
+                return str(permit.payload["permit_id"])
+            except Exception:
+                # Fail closed: no dispatch without a valid broker permit.
+                return None
 
     def _record_blocked(
         self,

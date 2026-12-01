@@ -230,6 +230,157 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertGreater(dashboard["counts"]["system_events"], 0)
         self.assertEqual(dashboard["readiness"]["state"], "INITIAL_RECON_READY")
 
+    def test_stale_worker_cannot_commit_after_recovery_epoch_change(self) -> None:
+        import threading
+
+        manager = self.system["agents"]
+        runtime = self.system["agent_runtime"]
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocking(payload):
+            started.set()
+            release.wait(5)
+            return {"stale": True}
+
+        runtime.register("epoch-blocking", blocking)
+        task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="epoch-blocking",
+            task_input={},
+        )
+        task_id = str(task["task_id"])
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            running = pool.submit(runtime.run_task, task_id)
+            self.assertTrue(started.wait(5))
+            self.store.set_recovery_epoch(
+                self.engagement.engagement_id, "recovery-epoch-new"
+            )
+            release.set()
+            execution = running.result()
+        self.assertEqual(execution.state, "BLOCKED")
+        self.assertEqual(self.store.get_agent_task(task_id)["state"], "BLOCKED")
+        self.assertIn(
+            "RECOVERY_EPOCH_CHANGED", str(self.store.get_agent_task(task_id)["output_json"])
+        )
+        attempts = self.store.list_task_attempts(task_id)
+        self.assertEqual(attempts[-1]["state"], "BLOCKED")
+
+    def test_task_retry_repair_classification_and_budget(self) -> None:
+        from research_core.agent_runtime import TaskRepairService
+
+        manager = self.system["agents"]
+        runtime = self.system["agent_runtime"]
+        repair = TaskRepairService(self.store)
+        counter = {"calls": 0}
+
+        def transient_once(payload):
+            counter["calls"] += 1
+            if counter["calls"] == 1:
+                raise OSError("synthetic transient failure")
+            return {"ok": True}
+
+        runtime.register("transient-once", transient_once)
+        task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="transient-once",
+            task_input={},
+        )
+        task_id = str(task["task_id"])
+        first = runtime.run_task(task_id)
+        self.assertEqual(first.state, "FAILED")
+        self.assertEqual(repair.classify(task_id), "TRANSIENT_FAILURE")
+        retried = repair.retry(task_id, max_attempts=3)
+        self.assertEqual(retried["state"], "READY")
+        second = runtime.run_task(task_id)
+        self.assertEqual(second.state, "COMPLETED")
+        self.assertEqual(len(repair.history(task_id)), 4)
+        self.assertEqual(repair.classify(task_id), "COMPLETED")
+
+        def permanent(payload):
+            raise ValueError("synthetic permanent failure")
+
+        runtime.register("permanent", permanent)
+        permanent_task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="permanent",
+            task_input={},
+        )
+        runtime.run_task(str(permanent_task["task_id"]))
+        self.assertEqual(repair.classify(str(permanent_task["task_id"])), "PERMANENT_FAILURE")
+        with self.assertRaisesRegex(ValueError, "not safely retryable"):
+            repair.retry(str(permanent_task["task_id"]))
+
+        def denied(payload):
+            raise PermissionError("policy denied")
+
+        runtime.register("denied", denied)
+        denied_task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="denied",
+            task_input={},
+        )
+        runtime.run_task(str(denied_task["task_id"]))
+        self.assertEqual(repair.classify(str(denied_task["task_id"])), "BLOCKED_BY_POLICY")
+        with self.assertRaisesRegex(ValueError, "not safely retryable"):
+            repair.retry(str(denied_task["task_id"]))
+
+        def always_transient(payload):
+            raise OSError("synthetic persistent transient")
+
+        runtime.register("always-transient", always_transient)
+        budget_task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="always-transient",
+            task_input={},
+        )
+        budget_id = str(budget_task["task_id"])
+        for _ in range(3):
+            runtime.run_task(budget_id)
+            if repair.classify(budget_id) == "TRANSIENT_FAILURE":
+                try:
+                    repair.retry(budget_id, max_attempts=3)
+                except ValueError:
+                    break
+        with self.assertRaisesRegex(ValueError, "not safely retryable|budget exhausted"):
+            repair.retry(budget_id, max_attempts=3)
+
+        unknown_task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="unknown",
+            task_input={},
+        )
+        self.store.update_agent_task(str(unknown_task["task_id"]), state="RUNNING")
+        self.assertEqual(repair.classify(str(unknown_task["task_id"])), "UNKNOWN_EFFECT")
+        with self.assertRaisesRegex(ValueError, "not safely retryable"):
+            repair.retry(str(unknown_task["task_id"]))
+
+    def test_persistent_broker_reuse_and_restart(self) -> None:
+        from research_core.broker_client import get_broker_client
+
+        first_result = self.system["execution"].execute(self._intent())
+        self.assertEqual(first_result.status, ExecutionStatus.COMPLETED)
+        first = get_broker_client()
+        first_pid = first.process.pid if first.process else None
+        self.assertIsNotNone(first_pid)
+        second_result = self.system["execution"].execute(self._intent())
+        self.assertEqual(second_result.status, ExecutionStatus.COMPLETED)
+        self.assertEqual(get_broker_client().process.pid, first_pid)
+
+        first.process.terminate()
+        first.process.wait(timeout=5)
+        restarted_result = self.system["execution"].execute(self._intent())
+        self.assertEqual(restarted_result.status, ExecutionStatus.COMPLETED)
+        restarted = get_broker_client()
+        self.assertNotEqual(restarted.process.pid, first_pid)
+        self.assertIsNone(restarted.process.poll())
+
     def test_broker_is_mandatory_for_all_mock_runtimes_and_fails_closed(self) -> None:
         from unittest.mock import patch
 
@@ -272,7 +423,10 @@ class FullMockIntegrationTests(unittest.TestCase):
             MockRuntime(),
         )
         with patch(
-            "research_core.execution.BrokerClient.start",
+            "research_core.execution.get_broker_client",
+            side_effect=BrokerUnavailable("synthetic broker outage"),
+        ), patch(
+            "research_core.execution.restart_broker_client",
             side_effect=BrokerUnavailable("synthetic broker outage"),
         ):
             failed = failing_engine.execute(self._intent())

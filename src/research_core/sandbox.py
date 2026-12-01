@@ -121,9 +121,11 @@ class LocalProcessBroker:
         *,
         allowed_origins: set[str] | None = None,
         timeout_seconds: float = 10.0,
+        require_seccomp: bool = True,
     ):
         self.allowed_origins = set(allowed_origins or set())
         self.timeout_seconds = timeout_seconds
+        self.require_seccomp = require_seccomp
 
     def execute(self, kind: str, intent) -> RuntimeExchange:
         require_dispatch_grant()
@@ -173,6 +175,10 @@ class LocalProcessBroker:
         except json.JSONDecodeError as exc:
             raise SandboxUnavailable("Sandbox worker returned invalid JSON") from exc
         sandbox = output.get("sandbox", {})
+        if self.require_seccomp and str(sandbox.get("seccomp", "0")) not in {"1", "2"}:
+            raise SandboxUnavailable(
+                "Required seccomp restriction is unavailable for this platform"
+            )
         sandbox["process_boundary"] = True
         sandbox["network_namespace_isolated"] = (
             sandbox.get("netns_inode") is not None

@@ -101,6 +101,10 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Approved Program ROE required headers are enforced by the policy engine.
 - Recon analysis now parses captured mock traffic deterministically and
   catalogs normalized endpoint templates while retaining original records.
+- Fix & Harden Iteration 4 added consistent snapshot checkpoints, durable task
+  retry/repair, a persistent supervised broker, and tested x86_64 seccomp
+  restrictions with fail-closed behavior. Remaining: AArch64 seccomp, distinct
+  UID/kernel isolation, event receipts, and result/rate-event restoration.
 - Fix & Harden Iteration 2 made broker authorization mandatory for every
   ExecutionEngine dispatch, added spawned-process lease/task tests, moved
   `full-demo` onto the task/event control plane, and implemented transactional

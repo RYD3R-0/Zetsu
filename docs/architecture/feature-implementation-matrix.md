@@ -4,7 +4,7 @@ Generated from the cumulative v0.7/v0.8 decision headings plus table-only decisi
 
 Statuses are audit statuses. Functional and integration dimensions are separate from test evidence. "None" means no behavioral test evidence was found, not that code is necessarily absent.
 
-Full Mock Integration & Testing added `tests/test_full_mock_integration.py` with 34 scenario, adversarial, failure-injection, multiprocessing, per-stage control-plane, recoverability, OS-restriction, and hardening tests. Results are recorded in `docs/testing/full-mock-integration-test-report.md` and `docs/security/hardening-report.md`; confirmed defects are recorded in `docs/testing/defect-registry.md`. Matrix statuses remain audit statuses and were not inflated by testing.
+Full Mock Integration & Testing added `tests/test_full_mock_integration.py` with 37 scenario, adversarial, failure-injection, multiprocessing, per-stage control-plane, recoverability, retry/repair, broker-lifecycle, OS-restriction, and hardening tests. Results are recorded in `docs/testing/full-mock-integration-test-report.md` and `docs/security/hardening-report.md`; confirmed defects are recorded in `docs/testing/defect-registry.md`. Matrix statuses remain audit statuses and were not inflated by testing.
 
 | ID | Requirement | Status | Functional | Integration | Test evidence | Source evidence |
 |---|---|---|---|---|---|---|

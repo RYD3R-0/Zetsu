@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import sqlite3
+import tempfile
 import uuid
 from dataclasses import dataclass
 
@@ -23,69 +26,33 @@ class CheckpointService:
         self.store = store
         self.evidence_store = evidence_store
 
+    def _consistent_snapshot(self) -> tuple[Store, str]:
+        directory = tempfile.mkdtemp(prefix="zetsu-checkpoint-")
+        os.chmod(directory, 0o700)
+        temp_path = os.path.join(directory, "snapshot.sqlite3")
+        with sqlite3.connect(self.store.database_path) as source:
+            with sqlite3.connect(temp_path) as destination:
+                source.backup(destination)
+        os.chmod(temp_path, 0o600)
+        return Store(temp_path), temp_path
+
     def create(self, engagement_id: str) -> CheckpointResult:
         engagement = self.store.get_engagement(engagement_id)
         if engagement is None:
             raise KeyError("Engagement does not exist")
-        state = {
-            "engagement": {
-                "state": engagement.state.value,
-                "policy_version": engagement.policy_version,
-                "policy_approved": engagement.policy_approved,
-            },
-            "counts": {
-                "assets": len(self.store.list_assets(engagement_id)),
-                "applications": len(self.store.list_applications(engagement_id)),
-                "features": len(self.store.list_features(engagement_id)),
-                "investigations": len(self.store.list_feature_investigations(engagement_id)),
-                "hypotheses": len(self.store.list_hypotheses(engagement_id)),
-                "findings": len(self.store.list_findings(engagement_id)),
-                "reports": len(self.store.list_reports(engagement_id)),
-            },
-            "operations": [
-                {
-                    "operation_id": operation["operation_id"],
-                    "execution_status": operation["execution_status"],
-                }
-                for operation in self.store.list_execution_operations(engagement_id)
-            ],
-            "tasks": [
-                {
-                    "task_id": task["task_id"],
-                    "task_type": task["task_type"],
-                    "state": task["state"],
-                }
-                for task in self.store.list_agent_tasks(engagement_id)
-            ],
-            "investigations": [
-                {
-                    "investigation_id": item["investigation_id"],
-                    "state": item["state"],
-                }
-                for item in self.store.list_feature_investigations(engagement_id)
-            ],
-            "hypotheses": [
-                {
-                    "hypothesis_id": item["hypothesis_id"],
-                    "conclusion": item["conclusion"],
-                    "lifecycle": item["lifecycle"],
-                }
-                for item in self.store.list_hypotheses(engagement_id)
-            ],
-            "task_dependencies": self.store.list_task_dependencies(engagement_id),
-            "consumer_offsets": self.store.list_consumer_offsets(engagement_id),
-            "recovery_epoch": self.store.get_recovery_epoch(engagement_id),
-            "evidence_manifest": [
-                {
-                    "evidence_id": item["evidence_id"],
-                    "sha256": item["sha256"],
-                    "artifact_path": item["artifact_path"],
-                }
-                for item in self.store.list_evidence(engagement_id)
-            ],
-            "checkpoint_version": _CHECKPOINT_VERSION,
-            "recovery_note": "Checkpoint is state metadata only; no operation may be replayed.",
-        }
+        snapshot_store, snapshot_path = self._consistent_snapshot()
+        try:
+            state = self._build_state(snapshot_store, engagement_id)
+        finally:
+            for suffix in ("", "-wal", "-shm"):
+                try:
+                    os.unlink(snapshot_path + suffix)
+                except FileNotFoundError:
+                    pass
+            try:
+                os.rmdir(os.path.dirname(snapshot_path))
+            except OSError:
+                pass
         state["integrity_sha256"] = self._digest(state)
         checkpoint = self.store.create_checkpoint(engagement_id, state=state)
         return CheckpointResult(
@@ -93,6 +60,69 @@ class CheckpointService:
             engagement_id=engagement_id,
             created_at=str(checkpoint["created_at"]),
         )
+
+    def _build_state(self, source: Store, engagement_id: str) -> dict[str, object]:
+        engagement = source.get_engagement(engagement_id)
+        assert engagement is not None
+        return {
+            "engagement": {
+                "state": engagement.state.value,
+                "policy_version": engagement.policy_version,
+                "policy_approved": engagement.policy_approved,
+            },
+            "counts": {
+                "assets": len(source.list_assets(engagement_id)),
+                "applications": len(source.list_applications(engagement_id)),
+                "features": len(source.list_features(engagement_id)),
+                "investigations": len(source.list_feature_investigations(engagement_id)),
+                "hypotheses": len(source.list_hypotheses(engagement_id)),
+                "findings": len(source.list_findings(engagement_id)),
+                "reports": len(source.list_reports(engagement_id)),
+            },
+            "operations": [
+                {
+                    "operation_id": operation["operation_id"],
+                    "execution_status": operation["execution_status"],
+                }
+                for operation in source.list_execution_operations(engagement_id)
+            ],
+            "tasks": [
+                {
+                    "task_id": task["task_id"],
+                    "task_type": task["task_type"],
+                    "state": task["state"],
+                }
+                for task in source.list_agent_tasks(engagement_id)
+            ],
+            "investigations": [
+                {
+                    "investigation_id": item["investigation_id"],
+                    "state": item["state"],
+                }
+                for item in source.list_feature_investigations(engagement_id)
+            ],
+            "hypotheses": [
+                {
+                    "hypothesis_id": item["hypothesis_id"],
+                    "conclusion": item["conclusion"],
+                    "lifecycle": item["lifecycle"],
+                }
+                for item in source.list_hypotheses(engagement_id)
+            ],
+            "task_dependencies": source.list_task_dependencies(engagement_id),
+            "consumer_offsets": source.list_consumer_offsets(engagement_id),
+            "recovery_epoch": source.get_recovery_epoch(engagement_id),
+            "evidence_manifest": [
+                {
+                    "evidence_id": item["evidence_id"],
+                    "sha256": item["sha256"],
+                    "artifact_path": item["artifact_path"],
+                }
+                for item in source.list_evidence(engagement_id)
+            ],
+            "checkpoint_version": _CHECKPOINT_VERSION,
+            "recovery_note": "Checkpoint is state metadata only; no operation may be replayed.",
+        }
 
     @staticmethod
     def _digest(state: dict[str, object]) -> str:

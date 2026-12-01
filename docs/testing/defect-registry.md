@@ -117,10 +117,16 @@ These are documented limitations, not confirmed implementation defects:
 
 - Kernel network namespace creation fails with `EPERM` in the test environment;
   the sandbox truthfully reports `network_namespace_isolated: false`.
-- Dispatch grants and the Egress Broker are in-process application controls.
-- Checkpoint restore is metadata-only.
+- Dispatch grants and the Egress Broker remain application-level; the broker is a
+  same-UID process boundary, not kernel isolation.
+- Checkpoint restore applies safe state but does not recreate missing records,
+  restore Evidence payloads, task results, or rate-event history.
 - In-flight cancellation is unsupported; started operations cannot be cancelled.
-- Scheduler time-window state is in-memory and resets on process restart.
-- Event dispatch is serialized per process, not across processes.
+- Event/task coordination is SQLite-lease based and at-least-once; a crash after
+  an effect but before offset commit can redeliver.
+- Scheduler rate limits are persistent, but time-window history is not restored
+  from checkpoints.
+- Seccomp is x86_64-only; AArch64 profiles are absent and required-restriction
+  profiles fail closed.
 - External providers, live DNS/Browser, external intelligence, and MCP are not
   available under Mock-Only.
