@@ -1,0 +1,44 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Local research data and evidence must never enter source control
+data/
+evidence/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.har
+*.pcap
+*.req
+*.res
+browser-profiles/
+auth-state/
+cookies*
+tokens*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.tmp
+*.log
