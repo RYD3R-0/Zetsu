@@ -35,7 +35,7 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | EA03 | Scope & Authorization Policy Engine | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; domain.py scope semantics; store.py; authority.py |
 | EA04 | Program Onboarding | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
 | EA05 | Request-Level Enforcement | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
-| EA06 | Program-mandated Request Requirements | NOT_IMPLEMENTED | Functional=Missing/Deferred; integration=Not integrated; evidence=policy.py; store.py; authority.py; research_store.py |
+| EA06 | Program-mandated Request Requirements | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; research_store.py program ROE |
 | EA07 | Sensitive Data Exposure & Flow Analysis capability described in Section 32 | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=policy.py; store.py; authority.py; research_store.py |
 | EE01 | Centralized Execution Control | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=execution.py; authority.py; scheduler.py; checkpoint.py; research_store.py |
 | EE02 | Specialized Execution Runtimes | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=execution.py; authority.py; scheduler.py; checkpoint.py; research_store.py |

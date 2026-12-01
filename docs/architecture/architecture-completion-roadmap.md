@@ -98,6 +98,7 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Execution Authority now requires a dispatch grant and offers a local process
   boundary; kernel network-namespace isolation is unavailable in this
   environment and is reported as such.
+- Approved Program ROE required headers are enforced by the policy engine.
 - Recon analysis now parses captured mock traffic deterministically and
   catalogs normalized endpoint templates while retaining original records.
 - WP-06 scope grammar: wildcard subdomains, exclusions, and CIDR implemented

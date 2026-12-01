@@ -215,6 +215,7 @@ class OperationIntent:
     session_id: str | None = None
     agent_role: str | None = None
     idempotency_key: str | None = None
+    request_headers: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

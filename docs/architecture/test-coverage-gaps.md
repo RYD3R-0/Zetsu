@@ -1,6 +1,6 @@
 # Test Coverage Gaps
 
-The matrix contains **263** audited decisions. **45** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
+The matrix contains **263** audited decisions. **44** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
 ## Requirements with no behavioral test evidence
 
@@ -9,7 +9,6 @@ The matrix contains **263** audited decisions. **45** have no behavioral test ev
 | D02 | L3 investigation autonomy | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | D06 | Black-box, authenticated, source-assisted, external intelligence sources | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | D08 | Parallel/dynamic specialist agents under central orchestrator | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
-| EA06 | Program-mandated Request Requirements | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | EE08 | Controlled Concurrency and Isolation | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA07 | DNS and IP Resolution | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
 | RA11 | Researcher Identity, Aliases, and Test-Account Mailbox Integration | NOT_IMPLEMENTED | No test reference in matrix; implementation may be absent or only structural |
@@ -82,7 +81,7 @@ The matrix contains **263** audited decisions. **45** have no behavioral test ev
 
 ## Test-suite properties actually demonstrated
 
-- Policy denial, wildcard/exclusion/CIDR scope semantics, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, scheduler limits/windows, and stop controls.
+- Policy denial, program-mandated headers, wildcard/exclusion/CIDR scope semantics, lifecycle gating, kill switch, approvals, capabilities, sessions, role capabilities, scheduler limits/windows, and stop controls.
 - Evidence hashing, AES-GCM encryption at rest, key permissions, path confinement, principal authorization, access audit, and tamper rejection.
 - Mock Recon, browser traffic/WebSocket/SSE capture, deterministic traffic parsing, endpoint-template normalization, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, feature review, drafts, learning, outcomes, task dependencies, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, independent-review provenance, and report-library reference research.
 - These are deterministic mock/local properties; they do not establish OS network isolation, live network behavior, external model reasoning, or full requirement compliance.

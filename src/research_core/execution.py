@@ -462,4 +462,5 @@ def _intent_record(intent: OperationIntent) -> dict[str, object]:
         "session_id": intent.session_id,
         "agent_role": intent.agent_role,
         "idempotency_key": intent.idempotency_key,
+        "request_headers": [list(item) for item in intent.request_headers],
     }

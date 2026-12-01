@@ -1005,6 +1005,55 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIn("Recent system events", text)
         self.assertNotIn("session_id", text.lower())
 
+    def test_program_mandated_headers_are_enforced(self) -> None:
+        from research_core.policy import PolicyEngine
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "header-program",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test",
+                        source_reference="deterministic fixture",
+                    )
+                ],
+            )
+            store.activate_engagement(
+                engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+            )
+            program = store.create_program(
+                engagement.engagement_id,
+                name="Header Fixture Program",
+                platform="local-fixture",
+                source_reference="deterministic fixture",
+                roe={"required_headers": {"X-Bug-Bounty": "local-researcher"}},
+            )
+            store.approve_program(str(program["program_id"]))
+            policy = PolicyEngine(store)
+            blocked = policy.evaluate(
+                OperationIntent(
+                    engagement.engagement_id,
+                    "GET",
+                    "https://app.example.test/api/accounts/1",
+                    OperationClass.READ_ONLY,
+                    "program header test",
+                )
+            )
+            self.assertEqual(blocked.outcome.value, "DENY")
+            self.assertIn("request headers", blocked.reason.lower())
+            allowed = policy.evaluate(
+                OperationIntent(
+                    engagement.engagement_id,
+                    "GET",
+                    "https://app.example.test/api/accounts/1",
+                    OperationClass.READ_ONLY,
+                    "program header test",
+                    request_headers=(("X-Bug-Bounty", "local-researcher"),),
+                )
+            )
+            self.assertEqual(allowed.outcome.value, "ALLOW")
+
     def test_traffic_analysis_normalizes_endpoint_templates(self) -> None:
         from research_core.entities import ReconDepth
 

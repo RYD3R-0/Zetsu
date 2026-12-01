@@ -164,6 +164,8 @@ A researcher can:
   verification and critic stages.
 - Parse captured mock traffic deterministically and catalog normalized endpoint
   templates without discarding the original records.
+- Deny operations that omit program-mandated request headers from an approved
+  Program ROE.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

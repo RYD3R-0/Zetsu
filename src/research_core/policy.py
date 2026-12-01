@@ -73,6 +73,32 @@ class PolicyEngine:
                     None,
                 )
 
+        program = self.store.get_program_for_engagement(intent.engagement_id)
+        if program is not None and program["state"] == "APPROVED":
+            import json
+
+            roe = json.loads(str(program["roe_json"]))
+            required = roe.get("required_headers", {})
+            required_names = (
+                {str(name).lower() for name in required}
+                if isinstance(required, dict)
+                else {str(name).lower() for name in required}
+                if isinstance(required, list)
+                else set()
+            )
+            provided = {name.lower() for name, _ in intent.request_headers}
+            missing = sorted(required_names - provided)
+            if missing:
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    "Program-mandated request headers are missing: "
+                    + ", ".join(missing),
+                    ScopeStatus.SCOPE_UNRESOLVED,
+                    TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                    engagement.policy_version,
+                    None,
+                )
+
         if intent.agent_role is not None:
             if not role_allows_method(intent.agent_role, intent.method):
                 return self._decision(
