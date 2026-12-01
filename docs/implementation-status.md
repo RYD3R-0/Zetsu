@@ -26,6 +26,10 @@ Last updated after the full mock-only implementation milestone.
 - Scheduler enforces total-queue and per-origin operation limits plus stop
   conditions.
 - Local checkpoint service records state metadata without permitting replay.
+- Feature Review reconstruction from Evidence and cross-feature relationship
+  hypotheses.
+- Recon depth profiles now affect mock feature coverage (Quick limits each
+  application to its first fixture feature).
 - Account/session context records bound to Engagement, role, tenant, and auth
   state; execution intents with a session ID are denied if the session is
   foreign or unauthenticated.
@@ -70,7 +74,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **58 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **61 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

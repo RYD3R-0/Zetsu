@@ -39,6 +39,7 @@ class MockOrchestrator:
         critic_engine: CriticEngine,
         learning: LearningSystem,
         report_writer: ReportWriter,
+        feature_reviewer: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -50,6 +51,7 @@ class MockOrchestrator:
         self.critic_engine = critic_engine
         self.learning = learning
         self.report_writer = report_writer
+        self.feature_reviewer = feature_reviewer
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
         engagement = self.store.get_engagement(engagement_id)
@@ -126,17 +128,30 @@ class MockOrchestrator:
                     impact=str(finding["impact"]),
                 )
                 self.store.set_report_lifecycle(str(report["report_id"]), "READY")
-                self.hunting_engine.record_feature_review(
-                    str(investigation["investigation_id"]),
-                    outcome="REQUIRES_FURTHER_INVESTIGATION",
-                    rationale="A simulated boundary difference was recorded; coverage remains open.",
-                )
+                review_outcome = "REQUIRES_FURTHER_INVESTIGATION"
+                review_rationale = "A simulated boundary difference was recorded; coverage remains open."
             else:
-                self.hunting_engine.record_feature_review(
-                    str(investigation["investigation_id"]),
-                    outcome="READY_TO_CLOSE",
-                    rationale="The deterministic mock coverage has no remaining justified next step.",
-                )
+                if self.feature_reviewer is not None:
+                    review = self.feature_reviewer.review(
+                        str(investigation["investigation_id"])
+                    )
+                    review_outcome = str(review["outcome"])
+                    review_rationale = str(review["rationale"])
+                else:
+                    review_outcome = "READY_TO_CLOSE"
+                    review_rationale = (
+                        "The deterministic mock coverage has no remaining justified next step."
+                    )
+            self.hunting_engine.record_feature_review(
+                str(investigation["investigation_id"]),
+                outcome=review_outcome,
+                rationale=review_rationale,
+            )
+
+        composite = self.hypothesis_engine.generate_composite_hypotheses(
+            engagement_id
+        )
+        hypotheses += len(composite)
 
         self.store.await_researcher(
             engagement_id,

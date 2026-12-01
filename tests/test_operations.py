@@ -317,6 +317,20 @@ class OperationsLayerTests(unittest.TestCase):
             len(self.store.list_checkpoints(self.engagement.engagement_id)), 1
         )
 
+    def test_cli_search_relationships_and_checkpoints_are_available(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        for argv in (
+            ["search", self.engagement.engagement_id, "account"],
+            ["relationships", self.engagement.engagement_id],
+            ["checkpoints", "create", self.engagement.engagement_id],
+            ["checkpoints", "list", self.engagement.engagement_id],
+        ):
+            output = StringIO()
+            with redirect_stdout(output):
+                exit_code = main(argv + ["--data-dir", str(self.root)])
+            self.assertEqual(exit_code, 0, argv)
+            json.loads(output.getvalue())
+
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()
         with redirect_stdout(output):

@@ -13,6 +13,7 @@ from research_core.domain import (
     ScopeRule,
 )
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
+from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.learning import LearningSystem
 from research_core.mock_targets import MockTargetRegistry
@@ -113,6 +114,38 @@ class MockPipelineTests(unittest.TestCase):
         self.assertTrue(
             any(event["accessor"] == "test-reviewer" for event in accesses)
         )
+
+    def test_feature_review_and_composite_hypotheses(self) -> None:
+        self.recon.run(self.engagement.engagement_id)
+        features = self.store.list_features(self.engagement.engagement_id)
+        investigations = []
+        for feature in features[:2]:
+            investigations.append(
+                self.hunting.start_feature_investigation(
+                    self.engagement.engagement_id,
+                    feature_id=feature["feature_id"],
+                    feature_model={"assumptions": ["mock assumption"]},
+                )
+            )
+        reviewer = FeatureReviewer(self.store, self.evidence)
+        review = reviewer.review(investigations[0]["investigation_id"])
+        self.assertEqual(review["outcome"], "READY_TO_CLOSE")
+        composite = self.hypotheses.generate_composite_hypotheses(
+            self.engagement.engagement_id
+        )
+        self.assertGreaterEqual(len(composite), 1)
+        self.assertTrue(
+            all(item["mode"] == "RELATIONSHIP" for item in composite)
+        )
+
+    def test_quick_recon_limits_feature_coverage(self) -> None:
+        from research_core.entities import ReconDepth
+
+        result = self.recon.run(
+            self.engagement.engagement_id, depth=ReconDepth.QUICK
+        )
+        self.assertEqual(result.features, 1)
+        self.assertEqual(result.depth, ReconDepth.QUICK)
 
     def test_hypothesis_and_test_plan_are_persisted_and_versioned(self) -> None:
         recon = self.recon.run(self.engagement.engagement_id)

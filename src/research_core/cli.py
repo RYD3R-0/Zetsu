@@ -180,6 +180,36 @@ def main(argv: list[str] | None = None) -> int:
     recovery_run.add_argument("engagement_id")
     _add_data_dir(recovery_run)
 
+    search_parser = subparsers.add_parser(
+        "search", help="search persisted local research objects"
+    )
+    search_parser.add_argument("engagement_id")
+    search_parser.add_argument("query")
+    _add_data_dir(search_parser)
+
+    relationships_parser = subparsers.add_parser(
+        "relationships", help="inspect the local relationship graph"
+    )
+    relationships_parser.add_argument("engagement_id")
+    relationships_parser.add_argument("--entity-id")
+    _add_data_dir(relationships_parser)
+
+    checkpoints_parser = subparsers.add_parser(
+        "checkpoints", help="create and inspect local checkpoints"
+    )
+    checkpoints_commands = checkpoints_parser.add_subparsers(
+        dest="checkpoints_action", required=True
+    )
+    checkpoints_create = checkpoints_commands.add_parser("create")
+    checkpoints_create.add_argument("engagement_id")
+    _add_data_dir(checkpoints_create)
+    checkpoints_list = checkpoints_commands.add_parser("list")
+    checkpoints_list.add_argument("engagement_id")
+    _add_data_dir(checkpoints_list)
+    checkpoints_inspect = checkpoints_commands.add_parser("inspect")
+    checkpoints_inspect.add_argument("checkpoint_id")
+    _add_data_dir(checkpoints_inspect)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -203,6 +233,12 @@ def main(argv: list[str] | None = None) -> int:
         return _run_reports_command(store, args)
     if args.command == "recovery":
         return _run_recovery_command(store, args)
+    if args.command == "search":
+        return _run_search_command(store, args)
+    if args.command == "relationships":
+        return _run_relationships_command(store, args)
+    if args.command == "checkpoints":
+        return _run_checkpoints_command(store, args)
     return 2
 
 
@@ -414,6 +450,50 @@ def _run_recovery_command(store: Store, args: argparse.Namespace) -> int:
     recovery = RecoveryService(store)
     report = recovery.recover_started_operations(args.engagement_id)
     _print_json({"scanned": report.scanned, "marked": list(report.marked)})
+    return 0
+
+
+def _run_search_command(store: Store, args: argparse.Namespace) -> int:
+    _print_json(store.search_research(args.engagement_id, args.query))
+    return 0
+
+
+def _run_relationships_command(store: Store, args: argparse.Namespace) -> int:
+    _print_json(
+        store.list_relationships(
+            args.engagement_id,
+            entity_id=args.entity_id,
+        )
+    )
+    return 0
+
+
+def _run_checkpoints_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.checkpoint import CheckpointService
+
+    service = CheckpointService(store)
+    if args.checkpoints_action == "create":
+        checkpoint = service.create(args.engagement_id)
+        _print_json(
+            {
+                "checkpoint_id": checkpoint.checkpoint_id,
+                "engagement_id": checkpoint.engagement_id,
+                "created_at": checkpoint.created_at,
+            }
+        )
+        return 0
+    if args.checkpoints_action == "list":
+        _print_json(
+            [
+                {
+                    "checkpoint_id": item["checkpoint_id"],
+                    "created_at": item["created_at"],
+                }
+                for item in store.list_checkpoints(args.engagement_id)
+            ]
+        )
+        return 0
+    _print_json(service.inspect(args.checkpoint_id))
     return 0
 
 

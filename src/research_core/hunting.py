@@ -133,6 +133,51 @@ class HypothesisEngine:
             existing.add(claim)
         return created
 
+    def generate_composite_hypotheses(
+        self,
+        engagement_id: str,
+    ) -> list[dict[str, object]]:
+        investigations = self.store.list_feature_investigations(engagement_id)
+        by_application: dict[str, list[dict[str, object]]] = {}
+        for investigation in investigations:
+            feature = self.store.get_feature(str(investigation["feature_id"]))
+            if feature is None:
+                continue
+            by_application.setdefault(str(feature["application_id"]), []).append(feature)
+        existing = {str(item["claim"]) for item in self.store.list_hypotheses(engagement_id)}
+        created: list[dict[str, object]] = []
+        for application_id, features in by_application.items():
+            for index, first in enumerate(features):
+                for second in features[index + 1 :]:
+                    claim = (
+                        f"Cross-feature access between {first['name']} and {second['name']} "
+                        "may cross an identity or resource boundary."
+                    )
+                    if claim in existing:
+                        continue
+                    investigation = next(
+                        item
+                        for item in investigations
+                        if item["feature_id"] == first["feature_id"]
+                    )
+                    created.append(
+                        self.store.create_hypothesis(
+                            engagement_id,
+                            investigation_id=str(investigation["investigation_id"]),
+                            title=f"Cross-feature relationship: {first['name']} / {second['name']}",
+                            claim=claim,
+                            mode=HypothesisGenerationMode.RELATIONSHIP.value,
+                            confidence="LOW",
+                            evidence_ids=[
+                                str(first["evidence_id"]),
+                                str(second["evidence_id"]),
+                            ],
+                            rationale="Relationship-driven composite candidate from the connected mock Application Map.",
+                        )
+                    )
+                    existing.add(claim)
+        return created
+
     def create_test_plan(self, engagement_id: str, hypothesis_id: str) -> dict[str, object]:
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None or hypothesis["engagement_id"] != engagement_id:

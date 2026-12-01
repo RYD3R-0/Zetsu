@@ -116,6 +116,8 @@ class ReconEngine:
                 confidence="HIGH",
             )
             for feature in application.features:
+                if depth is ReconDepth.QUICK and feature is not application.features[0]:
+                    continue
                 feature_evidence, _ = self._save_fixture(
                     engagement_id,
                     application.origin,

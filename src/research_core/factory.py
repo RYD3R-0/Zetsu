@@ -6,6 +6,7 @@ from pathlib import Path
 from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.dashboard import DashboardService
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
+from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.learning import LearningSystem, ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
@@ -35,6 +36,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     learning = LearningSystem(store)
     reporting = ReportWriter(store)
     recon = ReconEngine(store, evidence_store, MockTargetRegistry())
+    feature_reviewer = FeatureReviewer(store, evidence_store)
     orchestrator = MockOrchestrator(
         store,
         evidence_store,
@@ -46,6 +48,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         critic,
         learning,
         reporting,
+        feature_reviewer,
     )
     return {
         "store": store,
