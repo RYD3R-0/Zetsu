@@ -54,6 +54,8 @@ Last updated after the full mock-only implementation milestone.
 - Dependency-aware Agent task queuing with readiness/completion/blocking.
 - Knowledge version history, rollback, and unresolved contradiction records.
 - Report Outcome Intelligence pattern analysis across local triage outcomes.
+- Ordered composite-chain verification requires Evidence for every chain step
+  and records both the chain and a verification outcome.
 - Recon depth profiles now affect mock feature coverage (Quick limits each
   application to its first fixture feature).
 - Account/session context records bound to Engagement, role, tenant, and auth
@@ -100,7 +102,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **73 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **74 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.

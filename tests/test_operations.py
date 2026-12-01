@@ -33,6 +33,7 @@ from research_core.investigation_loop import InvestigationLoopAdvisor
 from research_core.recon import ReconEngine
 from research_core.recovery import RecoveryService
 from research_core.sensitive_data import SensitiveDataAnalyzer
+from research_core.verification import ChainVerificationService
 from research_core.scheduler import ExecutionScheduler, ScheduledOperation
 from research_core.store import EvidenceStore, Store
 
@@ -573,6 +574,23 @@ class OperationsLayerTests(unittest.TestCase):
         ids = [item["knowledge_id"] for item in results]
         self.assertIn(target["knowledge_id"], ids)
         self.assertFalse(any(item["provenance"] == "test:engagement-b" for item in results))
+
+    def test_chain_verification_requires_evidence_for_each_step(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        verification = self.store.list_verifications(finding["finding_id"])[0]
+        evidence_ids = json.loads(verification["evidence_ids_json"])
+        service = ChainVerificationService(self.store, self.system["evidence"])
+        chain = service.verify(
+            finding["finding_id"],
+            steps=[
+                {"step": "baseline", "evidence_ids": [evidence_ids[0]]},
+                {"step": "alternate", "evidence_ids": [evidence_ids[1]]},
+            ],
+            rationale="Ordered mock chain verified against both Evidence records.",
+        )
+        self.assertEqual(chain["outcome"], "VERIFIED")
+        self.assertEqual(len(self.store.list_verification_chains(finding["finding_id"])), 1)
 
     def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
         output = StringIO()

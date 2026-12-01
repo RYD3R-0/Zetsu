@@ -316,4 +316,14 @@ CREATE TABLE IF NOT EXISTS knowledge_contradictions (
     status TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS verification_chains (
+    chain_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    steps_json TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """

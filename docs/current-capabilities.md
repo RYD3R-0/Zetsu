@@ -119,6 +119,7 @@ A researcher can:
 A researcher can:
 
 - Record independent local verification outcomes from Evidence-backed checks.
+- Verify ordered composite chains against Evidence for every step.
 - Record Critic objections, including material objections that block drafting.
 - Inspect a report-readiness checklist.
 - Generate a complete draft report only when the finding is qualified,
@@ -412,7 +413,7 @@ register here. A row never implies more than its evidence supports.
 | VE02 | Reproducibility | PARTIALLY_IMPLEMENTED | Mock baseline/alternate comparison |
 | VE03 | Impact validation | PARTIALLY_IMPLEMENTED | Caller/evidence criteria; no independent model |
 | VE04 | Alternatives | PARTIALLY_IMPLEMENTED | Explicit flag/rationale |
-| VE05 | Chain verification | DESIGNED_NOT_IMPLEMENTED | No chain verifier |
+| VE05 | Chain verification | PARTIALLY_IMPLEMENTED | `verification.py` ChainVerificationService; ordered Evidence checks | No independent model review of chain semantics |
 | VE06 | Outcome classification | PARTIALLY_IMPLEMENTED | Persisted outcomes |
 | CE01–CE04 | Critic authority/records | PARTIALLY_IMPLEMENTED | Persisted review; no independent Agent |
 | OR01–OR07 | Main Orchestrator | PARTIALLY_IMPLEMENTED | Serial mock orchestration; task dependencies/readiness | No full event bus/concurrency |

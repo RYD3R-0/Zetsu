@@ -2064,3 +2064,67 @@ class ResearchStoreMixin:
                 (engagement_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    # Verification chains -----------------------------------------------------
+    def create_verification_chain(
+        self,
+        finding_id: str,
+        *,
+        steps: list[dict[str, Any]],
+        outcome: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        chain_id = _id()
+        with self._connect(immediate=True) as connection:
+            finding = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None:
+                raise KeyError("Finding does not exist")
+            connection.execute(
+                """
+                INSERT INTO verification_chains
+                    (chain_id, engagement_id, finding_id, steps_json,
+                     outcome, rationale, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    chain_id,
+                    finding["engagement_id"],
+                    finding_id,
+                    _dump(steps),
+                    outcome,
+                    rationale,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                finding["engagement_id"],
+                "VERIFICATION_CHAIN_RECORDED",
+                {
+                    "chain_id": chain_id,
+                    "finding_id": finding_id,
+                    "outcome": outcome,
+                    "step_count": len(steps),
+                },
+            )
+        return self.get_verification_chain(chain_id)  # type: ignore[return-value]
+
+    def get_verification_chain(self, chain_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM verification_chains WHERE chain_id = ?",
+                (chain_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_verification_chains(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM verification_chains WHERE finding_id = ? "
+                "ORDER BY created_at",
+                (finding_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]

@@ -64,6 +64,64 @@ class VerificationEngine:
         return verification
 
 
+class ChainVerificationService:
+    """Verifies an ordered composite chain against Evidence for each step."""
+
+    def __init__(self, store: Store, evidence_store: EvidenceStore):
+        self.store = store
+        self.evidence_store = evidence_store
+
+    def verify(
+        self,
+        finding_id: str,
+        *,
+        steps: list[dict[str, object]],
+        rationale: str,
+    ) -> dict[str, object]:
+        finding = self.store.get_finding(finding_id)
+        if finding is None:
+            raise KeyError("Finding does not exist")
+        if not steps:
+            raise ValueError("A verification chain requires at least one step")
+        all_evidence: list[str] = []
+        valid = True
+        for step in steps:
+            evidence_ids = step.get("evidence_ids", [])
+            if not isinstance(evidence_ids, list) or not evidence_ids:
+                valid = False
+                continue
+            for evidence_id in evidence_ids:
+                record = self.store.get_evidence(str(evidence_id))
+                if record is None or record["engagement_id"] != finding["engagement_id"]:
+                    valid = False
+                    continue
+                try:
+                    self.evidence_store.read_verified(
+                        str(evidence_id),
+                        accessor="chain-verifier",
+                        purpose="chain-verification",
+                    )
+                except (KeyError, ValueError):
+                    valid = False
+                all_evidence.append(str(evidence_id))
+        outcome = "VERIFIED" if valid else "INVALID_VERIFICATION"
+        chain = self.store.create_verification_chain(
+            finding_id,
+            steps=steps,
+            outcome=outcome,
+            rationale=rationale,
+        )
+        self.store.create_verification(
+            finding_id,
+            outcome=outcome,
+            rationale=rationale,
+            evidence_ids=sorted(set(all_evidence)),
+        )
+        if outcome == "VERIFIED":
+            self.store.set_finding_qualification(finding_id, "CONFIRMED")
+        return chain
+
+
 class CriticEngine:
     def __init__(self, store: Store):
         self.store = store
