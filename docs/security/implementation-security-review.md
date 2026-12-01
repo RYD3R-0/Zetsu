@@ -6,6 +6,11 @@ This is a code-level review of the current foundation only. Application code
 was not changed. The review covered `src/research_core/`, `tests/`, SQLite
 schema/persistence, and the CLI.
 
+The original findings and line references describe the implementation at commit
+`bc3949c` (`Initialize reviewed mock-only foundation`). The
+“Hardening follow-up” below records later local changes; consult current source
+and current tests for their updated line numbers and behavior.
+
 Validation performed:
 
 - `./scripts/test.sh`: 18 tests passed.
@@ -21,6 +26,10 @@ Engine → `MockRuntime`, and that runtime performs no network activity. However
 the gateway is not a structural boundary, policy decisions are not atomic with
 dispatch, several ambiguous URLs receive `ALLOW`, and execution evidence can
 fail to persist after a runtime has already run.
+
+Those statements describe the reviewed snapshot at commit `bc3949c`. The
+follow-up at the end of this file records subsequent local mitigations; it
+does not withdraw the remaining live-runtime blockers.
 
 No finding is classified CRITICAL because there is no live external runtime.
 Several findings are **HIGH pre-live blockers**: their demonstrated current
@@ -39,7 +48,7 @@ or evidence guarantees if a network-capable runtime were added as-is.
 | SR-05 | MEDIUM | Evidence storage accepts path-traversing engagement IDs | Direct `EvidenceStore.save` wrote an artifact outside its root before the DB rejected it |
 | SR-06 | MEDIUM | More than one Engagement can be active | Both independently scoped Engagements can be activated and receive `ALLOW` |
 | SR-07 | MEDIUM | Execution records can link Evidence from another Engagement | SQLite accepts a mismatched engagement/evidence association |
-| SR-08 | MEDIUM | Query-string secrets are copied into audit/state records | A synthetic `token` query value appeared in SQLite audit JSON |
+| SR-08 | MEDIUM | Query-string secrets were copied into audit/state records | Reproduced in the initial review; ordinary metadata is now minimized |
 | SR-09 | MEDIUM | Existing local database/directory permissions are not hardened | A pre-existing database with mode `0644` remains `0644`; existing directories are not corrected |
 | SR-10 | MEDIUM | SQLite “immutability” is logical, not tamper-evident | A DB writer can drop triggers and rewrite evidence hashes or lifecycle state |
 | SR-14 | MEDIUM | Policy decision is not bound to a versioned scope snapshot | Direct scope-rule change alters current evaluation without changing policy version |
@@ -877,6 +886,34 @@ These are blockers, not authorization to add a live runtime:
   context isolation, dashboard, Recon/Hunting, verification, critic, learning,
   and reporting.
 
-These design items remain open in the cumulative architecture. No code-level
-fix or architecture change was applied as part of this review; major changes
-are left for researcher review.
+These design items remain open in the cumulative architecture. At the time of
+the initial review, no code-level fix had been applied; the following section
+records the subsequent researcher-approved mock-only hardening work.
+
+## Hardening follow-up — 2026-12-01
+
+The local foundation was subsequently hardened for six findings. This section
+does not replace the original review or claim the remaining findings are fixed.
+
+| Finding | Follow-up | Evidence |
+|---|---|---|
+| SR-03 URL canonicalization | Reject multiple trailing dots, explicit empty ports, empty query/fragment delimiters, raw whitespace/control characters, malformed percent escapes, nested path percent encodings, encoded path separators, and dot segments. One trailing DNS root dot remains normalized. | `test_ambiguous_urls_fail_closed`, `test_one_trailing_dot_is_normalized_but_double_dot_is_rejected`, and `test_scope_matching_is_exact_origin_and_path_segment_bounded` |
+| SR-05 Evidence path escape | Require canonical UUID and existing Engagement; reject symlinked Engagement directories and resolved paths outside the Evidence root. | `test_evidence_store_rejects_path_traversal_and_unknown_engagement`, `test_evidence_store_rejects_symlinked_engagement_directory` |
+| SR-06 multiple active Engagements | Serialize activation/resumption to `ACTIVE` with `BEGIN IMMEDIATE`, reject a second active Engagement, and fail policy closed if persisted state contains more than one. | `test_only_one_engagement_can_be_active`, `test_concurrent_activation_attempts_leave_exactly_one_active`, `test_resume_rejected_when_another_engagement_is_active`, `test_policy_denies_if_persisted_state_has_multiple_active_engagements` |
+| SR-07 cross-Engagement Evidence relation | `Store.record_execution()` verifies Evidence ownership in the same SQLite transaction and rejects mismatches. | `test_execution_evidence_must_belong_to_same_engagement` |
+| SR-09 permissive existing paths | On POSIX, Store/Evidence initialization fails closed on group/other-accessible pre-existing DB/directories; it does not silently chmod them. | `test_new_local_database_and_evidence_paths_are_owner_only`, `test_store_rejects_preexisting_permissive_database`, `test_store_rejects_preexisting_permissive_database_directory`, `test_evidence_store_rejects_preexisting_permissive_directories` |
+| SR-08 query value disclosure | Policy audit and execution rows now retain origin-only redacted URL metadata and omit free-form purpose; raw full URL remains in local Raw Evidence. | `test_persisted_metadata_redacts_url_path_and_query_but_raw_evidence_keeps_them`, `test_cli_operation_history_is_read_only_and_omits_raw_url` |
+| SR-04 post-runtime persistence gap | Persist immutable operation intent and PREPARED/STARTED events before runtime entry; append final/EVIDENCE_CAPTURE_FAILED states. Policy audit events carry operation IDs. Additive v2 migration preserves legacy rows, seeds baseline events, and fails closed on missing v2 history. | `test_write_ahead_state_is_persisted_before_runtime_entry`, `test_evidence_persistence_failure_leaves_durable_operation_state`, `test_execution_operation_intent_and_history_are_append_only`, `test_stale_operation_transition_is_rejected`, `test_legacy_execution_records_migrate_to_append_only_event_log`, `test_v2_operation_row_missing_lifecycle_history_fails_closed` |
+
+Latest validation after these changes: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`
+reported **39 tests passed**. All new tests use temporary local fixtures and
+the mock runtime; no live network calls were made.
+
+These are application/Store API controls, not protection against a local writer
+who directly edits SQLite. There is still no composite database constraint for
+Evidence ownership. SR-01, SR-02, residual SR-04, and SR-08–SR-14 (except the
+listed partial mitigations), live-runtime isolation, approvals, and in-flight
+cancellation remain unaddressed. For SR-04, state-store failure after runtime entry can still
+leave the durable latest state at `STARTED`; recovery/reconciliation is not
+implemented. The approved URL/scope grammar, policy snapshots, and transport
+differential behavior remain open.

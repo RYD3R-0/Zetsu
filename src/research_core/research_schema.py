@@ -1,0 +1,228 @@
+"""Additive schema for the complete mock-only research workflow."""
+
+RESEARCH_SCHEMA = """
+CREATE TABLE IF NOT EXISTS schema_metadata (
+    component TEXT PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS programs (
+    program_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL UNIQUE REFERENCES engagements(engagement_id),
+    name TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    state TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    roe_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS assets (
+    asset_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    origin TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    scope_status TEXT NOT NULL,
+    eligibility TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    UNIQUE(engagement_id, origin)
+);
+
+CREATE TABLE IF NOT EXISTS applications (
+    application_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+    name TEXT NOT NULL,
+    technology TEXT NOT NULL,
+    evidence_id TEXT REFERENCES evidence(evidence_id),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS features (
+    feature_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    application_id TEXT NOT NULL REFERENCES applications(application_id),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    evidence_id TEXT REFERENCES evidence(evidence_id),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS feature_investigations (
+    investigation_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    feature_id TEXT NOT NULL UNIQUE REFERENCES features(feature_id),
+    state TEXT NOT NULL,
+    feature_model_json TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    review_outcome TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hypotheses (
+    hypothesis_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    feature_id TEXT NOT NULL REFERENCES features(feature_id),
+    investigation_id TEXT NOT NULL REFERENCES feature_investigations(investigation_id),
+    title TEXT NOT NULL,
+    claim TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    lifecycle TEXT NOT NULL,
+    conclusion TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    confidence TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hypothesis_versions (
+    hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    version INTEGER NOT NULL,
+    claim TEXT NOT NULL,
+    lifecycle TEXT NOT NULL,
+    conclusion TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY (hypothesis_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS test_plans (
+    test_plan_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    objective TEXT NOT NULL,
+    baseline TEXT NOT NULL,
+    variations_json TEXT NOT NULL,
+    success_criteria TEXT NOT NULL,
+    failure_criteria TEXT NOT NULL,
+    evidence_requirements TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS test_attempts (
+    test_attempt_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    test_plan_id TEXT NOT NULL REFERENCES test_plans(test_plan_id),
+    hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    result TEXT,
+    account_context TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+    approval_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    operation_id TEXT,
+    operation_fingerprint TEXT NOT NULL,
+    policy_version INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    request_json TEXT NOT NULL,
+    requested_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    decided_at TEXT,
+    consumed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS leads (
+    lead_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    title TEXT NOT NULL,
+    fact TEXT NOT NULL,
+    category TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL,
+    future_use TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS findings (
+    finding_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    hypothesis_id TEXT REFERENCES hypotheses(hypothesis_id),
+    test_attempt_id TEXT REFERENCES test_attempts(test_attempt_id),
+    title TEXT NOT NULL,
+    vulnerability_class TEXT NOT NULL,
+    impact TEXT NOT NULL,
+    qualification TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS verifications (
+    verification_id TEXT PRIMARY KEY,
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    outcome TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS critic_reviews (
+    critic_review_id TEXT PRIMARY KEY,
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    outcome TEXT NOT NULL,
+    objection TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+    report_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    lifecycle TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body_markdown TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS report_outcomes (
+    outcome_id TEXT PRIMARY KEY,
+    report_id TEXT NOT NULL REFERENCES reports(report_id),
+    status TEXT NOT NULL,
+    triager_message TEXT NOT NULL,
+    analysis TEXT NOT NULL,
+    recorded_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_items (
+    knowledge_id TEXT PRIMARY KEY,
+    engagement_id TEXT REFERENCES engagements(engagement_id),
+    layer TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    applicability TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_tasks (
+    task_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    role TEXT NOT NULL,
+    task_type TEXT NOT NULL,
+    state TEXT NOT NULL,
+    input_json TEXT NOT NULL,
+    output_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recon_runs (
+    recon_run_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    depth TEXT NOT NULL,
+    state TEXT NOT NULL,
+    coverage_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    completed_at TEXT
+);
+"""

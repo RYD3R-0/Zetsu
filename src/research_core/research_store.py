@@ -1,0 +1,1490 @@
+"""Persistence methods for the complete mock-only research workflow.
+
+The mixin deliberately depends only on the connection/event primitives supplied
+by :class:`research_core.store.Store`. It contains no network code.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _dump(value: Any) -> str:
+    return json.dumps(value, sort_keys=True)
+
+
+def _id() -> str:
+    return str(uuid.uuid4())
+
+
+class ResearchStoreMixin:
+    """CRUD, state transitions, and audit for research entities."""
+
+    # Programs -----------------------------------------------------------------
+    def create_program(
+        self,
+        engagement_id: str,
+        *,
+        name: str,
+        platform: str,
+        source_reference: str,
+        roe: dict[str, Any],
+    ) -> dict[str, Any]:
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Program Engagement does not exist")
+        if not name.strip() or not source_reference.strip():
+            raise ValueError("Program name and provenance are required")
+        program_id = _id()
+        now = _now()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO programs
+                    (program_id, engagement_id, name, platform, state,
+                     source_reference, roe_json, created_at)
+                VALUES (?, ?, ?, ?, 'REVIEW', ?, ?, ?)
+                """,
+                (
+                    program_id,
+                    engagement_id,
+                    name.strip(),
+                    platform.strip(),
+                    source_reference.strip(),
+                    _dump(roe),
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "PROGRAM_ONBOARDED",
+                {
+                    "program_id": program_id,
+                    "platform": platform.strip(),
+                    "source_reference": source_reference.strip(),
+                    "state": "REVIEW",
+                },
+            )
+        return self.get_program(program_id)  # type: ignore[return-value]
+
+    def get_program(self, program_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM programs WHERE program_id = ?", (program_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def get_program_for_engagement(self, engagement_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM programs WHERE engagement_id = ?", (engagement_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def approve_program(self, program_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT engagement_id, state FROM programs WHERE program_id = ?",
+                (program_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Program does not exist")
+            if row["state"] != "REVIEW":
+                raise ValueError("Only a program in REVIEW can be approved")
+            connection.execute(
+                "UPDATE programs SET state = 'APPROVED' WHERE program_id = ?",
+                (program_id,),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "PROGRAM_APPROVED",
+                {"program_id": program_id, "from": "REVIEW", "to": "APPROVED"},
+            )
+        return self.get_program(program_id)  # type: ignore[return-value]
+
+    # Assets and Application Map ----------------------------------------------
+    def add_asset(
+        self,
+        engagement_id: str,
+        *,
+        origin: str,
+        kind: str,
+        scope_status: str,
+        eligibility: str,
+        source_reference: str,
+    ) -> dict[str, Any]:
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Asset Engagement does not exist")
+        asset_id = _id()
+        now = _now()
+        with self._connect() as connection:
+            existing = connection.execute(
+                "SELECT * FROM assets WHERE engagement_id = ? AND origin = ?",
+                (engagement_id, origin),
+            ).fetchone()
+            if existing is not None:
+                return dict(existing)
+            connection.execute(
+                """
+                INSERT INTO assets
+                    (asset_id, engagement_id, origin, kind, scope_status,
+                     eligibility, source_reference, first_seen_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    asset_id,
+                    engagement_id,
+                    origin,
+                    kind,
+                    scope_status,
+                    eligibility,
+                    source_reference,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "ASSET_REGISTERED",
+                {
+                    "asset_id": asset_id,
+                    "origin": origin,
+                    "kind": kind,
+                    "scope_status": scope_status,
+                    "eligibility": eligibility,
+                    "source_reference": source_reference,
+                },
+            )
+        return self.get_asset(asset_id)  # type: ignore[return-value]
+
+    def get_asset(self, asset_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM assets WHERE asset_id = ?", (asset_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_assets(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM assets WHERE engagement_id = ? ORDER BY first_seen_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_application(
+        self,
+        engagement_id: str,
+        *,
+        asset_id: str,
+        name: str,
+        technology: str,
+        evidence_id: str,
+    ) -> dict[str, Any]:
+        application_id = _id()
+        with self._connect(immediate=True) as connection:
+            asset = connection.execute(
+                "SELECT engagement_id FROM assets WHERE asset_id = ?", (asset_id,)
+            ).fetchone()
+            if asset is None or asset["engagement_id"] != engagement_id:
+                raise ValueError("Application asset must belong to the Engagement")
+            evidence = connection.execute(
+                "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                (evidence_id,),
+            ).fetchone()
+            if evidence is None or evidence["engagement_id"] != engagement_id:
+                raise ValueError("Application Evidence must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO applications
+                    (application_id, engagement_id, asset_id, name, technology,
+                     evidence_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    application_id,
+                    engagement_id,
+                    asset_id,
+                    name,
+                    technology,
+                    evidence_id,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "APPLICATION_MAPPED",
+                {
+                    "application_id": application_id,
+                    "asset_id": asset_id,
+                    "name": name,
+                    "technology": technology,
+                    "evidence_id": evidence_id,
+                },
+            )
+        return self.get_application(application_id)  # type: ignore[return-value]
+
+    def get_application(self, application_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM applications WHERE application_id = ?",
+                (application_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_applications(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM applications WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_feature(
+        self,
+        engagement_id: str,
+        *,
+        application_id: str,
+        name: str,
+        description: str,
+        evidence_id: str,
+    ) -> dict[str, Any]:
+        feature_id = _id()
+        with self._connect(immediate=True) as connection:
+            application = connection.execute(
+                "SELECT engagement_id FROM applications WHERE application_id = ?",
+                (application_id,),
+            ).fetchone()
+            if application is None or application["engagement_id"] != engagement_id:
+                raise ValueError("Feature application must belong to the Engagement")
+            evidence = connection.execute(
+                "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                (evidence_id,),
+            ).fetchone()
+            if evidence is None or evidence["engagement_id"] != engagement_id:
+                raise ValueError("Feature Evidence must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO features
+                    (feature_id, engagement_id, application_id, name,
+                     description, evidence_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    feature_id,
+                    engagement_id,
+                    application_id,
+                    name,
+                    description,
+                    evidence_id,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "FEATURE_DISCOVERED",
+                {
+                    "feature_id": feature_id,
+                    "application_id": application_id,
+                    "name": name,
+                    "evidence_id": evidence_id,
+                },
+            )
+        return self.get_feature(feature_id)  # type: ignore[return-value]
+
+    def get_feature(self, feature_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM features WHERE feature_id = ?", (feature_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_features(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM features WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    # Feature Investigations and Hypotheses -----------------------------------
+    def create_feature_investigation(
+        self,
+        engagement_id: str,
+        *,
+        feature_id: str,
+        feature_model: dict[str, Any],
+    ) -> dict[str, Any]:
+        investigation_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            feature = connection.execute(
+                "SELECT engagement_id FROM features WHERE feature_id = ?",
+                (feature_id,),
+            ).fetchone()
+            if feature is None or feature["engagement_id"] != engagement_id:
+                raise ValueError("Investigation feature must belong to the Engagement")
+            existing = connection.execute(
+                "SELECT investigation_id FROM feature_investigations WHERE feature_id = ?",
+                (feature_id,),
+            ).fetchone()
+            if existing is not None:
+                raise ValueError("Feature already has an investigation")
+            connection.execute(
+                """
+                INSERT INTO feature_investigations
+                    (investigation_id, engagement_id, feature_id, state,
+                     feature_model_json, version, created_at, updated_at)
+                VALUES (?, ?, ?, 'UNDERSTOOD', ?, 1, ?, ?)
+                """,
+                (
+                    investigation_id,
+                    engagement_id,
+                    feature_id,
+                    _dump(feature_model),
+                    now,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "FEATURE_INVESTIGATION_OPENED",
+                {
+                    "investigation_id": investigation_id,
+                    "feature_id": feature_id,
+                    "version": 1,
+                },
+            )
+        return self.get_feature_investigation(investigation_id)  # type: ignore[return-value]
+
+    def get_feature_investigation(self, investigation_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM feature_investigations WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_feature_investigations(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM feature_investigations WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_feature_review_outcome(
+        self,
+        investigation_id: str,
+        *,
+        outcome: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM feature_investigations "
+                "WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Feature investigation does not exist")
+            connection.execute(
+                """
+                UPDATE feature_investigations
+                SET state = ?, review_outcome = ?, updated_at = ?
+                WHERE investigation_id = ?
+                """,
+                (
+                    "READY_TO_CLOSE" if outcome == "READY_TO_CLOSE" else "INVESTIGATING",
+                    outcome,
+                    _now(),
+                    investigation_id,
+                ),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "FEATURE_REVIEW_RECORDED",
+                {
+                    "investigation_id": investigation_id,
+                    "outcome": outcome,
+                    "rationale": rationale,
+                },
+            )
+        return self.get_feature_investigation(investigation_id)  # type: ignore[return-value]
+
+    def create_hypothesis(
+        self,
+        engagement_id: str,
+        *,
+        investigation_id: str,
+        title: str,
+        claim: str,
+        mode: str,
+        confidence: str,
+        evidence_ids: list[str],
+        rationale: str,
+    ) -> dict[str, Any]:
+        hypothesis_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            investigation = connection.execute(
+                "SELECT engagement_id, feature_id FROM feature_investigations "
+                "WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            if investigation is None or investigation["engagement_id"] != engagement_id:
+                raise ValueError("Hypothesis investigation must belong to the Engagement")
+            for evidence_id in evidence_ids:
+                evidence = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if evidence is None or evidence["engagement_id"] != engagement_id:
+                    raise ValueError("Hypothesis Evidence must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO hypotheses
+                    (hypothesis_id, engagement_id, feature_id, investigation_id,
+                     title, claim, mode, lifecycle, conclusion, version,
+                     confidence, evidence_ids_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'READY_FOR_TESTING',
+                        'UNRESOLVED', 1, ?, ?, ?, ?)
+                """,
+                (
+                    hypothesis_id,
+                    engagement_id,
+                    investigation["feature_id"],
+                    investigation_id,
+                    title,
+                    claim,
+                    mode,
+                    confidence,
+                    _dump(evidence_ids),
+                    now,
+                    now,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO hypothesis_versions
+                    (hypothesis_id, version, claim, lifecycle, conclusion,
+                     evidence_ids_json, rationale, recorded_at)
+                VALUES (?, 1, ?, 'READY_FOR_TESTING', 'UNRESOLVED', ?, ?, ?)
+                """,
+                (hypothesis_id, claim, _dump(evidence_ids), rationale, now),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "HYPOTHESIS_CREATED",
+                {
+                    "hypothesis_id": hypothesis_id,
+                    "investigation_id": investigation_id,
+                    "mode": mode,
+                    "version": 1,
+                },
+            )
+        return self.get_hypothesis(hypothesis_id)  # type: ignore[return-value]
+
+    def get_hypothesis(self, hypothesis_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_hypotheses(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM hypotheses WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_hypothesis(
+        self,
+        hypothesis_id: str,
+        *,
+        lifecycle: str | None = None,
+        conclusion: str | None = None,
+        confidence: str | None = None,
+        claim: str | None = None,
+        evidence_ids: list[str] | None = None,
+        rationale: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Hypothesis does not exist")
+            new_lifecycle = lifecycle or row["lifecycle"]
+            new_conclusion = conclusion or row["conclusion"]
+            new_confidence = confidence or row["confidence"]
+            new_claim = claim or row["claim"]
+            new_evidence = _dump(evidence_ids) if evidence_ids is not None else row["evidence_ids_json"]
+            version = int(row["version"]) + 1
+            connection.execute(
+                """
+                UPDATE hypotheses
+                SET lifecycle = ?, conclusion = ?, confidence = ?, claim = ?,
+                    evidence_ids_json = ?, version = ?, updated_at = ?
+                WHERE hypothesis_id = ?
+                """,
+                (
+                    new_lifecycle,
+                    new_conclusion,
+                    new_confidence,
+                    new_claim,
+                    new_evidence,
+                    version,
+                    _now(),
+                    hypothesis_id,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO hypothesis_versions
+                    (hypothesis_id, version, claim, lifecycle, conclusion,
+                     evidence_ids_json, rationale, recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    hypothesis_id,
+                    version,
+                    new_claim,
+                    new_lifecycle,
+                    new_conclusion,
+                    new_evidence,
+                    rationale,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "HYPOTHESIS_UPDATED",
+                {
+                    "hypothesis_id": hypothesis_id,
+                    "version": version,
+                    "lifecycle": new_lifecycle,
+                    "conclusion": new_conclusion,
+                    "rationale": rationale,
+                },
+            )
+        return self.get_hypothesis(hypothesis_id)  # type: ignore[return-value]
+
+    def list_hypothesis_versions(self, hypothesis_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM hypothesis_versions
+                WHERE hypothesis_id = ? ORDER BY version
+                """,
+                (hypothesis_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    # Test Plans and Attempts --------------------------------------------------
+    def create_test_plan(
+        self,
+        engagement_id: str,
+        *,
+        hypothesis_id: str,
+        objective: str,
+        baseline: str,
+        variations: list[str],
+        success_criteria: str,
+        failure_criteria: str,
+        evidence_requirements: str,
+    ) -> dict[str, Any]:
+        test_plan_id = _id()
+        with self._connect(immediate=True) as connection:
+            hypothesis = connection.execute(
+                "SELECT engagement_id, lifecycle FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+                raise ValueError("Test plan hypothesis must belong to the Engagement")
+            if hypothesis["lifecycle"] not in {"READY_FOR_TESTING", "ACTIVE", "DEFERRED"}:
+                raise ValueError("Hypothesis lifecycle is not eligible for testing")
+            connection.execute(
+                """
+                INSERT INTO test_plans
+                    (test_plan_id, engagement_id, hypothesis_id, objective,
+                     baseline, variations_json, success_criteria, failure_criteria,
+                     evidence_requirements, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    test_plan_id,
+                    engagement_id,
+                    hypothesis_id,
+                    objective,
+                    baseline,
+                    _dump(variations),
+                    success_criteria,
+                    failure_criteria,
+                    evidence_requirements,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "TEST_PLAN_CREATED",
+                {"test_plan_id": test_plan_id, "hypothesis_id": hypothesis_id},
+            )
+        return self.get_test_plan(test_plan_id)  # type: ignore[return-value]
+
+    def get_test_plan(self, test_plan_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM test_plans WHERE test_plan_id = ?", (test_plan_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_test_plans(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM test_plans WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_test_attempt(
+        self,
+        engagement_id: str,
+        *,
+        test_plan_id: str,
+        hypothesis_id: str,
+        account_context: str,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        test_attempt_id = _id()
+        with self._connect(immediate=True) as connection:
+            plan = connection.execute(
+                "SELECT engagement_id, hypothesis_id FROM test_plans "
+                "WHERE test_plan_id = ?",
+                (test_plan_id,),
+            ).fetchone()
+            hypothesis = connection.execute(
+                "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if plan is None or plan["engagement_id"] != engagement_id:
+                raise ValueError("Test attempt plan must belong to the Engagement")
+            if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+                raise ValueError("Test attempt hypothesis must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO test_attempts
+                    (test_attempt_id, engagement_id, test_plan_id, hypothesis_id,
+                     result, account_context, notes, created_at)
+                VALUES (?, ?, ?, ?, NULL, ?, ?, ?)
+                """,
+                (
+                    test_attempt_id,
+                    engagement_id,
+                    test_plan_id,
+                    hypothesis_id,
+                    account_context,
+                    notes,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "TEST_ATTEMPT_OPENED",
+                {
+                    "test_attempt_id": test_attempt_id,
+                    "test_plan_id": test_plan_id,
+                    "hypothesis_id": hypothesis_id,
+                },
+            )
+        return self.get_test_attempt(test_attempt_id)  # type: ignore[return-value]
+
+    def get_test_attempt(self, test_attempt_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM test_attempts WHERE test_attempt_id = ?",
+                (test_attempt_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_test_attempts(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM test_attempts WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def complete_test_attempt(self, test_attempt_id: str, result: str) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id, hypothesis_id, result FROM test_attempts "
+                "WHERE test_attempt_id = ?",
+                (test_attempt_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Test attempt does not exist")
+            if row["result"] is not None:
+                raise ValueError("Test attempt is already complete")
+            connection.execute(
+                "UPDATE test_attempts SET result = ? WHERE test_attempt_id = ?",
+                (result, test_attempt_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "TEST_ATTEMPT_COMPLETED",
+                {
+                    "test_attempt_id": test_attempt_id,
+                    "hypothesis_id": row["hypothesis_id"],
+                    "result": result,
+                },
+            )
+        return self.get_test_attempt(test_attempt_id)  # type: ignore[return-value]
+
+    # Approvals ----------------------------------------------------------------
+    def create_approval(
+        self,
+        engagement_id: str,
+        *,
+        operation_id: str | None,
+        operation_fingerprint: str,
+        policy_version: int,
+        request: dict[str, Any],
+        ttl_seconds: int = 900,
+    ) -> dict[str, Any]:
+        if ttl_seconds <= 0:
+            raise ValueError("Approval TTL must be positive")
+        approval_id = _id()
+        now = datetime.now(timezone.utc)
+        with self._connect(immediate=True) as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Approval Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO approvals
+                    (approval_id, engagement_id, operation_id,
+                     operation_fingerprint, policy_version, state, request_json,
+                     requested_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)
+                """,
+                (
+                    approval_id,
+                    engagement_id,
+                    operation_id,
+                    operation_fingerprint,
+                    policy_version,
+                    _dump(request),
+                    now.isoformat(),
+                    (now + timedelta(seconds=ttl_seconds)).isoformat(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "APPROVAL_REQUESTED",
+                {
+                    "approval_id": approval_id,
+                    "operation_id": operation_id,
+                    "operation_fingerprint": operation_fingerprint,
+                    "policy_version": policy_version,
+                },
+            )
+        return self.get_approval(approval_id)  # type: ignore[return-value]
+
+    def get_approval(self, approval_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM approvals WHERE approval_id = ?", (approval_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def decide_approval(self, approval_id: str, *, approved: bool) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id, state, expires_at FROM approvals "
+                "WHERE approval_id = ?",
+                (approval_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Approval does not exist")
+            if row["state"] != "PENDING":
+                raise ValueError("Only a pending approval can be decided")
+            if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
+                connection.execute(
+                    "UPDATE approvals SET state = 'EXPIRED' WHERE approval_id = ?",
+                    (approval_id,),
+                )
+                raise ValueError("Approval has expired")
+            state = "APPROVED" if approved else "REJECTED"
+            connection.execute(
+                "UPDATE approvals SET state = ?, decided_at = ? WHERE approval_id = ?",
+                (state, _now(), approval_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "APPROVAL_DECIDED",
+                {"approval_id": approval_id, "state": state},
+            )
+        return self.get_approval(approval_id)  # type: ignore[return-value]
+
+    def consume_approval(
+        self,
+        approval_id: str,
+        *,
+        operation_fingerprint: str,
+        policy_version: int,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM approvals WHERE approval_id = ?", (approval_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Approval does not exist")
+            if row["state"] != "APPROVED":
+                raise ValueError("Approval is not approved")
+            if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
+                connection.execute(
+                    "UPDATE approvals SET state = 'EXPIRED' WHERE approval_id = ?",
+                    (approval_id,),
+                )
+                raise ValueError("Approval has expired")
+            if row["operation_fingerprint"] != operation_fingerprint:
+                raise ValueError("Approval does not match this operation")
+            if row["policy_version"] != policy_version:
+                raise ValueError("Approval is stale for the current policy version")
+            connection.execute(
+                "UPDATE approvals SET state = 'CONSUMED', consumed_at = ? "
+                "WHERE approval_id = ?",
+                (_now(), approval_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "APPROVAL_CONSUMED",
+                {
+                    "approval_id": approval_id,
+                    "operation_fingerprint": operation_fingerprint,
+                    "policy_version": policy_version,
+                },
+            )
+        return self.get_approval(approval_id)  # type: ignore[return-value]
+
+    # Findings, Verification, Critic, Reports ---------------------------------
+    def create_finding(
+        self,
+        engagement_id: str,
+        *,
+        hypothesis_id: str | None,
+        test_attempt_id: str | None,
+        title: str,
+        vulnerability_class: str,
+        impact: str,
+    ) -> dict[str, Any]:
+        finding_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Finding Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO findings
+                    (finding_id, engagement_id, hypothesis_id, test_attempt_id,
+                     title, vulnerability_class, impact, qualification,
+                     created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'CANDIDATE', ?, ?)
+                """,
+                (
+                    finding_id,
+                    engagement_id,
+                    hypothesis_id,
+                    test_attempt_id,
+                    title,
+                    vulnerability_class,
+                    impact,
+                    now,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "FINDING_CREATED",
+                {
+                    "finding_id": finding_id,
+                    "hypothesis_id": hypothesis_id,
+                    "test_attempt_id": test_attempt_id,
+                    "vulnerability_class": vulnerability_class,
+                    "qualification": "CANDIDATE",
+                },
+            )
+        return self.get_finding(finding_id)  # type: ignore[return-value]
+
+    def get_finding(self, finding_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM findings WHERE finding_id = ?", (finding_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_findings(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM findings WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_finding_qualification(
+        self, finding_id: str, qualification: str
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Finding does not exist")
+            connection.execute(
+                "UPDATE findings SET qualification = ?, updated_at = ? "
+                "WHERE finding_id = ?",
+                (qualification, _now(), finding_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "FINDING_QUALIFICATION_CHANGED",
+                {"finding_id": finding_id, "qualification": qualification},
+            )
+        return self.get_finding(finding_id)  # type: ignore[return-value]
+
+    def create_verification(
+        self,
+        finding_id: str,
+        *,
+        outcome: str,
+        rationale: str,
+        evidence_ids: list[str],
+    ) -> dict[str, Any]:
+        verification_id = _id()
+        with self._connect(immediate=True) as connection:
+            finding = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None:
+                raise KeyError("Finding does not exist")
+            connection.execute(
+                """
+                INSERT INTO verifications
+                    (verification_id, finding_id, outcome, rationale,
+                     evidence_ids_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    verification_id,
+                    finding_id,
+                    outcome,
+                    rationale,
+                    _dump(evidence_ids),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                finding["engagement_id"],
+                "VERIFICATION_RECORDED",
+                {
+                    "verification_id": verification_id,
+                    "finding_id": finding_id,
+                    "outcome": outcome,
+                },
+            )
+        return self.get_verification(verification_id)  # type: ignore[return-value]
+
+    def get_verification(self, verification_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM verifications WHERE verification_id = ?",
+                (verification_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def create_critic_review(
+        self,
+        finding_id: str,
+        *,
+        outcome: str,
+        objection: str,
+        evidence_ids: list[str],
+    ) -> dict[str, Any]:
+        critic_review_id = _id()
+        with self._connect(immediate=True) as connection:
+            finding = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None:
+                raise KeyError("Finding does not exist")
+            connection.execute(
+                """
+                INSERT INTO critic_reviews
+                    (critic_review_id, finding_id, outcome, objection,
+                     evidence_ids_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    critic_review_id,
+                    finding_id,
+                    outcome,
+                    objection,
+                    _dump(evidence_ids),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                finding["engagement_id"],
+                "CRITIC_REVIEW_RECORDED",
+                {
+                    "critic_review_id": critic_review_id,
+                    "finding_id": finding_id,
+                    "outcome": outcome,
+                },
+            )
+        return self.get_critic_review(critic_review_id)  # type: ignore[return-value]
+
+    def get_critic_review(self, critic_review_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM critic_reviews WHERE critic_review_id = ?",
+                (critic_review_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_verifications(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM verifications WHERE finding_id = ? ORDER BY created_at",
+                (finding_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_critic_reviews(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM critic_reviews WHERE finding_id = ? ORDER BY created_at",
+                (finding_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_report(
+        self,
+        engagement_id: str,
+        *,
+        finding_id: str,
+        title: str,
+        body_markdown: str,
+    ) -> dict[str, Any]:
+        report_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            finding = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None or finding["engagement_id"] != engagement_id:
+                raise ValueError("Report finding must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO reports
+                    (report_id, engagement_id, finding_id, lifecycle, title,
+                     body_markdown, created_at, updated_at)
+                VALUES (?, ?, ?, 'DRAFT', ?, ?, ?, ?)
+                """,
+                (
+                    report_id,
+                    engagement_id,
+                    finding_id,
+                    title,
+                    body_markdown,
+                    now,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "REPORT_DRAFT_CREATED",
+                {"report_id": report_id, "finding_id": finding_id},
+            )
+        return self.get_report(report_id)  # type: ignore[return-value]
+
+    def get_report(self, report_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM reports WHERE report_id = ?", (report_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_reports(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM reports WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_report_outcomes(self, report_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM report_outcomes WHERE report_id = ? ORDER BY recorded_at",
+                (report_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_report_lifecycle(self, report_id: str, lifecycle: str) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM reports WHERE report_id = ?", (report_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Report does not exist")
+            connection.execute(
+                "UPDATE reports SET lifecycle = ?, updated_at = ? WHERE report_id = ?",
+                (lifecycle, _now(), report_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "REPORT_LIFECYCLE_CHANGED",
+                {"report_id": report_id, "lifecycle": lifecycle},
+            )
+        return self.get_report(report_id)  # type: ignore[return-value]
+
+    def create_report_outcome(
+        self,
+        report_id: str,
+        *,
+        status: str,
+        triager_message: str,
+        analysis: str,
+    ) -> dict[str, Any]:
+        outcome_id = _id()
+        with self._connect(immediate=True) as connection:
+            report = connection.execute(
+                "SELECT engagement_id FROM reports WHERE report_id = ?", (report_id,)
+            ).fetchone()
+            if report is None:
+                raise KeyError("Report does not exist")
+            connection.execute(
+                """
+                INSERT INTO report_outcomes
+                    (outcome_id, report_id, status, triager_message, analysis,
+                     recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (outcome_id, report_id, status, triager_message, analysis, _now()),
+            )
+            self._insert_event(
+                connection,
+                report["engagement_id"],
+                "REPORT_OUTCOME_RECORDED",
+                {"report_id": report_id, "status": status},
+            )
+        return self.get_report_outcome(outcome_id)  # type: ignore[return-value]
+
+    def get_report_outcome(self, outcome_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM report_outcomes WHERE outcome_id = ?", (outcome_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    # Leads, Knowledge, Tasks, Recon ------------------------------------------
+    def create_lead(
+        self,
+        engagement_id: str,
+        *,
+        title: str,
+        fact: str,
+        category: str,
+        confidence: str,
+        evidence_ids: list[str],
+        future_use: str,
+    ) -> dict[str, Any]:
+        lead_id = _id()
+        with self._connect(immediate=True) as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Lead Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO leads
+                    (lead_id, engagement_id, title, fact, category, confidence,
+                     evidence_ids_json, future_use, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    lead_id,
+                    engagement_id,
+                    title,
+                    fact,
+                    category,
+                    confidence,
+                    _dump(evidence_ids),
+                    future_use,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "LEAD_CREATED",
+                {"lead_id": lead_id, "category": category, "confidence": confidence},
+            )
+        return self.get_lead(lead_id)  # type: ignore[return-value]
+
+    def get_lead(self, lead_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM leads WHERE lead_id = ?", (lead_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_leads(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM leads WHERE engagement_id = ? ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_knowledge_item(
+        self,
+        engagement_id: str | None,
+        *,
+        layer: str,
+        title: str,
+        body: str,
+        provenance: str,
+        applicability: str,
+        confidence: str,
+    ) -> dict[str, Any]:
+        knowledge_id = _id()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO knowledge_items
+                    (knowledge_id, engagement_id, layer, title, body,
+                     provenance, applicability, confidence, version, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                """,
+                (
+                    knowledge_id,
+                    engagement_id,
+                    layer,
+                    title,
+                    body,
+                    provenance,
+                    applicability,
+                    confidence,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "KNOWLEDGE_ITEM_CREATED",
+                {
+                    "knowledge_id": knowledge_id,
+                    "layer": layer,
+                    "confidence": confidence,
+                },
+            )
+        return self.get_knowledge_item(knowledge_id)  # type: ignore[return-value]
+
+    def get_knowledge_item(self, knowledge_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM knowledge_items WHERE knowledge_id = ?",
+                (knowledge_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_knowledge_items(
+        self, engagement_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            if engagement_id is None:
+                rows = connection.execute(
+                    "SELECT * FROM knowledge_items ORDER BY created_at"
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM knowledge_items WHERE engagement_id = ? "
+                    "ORDER BY created_at",
+                    (engagement_id,),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_agent_task(
+        self,
+        engagement_id: str,
+        *,
+        role: str,
+        task_type: str,
+        task_input: dict[str, Any],
+    ) -> dict[str, Any]:
+        task_id = _id()
+        now = _now()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Task Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO agent_tasks
+                    (task_id, engagement_id, role, task_type, state,
+                     input_json, output_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'QUEUED', ?, '{}', ?, ?)
+                """,
+                (
+                    task_id,
+                    engagement_id,
+                    role,
+                    task_type,
+                    _dump(task_input),
+                    now,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "AGENT_TASK_QUEUED",
+                {"task_id": task_id, "role": role, "task_type": task_type},
+            )
+        return self.get_agent_task(task_id)  # type: ignore[return-value]
+
+    def get_agent_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM agent_tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def update_agent_task(
+        self,
+        task_id: str,
+        *,
+        state: str,
+        output: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM agent_tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Agent task does not exist")
+            connection.execute(
+                "UPDATE agent_tasks SET state = ?, output_json = ?, updated_at = ? "
+                "WHERE task_id = ?",
+                (state, _dump(output or {}), _now(), task_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "AGENT_TASK_STATE_CHANGED",
+                {"task_id": task_id, "state": state},
+            )
+        return self.get_agent_task(task_id)  # type: ignore[return-value]
+
+    def create_recon_run(
+        self,
+        engagement_id: str,
+        *,
+        depth: str,
+        coverage: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        recon_run_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Recon Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO recon_runs
+                    (recon_run_id, engagement_id, depth, state, coverage_json,
+                     created_at, completed_at)
+                VALUES (?, ?, ?, 'RUNNING', ?, ?, NULL)
+                """,
+                (
+                    recon_run_id,
+                    engagement_id,
+                    depth,
+                    _dump(coverage or {}),
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "RECON_RUN_STARTED",
+                {"recon_run_id": recon_run_id, "depth": depth},
+            )
+        return self.get_recon_run(recon_run_id)  # type: ignore[return-value]
+
+    def get_recon_run(self, recon_run_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM recon_runs WHERE recon_run_id = ?",
+                (recon_run_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def complete_recon_run(
+        self, recon_run_id: str, *, coverage: dict[str, Any]
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM recon_runs WHERE recon_run_id = ?",
+                (recon_run_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Recon run does not exist")
+            connection.execute(
+                """
+                UPDATE recon_runs SET state = 'READY', coverage_json = ?,
+                    completed_at = ? WHERE recon_run_id = ?
+                """,
+                (_dump(coverage), _now(), recon_run_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "RECON_RUN_READY",
+                {"recon_run_id": recon_run_id, "coverage": coverage},
+            )
+        return self.get_recon_run(recon_run_id)  # type: ignore[return-value]

@@ -1,0 +1,179 @@
+"""Deterministic local target fixtures used by the mock-only Recon Engine.
+
+Nothing in this module opens sockets, resolves DNS, launches a browser, or
+contacts an external service. Fixtures are plain in-memory records.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class MockEndpoint:
+    path_template: str
+    methods: tuple[str, ...]
+    function_class: str
+    security_notes: str = ""
+
+
+@dataclass(frozen=True)
+class MockFeature:
+    name: str
+    description: str
+    security_assumptions: tuple[str, ...]
+    endpoints: tuple[MockEndpoint, ...]
+
+
+@dataclass(frozen=True)
+class MockApplication:
+    origin: str
+    name: str
+    kind: str
+    technology: str
+    source_reference: str
+    features: tuple[MockFeature, ...]
+
+
+@dataclass(frozen=True)
+class MockTarget:
+    application: MockApplication
+    metadata: dict[str, str] = field(default_factory=dict)
+
+
+class MockTargetRegistry:
+    """A fixed catalogue; no discovery traffic is generated."""
+
+    def __init__(self, targets: list[MockTarget] | None = None):
+        self._targets = list(targets) if targets is not None else _default_targets()
+        origins = [target.application.origin for target in self._targets]
+        if len(origins) != len(set(origins)):
+            raise ValueError("Mock target origins must be unique")
+
+    def list_targets(self) -> tuple[MockTarget, ...]:
+        return tuple(self._targets)
+
+    def get_target(self, origin: str) -> MockTarget | None:
+        for target in self._targets:
+            if target.application.origin == origin:
+                return target
+        return None
+
+
+def _default_targets() -> list[MockTarget]:
+    return [
+        MockTarget(
+            application=MockApplication(
+                origin="https://app.example.test",
+                name="Example Customer Portal",
+                kind="WEB_APP",
+                technology="mock-spa",
+                source_reference="deterministic local fixture; not a real target",
+                features=(
+                    MockFeature(
+                        name="Account profile",
+                        description="Authenticated users can view and update profile data.",
+                        security_assumptions=(
+                            "Account records are bound to the authenticated user.",
+                            "Profile updates reject fields outside the user's own account.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/accounts/{account_id}",
+                                methods=("GET", "PATCH"),
+                                function_class="ACCOUNT_MANAGEMENT",
+                                security_notes="Object ownership boundary candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/api/profile",
+                                methods=("GET", "PUT"),
+                                function_class="ACCOUNT_MANAGEMENT",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="File attachments",
+                        description="Users can upload and retrieve attachments.",
+                        security_assumptions=(
+                            "Attachment identifiers are unguessable or access-controlled.",
+                            "Uploaded content type is validated server-side.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/files/{file_id}",
+                                methods=("GET",),
+                                function_class="FILE_HANDLING",
+                                security_notes="Cross-account file access candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/api/files",
+                                methods=("POST",),
+                                function_class="FILE_HANDLING",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="Organization administration",
+                        description="Organization administrators manage members and roles.",
+                        security_assumptions=(
+                            "Only organization administrators can invite or remove members.",
+                            "Role changes cannot cross tenant boundaries.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/orgs/{org_id}/members",
+                                methods=("GET", "POST", "DELETE"),
+                                function_class="ORGANIZATIONS",
+                                security_notes="Role and tenant boundary candidate.",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        ),
+        MockTarget(
+            application=MockApplication(
+                origin="https://api.example.test",
+                name="Example API",
+                kind="API",
+                technology="mock-json-api",
+                source_reference="deterministic local fixture; not a real target",
+                features=(
+                    MockFeature(
+                        name="API keys",
+                        description="Tenants issue and revoke API keys.",
+                        security_assumptions=(
+                            "A key can only manage resources in its own tenant.",
+                            "Revoked keys stop working immediately.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/v1/keys",
+                                methods=("GET", "POST"),
+                                function_class="API_KEYS",
+                            ),
+                            MockEndpoint(
+                                path_template="/v1/keys/{key_id}",
+                                methods=("GET", "DELETE"),
+                                function_class="API_KEYS",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="Billing",
+                        description="Tenant billing summaries and invoices.",
+                        security_assumptions=(
+                            "Billing data is scoped to the authenticated tenant.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/v1/billing/{tenant_id}",
+                                methods=("GET",),
+                                function_class="BILLING",
+                                security_notes="Tenant isolation candidate.",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        ),
+    ]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import stat
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -18,29 +19,60 @@ from research_core.domain import (
     OperationClass,
     PolicyOutcome,
     ScopeRule,
+    redact_url_for_metadata,
 )
+from research_core.research_schema import RESEARCH_SCHEMA as _RESEARCH_SCHEMA
+from research_core.research_store import ResearchStoreMixin
+
+
+_ALLOWED_OPERATION_TRANSITIONS = {
+    ExecutionStatus.PREPARED: {
+        ExecutionStatus.STARTED,
+        ExecutionStatus.BLOCKED_BY_POLICY,
+    },
+    ExecutionStatus.STARTED: {
+        ExecutionStatus.COMPLETED,
+        ExecutionStatus.EXECUTION_ERROR,
+        ExecutionStatus.EVIDENCE_CAPTURE_FAILED,
+        ExecutionStatus.RECOVERY_REQUIRED,
+    },
+}
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-class Store:
+class Store(ResearchStoreMixin):
     def __init__(self, database_path: Path):
         self.database_path = Path(database_path).expanduser().resolve()
         self.database_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _require_private_path(self.database_path.parent, "Database directory", directory=True)
         is_new = not self.database_path.exists()
+        if not is_new:
+            _require_private_path(self.database_path, "Database file", directory=False)
         with self._connect() as connection:
             connection.executescript(_SCHEMA)
+            connection.executescript(_RESEARCH_SCHEMA)
+            self._ensure_execution_schema(connection)
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO schema_metadata (component, version)
+                VALUES ('research_entities', 1)
+                """
+            )
         if is_new:
             os.chmod(self.database_path, 0o600)
+            _require_private_path(self.database_path, "Database file", directory=False)
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def _connect(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.database_path, timeout=5.0)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
         try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            if immediate:
+                connection.execute("BEGIN IMMEDIATE")
             yield connection
             connection.commit()
         except Exception:
@@ -48,6 +80,195 @@ class Store:
             raise
         finally:
             connection.close()
+
+    def _ensure_execution_schema(self, connection: sqlite3.Connection) -> None:
+        """Add the append-only v2 lifecycle event log without rewriting legacy rows."""
+        connection.execute("BEGIN IMMEDIATE")
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        if version > 2:
+            raise RuntimeError(
+                f"Database schema version {version} is newer than supported version 2"
+            )
+
+        table = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'execution_operations'"
+        ).fetchone()
+        events_table = connection.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'execution_operation_events'"
+        ).fetchone()
+        if version >= 2 and table is None:
+            raise RuntimeError(
+                "Schema v2 is missing execution_operations; manual database review is required"
+            )
+        if version >= 2 and events_table is None:
+            raise RuntimeError(
+                "Schema v2 is missing operation lifecycle history; manual database review is required"
+            )
+        if table is None:
+            self._create_execution_operation_table(connection)
+        else:
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(execution_operations)"
+                ).fetchall()
+            }
+            required = {
+                "operation_id",
+                "engagement_id",
+                "requested_engagement_id",
+                "execution_status",
+                "evidence_id",
+            }
+            if not required.issubset(columns):
+                raise RuntimeError("Unrecognized execution_operations schema")
+
+        if events_table is None:
+            self._create_execution_events_schema(connection)
+        if version < 2:
+            self._backfill_legacy_operation_events(connection, version)
+        else:
+            missing_event_rows = connection.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM execution_operations AS operation
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM execution_operation_events AS event
+                    WHERE event.operation_id = operation.operation_id
+                )
+                """
+            ).fetchone()["count"]
+            if missing_event_rows:
+                raise RuntimeError(
+                    "Schema v2 contains operation rows without lifecycle events; "
+                    "manual database review is required"
+                )
+        self._create_execution_triggers(connection)
+        connection.execute("PRAGMA user_version = 2")
+
+    @staticmethod
+    def _create_execution_operation_table(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            CREATE TABLE execution_operations (
+                operation_id TEXT PRIMARY KEY,
+                engagement_id TEXT REFERENCES engagements(engagement_id),
+                requested_engagement_id TEXT NOT NULL,
+                method TEXT NOT NULL,
+                target_url TEXT NOT NULL,
+                operation_class TEXT NOT NULL,
+                execution_status TEXT NOT NULL,
+                policy_outcome TEXT NOT NULL,
+                decision_reason TEXT NOT NULL,
+                evidence_id TEXT REFERENCES evidence(evidence_id),
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+
+    @staticmethod
+    def _create_execution_events_schema(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS execution_operation_events (
+                event_id TEXT PRIMARY KEY,
+                operation_id TEXT NOT NULL
+                    REFERENCES execution_operations(operation_id),
+                sequence INTEGER NOT NULL,
+                from_status TEXT,
+                to_status TEXT NOT NULL,
+                evidence_id TEXT REFERENCES evidence(evidence_id),
+                details_json TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                UNIQUE(operation_id, sequence)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS execution_operation_events_by_operation
+            ON execution_operation_events(operation_id, sequence)
+            """
+        )
+
+    @staticmethod
+    def _backfill_legacy_operation_events(
+        connection: sqlite3.Connection,
+        schema_version: int,
+    ) -> None:
+        """Preserve old rows and seed one event for each missing lifecycle."""
+        rows = connection.execute(
+            """
+            SELECT operation.operation_id, operation.execution_status,
+                   operation.evidence_id, operation.decision_reason,
+                   operation.created_at
+            FROM execution_operations AS operation
+            WHERE NOT EXISTS (
+                SELECT 1 FROM execution_operation_events AS event
+                WHERE event.operation_id = operation.operation_id
+            )
+            ORDER BY operation.created_at, operation.operation_id
+            """
+        ).fetchall()
+        for row in rows:
+            connection.execute(
+                """
+                INSERT INTO execution_operation_events
+                    (event_id, operation_id, sequence, from_status, to_status,
+                     evidence_id, details_json, occurred_at)
+                VALUES (?, ?, 1, NULL, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    row["operation_id"],
+                    row["execution_status"],
+                    row["evidence_id"],
+                    json.dumps(
+                        {
+                            "migration": (
+                                "legacy-v1-status-snapshot"
+                                if schema_version < 2
+                                else "missing-initial-event-reconstructed"
+                            ),
+                            "decision_reason": row["decision_reason"],
+                        },
+                        sort_keys=True,
+                    ),
+                    row["created_at"],
+                ),
+            )
+
+    @staticmethod
+    def _create_execution_triggers(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS operations_no_update
+            BEFORE UPDATE ON execution_operations
+            BEGIN SELECT RAISE(ABORT, 'execution operation intent is immutable'); END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS operations_no_delete
+            BEFORE DELETE ON execution_operations
+            BEGIN SELECT RAISE(ABORT, 'execution operation records are append-only'); END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS operation_events_no_update
+            BEFORE UPDATE ON execution_operation_events
+            BEGIN SELECT RAISE(ABORT, 'execution operation events are append-only'); END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS operation_events_no_delete
+            BEFORE DELETE ON execution_operation_events
+            BEGIN SELECT RAISE(ABORT, 'execution operation events are append-only'); END
+            """
+        )
 
     def create_engagement(
         self,
@@ -82,7 +303,9 @@ class Store:
         expected = f"ACTIVATE {engagement_id}"
         if confirmation != expected:
             raise PermissionError(f"Activation requires the exact confirmation: {expected}")
-        with self._connect() as connection:
+        # Serialize activation attempts before checking the single-active
+        # Engagement invariant.
+        with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT lifecycle_state FROM engagements WHERE engagement_id = ?",
                 (engagement_id,),
@@ -91,6 +314,18 @@ class Store:
                 raise KeyError("Engagement does not exist")
             if row["lifecycle_state"] != EngagementState.DRAFT.value:
                 raise ValueError("Only a draft engagement can be activated")
+            other_active = connection.execute(
+                """
+                SELECT engagement_id FROM engagements
+                WHERE lifecycle_state = ? AND engagement_id != ?
+                LIMIT 1
+                """,
+                (EngagementState.ACTIVE.value, engagement_id),
+            ).fetchone()
+            if other_active is not None:
+                raise ValueError(
+                    "Another Engagement is already active; strict target focus allows one active Engagement"
+                )
             count = connection.execute(
                 "SELECT COUNT(*) AS count FROM scope_rules WHERE engagement_id = ?",
                 (engagement_id,),
@@ -163,7 +398,7 @@ class Store:
     ) -> Engagement:
         if not reason.strip():
             raise ValueError("A lifecycle transition reason is required")
-        with self._connect() as connection:
+        with self._connect(immediate=target is EngagementState.ACTIVE) as connection:
             row = connection.execute(
                 "SELECT lifecycle_state FROM engagements WHERE engagement_id = ?",
                 (engagement_id,),
@@ -175,6 +410,19 @@ class Store:
                 raise ValueError(
                     f"Transition {current.value} -> {target.value} is not permitted"
                 )
+            if target is EngagementState.ACTIVE:
+                other_active = connection.execute(
+                    """
+                    SELECT engagement_id FROM engagements
+                    WHERE lifecycle_state = ? AND engagement_id != ?
+                    LIMIT 1
+                    """,
+                    (EngagementState.ACTIVE.value, engagement_id),
+                ).fetchone()
+                if other_active is not None:
+                    raise ValueError(
+                        "Another Engagement is already active; strict target focus allows one active Engagement"
+                    )
             connection.execute(
                 "UPDATE engagements SET lifecycle_state = ? WHERE engagement_id = ?",
                 (target.value, engagement_id),
@@ -198,6 +446,16 @@ class Store:
             ).fetchone()
         # A missing control record is treated as an unsafe state.
         return row is None or bool(row["kill_switch_active"])
+
+    def control_state(self) -> dict[str, object]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT kill_switch_active, reason, updated_at "
+                "FROM global_controls WHERE singleton_id = 1"
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("Global control state is missing; fail closed")
+        return dict(row)
 
     def global_kill_switch_reason(self) -> str:
         with self._connect() as connection:
@@ -263,6 +521,14 @@ class Store:
             policy_approved=bool(row["policy_approved"]),
         )
 
+    def active_engagement_count(self) -> int:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS count FROM engagements WHERE lifecycle_state = ?",
+                (EngagementState.ACTIVE.value,),
+            ).fetchone()
+        return int(row["count"])
+
     def list_engagements(self) -> list[Engagement]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -326,16 +592,37 @@ class Store:
         reason: str,
         evidence_id: str | None,
     ) -> None:
+        initial_statuses = {
+            ExecutionStatus.PREPARED,
+            ExecutionStatus.BLOCKED_BY_POLICY,
+            ExecutionStatus.AWAITING_APPROVAL,
+        }
+        if status not in initial_statuses:
+            raise ValueError(f"{status.value} is not a valid initial operation state")
         requested_engagement_id = str(intent["engagement_id"])
-        known_engagement = self.get_engagement(requested_engagement_id) is not None
-        engagement_id = requested_engagement_id if known_engagement else None
         with self._connect() as connection:
+            known_engagement = connection.execute(
+                "SELECT engagement_id FROM engagements WHERE engagement_id = ?",
+                (requested_engagement_id,),
+            ).fetchone()
+            engagement_id = requested_engagement_id if known_engagement else None
+            if evidence_id is not None:
+                evidence_row = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if evidence_row is None:
+                    raise ValueError("Execution Evidence record does not exist")
+                if evidence_row["engagement_id"] != requested_engagement_id:
+                    raise ValueError(
+                        "Execution Evidence must belong to the same Engagement"
+                    )
             connection.execute(
                 """
                 INSERT INTO execution_operations
-                    (operation_id, engagement_id, requested_engagement_id, method, target_url,
-                     operation_class, execution_status, policy_outcome, decision_reason,
-                     evidence_id, created_at)
+                    (operation_id, engagement_id, requested_engagement_id, method,
+                     target_url, operation_class, execution_status, policy_outcome,
+                     decision_reason, evidence_id, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
@@ -343,12 +630,36 @@ class Store:
                     engagement_id,
                     requested_engagement_id,
                     str(intent["method"]),
-                    str(intent["url"]),
+                    redact_url_for_metadata(str(intent["url"])),
                     str(intent["operation_class"]),
                     status.value,
                     policy_outcome.value,
                     reason,
                     evidence_id,
+                    utc_now(),
+                ),
+            )
+            initial_event_id = str(uuid.uuid4())
+            connection.execute(
+                """
+                INSERT INTO execution_operation_events
+                    (event_id, operation_id, sequence, from_status, to_status,
+                     evidence_id, details_json, occurred_at)
+                VALUES (?, ?, 1, NULL, ?, ?, ?, ?)
+                """,
+                (
+                    initial_event_id,
+                    operation_id,
+                    status.value,
+                    evidence_id,
+                    json.dumps(
+                        {
+                            "policy_outcome": policy_outcome.value,
+                            "reason": reason,
+                            "initial_record": True,
+                        },
+                        sort_keys=True,
+                    ),
                     utc_now(),
                 ),
             )
@@ -362,8 +673,162 @@ class Store:
                     "execution_status": status.value,
                     "policy_outcome": policy_outcome.value,
                     "evidence_id": evidence_id,
+                    "operation_event_id": initial_event_id,
                 },
             )
+
+    def transition_execution(
+        self,
+        operation_id: str,
+        *,
+        expected_status: ExecutionStatus,
+        new_status: ExecutionStatus,
+        evidence_id: str | None = None,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        if new_status not in _ALLOWED_OPERATION_TRANSITIONS.get(expected_status, set()):
+            raise ValueError(
+                f"Operation transition {expected_status.value} -> {new_status.value} is not permitted"
+            )
+        with self._connect(immediate=True) as connection:
+            operation = connection.execute(
+                """
+                SELECT engagement_id, requested_engagement_id
+                FROM execution_operations WHERE operation_id = ?
+                """,
+                (operation_id,),
+            ).fetchone()
+            if operation is None:
+                raise KeyError("Execution operation does not exist")
+            latest = connection.execute(
+                """
+                SELECT sequence, to_status FROM execution_operation_events
+                WHERE operation_id = ? ORDER BY sequence DESC LIMIT 1
+                """,
+                (operation_id,),
+            ).fetchone()
+            if latest is None:
+                raise RuntimeError("Execution operation has no initial lifecycle event")
+            if latest["to_status"] != expected_status.value:
+                raise ValueError(
+                    f"Expected operation state {expected_status.value}, "
+                    f"found {latest['to_status']}"
+                )
+
+            if evidence_id is not None:
+                evidence = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if evidence is None:
+                    raise ValueError("Execution Evidence record does not exist")
+                if evidence["engagement_id"] != operation["requested_engagement_id"]:
+                    raise ValueError(
+                        "Execution Evidence must belong to the same Engagement"
+                    )
+
+            sequence = int(latest["sequence"]) + 1
+            event_id = str(uuid.uuid4())
+            details_json = json.dumps(details or {}, sort_keys=True)
+            occurred_at = utc_now()
+            connection.execute(
+                """
+                INSERT INTO execution_operation_events
+                    (event_id, operation_id, sequence, from_status, to_status,
+                     evidence_id, details_json, occurred_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    operation_id,
+                    sequence,
+                    expected_status.value,
+                    new_status.value,
+                    evidence_id,
+                    details_json,
+                    occurred_at,
+                ),
+            )
+            self._insert_event(
+                connection,
+                operation["engagement_id"],
+                "EXECUTION_OPERATION_STATE_CHANGED",
+                {
+                    "operation_id": operation_id,
+                    "operation_event_id": event_id,
+                    "from_status": expected_status.value,
+                    "to_status": new_status.value,
+                    "evidence_id": evidence_id,
+                    "details": details or {},
+                },
+            )
+
+    def get_execution_operation(self, operation_id: str) -> dict[str, object] | None:
+        with self._connect() as connection:
+            operation = connection.execute(
+                "SELECT * FROM execution_operations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if operation is None:
+                return None
+            latest = connection.execute(
+                """
+                SELECT sequence, to_status, evidence_id, occurred_at
+                FROM execution_operation_events
+                WHERE operation_id = ? ORDER BY sequence DESC LIMIT 1
+                """,
+                (operation_id,),
+            ).fetchone()
+        result = dict(operation)
+        if latest is not None:
+            result["execution_status"] = latest["to_status"]
+            result["evidence_id"] = latest["evidence_id"]
+            result["last_transition_at"] = latest["occurred_at"]
+        return result
+
+    def get_execution_events(self, operation_id: str) -> list[dict[str, object]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM execution_operation_events
+                WHERE operation_id = ? ORDER BY sequence
+                """,
+                (operation_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_execution_operations(
+        self,
+        engagement_id: str | None = None,
+    ) -> list[dict[str, object]]:
+        query = """
+            SELECT operation.*, event.to_status AS current_status,
+                   event.evidence_id AS current_evidence_id,
+                   event.occurred_at AS last_transition_at
+            FROM execution_operations AS operation
+            LEFT JOIN execution_operation_events AS event
+              ON event.operation_id = operation.operation_id
+             AND event.sequence = (
+                 SELECT MAX(latest.sequence)
+                 FROM execution_operation_events AS latest
+                 WHERE latest.operation_id = operation.operation_id
+             )
+        """
+        parameters: tuple[str, ...] = ()
+        if engagement_id is not None:
+            query += " WHERE operation.engagement_id = ?"
+            parameters = (engagement_id,)
+        query += " ORDER BY operation.created_at, operation.operation_id"
+        with self._connect() as connection:
+            rows = connection.execute(query, parameters).fetchall()
+
+        operations: list[dict[str, object]] = []
+        for row in rows:
+            operation = dict(row)
+            operation["execution_status"] = operation.pop("current_status")
+            operation["evidence_id"] = operation.pop("current_evidence_id")
+            operations.append(operation)
+        return operations
 
     def register_evidence(
         self,
@@ -417,6 +882,15 @@ class Store:
                 (engagement_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def record_event(
+        self,
+        engagement_id: str,
+        event_type: str,
+        details: dict[str, object],
+    ) -> None:
+        with self._connect() as connection:
+            self._insert_event(connection, engagement_id, event_type, details)
 
     def _insert_scope_rule(
         self,
@@ -472,6 +946,7 @@ class EvidenceStore:
     def __init__(self, root: Path, store: Store):
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _require_private_path(self.root, "Evidence root", directory=True)
         self.store = store
 
     def save(
@@ -482,10 +957,29 @@ class EvidenceStore:
         raw_bytes: bytes,
         metadata: dict[str, object],
     ) -> tuple[str, str]:
+        try:
+            parsed_engagement_id = uuid.UUID(engagement_id)
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("Evidence requires a canonical Engagement UUID") from exc
+        if str(parsed_engagement_id) != engagement_id:
+            raise ValueError("Evidence requires a canonical Engagement UUID")
+        if self.store.get_engagement(engagement_id) is None:
+            raise ValueError("Evidence Engagement does not exist")
+
         evidence_id = str(uuid.uuid4())
         engagement_dir = self.root / engagement_id
+        if engagement_dir.is_symlink():
+            raise ValueError("Evidence Engagement directory must not be a symlink")
         engagement_dir.mkdir(mode=0o700, exist_ok=True)
-        artifact = engagement_dir / f"{evidence_id}.bin"
+        _require_private_path(
+            engagement_dir,
+            "Evidence Engagement directory",
+            directory=True,
+        )
+        resolved_engagement_dir = engagement_dir.resolve()
+        if resolved_engagement_dir.parent != self.root:
+            raise ValueError("Evidence Engagement directory escaped its storage root")
+        artifact = resolved_engagement_dir / f"{evidence_id}.bin"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         descriptor = os.open(artifact, flags, 0o600)
         try:
@@ -529,6 +1023,19 @@ class EvidenceStore:
         if digest != record["sha256"]:
             raise ValueError("Evidence integrity check failed")
         return raw_bytes
+
+
+def _require_private_path(path: Path, label: str, *, directory: bool) -> None:
+    """Fail closed on permissive existing POSIX data paths; never chmod them."""
+    if os.name != "posix":
+        return
+    mode = stat.S_IMODE(path.stat().st_mode)
+    owner_required = 0o700 if directory else 0o600
+    if mode & 0o077 or mode & owner_required != owner_required:
+        raise PermissionError(
+            f"{label} {path} must be owner-only; found mode {mode:04o}. "
+            "Secure the path yourself and retry."
+        )
 
 
 _SCHEMA = """
@@ -583,20 +1090,6 @@ CREATE TABLE IF NOT EXISTS evidence (
     captured_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS execution_operations (
-    operation_id TEXT PRIMARY KEY,
-    engagement_id TEXT REFERENCES engagements(engagement_id),
-    requested_engagement_id TEXT NOT NULL,
-    method TEXT NOT NULL,
-    target_url TEXT NOT NULL,
-    operation_class TEXT NOT NULL,
-    execution_status TEXT NOT NULL,
-    policy_outcome TEXT NOT NULL,
-    decision_reason TEXT NOT NULL,
-    evidence_id TEXT REFERENCES evidence(evidence_id),
-    created_at TEXT NOT NULL
-);
-
 CREATE TRIGGER IF NOT EXISTS audit_events_no_update
 BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
@@ -605,8 +1098,4 @@ CREATE TRIGGER IF NOT EXISTS evidence_no_update
 BEFORE UPDATE ON evidence BEGIN SELECT RAISE(ABORT, 'evidence records are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS evidence_no_delete
 BEFORE DELETE ON evidence BEGIN SELECT RAISE(ABORT, 'evidence records are immutable'); END;
-CREATE TRIGGER IF NOT EXISTS operations_no_update
-BEFORE UPDATE ON execution_operations BEGIN SELECT RAISE(ABORT, 'execution records are append-only'); END;
-CREATE TRIGGER IF NOT EXISTS operations_no_delete
-BEFORE DELETE ON execution_operations BEGIN SELECT RAISE(ABORT, 'execution records are append-only'); END;
 """

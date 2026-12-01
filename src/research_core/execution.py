@@ -1,5 +1,4 @@
-"""Controlled execution through a mock-only runtime and mandatory gateway."""
-
+"""Centralized mock-only execution, capability enforcement, and runtimes."""
 from __future__ import annotations
 
 import json
@@ -7,10 +6,18 @@ import uuid
 from dataclasses import dataclass
 from typing import Protocol
 
+from research_core.authority import (
+    CapabilityRejected,
+    ExecutionAuthority,
+    RuntimeCapability,
+    operation_fingerprint,
+)
 from research_core.domain import (
+    EngagementState,
     ExecutionResult,
     ExecutionStatus,
     OperationIntent,
+    PolicyDecision,
     PolicyOutcome,
 )
 from research_core.policy import RequestPolicyGateway
@@ -28,15 +35,101 @@ class ExecutionRuntime(Protocol):
 
 
 class MockRuntime:
-    """Returns fixture data and has no network-capable implementation."""
+    """Deterministic mock HTTP runtime. It has no network implementation."""
+
+    def __init__(self, *, fail: bool = False):
+        self.fail = fail
+        self.calls = 0
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        if getattr(self, "fail", False):
+            raise OSError("synthetic runtime failure")
         return RuntimeExchange(
             request={"method": intent.method.upper(), "url": intent.url},
             response={
                 "status": 200,
                 "headers": {"content-type": "application/json"},
                 "body": '{"fixture":"mock-runtime","network":"not-used"}',
+            },
+        )
+
+
+class MockAccessControlRuntime(MockRuntime):
+    """Deterministic simulated access-control fixture.
+
+    Baseline returns the owning account's record. The ``alternate-account``
+    variation simulates a server returning another account's record. This is a
+    synthetic mock result, not real target behavior.
+    """
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        if intent.variation == "alternate-account":
+            body = {
+                "fixture": "mock-access-control",
+                "account": "account-b",
+                "record_owner": "account-b",
+                "simulated_boundary_failure": True,
+            }
+        else:
+            body = {
+                "fixture": "mock-access-control",
+                "account": "account-a",
+                "record_owner": "account-a",
+                "simulated_boundary_failure": False,
+            }
+        return RuntimeExchange(
+            request={
+                "method": intent.method.upper(),
+                "url": intent.url,
+                "account_context": intent.account_context,
+                "variation": intent.variation,
+            },
+            response={
+                "status": 200,
+                "headers": {"content-type": "application/json"},
+                "body": json.dumps(body, sort_keys=True),
+            },
+        )
+
+
+class MockBrowserRuntime:
+    """Deterministic simulated navigation; never launches a browser."""
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        return RuntimeExchange(
+            request={"navigation": intent.url, "runtime": "mock-browser"},
+            response={
+                "status": 200,
+                "dom": "<html><title>Mock Browser Fixture</title><body>deterministic</body></html>",
+                "network": "not-used",
+            },
+        )
+
+
+class MockToolRuntime:
+    """Deterministic local tool result; no external tool or socket is invoked."""
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        return RuntimeExchange(
+            request={"tool_target": intent.url, "runtime": "mock-tool"},
+            response={
+                "status": 200,
+                "output": "deterministic mock tool output",
+                "network": "not-used",
+            },
+        )
+
+
+class MockScriptRuntime:
+    """Deterministic script result with no host process execution."""
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        return RuntimeExchange(
+            request={"script_target": intent.url, "runtime": "mock-script"},
+            response={
+                "status": 200,
+                "stdout": "deterministic mock script output",
+                "exit_code": 0,
+                "network": "not-used",
             },
         )
 
@@ -48,38 +141,171 @@ class ExecutionEngine:
         evidence_store: EvidenceStore,
         gateway: RequestPolicyGateway,
         runtime: ExecutionRuntime,
+        authority: ExecutionAuthority | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
         self.gateway = gateway
         self.runtime = runtime
+        self.authority = authority or ExecutionAuthority(store)
 
-    def execute(self, intent: OperationIntent) -> ExecutionResult:
+    def execute(
+        self,
+        intent: OperationIntent,
+        *,
+        approval_id: str | None = None,
+    ) -> ExecutionResult:
         operation_id = str(uuid.uuid4())
-        decision = self.gateway.authorize(intent)
-        if decision.outcome is not PolicyOutcome.ALLOW:
-            status = (
-                ExecutionStatus.AWAITING_APPROVAL
-                if decision.outcome is PolicyOutcome.REQUIRE_APPROVAL
-                else ExecutionStatus.BLOCKED_BY_POLICY
+        decision = self.gateway.authorize(intent, operation_id=operation_id)
+        fingerprint = operation_fingerprint(intent)
+
+        if decision.outcome is PolicyOutcome.DENY:
+            return self._record_blocked(
+                operation_id, intent, decision, ExecutionStatus.BLOCKED_BY_POLICY
             )
-            self.store.record_execution(
-                operation_id=operation_id,
-                intent=_intent_record(intent),
-                status=status,
-                policy_outcome=decision.outcome,
-                reason=decision.reason,
-                evidence_id=None,
+
+        if decision.outcome is PolicyOutcome.REQUIRE_APPROVAL:
+            if approval_id is None:
+                self.store.create_approval(
+                    intent.engagement_id,
+                    operation_id=operation_id,
+                    operation_fingerprint=fingerprint,
+                    policy_version=int(decision.policy_version or 0),
+                    request={
+                        "method": intent.method.upper(),
+                        "operation_class": intent.operation_class.value,
+                        "redacted_destination": True,
+                    },
+                )
+                return self._record_blocked(
+                    operation_id,
+                    intent,
+                    decision,
+                    ExecutionStatus.AWAITING_APPROVAL,
+                )
+            try:
+                self.store.consume_approval(
+                    approval_id,
+                    operation_fingerprint=fingerprint,
+                    policy_version=int(decision.policy_version or 0),
+                )
+            except (KeyError, ValueError) as exc:
+                return self._record_blocked(
+                    operation_id,
+                    intent,
+                    decision,
+                    ExecutionStatus.BLOCKED_BY_POLICY,
+                    reason=f"Approval rejected: {exc}",
+                )
+            decision = PolicyDecision(
+                outcome=PolicyOutcome.ALLOW,
+                reason="Operation approved for this exact context.",
+                scope_status=decision.scope_status,
+                testing_eligibility=decision.testing_eligibility,
+                policy_version=decision.policy_version,
+            )
+
+        return self._execute_allowed(operation_id, intent, decision)
+
+    def _execute_allowed(
+        self,
+        operation_id: str,
+        intent: OperationIntent,
+        decision,
+    ) -> ExecutionResult:
+        # Intent is durable before a runtime capability is requested.
+        self.store.record_execution(
+            operation_id=operation_id,
+            intent=_intent_record(intent),
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=decision.outcome,
+            reason=decision.reason,
+            evidence_id=None,
+        )
+
+        stop_generation = str(self.store.control_state()["updated_at"])
+        try:
+            capability = self.authority.issue(
+                operation_id,
+                intent,
+                decision,
+                stop_generation=stop_generation,
+            )
+        except CapabilityRejected as exc:
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.BLOCKED_BY_POLICY,
+                details={"capability_error": str(exc)},
             )
             return ExecutionResult(
                 operation_id=operation_id,
-                status=status,
+                status=ExecutionStatus.BLOCKED_BY_POLICY,
                 policy_decision=decision,
                 evidence_id=None,
                 evidence_sha256=None,
-                message=decision.reason,
+                message=str(exc),
             )
 
+        # Revalidate at the immediate pre-runtime boundary.
+        engagement = self.store.get_engagement(intent.engagement_id)
+        current_stop = str(self.store.control_state()["updated_at"])
+        if (
+            engagement is None
+            or engagement.state is not EngagementState.ACTIVE
+            or not engagement.policy_approved
+            or self.store.is_global_kill_switch_active()
+            or current_stop != stop_generation
+        ):
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.BLOCKED_BY_POLICY,
+                details={"reason": "Engagement or stop state changed before dispatch"},
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.BLOCKED_BY_POLICY,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message="Engagement or stop state changed before dispatch.",
+            )
+
+        try:
+            self.authority.consume(
+                capability,
+                intent,
+                operation_id=operation_id,
+                stop_generation=current_stop,
+            )
+        except CapabilityRejected as exc:
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.BLOCKED_BY_POLICY,
+                details={"capability_error": str(exc)},
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.BLOCKED_BY_POLICY,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message=str(exc),
+            )
+
+        self.store.transition_execution(
+            operation_id,
+            expected_status=ExecutionStatus.PREPARED,
+            new_status=ExecutionStatus.STARTED,
+            details={
+                "runtime": type(self.runtime).__name__,
+                "capability_id": capability.capability_id,
+            },
+        )
+
+        runtime_status = ExecutionStatus.COMPLETED
         try:
             exchange = self.runtime.execute(intent)
             raw = json.dumps(
@@ -91,9 +317,16 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            evidence_type = "MOCK_HTTP_EXCHANGE"
-            status = ExecutionStatus.COMPLETED
-            message = "Mock operation completed; no external request was sent."
+            is_mock_runtime = isinstance(
+                self.runtime,
+                (MockRuntime, MockBrowserRuntime, MockToolRuntime, MockScriptRuntime),
+            )
+            evidence_type = "MOCK_HTTP_EXCHANGE" if is_mock_runtime else "RUNTIME_EXCHANGE"
+            message = (
+                "Mock operation completed; no external request was sent."
+                if is_mock_runtime
+                else "Configured runtime completed; external-effect properties are not established here."
+            )
         except Exception as exc:
             raw = json.dumps(
                 {
@@ -104,36 +337,93 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            evidence_type = "MOCK_EXECUTION_ERROR"
-            status = ExecutionStatus.EXECUTION_ERROR
-            message = "Mock runtime failed; error evidence was retained."
+            is_mock_runtime = isinstance(
+                self.runtime,
+                (MockRuntime, MockBrowserRuntime, MockToolRuntime, MockScriptRuntime),
+            )
+            evidence_type = "MOCK_EXECUTION_ERROR" if is_mock_runtime else "RUNTIME_EXECUTION_ERROR"
+            runtime_status = ExecutionStatus.EXECUTION_ERROR
+            message = "Runtime failed; error evidence was retained."
 
-        evidence_id, evidence_sha256 = self.evidence_store.save(
-            engagement_id=intent.engagement_id,
-            evidence_type=evidence_type,
-            raw_bytes=raw,
-            metadata={
-                "operation_id": operation_id,
-                "policy_version": decision.policy_version,
-                "policy_outcome": decision.outcome.value,
-                "runtime": "mock-only",
+        try:
+            evidence_id, evidence_sha256 = self.evidence_store.save(
+                engagement_id=intent.engagement_id,
+                evidence_type=evidence_type,
+                raw_bytes=raw,
+                metadata={
+                    "operation_id": operation_id,
+                    "policy_version": decision.policy_version,
+                    "policy_outcome": decision.outcome.value,
+                    "runtime": type(self.runtime).__name__,
+                    "capability_id": capability.capability_id,
+                },
+            )
+        except Exception as exc:
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.STARTED,
+                new_status=ExecutionStatus.EVIDENCE_CAPTURE_FAILED,
+                details={
+                    "runtime_status": runtime_status.value,
+                    "evidence_error_type": type(exc).__name__,
+                    "capability_id": capability.capability_id,
+                },
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.EVIDENCE_CAPTURE_FAILED,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message=(
+                    "Runtime was invoked, but Evidence persistence failed; "
+                    "the operation was recorded as EVIDENCE_CAPTURE_FAILED."
+                ),
+            )
+
+        self.store.transition_execution(
+            operation_id,
+            expected_status=ExecutionStatus.STARTED,
+            new_status=runtime_status,
+            evidence_id=evidence_id,
+            details={
+                "evidence_id": evidence_id,
+                "capability_id": capability.capability_id,
             },
         )
+        return ExecutionResult(
+            operation_id=operation_id,
+            status=runtime_status,
+            policy_decision=decision,
+            evidence_id=evidence_id,
+            evidence_sha256=evidence_sha256,
+            message=message,
+        )
+
+    def _record_blocked(
+        self,
+        operation_id: str,
+        intent: OperationIntent,
+        decision,
+        status: ExecutionStatus,
+        *,
+        reason: str | None = None,
+    ) -> ExecutionResult:
         self.store.record_execution(
             operation_id=operation_id,
             intent=_intent_record(intent),
             status=status,
             policy_outcome=decision.outcome,
-            reason=decision.reason,
-            evidence_id=evidence_id,
+            reason=reason or decision.reason,
+            evidence_id=None,
         )
         return ExecutionResult(
             operation_id=operation_id,
             status=status,
             policy_decision=decision,
-            evidence_id=evidence_id,
-            evidence_sha256=evidence_sha256,
-            message=message,
+            evidence_id=None,
+            evidence_sha256=None,
+            message=reason or decision.reason,
         )
 
 
@@ -144,4 +434,6 @@ def _intent_record(intent: OperationIntent) -> dict[str, object]:
         "url": intent.url,
         "operation_class": intent.operation_class.value,
         "purpose": intent.purpose,
+        "account_context": intent.account_context,
+        "variation": intent.variation,
     }

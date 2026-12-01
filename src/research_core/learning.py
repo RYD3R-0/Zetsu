@@ -1,0 +1,90 @@
+"""Evidence-based learning and report outcome intelligence (local only)."""
+from __future__ import annotations
+
+from research_core.store import Store
+
+
+class LearningSystem:
+    LAYERS = {"INVESTIGATION", "TARGET", "PATTERN", "LESSONS"}
+
+    def __init__(self, store: Store):
+        self.store = store
+
+    def record(
+        self,
+        *,
+        layer: str,
+        title: str,
+        body: str,
+        provenance: str,
+        applicability: str,
+        confidence: str,
+        engagement_id: str | None = None,
+    ) -> dict[str, object]:
+        if layer not in self.LAYERS:
+            raise ValueError("Unknown learning layer")
+        if not provenance.strip():
+            raise ValueError("Knowledge requires provenance")
+        if layer == "TARGET" and engagement_id is None:
+            raise ValueError("Target Memory must remain Engagement-scoped")
+        return self.store.create_knowledge_item(
+            engagement_id,
+            layer=layer,
+            title=title,
+            body=body,
+            provenance=provenance,
+            applicability=applicability,
+            confidence=confidence,
+        )
+
+    def record_verified_finding(
+        self,
+        *,
+        engagement_id: str,
+        finding_id: str,
+        evidence_ids: list[str],
+        impact: str,
+    ) -> dict[str, object]:
+        return self.record(
+            layer="TARGET",
+            title=f"Verified mock finding {finding_id}",
+            body=impact,
+            provenance=f"finding:{finding_id};evidence:{','.join(evidence_ids)}",
+            applicability="This Engagement's deterministic mock fixture only.",
+            confidence="HIGH",
+            engagement_id=engagement_id,
+        )
+
+
+class ReportOutcomeIntelligence:
+    def __init__(self, store: Store, learning: LearningSystem):
+        self.store = store
+        self.learning = learning
+
+    def record_outcome(
+        self,
+        report_id: str,
+        *,
+        status: str,
+        triager_message: str,
+        analysis: str,
+    ) -> dict[str, object]:
+        report = self.store.get_report(report_id)
+        if report is None:
+            raise KeyError("Report does not exist")
+        outcome = self.store.create_report_outcome(
+            report_id,
+            status=status,
+            triager_message=triager_message,
+            analysis=analysis,
+        )
+        self.learning.record(
+            layer="LESSONS",
+            title=f"Report outcome: {status}",
+            body=analysis,
+            provenance=f"report:{report_id};outcome:{outcome['outcome_id']}",
+            applicability="Program-specific observation; do not generalize without evidence.",
+            confidence="MEDIUM",
+            engagement_id=str(report["engagement_id"]),
+        )
+        return outcome

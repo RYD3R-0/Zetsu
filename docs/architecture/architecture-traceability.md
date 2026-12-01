@@ -5,24 +5,25 @@ implementation. `TESTED` means the listed behavior has an automated test.
 
 | Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
 |---|---|---|---|---|---|
-| D01, STF01 | Web Bug Bounty focus; one active engagement | v0.7 §§2, 6, 8; v0.8 §48 | `src/research_core/domain.py`, `store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | Multiple engagements can currently be ACTIVE; see SR-06 |
-| EA03, EA04, RA09–RA10 | Explicit scope and researcher-reviewed policy activation | v0.7 §§EA03–EA04, RA09–RA10 | `domain.py`, `store.py` | PARTIALLY_IMPLEMENTED | Exact-origin rules only; parser accepts ambiguous forms (SR-03); policy version is not bound to immutable scope snapshot (SR-14) |
+| D01, STF01 | Web Bug Bounty focus; one active engagement | v0.7 §§2, 6, 8; v0.8 §48 | `src/research_core/domain.py`, `store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | Store activation is serialized; policy denies inconsistent multiple-active state; direct DB mutation remains outside this enforcement |
+| EA03, EA04, RA09–RA10 | Explicit scope and researcher-reviewed policy activation | v0.7 §§EA03–EA04, RA09–RA10 | `domain.py`, `store.py` | PARTIALLY_IMPLEMENTED | Known ambiguous URL cases now reject (`test_ambiguous_urls_fail_closed`); exact-origin only; no transport differential test or immutable policy snapshot (SR-14) |
 | EA05, EE01–EE03, EE10, GI02–GI03 | Mandatory, fail-closed request enforcement | v0.7 §EA05; v0.8 §§37, 50 | `policy.py`, `execution.py` | PARTIALLY_IMPLEMENTED | CLI path uses app-level mock gate; runtime can be called/injected directly (SR-01); dispatch race (SR-02); caller-asserted read-only classification (SR-13); no network sandbox |
 | RA13–RA16, EE11–EE12 | Approval and operational controls | v0.7 §§RA13–RA16; v0.8 §37 | `store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | State changes held safely; no approval entity/workflow (SR-11); basic kill switch does not cancel in-flight work (SR-12) |
-| EA01–EA02, EA07, GI05 | Raw evidence, integrity, provenance, sensitive-data safety | v0.7 §§12, 32, EA02; v0.8 §50 | `store.py`, `execution.py` | PARTIALLY_IMPLEMENTED | Post-runtime evidence failure gap (SR-04); path escape (SR-05); query redaction absent (SR-08); triggers are not tamper-proof (SR-10) |
-| DA01, DA05, DA06 | Structured records, audit history, engagement isolation | v0.8 §43 | `store.py` | PARTIALLY_IMPLEMENTED | Basic SQLite entities; cross-Engagement evidence links accepted (SR-07); multiple active Engagements (SR-06); no broader registry/search |
-| EE01–EE06, EE13–EE15 | Central execution, structured intent, result separation, evidence | v0.8 §37 | `execution.py`, `domain.py` | PARTIALLY_IMPLEMENTED | Only mock runtime; dispatch not atomic with current policy (SR-02); evidence/operation durability gap (SR-04); no browser/tools/retries |
-| RR01–RR06, STF02 | Persistence, lifecycle pause/resume, recovery, researcher waiting | v0.8 §§44, 48 | `store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | Lifecycle and waiting states persist; already-running work cannot be cancelled (SR-12); checkpoint/recovery workflow absent |
+| EA01–EA02, EA07, GI05 | Raw evidence, integrity, provenance, sensitive-data safety | v0.7 §§12, 32, EA02; v0.8 §50 | `store.py`, `execution.py`, `cli.py` | PARTIALLY_IMPLEMENTED | API rejects invalid/path-traversing Evidence IDs, symlinked dirs, cross-Engagement links; POSIX modes and ordinary URL metadata are minimized; Raw Evidence encryption/access controls and tamper-proof storage remain |
+| DA01, DA05, DA06 | Structured records, audit history, engagement isolation | v0.8 §43 | `store.py` | PARTIALLY_IMPLEMENTED | Store API checks Evidence/operation Engagement ownership; no composite DB constraint, broader registry/search, or local-DB-writer protection |
+| EE01–EE06, EE10, EE13–EE15 | Central execution, structured intent, result separation, evidence | v0.8 §37 | `execution.py`, `domain.py`, `store.py` | PARTIALLY_IMPLEMENTED | Append-only PREPARED/STARTED/final operation history and operation-ID policy audit link are tested; only mock runtime; policy-to-dispatch race (SR-02), no browser/tools/retries |
+| RR01–RR06, STF02 | Persistence, lifecycle pause/resume, recovery, researcher waiting | v0.8 §§44, 48 | `store.py`, `policy.py` | PARTIALLY_IMPLEMENTED | Operation write-ahead state persists; checkpoint/recovery/idempotency and in-flight cancellation remain absent |
 | GI01, GI04, GI06–GI12 | Evidence-first, state separation, verification, isolation, traceability | v0.8 §50 | Domain/store/policy modules | PARTIALLY_IMPLEMENTED | Verification, learning, reportability, and orchestration deferred |
-| All other approved IDs | Recon, Hunting, Hypotheses, Verification, Critic, Learning, UI, Reporting | v0.7 §§14–36; v0.8 §§38–49 | None yet | NOT_STARTED | See implementation status and open design register |
+| UI01–UI06 | Researcher visibility, approval center, command intake and continuity | v0.8 §46 | `src/research_core/cli.py`, `store.py` | PARTIALLY_IMPLEMENTED | CLI exposes Engagement controls and minimized operation/audit-event history; no dashboard, approval UI, notifications, or authentication |
+| All other approved IDs | Recon, Hunting, Hypotheses, Verification, Critic, Learning, Reporting | v0.7 §§14–36; v0.8 §§38–49 | None yet | NOT_STARTED | See implementation status and open design register |
 
 ## Initial security tests
 
-The first test suite covers: draft-vs-active state, explicit activation,
-exact-origin/path matching, malformed and out-of-scope denial, approval-required
-state changes, unsupported destructive methods, gateway-mediated mock
-execution, evidence hash verification, immutable evidence/audit records, and
-runtime-error preservation.
+The current test suite covers the original foundation behaviors plus adversarial
+cases for concurrent activation/resume, persisted multiple-active states, URL
+canonicalization ambiguities, Evidence path traversal/symlinks, and
+cross-Engagement Evidence linkage. The latest result is recorded in
+`docs/implementation-status.md`.
 
 Passing these tests does not establish that a future live gateway is
 bypass-resistant. No external runtime is included.
@@ -32,11 +33,36 @@ bypass-resistant. No external runtime is included.
 See [`../security/implementation-security-review.md`](../security/implementation-security-review.md)
 for the code-level review, local-only reproduction cases, findings, and
 recommended fixes. The review did not change application code.
+See [`execution-authority-proposal-review.md`](execution-authority-proposal-review.md)
+for the separate EA03/EA05/EE01–EE13 proposal review. The Execution Authority/
+Egress Broker direction remains proposed and unapproved.
 
 | Review ID | Requirement area | Finding IDs | Review disposition |
 |---|---|---|---|
-| SR-T01 | Scope and policy evaluation | SR-03, SR-06, SR-13, SR-14 | Partial; unsafe to treat current `ALLOW` as live authorization |
-| SR-T02 | Gateway and execution authority | SR-01, SR-02, SR-04 | Partial; mandatory blockers before external-effect runtimes |
+| SR-T01 | Scope and policy evaluation | SR-03 (known cases hardened), SR-06 (Store API hardened), SR-13, SR-14 | Partial; unsafe to treat current `ALLOW` as live authorization |
+| SR-T02 | Gateway and execution authority | SR-01, SR-02, SR-04 | Write-ahead operation states mitigate SR-04; isolated Authority/Egress design is proposed but not approved or implemented; SR-01/SR-02 block external-effect runtimes |
 | SR-T03 | Approval and stop controls | SR-11, SR-12 | Approval remains fail-closed; cancellation design remains open |
-| SR-T04 | Evidence integrity and confidentiality | SR-05, SR-07, SR-08, SR-09, SR-10 | Partial; path, relationship, redaction, permissions, and tamper-evidence gaps |
-| SR-T05 | Validation claims | All | 18 tests passed; only the individual behaviors in the test matrix are established |
+| SR-T04 | Evidence integrity and confidentiality | SR-05/SR-07 (Store API hardened), SR-08 (metadata redacted), SR-09 (POSIX paths hardened), SR-10 | Partial; Raw Evidence access/encryption, DB-level ownership, non-POSIX path semantics, and tamper-evidence gaps |
+| SR-T05 | Validation claims | All | Initial review: 18 tests; foundation-hardening: 39 tests passed. Only behaviors in the current test suite are established. |
+
+## Full mock-only implementation overlay
+
+This section reflects the subsequent full mock-only implementation. It does not
+upgrade the security assumptions in the review above; application-level
+controls are not an OS boundary.
+
+| Decision IDs | Status | Implementation evidence | Tests / limitations |
+|---|---|---|---|
+| EA04, RA09 — Program onboarding | PARTIALLY_IMPLEMENTED | `src/research_core/research_store.py` (`create_program`, `approve_program`); schema in `research_schema.py` | `test_program_onboarding_and_recon_build_asset_and_application_map`; no external program-page parser |
+| RA01–RA08, RE01–RE14, RW01–RW59 — Recon, assets, application map, coverage | PARTIALLY_IMPLEMENTED | `src/research_core/recon.py`, `mock_targets.py`, `research_store.py` asset/application/feature/recon-run methods | Recon tests; deterministic fixtures only, no live crawling/traffic capture |
+| HE01–HE05, SHE01–SHE09 — Hunting, Feature Investigations, hypotheses, test plans | PARTIALLY_IMPLEMENTED | `src/research_core/hunting.py`, `research_store.py` investigation/hypothesis/version/test-plan methods | `test_hypothesis_and_test_plan_are_persisted_and_versioned`, `test_disproven_hypothesis_reopens_only_with_new_evidence`; no independent reviewer model/composite reasoning |
+| EE01–EE15 — Execution, capabilities, approvals, scheduling, limits, recovery | PARTIALLY_IMPLEMENTED | `src/research_core/execution.py`, `authority.py`, `scheduler.py`, `recovery.py`, `research_store.py` approval methods | Existing execution tests + `test_state_changing_operation_requires_approved_consumed_approval`, `test_stale_capability_stop_generation_blocks_dispatch`, scheduler/recovery tests; in-process only, no OS isolation |
+| VE01–VE06, CE01–CE04 — Verification and Critic | PARTIALLY_IMPLEMENTED | `src/research_core/verification.py`, verification/critic methods in `research_store.py` | Full-pipeline test; deterministic caller-provided criteria, no independent model review |
+| OR01–OR07 — Main Orchestrator | PARTIALLY_IMPLEMENTED | `src/research_core/orchestrator.py` | Full-pipeline test; serial mock workflow, limited dependency/event coordination |
+| LS01–LS06, ROI01–ROI07 — Learning and report outcomes | PARTIALLY_IMPLEMENTED | `src/research_core/learning.py`, knowledge/outcome methods | `test_report_outcome_intelligence_records_lessons_learned`; no semantic retrieval/rollback UI |
+| RWA01–RWA08 — Initial report writing | PARTIALLY_IMPLEMENTED | `src/research_core/reporting.py`, report methods | Full-pipeline draft generation; public reference research/library deferred by design |
+| DA01–DA06 — Unified data and audit | PARTIALLY_IMPLEMENTED | `research_schema.py`, `research_store.py`, `store.py` | Persistence for all core entities; basic FK ownership; no full relationship graph/search |
+| AM01–AM05 — Agent/model management | PARTIALLY_IMPLEMENTED | `src/research_core/agents.py`, agent-task table/methods | Model selection/task isolation test; no real model calls or Agent execution |
+| UI01–UI06 — Researcher dashboard/command interface | PARTIALLY_IMPLEMENTED | `src/research_core/dashboard.py`, CLI commands | Dashboard test; local service/CLI only, no browser UI/auth |
+| RR01–RR06 — Reliability/recovery | PARTIALLY_IMPLEMENTED | `recovery.py`, operation event log, `research_store.py` | Recovery test; no checkpoint replay/full crash recovery |
+| All live HTTP/Browser/tool execution | BLOCKED | Mock runtimes only | No live tests; future OS-isolation review required |

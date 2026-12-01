@@ -11,6 +11,7 @@ from research_core.domain import (
     ScopeStatus,
     TestingEligibility,
     parse_target_url,
+    redact_url_for_metadata,
 )
 from research_core.store import Store
 
@@ -76,6 +77,15 @@ class PolicyEngine:
                 engagement.policy_version,
             )
 
+        if self.store.active_engagement_count() != 1:
+            return self._decision(
+                PolicyOutcome.DENY,
+                "Exactly one active Engagement is required by strict target focus.",
+                scope_status,
+                TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                engagement.policy_version,
+            )
+
         if self.store.is_global_kill_switch_active():
             return self._decision(
                 PolicyOutcome.DENY,
@@ -114,7 +124,7 @@ class PolicyEngine:
 
         return self._decision(
             PolicyOutcome.ALLOW,
-            "Exact scope match and read-only mock operation; no network request will be sent.",
+            "Exact scope match and a read-only GET/HEAD intent.",
             scope_status,
             eligibility,
             engagement.policy_version,
@@ -144,19 +154,27 @@ class RequestPolicyGateway:
         self.store = store
         self.policy_engine = policy_engine
 
-    def authorize(self, intent: OperationIntent) -> PolicyDecision:
+    def authorize(
+        self,
+        intent: OperationIntent,
+        *,
+        operation_id: str | None = None,
+    ) -> PolicyDecision:
         decision = self.policy_engine.evaluate(intent)
+        details: dict[str, object] = {
+            "method": intent.method.upper(),
+            "destination": redact_url_for_metadata(intent.url),
+            "destination_detail_redacted": True,
+            "scope_status": decision.scope_status.value,
+            "testing_eligibility": decision.testing_eligibility.value,
+            "policy_version": decision.policy_version,
+            "reason": decision.reason,
+        }
+        if operation_id is not None:
+            details["operation_id"] = operation_id
         self.store.record_policy_decision(
             intent.engagement_id,
             outcome=decision.outcome,
-            details={
-                "method": intent.method.upper(),
-                "url": intent.url,
-                "purpose": intent.purpose,
-                "scope_status": decision.scope_status.value,
-                "testing_eligibility": decision.testing_eligibility.value,
-                "policy_version": decision.policy_version,
-                "reason": decision.reason,
-            },
+            details=details,
         )
         return decision

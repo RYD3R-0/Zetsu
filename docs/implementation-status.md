@@ -1,60 +1,120 @@
 # Implementation status
 
+Last updated after the full mock-only implementation milestone.
+
 ## Implemented and tested
 
-- Python package bootstrap and local CLI demonstration.
-- SQLite persistence for engagements, scope rules, execution records, evidence
-  metadata, and audit events.
-- Draft/active engagement distinction and explicit activation confirmation.
-- Audited pause/resume, `AWAITING_RESEARCHER`, and terminal completion
-  transitions.
-- Persistent global kill switch; new work is blocked while enabled and
-  disabling it requires explicit confirmation.
-- CLI commands for creating/listing/showing engagements, explicit activation,
-  lifecycle controls, and global kill-switch state.
-- Exact-origin/path scope matching for the limited prototype grammar.
-- Deterministic policy decisions; fail-closed behavior exists for covered cases,
-  with URL ambiguities documented in SR-03.
-- Application-level gateway on the CLI execution path; it is not a structural
-  barrier against direct runtime calls/injection (SR-01).
-- Mock-only GET/HEAD execution; no external network request code.
-- Approval-required classification for state-changing POST; no approval
-  executor.
-- SQLite-trigger append-only behavior for audit/evidence/execution records;
-  triggers are removable by a database writer (SR-10).
-- Create-only local evidence files with SHA-256 verification; path confinement
-  on write is incomplete (SR-05).
-- Tests for policy denials, approval holding, evidence integrity, audit
-  immutability, and failed-runtime evidence preservation.
+### Foundation and security controls
 
-## Partially implemented
+- SQLite persistence, migrations, audit events, and append-only execution
+  operation lifecycle events.
+- Engagement lifecycle: draft, activation, pause/resume,
+  `AWAITING_RESEARCHER`, completion, and global kill switch.
+- Single-active-Engagement enforcement with serialized activation/resume and a
+  policy fail-closed check for inconsistent stored state.
+- Strict exact-origin scope evaluation and fail-closed URL normalization for
+  the documented ambiguous cases.
+- Evidence storage: SHA-256 verification, canonical Engagement IDs, path
+  containment, symlink rejection, POSIX owner-only path checks, and
+  same-Engagement Evidence link validation.
+- Ordinary URL metadata minimization (origin only) in policy audit and
+  operation rows; full URL retained only in local Raw Evidence.
+- One-use mock execution capabilities bound to operation fingerprint, policy
+  version, and stop-state generation, with pre-runtime revalidation.
+- Operation-bound approval records with expiry, approval/rejection, fingerprint
+  matching, policy-version matching, and single consumption.
+- Mock HTTP, Browser, Tool, Script, and access-control runtimes. All are
+  deterministic and networkless.
 
-- Authorization architecture: exact-origin evaluation exists, but DNS/IP,
-  redirects, browser egress, program-rule semantics, and OS-level isolation do
-  not.
-- Evidence architecture: local hashing and restrictive file modes exist, but
-  encryption, key management, redaction, retention, backup, and export controls
-  do not.
-- Execution engine: structured requests and a gateway-gated mock runtime exist;
-  scheduling, approvals, browser/tool runtimes, concurrency, and recovery do
-  not.
-- Data architecture: core initial records persist; most approved entity
-  schemas, search, and relationship graph do not.
+### Research workflow
 
-## Not started
-
-Recon, application mapping, Agents/models, Hunting, hypothesis lifecycle,
-Verification, Critic, Orchestrator, Learning, Report Outcome Intelligence,
-Dashboard, and report authoring.
+- Program onboarding and approval records.
+- Asset Registry, exact-origin scope classification, and testing eligibility.
+- Mock Recon Engine: application map, features, endpoint fixtures, coverage,
+  discovery Evidence, and Leads.
+- Persistent Feature Investigations and Feature Review outcomes.
+- Security Hypothesis Engine: Logic, Evidence, Pattern, and Relationship
+  generation modes; versioned hypothesis records; Test Plans.
+- Test Attempts with result separation.
+- Orchestration from Recon through Hypothesis, Test Plan, mock execution,
+  Verification, Critic, finding qualification, draft report, learning record,
+  and `AWAITING_RESEARCHER`.
+- Verification Engine with Evidence ownership/hash validation and
+  `VERIFIED`/`NOT_VERIFIED`/`INCONCLUSIVE` outcomes.
+- Critic reviews with material-objection blocking.
+- Draft-only Report Writer for qualified, verified findings.
+- Learning System records for Target Memory and Lessons Learned.
+- Report Outcome Intelligence records outcomes and lessons with provenance.
+- Execution Scheduler with queue limits and stop-condition checks.
+- Recovery Service marks `STARTED` operations as `RECOVERY_REQUIRED` without
+  blind replay.
+- Agent/model registry and isolated task records (no model/provider calls).
+- Researcher dashboard service, command intake, approval listing, report
+  listing, and recovery command.
+- CLI `full-demo` runs the complete local mock pipeline.
 
 ## Validation
 
-- `./scripts/test.sh`: **18 tests passed**.
-- `python3 -m compileall -q src tests`: passed.
-- CLI help for the root, engagement, and control command groups: passed.
-- Local mock demo: completed without external network activity.
-- Architecture-copy comparison against both parent-directory originals:
-  exact matches.
-- Current security review: `docs/security/implementation-security-review.md`;
-  local-only reproduction cases confirmed; no code fixes applied.
-- No live target or external network destination was contacted.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **52 tests passed**.
+- Python compilation passed.
+- Source search found no live HTTP client, socket API, Browser network client,
+  or external transport implementation.
+- CLI `full-demo` completed through the full mock pipeline with
+  `network_request_sent: false`.
+
+Test modules:
+
+- `tests/test_foundation.py`: policy, lifecycle, Evidence, capability,
+  migration, and CLI security behavior.
+- `tests/test_mock_pipeline.py`: onboarding, Recon, hypotheses, full pipeline,
+  approvals, and stale capability.
+- `tests/test_operations.py`: scheduler, recovery, agents/models, dashboard,
+  outcomes, mock runtime families, hypothesis reopening, and full CLI demo.
+
+## Partially implemented
+
+- **Scope:** exact-origin/path prototype only. Wildcards, exclusions, IP/CIDR,
+  DNS, redirect, IDNA/transport differential behavior remain open.
+- **Recon:** deterministic fixture discovery only. No live crawling, browser
+  capture, traffic ingestion, or external sources.
+- **Hunting/Hypotheses:** core lifecycle and four generation modes exist;
+  cross-feature composite reasoning and calibrated prioritization are partial.
+- **Execution:** capability/approval/stop checks are application-level only.
+  Scheduling is serial; account/session registries, rate limits, and in-flight
+  cancellation are partial.
+- **Approval identity:** approval state and consumption are real, but approver
+  authentication and researcher UI workflow are minimal.
+- **Feature Review:** checkpoint records exist; there is no independent reviewer
+  Agent/model yet.
+- **Verification/Critic:** deterministic local implementations exist; they use
+  caller-supplied booleans/rationale, not independent model reasoning.
+- **Learning:** persistence and provenance exist; contextual/semantic retrieval,
+  contradiction workflows, and rollback UI are partial.
+- **Report writing:** draft generation works for verified mock findings; public
+  reference research and the advanced Report Intelligence Library are deferred.
+- **Dashboard:** local service/CLI only; no browser-based UI or authentication.
+- **Reliability:** write-ahead operation history and recovery marking exist;
+  checkpoint restoration, idempotency keys, and full crash recovery are partial.
+
+## Blocked / deferred
+
+- Live HTTP, Browser, Tool, or Script execution.
+- Real target crawling/scanning or external network access.
+- OS-level egress isolation and the separate Execution Authority/Egress Broker
+  design.
+
+These remain outside the current mock-only development phase.
+
+## Known security limitations
+
+- The application-level capability authority is not an OS sandbox.
+- Direct Python callers can still invoke a runtime object directly; the current
+  live-network risk is zero only because all runtimes are mock-only.
+- Policy decisions are not bound to immutable scope snapshots.
+- Caller-provided `READ_ONLY` is not independently proven semantically.
+- Raw Evidence is plaintext in local owner-only storage; no encryption or
+  key-management system is implemented.
+- SQLite triggers are logical protections and can be removed by a database
+  writer.
+- Cross-Engagement Evidence ownership is enforced in application code, not by
+  a composite database constraint.

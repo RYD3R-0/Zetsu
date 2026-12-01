@@ -8,7 +8,9 @@ from pathlib import Path
 
 from research_core.domain import OperationClass, OperationIntent, ScopeRule
 from research_core.execution import ExecutionEngine, MockRuntime
+from research_core.factory import build_mock_system
 from research_core.policy import PolicyEngine, RequestPolicyGateway
+from research_core.recovery import RecoveryService
 from research_core.store import EvidenceStore, Store
 
 
@@ -96,15 +98,110 @@ def main(argv: list[str] | None = None) -> int:
             )
         _add_data_dir(action_parser)
 
+    operations_parser = subparsers.add_parser(
+        "operations",
+        help="inspect persisted operation state without reading raw Evidence",
+    )
+    operations_commands = operations_parser.add_subparsers(
+        dest="operations_action",
+        required=True,
+    )
+    operations_list = operations_commands.add_parser("list", help="list operations")
+    operations_list.add_argument("--engagement-id")
+    _add_data_dir(operations_list)
+    operations_show = operations_commands.add_parser(
+        "show",
+        help="show operation lifecycle events",
+    )
+    operations_show.add_argument("operation_id")
+    _add_data_dir(operations_show)
+
+    events_parser = subparsers.add_parser(
+        "events",
+        help="inspect engagement audit events",
+    )
+    events_list = events_parser.add_subparsers(dest="events_action", required=True)
+    events_for_engagement = events_list.add_parser(
+        "list",
+        help="list audit events for one Engagement",
+    )
+    events_for_engagement.add_argument("engagement_id")
+    _add_data_dir(events_for_engagement)
+
+    full_demo = subparsers.add_parser(
+        "full-demo",
+        help="run the complete local mock research pipeline",
+    )
+    _add_data_dir(full_demo)
+
+    dashboard_parser = subparsers.add_parser(
+        "dashboard",
+        help="read the local researcher dashboard state",
+    )
+    dashboard_commands = dashboard_parser.add_subparsers(
+        dest="dashboard_action", required=True
+    )
+    dashboard_summary = dashboard_commands.add_parser("summary")
+    dashboard_summary.add_argument("engagement_id")
+    _add_data_dir(dashboard_summary)
+
+    approvals_parser = subparsers.add_parser(
+        "approvals", help="inspect and decide local approvals"
+    )
+    approvals_commands = approvals_parser.add_subparsers(
+        dest="approvals_action", required=True
+    )
+    approvals_list = approvals_commands.add_parser("list")
+    approvals_list.add_argument("engagement_id")
+    _add_data_dir(approvals_list)
+    for action in ("approve", "reject"):
+        action_parser = approvals_commands.add_parser(action)
+        action_parser.add_argument("approval_id")
+        _add_data_dir(action_parser)
+
+    reports_parser = subparsers.add_parser(
+        "reports", help="inspect local draft reports"
+    )
+    reports_commands = reports_parser.add_subparsers(
+        dest="reports_action", required=True
+    )
+    reports_list = reports_commands.add_parser("list")
+    reports_list.add_argument("engagement_id")
+    _add_data_dir(reports_list)
+
+    recovery_parser = subparsers.add_parser(
+        "recovery", help="mark interrupted mock operations for review"
+    )
+    recovery_commands = recovery_parser.add_subparsers(
+        dest="recovery_action", required=True
+    )
+    recovery_run = recovery_commands.add_parser("run")
+    recovery_run.add_argument("engagement_id")
+    _add_data_dir(recovery_run)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
         return _run_demo(args.data_dir)
+    if args.command == "full-demo":
+        return _run_full_demo(args.data_dir)
     store = Store(args.data_dir / "state.sqlite3")
     if args.command == "engagement":
         return _run_engagement_command(store, args)
     if args.command == "control":
         return _run_control_command(store, args)
+    if args.command == "operations":
+        return _run_operations_command(store, args)
+    if args.command == "events":
+        return _run_events_command(store, args)
+    if args.command == "dashboard":
+        return _run_dashboard_command(store, args)
+    if args.command == "approvals":
+        return _run_approvals_command(store, args)
+    if args.command == "reports":
+        return _run_reports_command(store, args)
+    if args.command == "recovery":
+        return _run_recovery_command(store, args)
     return 2
 
 
@@ -214,6 +311,179 @@ def _run_control_command(store: Store, args: argparse.Namespace) -> int:
         }
     )
     return 0
+
+
+def _run_operations_command(store: Store, args: argparse.Namespace) -> int:
+    if args.operations_action == "list":
+        rows = store.list_execution_operations(args.engagement_id)
+        _print_json(
+            [
+                _public_operation_fields(row)
+                for row in rows
+            ]
+        )
+        return 0
+
+    operation = store.get_execution_operation(args.operation_id)
+    if operation is None:
+        _print_json({"error": "operation not found"})
+        return 1
+    _print_json(
+        {
+            "operation": _public_operation_fields(operation),
+            "history": [
+                {
+                    "sequence": event["sequence"],
+                    "from_status": event["from_status"],
+                    "to_status": event["to_status"],
+                    "evidence_id": event["evidence_id"],
+                    "details": json.loads(str(event["details_json"])),
+                    "occurred_at": event["occurred_at"],
+                }
+                for event in store.get_execution_events(args.operation_id)
+            ],
+        }
+    )
+    return 0
+
+
+def _run_events_command(store: Store, args: argparse.Namespace) -> int:
+    if store.get_engagement(args.engagement_id) is None:
+        _print_json({"error": "engagement not found"})
+        return 1
+    events = store.list_events(args.engagement_id)
+    _print_json(
+        [
+            {
+                "event_id": event["event_id"],
+                "event_type": event["event_type"],
+                "occurred_at": event["occurred_at"],
+                "details": json.loads(str(event["details_json"])),
+            }
+            for event in events
+        ]
+    )
+    return 0
+
+
+def _run_dashboard_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    dashboard = system["dashboard"]
+    _print_json(dashboard.summary(args.engagement_id))
+    return 0
+
+
+def _run_approvals_command(store: Store, args: argparse.Namespace) -> int:
+    if args.approvals_action == "list":
+        system = build_mock_system(store, args.data_dir)
+        _print_json(system["dashboard"].pending_approvals(args.engagement_id))
+        return 0
+    approval = store.decide_approval(
+        args.approval_id,
+        approved=args.approvals_action == "approve",
+    )
+    _print_json(
+        {
+            "approval_id": approval["approval_id"],
+            "state": approval["state"],
+            "operation_fingerprint": approval["operation_fingerprint"],
+        }
+    )
+    return 0
+
+
+def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
+    _print_json(
+        [
+            {
+                "report_id": report["report_id"],
+                "finding_id": report["finding_id"],
+                "lifecycle": report["lifecycle"],
+                "title": report["title"],
+            }
+            for report in store.list_reports(args.engagement_id)
+        ]
+    )
+    return 0
+
+
+def _run_recovery_command(store: Store, args: argparse.Namespace) -> int:
+    recovery = RecoveryService(store)
+    report = recovery.recover_started_operations(args.engagement_id)
+    _print_json({"scanned": report.scanned, "marked": list(report.marked)})
+    return 0
+
+
+def _run_full_demo(data_dir: Path) -> int:
+    data_dir = data_dir.expanduser()
+    store = Store(data_dir / "state.sqlite3")
+    origin = "https://app.example.test"
+    existing = store.list_engagements()
+    if existing:
+        engagement = existing[0]
+    else:
+        engagement = store.create_engagement(
+            "Mock complete-system demonstration",
+            [
+                ScopeRule.from_origin(
+                    origin,
+                    path_prefix="/",
+                    source_reference="deterministic local fixture; not a real authorization",
+                )
+            ],
+        )
+        store.activate_engagement(
+            engagement.engagement_id,
+            f"ACTIVATE {engagement.engagement_id}",
+        )
+        program = store.create_program(
+            engagement.engagement_id,
+            name="Local Mock Program",
+            platform="local",
+            source_reference="bundled deterministic fixture",
+            roe={"mode": "mock-only", "allowed_origin": origin},
+        )
+        store.approve_program(str(program["program_id"]))
+
+    system = build_mock_system(store, data_dir)
+    orchestrator = system["orchestrator"]
+    summary = orchestrator.run_mock_engagement(engagement.engagement_id)
+    dashboard = system["dashboard"].summary(engagement.engagement_id)
+    _print_json(
+        {
+            "engagement_id": engagement.engagement_id,
+            "state": dashboard["engagement"]["state"],
+            "counts": dashboard["counts"],
+            "orchestration": {
+                "investigations": summary.investigations,
+                "hypotheses": summary.hypotheses,
+                "test_attempts": summary.test_attempts,
+                "findings": summary.findings,
+                "reports": summary.reports,
+                "awaiting_researcher": summary.awaiting_researcher,
+                "notes": list(summary.notes),
+            },
+            "network_request_sent": False,
+            "mode": "mock-only",
+            "data_directory": str(data_dir.resolve()),
+        }
+    )
+    return 0
+
+
+def _public_operation_fields(operation: dict[str, object]) -> dict[str, object]:
+    """Return minimized operation metadata; omit raw URL and Evidence content."""
+    return {
+        "operation_id": operation["operation_id"],
+        "engagement_id": operation["engagement_id"],
+        "method": operation["method"],
+        "operation_class": operation["operation_class"],
+        "execution_status": operation["execution_status"],
+        "policy_outcome": operation["policy_outcome"],
+        "evidence_id": operation["evidence_id"],
+        "created_at": operation["created_at"],
+        "last_transition_at": operation.get("last_transition_at"),
+    }
 
 
 def _print_json(value: object) -> None:

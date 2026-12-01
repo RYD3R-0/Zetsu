@@ -1,0 +1,215 @@
+"""Mock-only Hunting and Security Hypothesis engines.
+
+These modules reason over persisted Recon fixtures. They never create network
+traffic or invoke a runtime; tests are executed later through the centralized
+Execution Engine.
+"""
+from __future__ import annotations
+
+import json
+
+from research_core.domain import EngagementState
+from research_core.entities import (
+    FeatureState,
+    HypothesisConclusion,
+    HypothesisGenerationMode,
+    HypothesisLifecycle,
+)
+from research_core.store import EvidenceStore, Store
+
+
+class HuntingEngine:
+    def __init__(self, store: Store, evidence_store: EvidenceStore):
+        self.store = store
+        self.evidence_store = evidence_store
+
+    def start_feature_investigation(
+        self,
+        engagement_id: str,
+        *,
+        feature_id: str,
+        feature_model: dict[str, object],
+    ) -> dict[str, object]:
+        self._require_active(engagement_id)
+        return self.store.create_feature_investigation(
+            engagement_id,
+            feature_id=feature_id,
+            feature_model=feature_model,
+        )
+
+    def list_feature_investigations(self, engagement_id: str) -> list[dict[str, object]]:
+        return self.store.list_feature_investigations(engagement_id)
+
+    def record_feature_review(
+        self,
+        investigation_id: str,
+        *,
+        outcome: str,
+        rationale: str,
+    ) -> dict[str, object]:
+        return self.store.set_feature_review_outcome(
+            investigation_id,
+            outcome=outcome,
+            rationale=rationale,
+        )
+
+    def _require_active(self, engagement_id: str) -> None:
+        engagement = self.store.get_engagement(engagement_id)
+        if engagement is None:
+            raise ValueError("Hunting requires an existing Engagement")
+        if engagement.state is not EngagementState.ACTIVE or not engagement.policy_approved:
+            raise PermissionError("Hunting requires an active, approved Engagement")
+
+
+class HypothesisEngine:
+    """Produces and versions structured hypotheses from persisted features."""
+
+    def __init__(self, store: Store, evidence_store: EvidenceStore):
+        self.store = store
+        self.evidence_store = evidence_store
+
+    def generate_for_investigation(
+        self,
+        engagement_id: str,
+        investigation_id: str,
+    ) -> list[dict[str, object]]:
+        investigation = self.store.get_feature_investigation(investigation_id)
+        if investigation is None or investigation["engagement_id"] != engagement_id:
+            raise ValueError("Investigation does not belong to the Engagement")
+        feature = self.store.get_feature(str(investigation["feature_id"]))
+        if feature is None:
+            raise RuntimeError("Investigation has no feature")
+        evidence_ids = [str(feature["evidence_id"])]
+        feature_name = str(feature["name"])
+        candidates = [
+            (
+                HypothesisGenerationMode.LOGIC,
+                f"Authorization boundary on {feature_name}",
+                f"The {feature_name} feature enforces object-level authorization for every account/tenant role.",
+                "HIGH",
+                "Logic-driven challenge of the feature's stated ownership assumptions.",
+            ),
+            (
+                HypothesisGenerationMode.EVIDENCE,
+                f"Observed access-control behavior in {feature_name}",
+                f"Observed {feature_name} fixtures support a testable cross-context access-control hypothesis.",
+                "MEDIUM",
+                "Evidence-driven candidate derived from Recon feature discovery.",
+            ),
+            (
+                HypothesisGenerationMode.PATTERN,
+                f"Known access-control pattern in {feature_name}",
+                f"The {feature_name} workflow may reflect a known broken-access-control pattern that requires authorized validation.",
+                "MEDIUM",
+                "Pattern-driven coverage candidate; not a vulnerability claim.",
+            ),
+            (
+                HypothesisGenerationMode.RELATIONSHIP,
+                f"Cross-feature relationship in {feature_name}",
+                f"Identities or resources shared between {feature_name} and related features may permit cross-feature access.",
+                "LOW",
+                "Relationship-driven candidate requiring a concrete linked resource.",
+            ),
+        ]
+        existing = {
+            str(item["claim"])
+            for item in self.store.list_hypotheses(engagement_id)
+        }
+        created: list[dict[str, object]] = []
+        for mode, title, claim, confidence, rationale in candidates:
+            if claim in existing:
+                continue
+            hypothesis = self.store.create_hypothesis(
+                engagement_id,
+                investigation_id=investigation_id,
+                title=title,
+                claim=claim,
+                mode=mode.value,
+                confidence=confidence,
+                evidence_ids=evidence_ids,
+                rationale=rationale,
+            )
+            created.append(hypothesis)
+            existing.add(claim)
+        return created
+
+    def create_test_plan(self, engagement_id: str, hypothesis_id: str) -> dict[str, object]:
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+            raise ValueError("Hypothesis does not belong to the Engagement")
+        feature = self.store.get_feature(str(hypothesis["feature_id"]))
+        if feature is None:
+            raise ValueError("Hypothesis feature is missing")
+        raw = self.evidence_store.read_verified(str(feature["evidence_id"]))
+        feature_evidence = json.loads(raw)
+        endpoint_paths = [
+            endpoint["path_template"]
+            for endpoint in feature_evidence.get("endpoints", [])
+        ]
+        baseline = (
+            "Exercise the fixture as the owning authorized mock account and record "
+            "the response for comparison."
+        )
+        variations = [
+            f"Baseline ownership request for {path}" for path in endpoint_paths[:3]
+        ] or ["Baseline authorized feature request"]
+        variations.append("Repeat with a controlled alternate mock account/role context.")
+        plan = self.store.create_test_plan(
+            engagement_id,
+            hypothesis_id=hypothesis_id,
+            objective=f"Test whether {hypothesis['claim']}",
+            baseline=baseline,
+            variations=variations,
+            success_criteria="A reproducible, evidence-backed authorization difference is observed.",
+            failure_criteria="Equivalent authorized behavior or an explained non-security difference.",
+            evidence_requirements="Baseline and variation mock exchanges, account contexts, and response digests.",
+        )
+        self.store.update_hypothesis(
+            hypothesis_id,
+            lifecycle=HypothesisLifecycle.READY_FOR_TESTING.value,
+            rationale="A structured mock Test Plan was created.",
+        )
+        return plan
+
+    def record_attempt_result(
+        self,
+        attempt_id: str,
+        *,
+        result: str,
+        hypothesis_conclusion: str | None,
+        rationale: str,
+    ) -> dict[str, object]:
+        attempt = self.store.get_test_attempt(attempt_id)
+        if attempt is None:
+            raise KeyError("Test attempt does not exist")
+        completed = self.store.complete_test_attempt(attempt_id, result)
+        if hypothesis_conclusion is not None:
+            self.store.update_hypothesis(
+                str(attempt["hypothesis_id"]),
+                conclusion=hypothesis_conclusion,
+                lifecycle=HypothesisLifecycle.CONCLUDED.value,
+                rationale=rationale,
+            )
+        return completed
+
+    def reopen(
+        self,
+        hypothesis_id: str,
+        *,
+        new_evidence_ids: list[str],
+        rationale: str,
+    ) -> dict[str, object]:
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None:
+            raise KeyError("Hypothesis does not exist")
+        if hypothesis["conclusion"] != "DISPROVEN":
+            raise ValueError("Only a DISPROVEN hypothesis may be reopened on new evidence")
+        if not new_evidence_ids:
+            raise ValueError("Reopening requires new Evidence")
+        return self.store.update_hypothesis(
+            hypothesis_id,
+            lifecycle=HypothesisLifecycle.READY_FOR_TESTING.value,
+            conclusion="UNRESOLVED",
+            evidence_ids=new_evidence_ids,
+            rationale=rationale,
+        )

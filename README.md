@@ -1,22 +1,24 @@
 # Zetsu
 
-Zetsu is a local-first foundation for an evidence-driven Web Bug Bounty
-research system. This repository currently contains only a **mock-only
-foundation slice**: persisted engagement and exact-origin scope records,
-fail-closed policy decisions, a mandatory in-process policy gateway, a mock
-execution runtime, append-only audit records, and hash-checked evidence files.
+Zetsu is a local-first, evidence-driven Web Bug Bounty research system. The
+current repository implements the **complete local research loop using
+deterministic mock targets**: onboarding, Recon, Asset Registry, Application
+Map, Feature Investigations, Hypothesis generation, Test Plans, capability- and
+approval-checked mock execution, Evidence, Verification, Critic review, finding
+qualification, draft reporting, Learning, Report Outcome Intelligence,
+scheduling, recovery, agent/model records, and a local dashboard/CLI.
 
-**It does not send network requests, crawl targets, scan assets, or perform
-security tests against live systems.** A policy `ALLOW` in this slice only
-permits execution against the bundled mock runtime; it is not authorization to
-contact a real destination.
+**It does not send network requests, crawl live targets, scan assets, or perform
+security tests against live systems.** All runtimes are deterministic local
+mocks. A policy `ALLOW` only permits a mock runtime operation; it is not live
+authorization.
 
 ## Requirements
 
 - Python 3.12+
 - Git
 
-The first slice uses only Python's standard library at runtime.
+The implementation uses only Python's standard library at runtime.
 
 ## Run the tests
 
@@ -24,22 +26,23 @@ The first slice uses only Python's standard library at runtime.
 ./scripts/test.sh
 ```
 
-## Run the local demonstration
+## Run the complete mock pipeline
 
 ```bash
-PYTHONPATH=src python -m research_core demo --data-dir /tmp/zetsu-demo
+PYTHONPATH=src python -m research_core full-demo --data-dir /tmp/zetsu-demo
 ```
 
-The demonstration creates a synthetic engagement and scope rule, then routes a
-mock `GET` operation through the policy gateway. It makes no external network
-connection. The selected data directory contains local SQLite state and
-mock-evidence files; do not point it at a Git-tracked location.
+This creates a synthetic Engagement and approved local mock Program, runs Recon
+against the deterministic fixture registry, generates Feature Investigations
+and hypotheses, executes baseline/alternate mock operations through the Policy
+Gateway and capability authority, captures Evidence, verifies a simulated
+access-control finding, records Critic review, drafts a report, records
+learning, and enters `AWAITING_RESEARCHER`. It makes no external connection.
 
-## Local engagement controls
+The selected data directory contains local SQLite state and mock-Evidence files;
+do not point it at a Git-tracked location.
 
-The CLI can also create a **draft** with an exact-origin scope rule, inspect
-engagements, and manage lifecycle/kill-switch state. These commands do not
-perform target requests:
+## Local controls and inspection
 
 ```bash
 PYTHONPATH=src python -m research_core engagement create \
@@ -50,24 +53,38 @@ PYTHONPATH=src python -m research_core engagement create \
 
 PYTHONPATH=src python -m research_core engagement list --data-dir /tmp/zetsu-local
 PYTHONPATH=src python -m research_core control status --data-dir /tmp/zetsu-local
+PYTHONPATH=src python -m research_core operations list --data-dir /tmp/zetsu-local
+PYTHONPATH=src python -m research_core events list <engagement-id> \
+  --data-dir /tmp/zetsu-local
+PYTHONPATH=src python -m research_core dashboard summary <engagement-id> \
+  --data-dir /tmp/zetsu-local
+PYTHONPATH=src python -m research_core approvals list <engagement-id> \
+  --data-dir /tmp/zetsu-local
+PYTHONPATH=src python -m research_core reports list <engagement-id> \
+  --data-dir /tmp/zetsu-local
+PYTHONPATH=src python -m research_core recovery run <engagement-id> \
+  --data-dir /tmp/zetsu-local
 ```
 
 Activation is an explicit, engagement-bound confirmation and should only be
-used after reviewing the actual program scope. In this prototype, activation
-still enables only the mock runtime.
+used after reviewing the actual program scope. In this mock-only phase,
+activation still enables only mock runtimes.
 
 ## Current limitations
 
-- Exact-origin allow rules only; wildcard, IP/CIDR, exclusions, path
-  canonicalization policy, DNS/IP validation, and program-rule parsing remain
-  open design work.
-- There is no live HTTP, browser, tool, or script runtime.
-- The gateway is an application-level mock boundary, not an OS/network sandbox.
-- Approval requests are classified but cannot be approved or executed.
-- Evidence file permissions and hashes provide a local foundation, not
-  encryption, key management, backup, or a complete secret vault.
-- No Agents, autonomous recon/hunting, dashboard, report generation, or
-  external model-provider integration are implemented.
+- Exact-origin scope only; wildcard, IP/CIDR, exclusions, DNS, redirect, and
+  full program-rule parsing remain open.
+- No live HTTP, Browser, Tool, or Script runtime.
+- The capability/Gateway boundary is application-level, not an OS sandbox.
+- Approvals are local records without authenticated approver identity or a full
+  web approval center.
+- Feature Review, Verification, and Critic are deterministic local
+  implementations, not independent model Agents.
+- Evidence is plaintext in owner-only local storage; encryption, key
+  management, retention, backup, and tamper-proof anchoring are not implemented.
+- Learning retrieval is basic; dashboard is a CLI/local service, not a browser
+  UI.
+- Report writing is draft-only and has no public-reference research/library.
 
 See `docs/implementation-status.md`, `docs/architecture/open-design-decisions.md`,
 and `docs/security/execution-security-boundaries.md` for details.
@@ -75,8 +92,9 @@ and `docs/security/execution-security-boundaries.md` for details.
 ## Project layout
 
 ```text
-src/research_core/  Core domain, persistence, policy, execution, and CLI
-tests/              Deterministic local tests
+src/research_core/  Domain, persistence, Recon, Hunting, Hypotheses, execution,
+                    Verification, Critic, orchestration, learning, reporting, CLI
+tests/              Deterministic local unit/integration/adversarial tests
 docs/               Architecture references, security and development records
 scripts/            Reproducible local developer commands
 ```

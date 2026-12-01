@@ -1,0 +1,226 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+
+from research_core.agents import AgentTaskManager, ModelRegistry
+from research_core.cli import main
+from research_core.domain import (
+    ExecutionStatus,
+    OperationClass,
+    OperationIntent,
+    PolicyOutcome,
+    ScopeRule,
+)
+from research_core.entities import AgentRole
+from research_core.execution import (
+    ExecutionEngine,
+    MockAccessControlRuntime,
+    MockBrowserRuntime,
+    MockRuntime,
+    MockScriptRuntime,
+    MockToolRuntime,
+)
+from research_core.factory import build_mock_system
+from research_core.learning import ReportOutcomeIntelligence
+from research_core.mock_targets import MockTargetRegistry
+from research_core.recon import ReconEngine
+from research_core.recovery import RecoveryService
+from research_core.scheduler import ExecutionScheduler, ScheduledOperation
+from research_core.store import EvidenceStore, Store
+
+
+class OperationsLayerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        self.engagement = self.store.create_engagement(
+            "operations",
+            [
+                ScopeRule.from_origin(
+                    "https://app.example.test",
+                    path_prefix="/",
+                    source_reference="deterministic fixture",
+                )
+            ],
+        )
+        self.store.activate_engagement(
+            self.engagement.engagement_id,
+            f"ACTIVATE {self.engagement.engagement_id}",
+        )
+        self.system = build_mock_system(self.store, self.root)
+        program = self.store.create_program(
+            self.engagement.engagement_id,
+            name="Local Mock Program",
+            platform="local",
+            source_reference="fixture",
+            roe={"mode": "mock-only"},
+        )
+        self.store.approve_program(program["program_id"])
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def _intent(self, variation: str = "baseline") -> OperationIntent:
+        return OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.READ_ONLY,
+            "operations test",
+            account_context="account-a",
+            variation=variation,
+        )
+
+    def test_scheduler_enforces_queue_limit_and_stop_conditions(self) -> None:
+        scheduler = ExecutionScheduler(self.system["execution"], max_operations=1)
+        with self.assertRaisesRegex(ValueError, "exceeds"):
+            scheduler.run_queue(
+                self.engagement.engagement_id,
+                [ScheduledOperation(self._intent()), ScheduledOperation(self._intent())],
+            )
+        self.store.set_global_kill_switch(True, reason="scheduler stop test")
+        report = scheduler.run_queue(
+            self.engagement.engagement_id,
+            [ScheduledOperation(self._intent())],
+        )
+        self.assertEqual(len(report.executed), 0)
+        self.assertEqual(report.skipped, 1)
+        self.assertIn("kill switch", report.stop_reason or "")
+
+    def test_recovery_marks_started_operations_without_replay(self) -> None:
+        operation_id = "recovery-fixture"
+        self.store.record_execution(
+            operation_id=operation_id,
+            intent={
+                "engagement_id": self.engagement.engagement_id,
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "operation_class": "READ_ONLY",
+                "purpose": "recovery fixture",
+            },
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="local fixture",
+            evidence_id=None,
+        )
+        self.store.transition_execution(
+            operation_id,
+            expected_status=ExecutionStatus.PREPARED,
+            new_status=ExecutionStatus.STARTED,
+        )
+        recovery = RecoveryService(self.store).recover_started_operations(
+            self.engagement.engagement_id
+        )
+        self.assertEqual(recovery.marked, (operation_id,))
+        operation = self.store.get_execution_operation(operation_id)
+        self.assertEqual(
+            operation["execution_status"],
+            ExecutionStatus.RECOVERY_REQUIRED.value,
+        )
+        events = self.store.get_execution_events(operation_id)
+        self.assertEqual(events[-1]["to_status"], "RECOVERY_REQUIRED")
+
+    def test_agent_task_manager_selects_model_without_calling_provider(self) -> None:
+        manager = AgentTaskManager(self.store, ModelRegistry())
+        task = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HUNTING,
+            task_type="hypothesis",
+            task_input={"feature_id": "fixture"},
+        )
+        self.assertEqual(task["state"], "READY")
+        output = json.loads(task["output_json"])
+        self.assertEqual(output["selected_model"], "local-reasoning")
+
+    def test_dashboard_reports_counts_and_command_intake(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        # run_mock_engagement moves the Engagement to AWAITING_RESEARCHER.
+        summary = self.system["dashboard"].summary(self.engagement.engagement_id)
+        self.assertGreaterEqual(summary["counts"]["findings"], 1)
+        self.assertGreaterEqual(summary["counts"]["reports"], 1)
+        command = self.system["dashboard"].command(
+            self.engagement.engagement_id, "resume"
+        )
+        self.assertTrue(command["accepted"])
+        self.assertEqual(command["state"], "ACTIVE")
+
+    def test_report_outcome_intelligence_records_lessons_learned(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = self.store.list_reports(self.engagement.engagement_id)[0]
+        outcome = ReportOutcomeIntelligence(
+            self.store, self.system["learning"]
+        ).record_outcome(
+            report["report_id"],
+            status="DUPLICATE",
+            triager_message="Local synthetic duplicate.",
+            analysis="Mock outcome only; not evidence of a live-target result.",
+        )
+        self.assertEqual(outcome["status"], "DUPLICATE")
+        lessons = [
+            item
+            for item in self.store.list_knowledge_items(self.engagement.engagement_id)
+            if item["layer"] == "LESSONS"
+        ]
+        self.assertEqual(len(lessons), 1)
+
+    def test_mock_runtime_families_are_deterministic_and_networkless(self) -> None:
+        intent = self._intent()
+        for runtime in (
+            MockRuntime(),
+            MockBrowserRuntime(),
+            MockToolRuntime(),
+            MockScriptRuntime(),
+            MockAccessControlRuntime(),
+        ):
+            first = runtime.execute(intent).response
+            second = runtime.execute(intent).response
+            self.assertEqual(first, second)
+            self.assertNotIn("http", json.dumps(first).lower().replace("mock-http", ""))
+
+    def test_disproven_hypothesis_reopens_only_with_new_evidence(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        hypotheses = self.store.list_hypotheses(self.engagement.engagement_id)
+        hypothesis = hypotheses[0]
+        self.store.update_hypothesis(
+            hypothesis["hypothesis_id"],
+            conclusion="DISPROVEN",
+            lifecycle="CONCLUDED",
+            rationale="Synthetic disproven fixture.",
+        )
+        feature = self.store.get_feature(hypothesis["feature_id"])
+        with self.assertRaisesRegex(ValueError, "new Evidence"):
+            self.system["hypothesis"].reopen(
+                hypothesis["hypothesis_id"],
+                new_evidence_ids=[],
+                rationale="No new evidence.",
+            )
+        reopened = self.system["hypothesis"].reopen(
+            hypothesis["hypothesis_id"],
+            new_evidence_ids=[feature["evidence_id"]],
+            rationale="New mock evidence requires reassessment.",
+        )
+        self.assertEqual(reopened["conclusion"], "UNRESOLVED")
+        self.assertEqual(reopened["lifecycle"], "READY_FOR_TESTING")
+
+    def test_cli_full_demo_runs_complete_mock_pipeline(self) -> None:
+        output = StringIO()
+        with redirect_stdout(output):
+            exit_code = main(
+                ["full-demo", "--data-dir", str(self.root / "cli-full")]
+            )
+        self.assertEqual(exit_code, 0)
+        payload = json.loads(output.getvalue())
+        self.assertFalse(payload["network_request_sent"])
+        self.assertEqual(payload["mode"], "mock-only")
+        self.assertGreaterEqual(payload["orchestration"]["findings"], 1)
+        self.assertTrue(payload["orchestration"]["awaiting_researcher"])
+
+
+if __name__ == "__main__":
+    unittest.main()

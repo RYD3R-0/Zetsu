@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 from urllib.parse import unquote, urlsplit
@@ -38,10 +39,14 @@ class OperationClass(StrEnum):
 
 
 class ExecutionStatus(StrEnum):
+    PREPARED = "PREPARED"
+    STARTED = "STARTED"
     COMPLETED = "COMPLETED"
     BLOCKED_BY_POLICY = "BLOCKED_BY_POLICY"
     AWAITING_APPROVAL = "AWAITING_APPROVAL"
     EXECUTION_ERROR = "EXECUTION_ERROR"
+    EVIDENCE_CAPTURE_FAILED = "EVIDENCE_CAPTURE_FAILED"
+    RECOVERY_REQUIRED = "RECOVERY_REQUIRED"
 
 
 @dataclass(frozen=True)
@@ -72,7 +77,7 @@ class ScopeRule:
     ) -> ScopeRule:
         parsed = _parse_target_url(origin)
         parts = urlsplit(origin)
-        if parts.path not in ("", "/") or parts.query or parts.fragment:
+        if parts.path not in ("", "/") or parts.query or "#" in origin:
             raise ValueError("A scope origin must not include a path, query, or fragment")
         if not source_reference.strip():
             raise ValueError("Scope provenance is required")
@@ -117,6 +122,8 @@ class OperationIntent:
     url: str
     operation_class: OperationClass
     purpose: str
+    account_context: str = "anonymous"
+    variation: str = "baseline"
 
 
 @dataclass(frozen=True)
@@ -143,9 +150,24 @@ def parse_target_url(value: str) -> ParsedTarget:
     return _parse_target_url(value)
 
 
+def redact_url_for_metadata(value: str) -> str:
+    """Return a destination origin only; never expose path/query in metadata."""
+    try:
+        target = parse_target_url(value)
+    except (TypeError, ValueError):
+        return "[invalid-or-ambiguous-destination]"
+    host = f"[{target.host}]" if ":" in target.host else target.host
+    return f"{target.scheme}://{host}:{target.port}/[redacted]"
+
+
 def _parse_target_url(value: str) -> ParsedTarget:
     if not isinstance(value, str) or not value or value != value.strip():
         raise ValueError("Target URL is empty or contains surrounding whitespace")
+    if any(
+        character.isspace() or ord(character) < 0x20 or ord(character) == 0x7F
+        for character in value
+    ):
+        raise ValueError("Whitespace and control characters are not supported in target URLs")
     try:
         parts = urlsplit(value)
         scheme = parts.scheme.lower()
@@ -153,14 +175,25 @@ def _parse_target_url(value: str) -> ParsedTarget:
             raise ValueError("Only absolute HTTP(S) URLs are supported")
         if parts.username is not None or parts.password is not None:
             raise ValueError("User information in target URLs is not supported")
-        if parts.fragment:
+        if "#" in value:
             raise ValueError("URL fragments are not valid request destinations")
+        if "?" in value and not parts.query:
+            raise ValueError("An empty query delimiter is ambiguous")
         raw_host = parts.hostname
         if not raw_host or "%" in raw_host:
             raise ValueError("Target host is missing or malformed")
-        host = raw_host.rstrip(".").encode("idna").decode("ascii").lower()
+        trailing_dots = len(raw_host) - len(raw_host.rstrip("."))
+        if trailing_dots > 1:
+            raise ValueError("Multiple trailing hostname dots are ambiguous")
+        host_source = raw_host[:-1] if trailing_dots == 1 else raw_host
+        host = host_source.encode("idna").decode("ascii").lower()
         if not host or "*" in host:
             raise ValueError("Wildcard or empty hosts are not supported")
+        if ":" not in host and any(not label for label in host.split(".")):
+            raise ValueError("Empty hostname labels are not supported")
+        if parts.netloc.endswith(":"):
+            raise ValueError("An explicit empty port is ambiguous")
+        _validate_percent_escapes(parts.query, "query")
         port = parts.port
     except (UnicodeError, ValueError) as exc:
         raise ValueError(f"Invalid target URL: {exc}") from exc
@@ -177,12 +210,21 @@ def _parse_target_url(value: str) -> ParsedTarget:
 def _normalize_path(path: str) -> str:
     if not path.startswith("/") or "\\" in path or "//" in path:
         raise ValueError("Ambiguous URL paths are not supported")
+    _validate_percent_escapes(path, "path")
     lowered = path.lower()
-    if "%2f" in lowered or "%5c" in lowered:
-        raise ValueError("Encoded path separators are not supported")
-    decoded = unquote(path)
+    if "%2f" in lowered or "%5c" in lowered or "%25" in lowered:
+        raise ValueError("Encoded separators or nested path encodings are not supported")
+    try:
+        decoded = unquote(path, errors="strict")
+    except UnicodeError as exc:
+        raise ValueError("Invalid UTF-8 percent encoding in URL path") from exc
     if "\\" in decoded:
         raise ValueError("Backslashes in URL paths are not supported")
     if any(segment in {".", ".."} for segment in decoded.split("/")):
         raise ValueError("Dot segments in URL paths are not supported")
     return path
+
+
+def _validate_percent_escapes(value: str, component: str) -> None:
+    if re.search(r"%(?![0-9A-Fa-f]{2})", value):
+        raise ValueError(f"Malformed percent encoding in URL {component}")
