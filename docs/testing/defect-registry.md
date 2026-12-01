@@ -6,6 +6,7 @@
 | ZETSU-DEF-002 | High | Event Dispatcher (`events.py`) | Fixed, regression-tested |
 | ZETSU-DEF-003 | Medium | Orchestrator control plane (`orchestrator.py`) | Fixed, regression-tested |
 | ZETSU-DEF-004 | High | Agent task runtime (`agent_runtime.py`) | Fixed, regression-tested |
+| ZETSU-DEF-005 | High | Task repair classification (`agent_runtime.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -101,6 +102,25 @@
   continues; unexpected exceptions still propagate.
 - **Regression test:** `test_multiprocess_task_stress_has_no_duplicate_execution`
   with four spawned workers and eight tasks; all tasks complete exactly once.
+
+## ZETSU-DEF-005 — RuntimeError was auto-classified as a transient retryable failure
+
+- **Severity:** High
+- **Requirement area:** Safe task retry/repair; no blind retry of unknown effects
+  (OR07, D08, RR03).
+- **Affected component:** `src/research_core/agent_runtime.py`.
+- **Discovery:** Final acceptance review of retry classification.
+- **Reproduction:** A task handler raising `RuntimeError` was classified
+  `TRANSIENT_FAILURE` and became eligible for automatic retry even though the
+  failure could represent an ambiguous/unknown side effect.
+- **Expected:** Only errors with an established safe recovery strategy are
+  transient; ambiguous runtime errors require researcher review.
+- **Actual:** `RuntimeError` was in the transient set and could be retried.
+- **Fix:** Removed `RuntimeError` from the transient set. `PermissionError` is
+  checked first as `BLOCKED_BY_POLICY`; unknown errors return
+  `NEEDS_RESEARCHER` and are not retryable.
+- **Regression test:** `test_task_retry_repair_classification_and_budget` now
+  asserts `RuntimeError` yields `NEEDS_RESEARCHER` and retry refusal.
 
 ## Fix & Harden follow-up validation
 
