@@ -8,6 +8,7 @@ offset before the failed event.
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
 from typing import Callable
 
@@ -28,6 +29,12 @@ class EventDispatcher:
     def __init__(self, store: Store):
         self.store = store
         self._handlers: dict[str, list[Callable[[dict[str, object]], None]]] = {}
+        self._locks: dict[str, threading.RLock] = {}
+        self._locks_guard = threading.Lock()
+
+    def _consumer_lock(self, consumer_name: str) -> threading.RLock:
+        with self._locks_guard:
+            return self._locks.setdefault(consumer_name, threading.RLock())
 
     def subscribe(
         self, event_type: str, handler: Callable[[dict[str, object]], None]
@@ -45,6 +52,18 @@ class EventDispatcher:
     ) -> DispatchReport:
         if not consumer_name.strip():
             raise ValueError("Consumer name is required")
+        with self._consumer_lock(consumer_name):
+            return self._dispatch_locked(
+                engagement_id, consumer_name=consumer_name, limit=limit
+            )
+
+    def _dispatch_locked(
+        self,
+        engagement_id: str,
+        *,
+        consumer_name: str,
+        limit: int,
+    ) -> DispatchReport:
         offset = self.store.get_consumer_offset(consumer_name, engagement_id)
         events = self.store.events_after(engagement_id, offset, limit=limit)
         consumed = 0

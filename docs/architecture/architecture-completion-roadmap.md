@@ -101,6 +101,9 @@ This roadmap is dependency-ordered; it does not change approved requirements.
 - Approved Program ROE required headers are enforced by the policy engine.
 - Recon analysis now parses captured mock traffic deterministically and
   catalogs normalized endpoint templates while retaining original records.
+- Full Mock Integration & Testing pass completed: 19 scenario/adversarial tests
+  added; two high-severity local defects found and fixed (egress permit intent
+  binding, concurrent event dispatch duplication).
 - Mandatory local Egress Broker implemented with single-use permits and audit.
 - Dependency-aware and bounded-parallel task orchestration implemented.
 - Bounded mock crawler, Recon planner, discovery/resolution intelligence,

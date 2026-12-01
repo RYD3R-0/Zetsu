@@ -1,0 +1,861 @@
+"""Full mock integration and adversarial tests.
+
+These tests exercise the assembled system across subsystem boundaries. They are
+deliberately scenario-oriented rather than duplicating unit coverage.
+"""
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from research_core.agents import AgentTaskManager, ModelRegistry
+from research_core.dispatch import DispatchDenied, dispatch_grant
+from research_core.domain import (
+    ExecutionStatus,
+    OperationClass,
+    OperationIntent,
+    PolicyDecision,
+    PolicyOutcome,
+    ScopeRule,
+    ScopeStatus,
+    TestingEligibility,
+)
+from research_core.egress import EgressDenied, EgressPermit
+from research_core.entities import AgentRole, ReconDepth
+from research_core.factory import build_mock_system
+from research_core.identity import IdentityDenied
+from research_core.mock_targets import MockTargetRegistry
+from research_core.sandbox import SandboxUnavailable
+from research_core.store import Store
+from research_core.task_orchestrator import TaskSpec
+
+
+class FullMockIntegrationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        self.engagement = self.store.create_engagement(
+            "full-integration",
+            [
+                ScopeRule.from_origin(
+                    "https://app.example.test",
+                    path_prefix="/",
+                    source_reference="deterministic fixture",
+                )
+            ],
+        )
+        self.store.activate_engagement(
+            self.engagement.engagement_id,
+            f"ACTIVATE {self.engagement.engagement_id}",
+        )
+        self.system = build_mock_system(self.store, self.root)
+        program = self.store.create_program(
+            self.engagement.engagement_id,
+            name="Integration Program",
+            platform="local-fixture",
+            source_reference="deterministic fixture",
+            roe={"mode": "mock-only"},
+        )
+        self.store.approve_program(str(program["program_id"]))
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def _intent(
+        self,
+        *,
+        url: str = "https://app.example.test/api/accounts/1",
+        method: str = "GET",
+        operation_class: OperationClass = OperationClass.READ_ONLY,
+        purpose: str = "integration test",
+        idempotency_key: str | None = None,
+    ) -> OperationIntent:
+        return OperationIntent(
+            self.engagement.engagement_id,
+            method,
+            url,
+            operation_class,
+            purpose,
+            account_context="account-a",
+            idempotency_key=idempotency_key,
+        )
+
+    def test_complete_lifecycle_produces_integrated_artifacts(self) -> None:
+        summary = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(summary.awaiting_researcher)
+        self.assertGreaterEqual(summary.investigations, 1)
+        self.assertGreaterEqual(summary.hypotheses, 1)
+        self.assertGreaterEqual(summary.findings, 1)
+        self.assertGreaterEqual(summary.reports, 1)
+        self.assertEqual(
+            self.store.get_engagement(self.engagement.engagement_id).state.value,
+            "AWAITING_RESEARCHER",
+        )
+        reports = self.store.list_reports(self.engagement.engagement_id)
+        self.assertTrue(any(report["lifecycle"] == "READY" for report in reports))
+        findings = self.store.list_findings(self.engagement.engagement_id)
+        readiness = self.system["reporting"].readiness(str(findings[0]["finding_id"]))
+        self.assertTrue(readiness["ready"])
+
+        event_types = {
+            event["event_type"]
+            for event in self.store.list_system_events(self.engagement.engagement_id)
+        }
+        for expected in (
+            "RECON_COMPLETED",
+            "FEATURE_HYPOTHESES_GENERATED",
+            "FINDING_REPORT_DRAFTED",
+            "ENGAGEMENT_AWAITING_RESEARCHER",
+        ):
+            self.assertIn(expected, event_types)
+
+        egress_outcomes = {
+            event["outcome"]
+            for event in self.store.list_egress_events(self.engagement.engagement_id)
+        }
+        self.assertIn("AUTHORIZED", egress_outcomes)
+        self.assertIn("COMPLETED", egress_outcomes)
+
+        evidence = self.store.list_evidence(self.engagement.engagement_id)
+        self.assertGreaterEqual(len(evidence), 1)
+        for record in evidence:
+            stored = (self.root / "evidence" / str(record["artifact_path"])).read_bytes()
+            self.assertTrue(stored.startswith(b"ZETSENC1"))
+
+        dashboard = self.system["dashboard"].summary(self.engagement.engagement_id)
+        self.assertGreater(dashboard["counts"]["findings"], 0)
+        self.assertGreater(dashboard["counts"]["system_events"], 0)
+        self.assertEqual(dashboard["readiness"]["state"], "INITIAL_RECON_READY")
+
+    def test_multi_asset_recon_and_crawling_stay_scope_consistent(self) -> None:
+        second = self.store.create_engagement(
+            "multi-asset",
+            [
+                ScopeRule.from_origin(
+                    "https://app.example.test",
+                    source_reference="fixture app",
+                ),
+                ScopeRule.from_origin(
+                    "https://api.example.test",
+                    source_reference="fixture api",
+                ),
+            ],
+        )
+        # Only one Engagement may be active; pause the first before activating.
+        self.store.pause_engagement(
+            self.engagement.engagement_id, reason="multi-asset scenario"
+        )
+        self.store.activate_engagement(
+            second.engagement_id, f"ACTIVATE {second.engagement_id}"
+        )
+        service = build_mock_system(self.store, self.root)
+        run = service["recon"].run(second.engagement_id, depth=ReconDepth.DEEP)
+        self.assertGreaterEqual(run.assets, 2)
+        self.assertGreaterEqual(run.applications, 2)
+        assets = self.store.list_assets(second.engagement_id)
+        self.assertEqual(
+            {asset["origin"] for asset in assets},
+            {"https://app.example.test", "https://api.example.test"},
+        )
+        self.store.publish_event(
+            second.engagement_id,
+            event_type="SCENARIO_READY",
+            aggregate_type="engagement",
+            aggregate_id=second.engagement_id,
+            payload={},
+        )
+        report = service["crawler"].crawl(
+            second.engagement_id,
+            origin="https://api.example.test",
+            config=__import__(
+                "research_core.crawler", fromlist=["CrawlConfig"]
+            ).CrawlConfig(max_pages=5, max_depth=2, accounts=("tenant-a",)),
+        )
+        self.assertGreater(report["pages"], 0)
+        pages = self.store.list_crawl_pages(second.engagement_id)
+        self.assertTrue(all("api.example.test" in page["url"] for page in pages))
+
+    def test_egress_permit_expiry_reuse_and_mismatch(self) -> None:
+        broker = self.system["egress_broker"]
+        decision = PolicyDecision(
+            outcome=PolicyOutcome.ALLOW,
+            reason="integration egress",
+            scope_status=ScopeStatus.IN_SCOPE,
+            testing_eligibility=TestingEligibility.ELIGIBLE_FOR_ACTIVE_TESTING,
+            policy_version=1,
+            policy_snapshot_id=None,
+        )
+        slow_broker = type(broker)(self.store, permit_ttl_seconds=0.001)
+        permit = slow_broker.authorize("op-expiry", self._intent(), decision)
+        time.sleep(0.01)
+        with self.assertRaisesRegex(EgressDenied, "expired"):
+            slow_broker.consume(permit, self._intent())
+
+        valid = broker.authorize("op-valid", self._intent(), decision)
+        with self.assertRaisesRegex(EgressDenied, "another Engagement|does not match"):
+            broker.consume(
+                valid,
+                OperationIntent(
+                    self.engagement.engagement_id,
+                    "GET",
+                    "https://app.example.test/api/accounts/1",
+                    OperationClass.READ_ONLY,
+                    "mismatch",
+                ),
+            )
+        forged = EgressPermit(
+            permit_id="forged",
+            operation_id="op-valid",
+            engagement_id=self.engagement.engagement_id,
+            method="GET",
+            destination="https://app.example.test:443",
+            issued_at=time.monotonic(),
+            ttl_seconds=30,
+        )
+        with self.assertRaisesRegex(EgressDenied, "Unknown or altered"):
+            broker.consume(forged, self._intent())
+        broker.consume(valid, self._intent())
+        with self.assertRaisesRegex(EgressDenied, "already consumed"):
+            broker.consume(valid, self._intent())
+
+    def test_direct_runtime_and_sandbox_restrictions(self) -> None:
+        runtime = self.system["execution"].runtime
+        with self.assertRaises(DispatchDenied):
+            runtime.execute(self._intent())
+        sandbox = self.system["sandbox_runtime"]
+        with self.assertRaises(DispatchDenied):
+            sandbox.execute(self._intent())
+        with dispatch_grant("sandbox-integration"):
+            exchange = sandbox.execute(self._intent())
+        self.assertTrue(exchange.response["_sandbox"]["process_boundary"])
+        self.assertTrue(exchange.response["_sandbox"]["environment_scrubbed"])
+        self.assertIn(
+            exchange.response["_sandbox"]["network_namespace_isolated"],
+            {True, False},
+        )
+        with dispatch_grant("sandbox-bad-origin"), self.assertRaises(SandboxUnavailable):
+            sandbox.execute(
+                self._intent(url="https://real-target.example/api")
+            )
+        with dispatch_grant("sandbox-bad-method"), self.assertRaises(SandboxUnavailable):
+            sandbox.execute(self._intent(method="TRACE"))
+
+    def test_approval_expiry_reuse_and_policy_change(self) -> None:
+        intent = self._intent(
+            method="POST",
+            operation_class=OperationClass.STATE_CHANGING,
+            url="https://app.example.test/api/accounts/1",
+        )
+        pending = self.system["execution"].execute(intent)
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        approval_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        self.store.decide_approval(
+            approval_id, approved=True, approver="local-researcher"
+        )
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE approvals SET expires_at = ? WHERE approval_id = ?",
+                ("2000-01-01T00:00:00+00:00", approval_id),
+            )
+        expired = self.system["execution"].execute(intent, approval_id=approval_id)
+        self.assertEqual(expired.status, ExecutionStatus.BLOCKED_BY_POLICY)
+        self.assertIn("expired", expired.message.lower())
+
+        fresh = self.system["execution"].execute(intent)
+        fresh_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        self.store.decide_approval(fresh_id, approved=True, approver="local-researcher")
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.store.consume_approval(
+                fresh_id, operation_fingerprint="wrong", policy_version=1
+            )
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.store.consume_approval(
+                fresh_id,
+                operation_fingerprint=__import__(
+                    "research_core.authority", fromlist=["operation_fingerprint"]
+                ).operation_fingerprint(intent),
+                policy_version=999,
+            )
+        executed = self.system["execution"].execute(intent, approval_id=fresh_id)
+        self.assertEqual(executed.status, ExecutionStatus.COMPLETED)
+        reused = self.system["execution"].execute(intent, approval_id=fresh_id)
+        self.assertEqual(reused.status, ExecutionStatus.BLOCKED_BY_POLICY)
+        self.assertIsNotNone(pending.operation_id)
+
+    def test_event_ordering_duplicate_and_failure_isolation(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        dispatcher = self.system["events_dispatcher"]
+        seen: list[str] = []
+
+        dispatcher.subscribe("RECON_COMPLETED", lambda payload: seen.append("recon"))
+        dispatcher.subscribe(
+            "ENGAGEMENT_AWAITING_RESEARCHER", lambda payload: seen.append("awaiting")
+        )
+        first = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="integration-consumer"
+        )
+        self.assertGreater(first.consumed, 0)
+        self.assertEqual(first.handled, 2)
+        self.assertEqual(seen, ["recon", "awaiting"])
+        second = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="integration-consumer"
+        )
+        self.assertEqual(second.consumed, 0)
+
+        def failing(payload):
+            raise RuntimeError("synthetic event handler failure")
+
+        other = self.system["events_dispatcher"]
+        other.subscribe("RECON_COMPLETED", failing)
+        failed = other.dispatch(
+            self.engagement.engagement_id, consumer_name="failing-integration"
+        )
+        self.assertEqual(failed.failures, 1)
+        self.assertEqual(
+            self.store.get_consumer_offset(
+                "failing-integration", self.engagement.engagement_id
+            ),
+            0,
+        )
+
+    def test_task_dependency_bypass_failure_and_batch_isolation(self) -> None:
+        runtime = self.system["agent_runtime"]
+        manager = self.system["agents"]
+
+        def fail(payload):
+            raise ValueError("synthetic task failure")
+
+        runtime.register("fail", fail)
+        runtime.register("echo", lambda payload: {"echo": payload.get("value")})
+        prerequisite = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.RECON,
+            task_type="fail",
+            task_input={},
+        )
+        dependent = manager.queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="echo",
+            task_input={"value": "blocked"},
+            depends_on=[str(prerequisite["task_id"])],
+        )
+        with self.assertRaisesRegex(ValueError, "dependencies"):
+            runtime.run_task(str(dependent["task_id"]))
+        failed = runtime.run_task(str(prerequisite["task_id"]))
+        self.assertEqual(failed.state, "FAILED")
+        with self.assertRaisesRegex(ValueError, "dependencies"):
+            runtime.run_task(str(dependent["task_id"]))
+
+        task_ids = [
+            str(
+                manager.queue(
+                    self.engagement.engagement_id,
+                    role=AgentRole.HYPOTHESIS,
+                    task_type="echo",
+                    task_input={"value": f"batch-{index}"},
+                )["task_id"]
+            )
+            for index in range(3)
+        ]
+        batch = self.system["task_orchestrator"].run_parallel(
+            self.engagement.engagement_id, task_ids, max_workers=3
+        )
+        self.assertEqual(batch["completed"], 3)
+        self.assertEqual(
+            {item.output["echo"] for item in batch["executions"]},
+            {"batch-0", "batch-1", "batch-2"},
+        )
+
+    def test_evidence_tamper_access_and_manifest_boundaries(self) -> None:
+        result = self.system["execution"].execute(self._intent())
+        self.assertEqual(result.status, ExecutionStatus.COMPLETED)
+        record = self.store.get_evidence(result.evidence_id)
+        artifact = self.root / "evidence" / str(record["artifact_path"])
+        with self.assertRaises(PermissionError):
+            self.system["evidence_access"].read(
+                principal_id="unknown-principal",
+                evidence_id=result.evidence_id,
+                purpose="integration",
+            )
+        manifest = self.system["evidence_manifest"].export(
+            self.engagement.engagement_id, self.root / "manifest.json"
+        )
+        data = json.loads(manifest.read_text())
+        self.assertNotIn("body", json.dumps(data))
+        self.assertEqual(data["evidence_count"], len(data["entries"]))
+
+        original = artifact.read_bytes()
+        tampered = bytearray(original)
+        tampered[-1] ^= 0xFF
+        artifact.write_bytes(bytes(tampered))
+        with self.assertRaisesRegex(ValueError, "decryption"):
+            self.system["evidence"].read_verified(result.evidence_id)
+        artifact.write_bytes(original)
+
+    def test_critic_objection_and_unverified_report_blocking(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        verification = self.store.list_verifications(str(finding["finding_id"]))[-1]
+        evidence_ids = json.loads(str(verification["evidence_ids_json"]))
+        objection = self.system["critic"].review(
+            str(finding["finding_id"]),
+            evidence_ids=evidence_ids,
+            material_objection=True,
+            objection="The impact claim exceeds the Evidence.",
+        )
+        self.assertEqual(objection["outcome"], "MATERIAL_OBJECTION")
+        readiness = self.system["reporting"].readiness(str(finding["finding_id"]))
+        self.assertFalse(readiness["ready"])
+        with self.assertRaises(PermissionError):
+            self.system["reporting"].draft(str(finding["finding_id"]))
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "no-verification",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test", source_reference="fixture"
+                    )
+                ],
+            )
+            store.activate_engagement(
+                engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+            )
+            service = build_mock_system(store, Path(directory))
+            run = service["orchestrator"].run_mock_engagement(engagement.engagement_id)
+            self.assertGreaterEqual(run.findings, 1)
+            with self.assertRaises(PermissionError):
+                service["orchestrator"].run_mock_engagement(engagement.engagement_id)
+
+    def test_checkpoint_recovery_and_idempotency_limits(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        service = CheckpointService(self.store)
+        checkpoint = service.create(self.engagement.engagement_id)
+        restore = service.restore(checkpoint.checkpoint_id)
+        self.assertEqual(restore["restore_mode"], "metadata-only")
+        self.assertFalse(restore["replay_permitted"])
+        with self.assertRaises(KeyError):
+            service.restore("missing-checkpoint")
+
+        self.store.record_execution(
+            operation_id="interrupted",
+            intent={
+                "engagement_id": self.engagement.engagement_id,
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "operation_class": "READ_ONLY",
+                "purpose": "failure injection",
+            },
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="failure injection",
+            evidence_id=None,
+        )
+        self.store.transition_execution(
+            "interrupted",
+            expected_status=ExecutionStatus.PREPARED,
+            new_status=ExecutionStatus.STARTED,
+        )
+        from research_core.recovery import RecoveryService
+
+        recovery = RecoveryService(self.store).recover_started_operations(
+            self.engagement.engagement_id
+        )
+        self.assertEqual(recovery.marked, ("interrupted",))
+        self.assertEqual(
+            self.store.get_execution_operation("interrupted")["execution_status"],
+            ExecutionStatus.RECOVERY_REQUIRED.value,
+        )
+        with self.assertRaises(ValueError):
+            self.store.transition_execution(
+                "interrupted",
+                expected_status=ExecutionStatus.STARTED,
+                new_status=ExecutionStatus.COMPLETED,
+            )
+
+        intent = self._intent(idempotency_key="integration-idem")
+        first = self.system["execution"].execute(intent)
+        second = self.system["execution"].execute(intent)
+        self.assertEqual(first.status, ExecutionStatus.COMPLETED)
+        self.assertEqual(second.status, ExecutionStatus.DUPLICATE_SUPPRESSED)
+        self.assertNotEqual(first.evidence_id, second.evidence_id)
+
+    def test_concurrent_duplicate_idempotency_has_one_effect(self) -> None:
+        intent = self._intent(idempotency_key="concurrent-idem")
+
+        def run():
+            return self.system["execution"].execute(intent).status
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(lambda _: run(), range(2)))
+        self.assertEqual(statuses.count(ExecutionStatus.COMPLETED), 1)
+        self.assertEqual(statuses.count(ExecutionStatus.DUPLICATE_SUPPRESSED), 1)
+
+    def test_signed_approval_cross_engagement_and_role_boundaries(self) -> None:
+        authority = self.system["identity_authority"]
+        service = self.system["approval_identity"]
+        approval = self.store.create_approval(
+            self.engagement.engagement_id,
+            operation_id=None,
+            operation_fingerprint="integration-approval",
+            policy_version=1,
+            request={"fixture": True},
+        )
+        wrong_role = authority.issue(principal_id="agent", role="AGENT")
+        with self.assertRaisesRegex(IdentityDenied, "APPROVER"):
+            service.decide(str(approval["approval_id"]), token=wrong_role, approved=True)
+        foreign = authority.issue(
+            principal_id="other",
+            role="APPROVER",
+            engagement_id="00000000-0000-0000-0000-000000000000",
+        )
+        with self.assertRaisesRegex(IdentityDenied, "another Engagement"):
+            service.decide(str(approval["approval_id"]), token=foreign, approved=True)
+        expired = authority.issue(
+            principal_id="expired", role="APPROVER", ttl_seconds=1
+        )
+        # A tampered token must fail before any decision is recorded.
+        with self.assertRaisesRegex(IdentityDenied, "signature"):
+            service.decide(
+                str(approval["approval_id"]), token=expired[:-2] + "xx", approved=True
+            )
+        short_lived = authority.issue(
+            principal_id="short", role="APPROVER", ttl_seconds=1
+        )
+        time.sleep(2.1)
+        with self.assertRaisesRegex(IdentityDenied, "expired"):
+            authority.verify(short_lived)
+        good = authority.issue(
+            principal_id="researcher",
+            role="APPROVER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        decided = service.decide(str(approval["approval_id"]), token=good, approved=True)
+        self.assertEqual(decided["state"], "APPROVED")
+        key_path = self.root / "keys" / "identity.key"
+        self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
+
+    def test_cross_engagement_isolation_and_malformed_inputs(self) -> None:
+        other = self.store.create_engagement(
+            "isolation-other",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test", source_reference="fixture"
+                )
+            ],
+        )
+        self.store.create_account_session(
+            other.engagement_id,
+            label="foreign",
+            role="USER",
+            tenant="tenant-b",
+        )
+        foreign_session = self.store.list_account_sessions(other.engagement_id)[0]
+        foreign_intent = OperationIntent(
+            self.engagement.engagement_id,
+            "GET",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.READ_ONLY,
+            "foreign session",
+            session_id=str(foreign_session["session_id"]),
+        )
+        blocked = self.system["execution"].execute(foreign_intent)
+        self.assertEqual(blocked.status, ExecutionStatus.BLOCKED_BY_POLICY)
+
+        for bad_url in (
+            "https://app.example.test.evil.example/api",
+            "https://user:pass@app.example.test/api",
+            "https://app.example.test/api?%zz",
+            " https://app.example.test/api",
+        ):
+            result = self.system["execution"].execute(
+                self._intent(url=bad_url, purpose="malformed integration")
+            )
+            self.assertIn(
+                result.status,
+                {ExecutionStatus.BLOCKED_BY_POLICY, ExecutionStatus.EXECUTION_ERROR},
+            )
+        empty_purpose = self.system["execution"].execute(
+            self._intent(purpose=" ")
+        )
+        self.assertEqual(empty_purpose.status, ExecutionStatus.BLOCKED_BY_POLICY)
+        with self.assertRaises(ValueError):
+            self.store.transition_execution(
+                "missing",
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.COMPLETED,
+            )
+
+    def test_concurrent_approval_consumption_has_one_effect(self) -> None:
+        intent = self._intent(
+            method="POST",
+            operation_class=OperationClass.STATE_CHANGING,
+            url="https://app.example.test/api/accounts/1",
+        )
+        pending = self.system["execution"].execute(intent)
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        approval_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        self.store.decide_approval(
+            approval_id, approved=True, approver="local-researcher"
+        )
+
+        def run():
+            return self.system["execution"].execute(
+                intent, approval_id=approval_id
+            ).status
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(lambda _: run(), range(2)))
+        self.assertEqual(statuses.count(ExecutionStatus.COMPLETED), 1)
+        self.assertEqual(
+            statuses.count(ExecutionStatus.BLOCKED_BY_POLICY), 1
+        )
+
+    def test_concurrent_event_dispatch_does_not_duplicate_handling(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        dispatcher = self.system["events_dispatcher"]
+        handled: list[str] = []
+        import threading
+
+        lock = threading.Lock()
+
+        def handler(payload):
+            time.sleep(0.02)
+            with lock:
+                handled.append("recon")
+
+        dispatcher.subscribe("RECON_COMPLETED", handler)
+
+        def dispatch():
+            return dispatcher.dispatch(
+                self.engagement.engagement_id, consumer_name="concurrent-events"
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(lambda _: dispatch(), range(2)))
+        self.assertLessEqual(len(handled), 1)
+        self.assertLessEqual(sum(report.handled for report in reports), 1)
+
+    def test_runtime_and_evidence_capture_failure_paths(self) -> None:
+        from research_core.execution import ExecutionEngine
+
+        class BoomRuntime:
+            def execute(self, intent):
+                raise OSError("synthetic runtime failure")
+
+        engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            self.system["gateway"],
+            BoomRuntime(),
+        )
+        result = engine.execute(self._intent())
+        self.assertEqual(result.status, ExecutionStatus.EXECUTION_ERROR)
+        self.assertIsNotNone(result.evidence_id)
+        self.assertIn(b"runtime_error", self.system["evidence"].read_verified(result.evidence_id))
+        self.assertIn(
+            "EXECUTION_ERROR",
+            {
+                event["outcome"]
+                for event in self.store.list_egress_events(
+                    self.engagement.engagement_id
+                )
+            },
+        )
+
+        class FailingEvidenceStore:
+            def save(self, **kwargs):
+                raise OSError("synthetic evidence storage failure")
+
+        failing_engine = ExecutionEngine(
+            self.store,
+            FailingEvidenceStore(),
+            self.system["gateway"],
+            __import__("research_core.execution", fromlist=["MockRuntime"]).MockRuntime(),
+        )
+        failed_capture = failing_engine.execute(self._intent())
+        self.assertEqual(
+            failed_capture.status, ExecutionStatus.EVIDENCE_CAPTURE_FAILED
+        )
+        self.assertIsNone(failed_capture.evidence_id)
+        self.assertIn(
+            "EVIDENCE_CAPTURE_FAILED",
+            {
+                event["outcome"]
+                for event in self.store.list_egress_events(
+                    self.engagement.engagement_id
+                )
+            },
+        )
+
+    def test_wildcard_exclusion_scope_through_execution_and_egress(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "scope-execution",
+                [
+                    ScopeRule.wildcard(
+                        "*.example.test", source_reference="fixture wildcard"
+                    ),
+                    ScopeRule.from_origin(
+                        "https://admin.example.test",
+                        source_reference="fixture exclusion",
+                    ).as_exclusion(),
+                ],
+            )
+            store.activate_engagement(
+                engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+            )
+            service = build_mock_system(store, Path(directory))
+
+            def run(url: str):
+                return service["execution"].execute(
+                    OperationIntent(
+                        engagement.engagement_id,
+                        "GET",
+                        url,
+                        OperationClass.READ_ONLY,
+                        "scope execution integration",
+                    )
+                )
+
+            self.assertEqual(
+                run("https://app.example.test/api/accounts/1").status,
+                ExecutionStatus.COMPLETED,
+            )
+            for denied in (
+                "https://example.test/api/accounts/1",
+                "https://admin.example.test/api/accounts/1",
+            ):
+                result = run(denied)
+                self.assertEqual(result.status, ExecutionStatus.BLOCKED_BY_POLICY)
+
+    def test_scheduler_runs_are_serialized_and_cancellation_limits(self) -> None:
+        from research_core.execution import ExecutionEngine, RuntimeExchange
+        from research_core.scheduler import ExecutionScheduler, ScheduledOperation
+
+        class SlowRuntime:
+            def __init__(self):
+                import threading
+
+                self.lock = threading.Lock()
+                self.active = 0
+                self.max_active = 0
+
+            def execute(self, intent):
+                with self.lock:
+                    self.active += 1
+                    self.max_active = max(self.max_active, self.active)
+                time.sleep(0.05)
+                with self.lock:
+                    self.active -= 1
+                return RuntimeExchange(
+                    request={"method": intent.method, "url": intent.url},
+                    response={"status": 200, "fixture": True},
+                )
+
+        runtime = SlowRuntime()
+        engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            self.system["gateway"],
+            runtime,
+        )
+        scheduler = ExecutionScheduler(engine, max_operations=2, max_per_origin=2)
+
+        def run_one():
+            return scheduler.run_queue(
+                self.engagement.engagement_id,
+                [ScheduledOperation(self._intent())],
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(lambda _: run_one(), range(2)))
+        self.assertEqual(
+            [len(report.executed) for report in reports], [1, 1]
+        )
+        self.assertEqual(runtime.max_active, 1)
+
+        self.store.record_execution(
+            operation_id="cancel-prepared",
+            intent={
+                "engagement_id": self.engagement.engagement_id,
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "operation_class": "READ_ONLY",
+                "purpose": "cancellation fixture",
+            },
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="cancellation fixture",
+            evidence_id=None,
+        )
+        cancelled = self.store.cancel_operation(
+            "cancel-prepared", reason="researcher cancelled before dispatch"
+        )
+        self.assertEqual(cancelled["execution_status"], "CANCELLED")
+        self.store.record_execution(
+            operation_id="cancel-started",
+            intent={
+                "engagement_id": self.engagement.engagement_id,
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "operation_class": "READ_ONLY",
+                "purpose": "in-flight cancellation fixture",
+            },
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="in-flight cancellation fixture",
+            evidence_id=None,
+        )
+        self.store.transition_execution(
+            "cancel-started",
+            expected_status=ExecutionStatus.PREPARED,
+            new_status=ExecutionStatus.STARTED,
+        )
+        with self.assertRaises(ValueError):
+            self.store.cancel_operation(
+                "cancel-started", reason="cannot cancel a started operation"
+            )
+
+    def test_cli_full_demo_and_dashboard_export_are_consistent(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from research_core.cli import main
+
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(["full-demo", "--data-dir", str(self.root / "cli")])
+        self.assertEqual(code, 0)
+        payload = json.loads(stream.getvalue())
+        self.assertIn("network_request_sent", payload)
+        self.assertFalse(payload["network_request_sent"])
+        self.assertGreaterEqual(payload["orchestration"]["findings"], 1)
+        report = self.system["dashboard"].export_html(
+            self.engagement.engagement_id, self.root / "dashboard.html"
+        )
+        text = report.read_text(encoding="utf-8")
+        self.assertIn("Mock-only view", text)
+        self.assertNotIn("ZETSENC1", text)
+        self.assertNotIn("mock-access-control", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

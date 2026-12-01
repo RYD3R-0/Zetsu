@@ -1,0 +1,72 @@
+# Defect Registry
+
+| ID | Severity | Component | Status |
+|---|---|---|---|
+| ZETSU-DEF-001 | High | Egress Broker (`egress.py`) | Fixed, regression-tested |
+| ZETSU-DEF-002 | High | Event Dispatcher (`events.py`) | Fixed, regression-tested |
+
+## ZETSU-DEF-001 — Egress permit not bound to the operation intent
+
+- **Severity:** High
+- **Requirement area:** Execution Authority / Egress Broker; operation binding;
+  permit integrity (EA05, EE12, RR03).
+- **Affected component:** `src/research_core/egress.py`.
+- **Discovery:** Full Mock Integration adversarial permit test.
+- **Reproduction:** Authorize a permit for one `OperationIntent`, then call
+  `LocalEgressBroker.consume` with a different intent from the same Engagement
+  and the same operation id. Before the fix, consumption succeeded because the
+  broker checked Engagement and operation id but not the intent contents.
+- **Expected:** A permit is valid only for the exact authorized operation intent.
+- **Actual (before fix):** A permit could be consumed for a different method,
+  URL, purpose, or context within the same Engagement.
+- **Impact:** An in-process caller with a valid permit reference could redirect
+  the authorized effect to a different intent. Application-level control only,
+  but a real operation-binding failure.
+- **Fix:** Added `fingerprint` to `EgressPermit`, populated from
+  `operation_fingerprint(intent)`, and verified during consumption.
+- **Regression test:**
+  `test_egress_permit_expiry_reuse_and_mismatch` in
+  `tests/test_full_mock_integration.py`.
+- **Residual risk:** The broker remains in-process; an attacker able to execute
+  arbitrary Python can still bypass it. Out-of-process enforcement is required
+  before live egress.
+
+## ZETSU-DEF-002 — Concurrent event dispatch duplicated handler execution
+
+- **Severity:** High
+- **Requirement area:** Event-driven orchestration; exactly-once consumer
+  semantics; duplicate handling (OR07, DA05).
+- **Affected component:** `src/research_core/events.py`.
+- **Discovery:** Concurrent dispatch test with a slow handler.
+- **Reproduction:** Publish events, create one `EventDispatcher`, and call
+  `dispatch` concurrently from two threads with the same `consumer_name`. Before
+  the fix, both threads read offset `0` and both invoked the handler for the same
+  event.
+- **Expected:** One logical event is handled once per consumer name; the durable
+  offset prevents replay.
+- **Actual (before fix):** Two handler invocations occurred and both dispatchers
+  reported handling the same event.
+- **Impact:** Duplicate side effects for any event-driven consumer under
+  concurrent execution.
+- **Fix:** Added a per-consumer `threading.RLock` around offset read, event
+  processing, and offset persistence.
+- **Regression test:**
+  `test_concurrent_event_dispatch_does_not_duplicate_handling` in
+  `tests/test_full_mock_integration.py`.
+- **Residual risk:** Serialization is per process only. Two processes using the
+  same durable consumer offset can still duplicate delivery; a database lease or
+  single-consumer process is required for multi-process deployment.
+
+## Non-defect limitations observed
+
+These are documented limitations, not confirmed implementation defects:
+
+- Kernel network namespace creation fails with `EPERM` in the test environment;
+  the sandbox truthfully reports `network_namespace_isolated: false`.
+- Dispatch grants and the Egress Broker are in-process application controls.
+- Checkpoint restore is metadata-only.
+- In-flight cancellation is unsupported; started operations cannot be cancelled.
+- Scheduler time-window state is in-memory and resets on process restart.
+- Event dispatch is serialized per process, not across processes.
+- External providers, live DNS/Browser, external intelligence, and MCP are not
+  available under Mock-Only.

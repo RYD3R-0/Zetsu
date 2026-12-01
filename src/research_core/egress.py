@@ -17,6 +17,7 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from research_core.authority import operation_fingerprint
 from research_core.domain import OperationIntent, PolicyDecision, PolicyOutcome, parse_target_url
 from research_core.store import Store
 
@@ -32,6 +33,7 @@ class EgressPermit:
     destination: str
     issued_at: float
     ttl_seconds: float
+    fingerprint: str = ""
 
 
 class EgressDenied(RuntimeError):
@@ -99,6 +101,7 @@ class LocalEgressBroker:
             destination=f"{target.scheme}://{target.host}:{target.port}",
             issued_at=time.monotonic(),
             ttl_seconds=self.permit_ttl_seconds,
+            fingerprint=operation_fingerprint(intent),
         )
         self._permits[permit.permit_id] = permit
         self.store.record_egress_event(
@@ -119,6 +122,12 @@ class LocalEgressBroker:
             self._deny(permit.operation_id, intent, "Unknown or altered egress permit")
         if permit.operation_id == "" or permit.engagement_id != intent.engagement_id:
             self._deny(permit.operation_id, intent, "Permit does not match the operation")
+        if permit.fingerprint != operation_fingerprint(intent):
+            self._deny(
+                permit.operation_id,
+                intent,
+                "Permit fingerprint does not match the operation intent",
+            )
         if time.monotonic() - permit.issued_at > permit.ttl_seconds:
             self._deny(permit.operation_id, intent, "Egress permit expired")
         self._consumed.add(permit.permit_id)

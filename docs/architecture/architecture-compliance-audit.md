@@ -57,13 +57,18 @@ approved architecture.
    → critic → report → learning → `AWAITING_RESEARCHER`. Task orchestration,
    model gateway, browser capture, Recon analysis, and report-library reference
    research are integrated as services; the main pipeline remains procedural.
-3. **Test evidence:** 111 tests pass, covering the mock pipeline, policy/scope,
+3. **Test evidence:** 130 tests pass, including 19 Full Mock Integration and
+   adversarial tests. Coverage includes the mock pipeline, policy/scope,
    program headers, egress denial, encrypted Evidence, principal access,
    retention lifecycle, crawling, traffic parsing/templates, dependency and
    parallel task orchestration, Recon planning, discovery, synthetic data,
    tiered analysis, sandbox dispatch, scheduling windows, events, model
    telemetry/fallback, review provenance, report library, and CLI. Only the two
    environment-blocked decisions and the deferred design lack behavioral tests.
+   Full Mock Integration & Testing found and fixed two high-severity local
+   defects (egress permit intent binding and concurrent event dispatch); details
+   are in `docs/testing/full-mock-integration-test-report.md` and
+   `docs/testing/defect-registry.md`.
 
 ## Subsystem findings
 

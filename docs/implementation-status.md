@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **111 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **130 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -165,6 +165,9 @@ Test modules:
   approvals, and stale capability.
 - `tests/test_operations.py`: scheduler, recovery, agents/models, dashboard,
   outcomes, mock runtime families, hypothesis reopening, and full CLI demo.
+- `tests/test_full_mock_integration.py`: 19 end-to-end, adversarial,
+  failure-injection, and concurrency tests; two confirmed defects fixed with
+  regression coverage. See `docs/testing/full-mock-integration-test-report.md`.
 
 ## Partially implemented
 

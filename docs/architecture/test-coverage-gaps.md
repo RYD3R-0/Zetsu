@@ -2,6 +2,8 @@
 
 The matrix contains **263** audited decisions. **3** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
+Full Mock Integration & Testing added **19** integration, adversarial, failure-injection, and concurrency tests in `tests/test_full_mock_integration.py`. The full suite is **130 tests, all passing**. Two confirmed high-severity local defects were fixed with regression coverage; see `docs/testing/full-mock-integration-test-report.md` and `docs/testing/defect-registry.md`.
+
 ## Requirements with no behavioral test evidence
 
 | ID | Requirement | Status | Why it is uncovered |

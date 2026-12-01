@@ -1,0 +1,215 @@
+# Full Mock Integration & Testing Report
+
+Date: 2026-12-01
+Commit under test: `a410719` plus the testing/defect fixes in this changeset.
+Scope: the complete Mock-Only Zetsu system, all approved architecture decisions,
+and the assembled subsystem graph.
+
+## 1. Scope and methodology
+
+Testing combined:
+
+- the existing 111-test suite,
+- 19 new integration, adversarial, failure-path, and concurrency tests in
+  `tests/test_full_mock_integration.py`,
+- static source checks for live HTTP/socket/DNS/browser clients,
+- CLI `full-demo` execution and dashboard export checks,
+- controlled local failure injection (runtime errors, Evidence storage failure,
+  expired approvals/tokens/permits, tampered artifacts, failed event handlers,
+  failed tasks, interrupted operations).
+
+All target interaction used deterministic fixtures, local processes, synthetic
+accounts, and synthetic data. No live target, external account, DNS, browser
+navigation, or external network request was used.
+
+The test suite is run as:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
+```
+
+## 2. Results summary
+
+| Result | Count |
+|---|---:|
+| Total automated tests | **130** |
+| Passed | **130** |
+| Failed | **0** |
+| New integration/adversarial tests | **19** |
+| Existing tests retained | **111** |
+| Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
+| Confirmed defects found | **2** |
+| Critical defects open | **0** |
+
+Compilation passed. No live HTTP client, socket API, DNS client, browser network
+client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
+
+## 3. End-to-end scenarios executed
+
+1. **Complete lifecycle:** onboarding → activated policy → Recon → planning →
+   investigations → hypotheses → Test Plans → mock execution → Evidence →
+   verification → Critic → qualified finding → READY report → learning →
+   `AWAITING_RESEARCHER`. Verified system events, egress outcomes, encrypted
+   Evidence, dashboard counts, readiness, and report readiness.
+2. **Multi-asset Engagement:** two scoped assets, Deep Recon mapping both,
+   per-origin crawling, and scope-consistent page records.
+3. **Wildcard/exclusion execution path:** execution and Egress Broker allow a
+   scoped subdomain, deny the apex and an explicitly excluded host.
+4. **Approval lifecycle:** approval-required operation → pending approval →
+   expiry → fresh approval → wrong fingerprint/policy version → success →
+   reuse rejection.
+5. **Signed approval identity:** wrong role, tampered signature, wrong
+   Engagement, expired token, successful approver decision, key permissions.
+6. **Runtime failures:** runtime exception produces `EXECUTION_ERROR` with
+   retained Evidence; Evidence-store failure produces
+   `EVIDENCE_CAPTURE_FAILED` and an egress failure record.
+7. **Sandbox boundaries:** direct runtime and sandbox calls without a grant are
+   rejected; sandbox process boundary and environment scrubbing are observed;
+   disallowed origins/methods and unknown operations are rejected.
+8. **Event contracts:** ordering, durable offsets, duplicate dispatch, handler
+   failure with offset preservation, and concurrent dispatch without duplicate
+   handling.
+9. **Task orchestration:** dependency bypass rejection, failed prerequisite,
+   blocked dependent, isolated bounded-parallel task batch.
+10. **Evidence security:** encrypted-at-rest verification, tamper rejection,
+    unknown-principal denial, hash-only manifest, restoration of the tampered
+    artifact.
+11. **Report integrity:** material Critic objection blocks readiness and drafting;
+    orchestrator refuses a non-active Engagement.
+12. **Reliability:** checkpoint metadata-only restore, missing checkpoint
+    rejection, interrupted operation recovery, invalid transition rejection,
+    idempotent duplicates, and concurrent duplicate idempotency.
+13. **Concurrency:** concurrent approval consumption yields exactly one effect;
+    concurrent scheduler runs are serialized.
+14. **Cancellation:** pre-dispatch cancellation succeeds; started-operation
+    cancellation is refused (documented limitation).
+15. **Cross-Engagement isolation:** foreign account session is denied; malformed
+    URLs and empty purpose fail closed.
+16. **CLI/UI consistency:** `full-demo` returns `network_request_sent: false`;
+    dashboard export contains no raw Evidence or encryption markers.
+
+## 4. Security and adversarial results
+
+| Attack / boundary | Result |
+|---|---|
+| Direct runtime invocation without authority grant | Rejected (`DispatchDenied`) |
+| Sandbox invocation without grant | Rejected |
+| Sandbox non-mock origin | Rejected (`SandboxUnavailable`) |
+| Sandbox disallowed method/kind | Rejected |
+| Egress permit for non-mock destination | Rejected by Egress Broker |
+| Egress permit reuse | Rejected |
+| Egress permit expiry | Rejected |
+| Egress permit used for a different intent | **Defect found and fixed** |
+| Forged/altered egress permit | Rejected |
+| Approval reuse after consumption | Rejected |
+| Approval wrong fingerprint / stale policy | Rejected |
+| Approval expiry | Rejected |
+| Approval decision with wrong role / foreign Engagement / tampered token | Rejected |
+| Expired identity token | Rejected |
+| Wildcard apex assumption | Denied |
+| Explicit exclusion | Denied before egress |
+| Cross-Engagement account session | Denied |
+| Evidence tampering | Decryption/integrity failure |
+| Unauthorized Evidence principal | Denied and audited |
+| Concurrent duplicate idempotency key | Exactly one effect |
+| Concurrent approval consumption | Exactly one effect |
+| Concurrent event dispatch | **Defect found and fixed** |
+
+## 5. Confirmed defects
+
+Both confirmed defects are recorded in
+`docs/testing/defect-registry.md`.
+
+1. **ZETSU-DEF-001 — Egress permit not bound to intent fingerprint (High).**
+   An issued permit could be consumed for a different intent with the same
+   Engagement. Fixed by adding the operation fingerprint to `EgressPermit` and
+   verifying it during consumption. Regression test:
+   `test_egress_permit_expiry_reuse_and_mismatch`.
+2. **ZETSU-DEF-002 — Concurrent event dispatch duplicated handler execution
+   (High).** Two dispatchers using the same consumer name could both read the
+   same offset and process the same events. Fixed with a per-consumer lock.
+   Regression test:
+   `test_concurrent_event_dispatch_does_not_duplicate_handling`.
+
+## 6. Integration and contract findings
+
+- The `full-demo` orchestration path is integrated end-to-end and produces
+  consistent events, egress records, encrypted Evidence, findings, and reports.
+- Task/event orchestration, crawling, Recon planning, traffic analysis, model
+  gateway, identity, Evidence lifecycle, and report library are integrated as
+  services but do not all drive `full-demo`; this remains an architectural
+  integration gap rather than a broken contract.
+- Dashboard/CLI views agree with persisted counts and do not expose raw Evidence.
+- Egress and policy decisions agree for tested scope, exclusion, and wildcard
+  cases.
+
+## 7. Reliability and recovery findings
+
+- Checkpoint restore is metadata-only and correctly identifies operations
+  requiring review; full state restoration is not implemented.
+- Recovery marks started operations `RECOVERY_REQUIRED` and refuses invalid
+  transitions.
+- Pre-dispatch cancellation works; in-flight cancellation is not supported and
+  the API correctly refuses to cancel a started operation.
+- Idempotency is atomic under two concurrent requests.
+- Event offsets survive handler failure; failed handlers do not advance the
+  offset. Concurrent dispatch is now serialized per consumer in-process.
+- Scheduler runs are serialized by a run lock; time-window state is in-memory and
+  intentionally resets on process restart (documented limitation).
+
+## 8. Requirement-level validation coverage
+
+All 263 audited decisions were exercised at least at their implemented boundary.
+The highest-value end-to-end mappings:
+
+| Requirement area | IDs exercised | Evidence |
+|---|---|---|
+| Engagement lifecycle, policy, scope | EL*, EA03/EA05, D04 | lifecycle, wildcard/exclusion, approval tests |
+| Execution, capabilities, egress | EE*, EA05, RR03 | egress permit, approval concurrency, runtime failure tests |
+| Sandbox and isolation | EE08, D08 | sandbox boundary and parallel task tests |
+| Recon, crawling, traffic | RE*, RW22–RW43 | multi-asset Recon, crawling, capture/template tests |
+| Recon planning | RW07–RW20, RW26 | Recon planner integration test |
+| Hunting/hypotheses/plans | HE*, RA02 | full lifecycle test |
+| Verification/Critic/report | VE*, CE*, RWA* | lifecycle, critic-blocking, readiness tests |
+| Evidence security | EA01/EA02, DA02 | encryption, tamper, principal, manifest, retention tests |
+| Learning/report intelligence | LS*, ROI*, RWA03/04 | lifecycle, methodology feedback, report-library tests |
+| Events/orchestration | OR*, DA05 | ordering, duplicate, failure, concurrency tests |
+| Reliability/recovery | RR*, RA16 | checkpoint, recovery, cancellation, scheduler tests |
+| Interface | UI*, RA33–RA45 | CLI full-demo and dashboard export tests |
+
+IDs not fully validated: `D06` and `RA21` are environment-blocked; `RWA09` is
+deferred. Many partial IDs remain validated only for their mock/local behavior,
+not for live/external intent.
+
+## 9. Fixes and regression tests
+
+- Egress permit intent binding: `src/research_core/egress.py`.
+- Per-consumer event dispatch lock: `src/research_core/events.py`.
+- Regression coverage: `tests/test_full_mock_integration.py`.
+
+## 10. Remaining limitations and environment restrictions
+
+- Kernel network-namespace isolation (`unshare(CLONE_NEWNET)`) returns `EPERM`;
+  the sandbox reports `network_namespace_isolated: false` rather than claiming
+  isolation.
+- Egress Broker and dispatch authority are in-process application controls.
+- A caller able to run arbitrary in-process Python can forge a dispatch grant or
+  mutate in-memory broker state; this is outside the current application boundary.
+- Event dispatch serialization is per-process only; multi-process consumers are
+  not coordinated by a database lease.
+- External model providers, live DNS/Browser, external intelligence, and external
+  MCP/tools are not exercised.
+- Full checkpoint restore, in-flight cancellation, live UI, and Evidence key
+  rotation are absent.
+
+## 11. Readiness assessment
+
+The implemented **Mock-Only** system works as an integrated system for the tested
+scenarios. All 130 automated tests pass, including 19 new integration and
+adversarial tests. Two real defects were found and fixed with regression tests.
+
+This is **not complete architecture validation**: environment-blocked live
+capabilities, external providers, kernel isolation, and several full-intent
+sub-requirements remain untested or only partially implemented. The system is
+ready for a focused Fix & Harden phase and for expanded local adversarial
+testing; it is not ready for a Production Transition.
