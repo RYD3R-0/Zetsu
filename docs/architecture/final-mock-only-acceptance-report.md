@@ -4,6 +4,25 @@ Baseline: Fix & Harden Iteration 4 (`d3d9fed`) plus this acceptance changeset.
 Scope: strictly Mock-Only. No live targets, external HTTP/DNS/Browser, external
 providers, accounts, or report submission.
 
+## Post-acceptance capability expansion
+
+The accepted baseline was subsequently extended locally:
+
+- Researcher dashboard now exports detailed HTML and JSON: applications, open
+  investigations, hypotheses, Agent task states, findings, reports, Evidence
+  metadata, approvals, readiness, and recent events; raw Evidence and encryption
+  markers are excluded.
+- Hypothesis quality metadata is persisted per hypothesis: quality score,
+  priority score, information gain, expected secure behavior, preconditions, and
+  dedup group. Priority ordering is tested.
+- Event receipts, task outputs/attempts, scheduler rate events, and
+  post-checkpoint progress protection were added to recovery.
+- Retry classification no longer auto-retries ambiguous `RuntimeError`; policy
+  failures are classified first.
+
+Current suite after expansion: **151 tests, all passing** (40 integration,
+adversarial, multiprocessing, recovery, dashboard, and quality tests).
+
 ## 1. Requirement-level status
 
 The authoritative per-decision matrix remains
@@ -134,7 +153,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 8. Security, reliability, and adversarial test outcomes
 
-- 149 tests pass, including 38 integration/adversarial/multiprocess/recovery/
+- 151 tests pass, including 40 integration/adversarial/multiprocess/recovery/
   hardening tests.
 - Direct runtime/sandbox bypass attempts rejected.
 - Broker forged/tampered/replayed/expired/wrong-intent permits rejected.
@@ -160,7 +179,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 10. Test and coverage evidence
 
-- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **149 passed**.
+- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **151 passed**.
 - Compilation and `git diff --check` pass.
 - Static Mock-Only check: no `AF_INET`, HTTP client, DNS resolver, `httpx`,
   `aiohttp`, or `urllib.request`; only local `AF_UNIX` broker IPC.

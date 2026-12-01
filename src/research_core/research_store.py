@@ -2418,6 +2418,69 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def record_hypothesis_quality(
+        self,
+        hypothesis_id: str,
+        *,
+        engagement_id: str,
+        quality_score: float,
+        priority_score: float,
+        information_gain: float,
+        expected_secure_behavior: str,
+        preconditions: str,
+        dedup_group: str,
+    ) -> dict[str, Any]:
+        for value in (quality_score, priority_score, information_gain):
+            if not 0.0 <= value <= 1.0:
+                raise ValueError("Hypothesis quality scores must be between 0 and 1")
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO hypothesis_quality
+                    (hypothesis_id, engagement_id, quality_score, priority_score,
+                     information_gain, expected_secure_behavior, preconditions,
+                     dedup_group, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(hypothesis_id) DO UPDATE SET
+                    quality_score = excluded.quality_score,
+                    priority_score = excluded.priority_score,
+                    information_gain = excluded.information_gain,
+                    expected_secure_behavior = excluded.expected_secure_behavior,
+                    preconditions = excluded.preconditions,
+                    dedup_group = excluded.dedup_group
+                """,
+                (
+                    hypothesis_id,
+                    engagement_id,
+                    quality_score,
+                    priority_score,
+                    information_gain,
+                    expected_secure_behavior,
+                    preconditions,
+                    dedup_group,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypothesis_quality WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_hypothesis_quality(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT quality.*, hypothesis.title, hypothesis.mode "
+                "FROM hypothesis_quality AS quality "
+                "JOIN hypotheses AS hypothesis "
+                "ON hypothesis.hypothesis_id = quality.hypothesis_id "
+                "WHERE quality.engagement_id = ? "
+                "ORDER BY quality.priority_score DESC, quality.hypothesis_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def has_event_receipt(
         self, consumer_name: str, engagement_id: str, event_rowid: int
     ) -> bool:

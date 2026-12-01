@@ -129,6 +129,9 @@ class HypothesisEngine:
                 evidence_ids=evidence_ids,
                 rationale=rationale,
             )
+            self._record_quality(
+                hypothesis, confidence=confidence, mode=mode.value
+            )
             created.append(hypothesis)
             existing.add(claim)
         return created
@@ -176,7 +179,42 @@ class HypothesisEngine:
                         )
                     )
                     existing.add(claim)
+                    self._record_quality(
+                        created[-1],
+                        confidence="LOW",
+                        mode=HypothesisGenerationMode.RELATIONSHIP.value,
+                    )
         return created
+
+    def _record_quality(
+        self, hypothesis: dict[str, object], *, confidence: str, mode: str
+    ) -> dict[str, object]:
+        confidence_weight = {"HIGH": 0.8, "MEDIUM": 0.6, "LOW": 0.4}.get(
+            confidence, 0.4
+        )
+        information_gain = {
+            "LOGIC": 0.9,
+            "EVIDENCE": 0.75,
+            "PATTERN": 0.6,
+            "RELATIONSHIP": 0.5,
+        }.get(mode, 0.5)
+        quality = round(confidence_weight * 0.6 + information_gain * 0.4, 4)
+        return self.store.record_hypothesis_quality(
+            str(hypothesis["hypothesis_id"]),
+            engagement_id=str(hypothesis["engagement_id"]),
+            quality_score=quality,
+            priority_score=round(quality * information_gain, 4),
+            information_gain=information_gain,
+            expected_secure_behavior=(
+                "The owning account/tenant is denied access to another context's "
+                "resource unless explicitly authorized."
+            ),
+            preconditions=(
+                "Authorized local mock accounts for at least two roles/tenants; "
+                "baseline ownership request; policy-approved Engagement."
+            ),
+            dedup_group=f"{mode}:{hypothesis['feature_id']}",
+        )
 
     def create_test_plan(self, engagement_id: str, hypothesis_id: str) -> dict[str, object]:
         hypothesis = self.store.get_hypothesis(hypothesis_id)

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **149 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **151 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -183,6 +183,10 @@ Test modules:
   in a spawned process; stale-worker epoch blocking.
 - Recovery protocol and failure-window guarantees are documented in
   `docs/security/recovery-and-repair.md`.
+- Post-acceptance expansion: detailed HTML/JSON researcher dashboard; persisted
+  hypothesis quality/priority/information-gain/preconditions/dedup metadata;
+  event receipts and expanded checkpoint restoration; hardened retry
+  classification.
 
 ## Partially implemented
 

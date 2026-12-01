@@ -218,6 +218,11 @@ A researcher can:
 - Restore safe checkpoint state transactionally into investigations, hypothesis
   state, and non-completed task states from a fresh process, without replaying
   effects or regressing completed tasks.
+- Export a detailed local HTML/JSON researcher view covering applications,
+  investigations, hypotheses, Agent tasks, findings, reports, Evidence metadata,
+  approvals, readiness, and events without raw Evidence.
+- Inspect persisted hypothesis quality, priority ranking, information gain,
+  expected secure behavior, preconditions, and deduplication groups.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

@@ -32,6 +32,11 @@ class DashboardService:
         knowledge = self.store.list_knowledge_items(engagement_id)
         sessions = self.store.list_browser_sessions(engagement_id)
         events = self.store.list_system_events(engagement_id)
+        test_plans = self.store.list_test_plans(engagement_id)
+        tasks = self.store.list_agent_tasks(engagement_id)
+        task_counts: dict[str, int] = {}
+        for task in tasks:
+            task_counts[str(task["state"])] = task_counts.get(str(task["state"]), 0) + 1
         return {
             "engagement": {
                 "engagement_id": engagement.engagement_id,
@@ -76,12 +81,110 @@ class DashboardService:
                 for item in investigations
                 if item["state"] not in {"CLOSED", "COMPLETED"}
             ],
+            "applications": [
+                {
+                    "application_id": item["application_id"],
+                    "name": item["name"],
+                    "technology": item["technology"],
+                    "feature_count": sum(
+                        1 for feature in features
+                        if feature["application_id"] == item["application_id"]
+                    ),
+                }
+                for item in applications
+            ],
+            "hypothesis_details": [
+                {
+                    "hypothesis_id": item["hypothesis_id"],
+                    "title": item["title"],
+                    "mode": item["mode"],
+                    "confidence": item["confidence"],
+                    "lifecycle": item["lifecycle"],
+                    "conclusion": item["conclusion"],
+                }
+                for item in hypotheses
+            ],
+            "test_plan_details": [
+                {
+                    "test_plan_id": item["test_plan_id"],
+                    "hypothesis_id": item["hypothesis_id"],
+                    "objective": item["objective"],
+                }
+                for item in test_plans
+            ],
+            "attempt_details": [
+                {
+                    "test_attempt_id": item["test_attempt_id"],
+                    "hypothesis_id": item["hypothesis_id"],
+                    "result": item.get("result") or item.get("classification") or "",
+                }
+                for item in attempts
+            ],
+            "task_counts": task_counts,
+            "task_details": [
+                {
+                    "task_id": item["task_id"],
+                    "task_type": item["task_type"],
+                    "role": item["role"],
+                    "state": item["state"],
+                }
+                for item in tasks[-30:]
+            ],
+            "evidence_details": [
+                {
+                    "evidence_id": item["evidence_id"],
+                    "evidence_type": item["evidence_type"],
+                    "sha256": item["sha256"],
+                    "byte_length": item["byte_length"],
+                    "captured_at": item["captured_at"],
+                }
+                for item in evidence
+            ],
+            "finding_details": [
+                {
+                    "finding_id": item["finding_id"],
+                    "title": item["title"],
+                    "vulnerability_class": item["vulnerability_class"],
+                    "qualification": item["qualification"],
+                }
+                for item in findings
+            ],
+            "report_details": [
+                {
+                    "report_id": item["report_id"],
+                    "title": item["title"],
+                    "lifecycle": item["lifecycle"],
+                }
+                for item in reports
+            ],
+            "knowledge_details": [
+                {
+                    "knowledge_id": item["knowledge_id"],
+                    "layer": item["layer"],
+                    "title": item["title"],
+                    "confidence": item["confidence"],
+                }
+                for item in knowledge[-20:]
+            ],
         }
 
     def _readiness(self, engagement_id: str) -> dict[str, object]:
         from research_core.readiness import ReconReadiness
 
         return ReconReadiness(self.store).evaluate(engagement_id)
+
+    def export_json(self, engagement_id: str, output_path: Path) -> Path:
+        import json
+
+        summary = self.summary(engagement_id)
+        output = Path(output_path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(
+            json.dumps(summary, indent=2, sort_keys=True, default=str),
+            encoding="utf-8",
+        )
+        os.chmod(output, 0o600)
+        return output
 
     def export_html(self, engagement_id: str, output_path: Path) -> Path:
         summary = self.summary(engagement_id)
@@ -113,6 +216,49 @@ class DashboardService:
             )
             for item in summary["research_in_progress"]
         ) or '<tr><td colspan="2">No open investigations.</td></tr>'
+        hypothesis_rows = "\n".join(
+            "<tr><td>{title}</td><td>{mode}</td><td>{confidence}</td>"
+            "<td>{lifecycle}</td><td>{conclusion}</td></tr>".format(
+                title=html.escape(str(item["title"])),
+                mode=html.escape(str(item["mode"])),
+                confidence=html.escape(str(item["confidence"])),
+                lifecycle=html.escape(str(item["lifecycle"])),
+                conclusion=html.escape(str(item["conclusion"])),
+            )
+            for item in summary["hypothesis_details"]
+        ) or '<tr><td colspan="5">No hypotheses.</td></tr>'
+        task_rows = "\n".join(
+            "<tr><td>{task_type}</td><td>{role}</td><td>{state}</td></tr>".format(
+                task_type=html.escape(str(item["task_type"])),
+                role=html.escape(str(item["role"])),
+                state=html.escape(str(item["state"])),
+            )
+            for item in summary["task_details"]
+        ) or '<tr><td colspan="3">No Agent tasks.</td></tr>'
+        finding_rows = "\n".join(
+            "<tr><td>{title}</td><td>{vulnerability_class}</td>"
+            "<td>{qualification}</td></tr>".format(
+                title=html.escape(str(item["title"])),
+                vulnerability_class=html.escape(str(item["vulnerability_class"])),
+                qualification=html.escape(str(item["qualification"])),
+            )
+            for item in summary["finding_details"]
+        ) or '<tr><td colspan="3">No findings.</td></tr>'
+        report_rows = "\n".join(
+            "<tr><td>{title}</td><td>{lifecycle}</td></tr>".format(
+                title=html.escape(str(item["title"])),
+                lifecycle=html.escape(str(item["lifecycle"])),
+            )
+            for item in summary["report_details"]
+        ) or '<tr><td colspan="2">No reports.</td></tr>'
+        application_rows = "\n".join(
+            "<tr><td>{name}</td><td>{technology}</td><td>{feature_count}</td></tr>".format(
+                name=html.escape(str(item["name"])),
+                technology=html.escape(str(item["technology"])),
+                feature_count=html.escape(str(item["feature_count"])),
+            )
+            for item in summary["applications"]
+        ) or '<tr><td colspan="3">No applications.</td></tr>'
         document = f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Zetsu mock dashboard</title>
@@ -137,8 +283,18 @@ credentials are not included in this export.</p>
 <h2>Recon readiness</h2>
 <p><strong>{html.escape(str(readiness['state']))}</strong> — ready: {html.escape(str(readiness['ready']))}</p>
 <ul>{readiness_rows}</ul>
+<h2>Applications</h2>
+<table><tr><th>Name</th><th>Technology</th><th>Features</th></tr>{application_rows}</table>
 <h2>Open investigations</h2>
 <table><tr><th>Feature</th><th>State</th></tr>{investigation_rows}</table>
+<h2>Hypotheses</h2>
+<table><tr><th>Title</th><th>Mode</th><th>Confidence</th><th>Lifecycle</th><th>Conclusion</th></tr>{hypothesis_rows}</table>
+<h2>Agent tasks</h2>
+<table><tr><th>Task type</th><th>Role</th><th>State</th></tr>{task_rows}</table>
+<h2>Findings</h2>
+<table><tr><th>Title</th><th>Class</th><th>Qualification</th></tr>{finding_rows}</table>
+<h2>Reports</h2>
+<table><tr><th>Title</th><th>Lifecycle</th></tr>{report_rows}</table>
 <h2>Recent system events</h2>
 <table><tr><th>Event</th><th>Aggregate</th><th>Occurred at</th></tr>{event_rows}</table>
 <p>Generated at {html.escape(datetime.now(timezone.utc).isoformat())}.</p>

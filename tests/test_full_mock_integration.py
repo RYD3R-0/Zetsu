@@ -1806,6 +1806,60 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertLessEqual(len(handled), 1)
         self.assertLessEqual(sum(report.handled for report in reports), 1)
 
+    def test_hypothesis_quality_prioritization_is_persisted(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        quality = self.store.list_hypothesis_quality(self.engagement.engagement_id)
+        self.assertGreaterEqual(len(quality), 1)
+        self.assertEqual(
+            len(quality),
+            len(self.store.list_hypotheses(self.engagement.engagement_id)),
+        )
+        priorities = [float(item["priority_score"]) for item in quality]
+        self.assertEqual(priorities, sorted(priorities, reverse=True))
+        for item in quality:
+            self.assertGreaterEqual(float(item["quality_score"]), 0.0)
+            self.assertLessEqual(float(item["quality_score"]), 1.0)
+            self.assertTrue(item["expected_secure_behavior"])
+            self.assertTrue(item["preconditions"])
+            self.assertIn(":", item["dedup_group"])
+
+    def test_dashboard_json_and_html_expose_workflow_without_raw_evidence(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        html_path = self.system["dashboard"].export_html(
+            self.engagement.engagement_id, self.root / "workflow.html"
+        )
+        text = html_path.read_text(encoding="utf-8")
+        for heading in (
+            "Applications",
+            "Hypotheses",
+            "Agent tasks",
+            "Findings",
+            "Reports",
+            "Recent system events",
+        ):
+            self.assertIn(heading, text)
+        self.assertNotIn("ZETSENC", text)
+        self.assertNotIn("mock-access-control", text)
+        json_path = self.system["dashboard"].export_json(
+            self.engagement.engagement_id, self.root / "workflow.json"
+        )
+        document = json.loads(json_path.read_text(encoding="utf-8"))
+        for key in (
+            "applications",
+            "hypothesis_details",
+            "test_plan_details",
+            "attempt_details",
+            "task_details",
+            "evidence_details",
+            "finding_details",
+            "report_details",
+        ):
+            self.assertIn(key, document)
+        self.assertGreater(document["counts"]["features"], 0)
+        self.assertGreater(len(document["hypothesis_details"]), 0)
+        self.assertGreater(len(document["task_details"]), 0)
+        self.assertEqual(json_path.stat().st_mode & 0o777, 0o600)
+
     def test_runtime_and_evidence_capture_failure_paths(self) -> None:
         from research_core.execution import ExecutionEngine
 

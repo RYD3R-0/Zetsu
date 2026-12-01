@@ -501,6 +501,18 @@ CREATE TABLE IF NOT EXISTS recovery_epochs (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS hypothesis_quality (
+    hypothesis_id TEXT PRIMARY KEY REFERENCES hypotheses(hypothesis_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    quality_score REAL NOT NULL,
+    priority_score REAL NOT NULL,
+    information_gain REAL NOT NULL,
+    expected_secure_behavior TEXT NOT NULL,
+    preconditions TEXT NOT NULL,
+    dedup_group TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS event_processing_receipts (
     receipt_id TEXT PRIMARY KEY,
     consumer_name TEXT NOT NULL,
