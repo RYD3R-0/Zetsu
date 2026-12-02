@@ -6,6 +6,7 @@ from pathlib import Path
 from research_core.access_control import EvidenceAccessController, PrincipalRegistry
 from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
+from research_core.adaptive import AdaptiveInvestigationService
 from research_core.approval_center import ApprovalCenter
 from research_core.browser import MockBrowserCapture
 from research_core.crawler import MockCrawler
@@ -21,6 +22,7 @@ from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.identity import ApprovalIdentityService, LocalIdentityAuthority
+from research_core.intervention import ResearcherInterventionService
 from research_core.learning import LearningAdvisor, LearningSystem, ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
@@ -77,6 +79,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     verification = VerificationEngine(store, evidence_store, review_agent)
     critic = CriticEngine(store, review_agent)
     learning = LearningSystem(store)
+    learning_advisor = LearningAdvisor(
+        store, learning, ReportOutcomeIntelligence(store, learning)
+    )
     methodology_agent = MethodologyResearchAgent(store, model_gateway, learning)
     blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
     report_library = ReportIntelligence(store)
@@ -182,8 +187,14 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
             sandbox_broker, kind="mock.access_control"
         ),
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
-        "learning_advisor": LearningAdvisor(
-            store, learning, ReportOutcomeIntelligence(store, learning)
+        "learning_advisor": learning_advisor,
+        "intervention": ResearcherInterventionService(
+            store,
+            identity_authority,
+            hypothesis,
+            critic,
+            learning_advisor,
+            AdaptiveInvestigationService(store, hypothesis),
         ),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),

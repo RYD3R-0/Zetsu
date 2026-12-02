@@ -1926,6 +1926,80 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("role/account", review["rationale"])
         self.assertIn("Checks:", review["rationale"])
 
+    def test_researcher_intervention_applies_safe_revision_action(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="Intervention fixture.",
+        )
+        self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "INCONCLUSIVE")
+        adaptive = self.system["intervention"].adaptive
+        adaptive.reassess(self.engagement.engagement_id)
+        action = next(
+            item
+            for item in self.store.list_adaptive_actions(
+                self.engagement.engagement_id
+            )
+            if item["action_type"] == "REVISE_OR_REOPEN"
+            and item["hypothesis_id"] == hypothesis["hypothesis_id"]
+        )
+        snapshot = self.system["intervention"].snapshot(
+            self.engagement.engagement_id
+        )
+        self.assertIn(
+            action["action_id"],
+            {item["action_id"] for item in snapshot["adaptive_actions"]},
+        )
+        token = self.system["identity_authority"].issue(
+            principal_id="intervention-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        result = self.system["intervention"].revise_from_action(
+            self.engagement.engagement_id,
+            str(action["action_id"]),
+            token=token,
+            claim="Narrowed claim based on the inconclusive baseline.",
+            confidence="MEDIUM",
+            rationale="Researcher reviewed the inconclusive result.",
+        )
+        self.assertGreaterEqual(result["version"], 2)
+        updated_action = next(
+            item
+            for item in self.store.list_adaptive_actions(
+                self.engagement.engagement_id
+            )
+            if item["action_id"] == action["action_id"]
+        )
+        self.assertEqual(updated_action["status"], "APPLIED")
+        wrong_role = self.system["identity_authority"].issue(
+            principal_id="agent", role="AGENT"
+        )
+        with self.assertRaisesRegex(Exception, "privileges"):
+            self.system["intervention"].reject_action(
+                self.engagement.engagement_id,
+                str(action["action_id"]),
+                token=wrong_role,
+                reason="Should fail.",
+            )
+
     def test_approval_center_context_and_identity_bound_decision(self) -> None:
         intent = self._intent(
             method="POST",

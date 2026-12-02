@@ -262,6 +262,11 @@ A researcher can:
   signed approver decisions, and immutable decision context.
 - Revise report drafts with durable version history and revision reasons; submitted
   reports cannot be revised.
+- Apply or reject evidence-triggered hypothesis revision actions through a
+  researcher-authenticated intervention service; reject invalid roles and
+  foreign-Engagement tokens; reopen disproven hypotheses only with new Evidence;
+  resolve Critic objections and record learning feedback under the same identity
+  gate.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

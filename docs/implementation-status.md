@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **165 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **166 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -212,6 +212,8 @@ Test modules:
   function classes, and role/account context, with explicit review rationale.
 - Safe adaptive action application (PLAN_TEST only), approval-center context and
   identity-bound decisions, and versioned report revisions with history.
+- Researcher-authenticated intervention service for adaptive revision/rejection,
+  hypothesis reopening, Critic objection resolution, and learning feedback.
 
 ## Partially implemented
 
