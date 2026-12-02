@@ -192,6 +192,7 @@ class Phase0Tests(unittest.TestCase):
         self.assertIn("Taxonomy and coverage", page)
         self.assertIn("Playbooks", page)
         self.assertIn("Research needs", page)
+        self.assertIn("Playbook selections", page)
         self.assertIn("Review actions", page)
         self.assertIn("DRAFT", page)
 
@@ -324,6 +325,11 @@ class Phase0Tests(unittest.TestCase):
             before_operations,
             len(self.store.list_execution_operations(self.engagement.engagement_id)),
         )
+        selection_events = self.playbooks.list_selection_events(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(selection_events)
+        self.assertTrue(selection_events[-1]["rationale"]["advisory_only"])
         rejected_id = "PB-PHASE0-REJECT"
         rejected_content = self._content("PB-AZ-01-IDOR")
         rejected_content["title"] = "Phase 0 rejected candidate"

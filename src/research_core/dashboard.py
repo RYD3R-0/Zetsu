@@ -441,6 +441,11 @@ class DashboardService:
             "playbooks": (
                 self.playbooks.list_playbooks() if self.playbooks is not None else []
             ),
+            "playbook_selections": (
+                self.playbooks.list_selection_events(engagement_id)
+                if self.playbooks is not None
+                else []
+            ),
             "research_needs": (
                 self.research_workflow.list_needs(engagement_id)
                 if self.research_workflow is not None

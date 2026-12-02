@@ -850,6 +850,28 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("playbooks", [])
         )
+        selection_rows = "".join(
+            "<tr><td>{id}</td><td>{selected}</td><td>{excluded}</td>"
+            "<td>{missing}</td></tr>".format(
+                id=html.escape(str(item["selection_id"])),
+                selected=html.escape(
+                    ", ".join(
+                        str(option["playbook_id"])
+                        for option in item.get("selected", [])
+                    ) or "none"
+                ),
+                excluded=html.escape(
+                    ", ".join(
+                        f"{option['playbook_id']}:{option['reason']}"
+                        for option in item.get("excluded", [])
+                    ) or "none"
+                ),
+                missing=html.escape(
+                    ", ".join(item.get("missing_context", [])) or "none"
+                ),
+            )
+            for item in summary.get("playbook_selections", [])[-20:]
+        )
         research_need_rows = "".join(
             "<tr><td>{id}</td><td>{question}</td><td>{trigger}</td><td>{status}</td></tr>".format(
                 id=html.escape(str(item["need_id"])),
@@ -931,6 +953,8 @@ No live target is contacted. Raw Evidence is not displayed.
 <table><tr><th>Dimension</th><th>Entries</th></tr>{''.join(f"<tr><td>{html.escape(str(k))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in taxonomy_summary.items())}</table>
 <table><tr><th>Subclass</th><th>Capability vector</th></tr>{coverage_rows}</table>
 <h2>Playbooks</h2><table><tr><th>ID</th><th>Title</th><th>Status</th><th>Version</th><th>Integrity</th><th>Review actions</th></tr>{playbook_rows}</table>
+<h2>Playbook selections</h2><table><tr><th>Selection</th><th>Selected</th>
+<th>Excluded</th><th>Missing context</th></tr>{selection_rows}</table>
 <h2>Research needs</h2><table><tr><th>Need</th><th>Question</th><th>Trigger</th><th>Status</th></tr>{research_need_rows}</table>
 <h2>Research proposals</h2><table><tr><th>Proposal</th><th>Status</th><th>Source verification</th></tr>{research_proposal_rows}</table>
 <h2>Learning knowledge</h2><table><tr><th>Title</th><th>Layer</th>

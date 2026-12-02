@@ -540,6 +540,26 @@ class PlaybookRegistry:
             "execution_authorized": False,
         }
 
+    def list_selection_events(self, engagement_id: str) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM playbook_selection_events WHERE engagement_id = ? "
+                "ORDER BY created_at, selection_id",
+                (engagement_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["context"] = json.loads(str(item.pop("context_json")))
+            item["selected"] = json.loads(str(item.pop("selected_json")))
+            item["excluded"] = json.loads(str(item.pop("excluded_json")))
+            item["missing_context"] = json.loads(
+                str(item.pop("missing_context_json"))
+            )
+            item["rationale"] = json.loads(str(item.pop("rationale_json")))
+            result.append(item)
+        return result
+
     def create_overlay(
         self,
         engagement_id: str,
