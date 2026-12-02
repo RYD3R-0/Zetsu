@@ -230,6 +230,16 @@ CREATE TABLE IF NOT EXISTS reports (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS report_revisions (
+    revision_id TEXT PRIMARY KEY,
+    report_id TEXT NOT NULL REFERENCES reports(report_id),
+    version INTEGER NOT NULL,
+    body_markdown TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(report_id, version)
+);
+
 CREATE TABLE IF NOT EXISTS report_outcomes (
     outcome_id TEXT PRIMARY KEY,
     report_id TEXT NOT NULL REFERENCES reports(report_id),

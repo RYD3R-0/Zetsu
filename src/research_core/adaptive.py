@@ -6,8 +6,74 @@ from research_core.store import Store
 
 
 class AdaptiveInvestigationService:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, hypothesis_engine: object | None = None):
         self.store = store
+        self.hypothesis_engine = hypothesis_engine
+
+    def apply_safe_actions(self, engagement_id: str) -> dict[str, object]:
+        """Apply only planning actions; revision/reopen/review remain proposals."""
+        if self.hypothesis_engine is None:
+            raise ValueError("Safe action application requires a Hypothesis Engine")
+        applied: list[str] = []
+        skipped: list[dict[str, object]] = []
+        for action in self.store.list_adaptive_actions(engagement_id):
+            if action["status"] != "PROPOSED":
+                continue
+            if action["action_type"] != "PLAN_TEST":
+                skipped.append(
+                    {
+                        "action_id": action["action_id"],
+                        "action_type": action["action_type"],
+                        "reason": "Requires researcher or hypothesis-engine review",
+                    }
+                )
+                continue
+            hypothesis_id = action["hypothesis_id"]
+            if not hypothesis_id:
+                skipped.append(
+                    {
+                        "action_id": action["action_id"],
+                        "action_type": action["action_type"],
+                        "reason": "No hypothesis binding",
+                    }
+                )
+                continue
+            existing = [
+                plan
+                for plan in self.store.list_test_plans(engagement_id)
+                if plan["hypothesis_id"] == hypothesis_id
+            ]
+            if existing:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="APPLIED"
+                )
+                applied.append(str(action["action_id"]))
+                continue
+            try:
+                self.hypothesis_engine.create_test_plan(engagement_id, hypothesis_id)
+            except Exception as exc:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+                skipped.append(
+                    {
+                        "action_id": action["action_id"],
+                        "action_type": action["action_type"],
+                        "reason": type(exc).__name__,
+                    }
+                )
+                continue
+            self.store.set_adaptive_action_status(
+                action["action_id"], status="APPLIED"
+            )
+            applied.append(str(action["action_id"]))
+        return {
+            "engagement_id": engagement_id,
+            "applied": applied,
+            "applied_count": len(applied),
+            "skipped": skipped,
+            "policy": "Only PLAN_TEST actions are auto-applied; mutations require review.",
+        }
 
     def allocate(
         self,

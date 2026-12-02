@@ -71,7 +71,7 @@ class MockOrchestrator:
         manager = AgentTaskManager(self.store)
         runtime = AgentRuntime(self.store)
         dispatcher = EventDispatcher(self.store)
-        adaptive = AdaptiveInvestigationService(self.store)
+        adaptive = AdaptiveInvestigationService(self.store, self.hypothesis_engine)
         baseline_session = self._ensure_session(
             engagement_id, "account-a", "USER", "tenant-a"
         )
@@ -295,6 +295,7 @@ class MockOrchestrator:
 
         def adaptive_handler(payload):
             reassessment = adaptive.reassess(engagement_id)
+            applied = adaptive.apply_safe_actions(engagement_id)
             self.store.publish_event(
                 engagement_id,
                 event_type="ADAPTIVE_REASSESSMENT_COMPLETED",
@@ -303,11 +304,13 @@ class MockOrchestrator:
                 payload={
                     "actions": len(reassessment["actions"]),
                     "allocation": len(reassessment["allocation"]),
+                    "safe_applied": applied["applied_count"],
                 },
             )
             return {
                 "actions": len(reassessment["actions"]),
                 "allocation": len(reassessment["allocation"]),
+                "safe_applied": applied["applied_count"],
             }
 
         def finalize_handler(payload):

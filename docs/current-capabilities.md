@@ -256,6 +256,12 @@ A researcher can:
 - Feature Review independently reconstructs requirements for assumptions,
   endpoints, endpoint models, function classes, and role/account context; missing
   role context yields REQUIRES_FURTHER_INVESTIGATION with explicit checks.
+- Safely apply only adaptive `PLAN_TEST` proposals automatically; revision,
+  reopening, contradiction, and continuation proposals require review.
+- Inspect an approval center with pending/history context, Engagement binding,
+  signed approver decisions, and immutable decision context.
+- Revise report drafts with durable version history and revision reasons; submitted
+  reports cannot be revised.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

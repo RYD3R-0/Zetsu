@@ -1926,6 +1926,72 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("role/account", review["rationale"])
         self.assertIn("Checks:", review["rationale"])
 
+    def test_approval_center_context_and_identity_bound_decision(self) -> None:
+        intent = self._intent(
+            method="POST",
+            operation_class=OperationClass.STATE_CHANGING,
+            url="https://app.example.test/api/accounts/1",
+        )
+        pending = self.system["execution"].execute(intent)
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        center = self.system["approval_center"]
+        queue = center.list_pending(self.engagement.engagement_id)
+        self.assertEqual(len(queue), 1)
+        context = queue[0]
+        self.assertEqual(context["state"], "PENDING")
+        self.assertIn("request", context)
+        self.assertIn("operation_fingerprint", context)
+        self.assertEqual(
+            center.context(str(context["approval_id"]))["approval_id"],
+            context["approval_id"],
+        )
+        with self.assertRaises(PermissionError):
+            center.decide(
+                "00000000-0000-0000-0000-000000000000",
+                str(context["approval_id"]),
+                token=self.system["identity_authority"].issue(
+                    principal_id="other", role="APPROVER"
+                ),
+                approved=True,
+            )
+        token = self.system["identity_authority"].issue(
+            principal_id="approval-center-researcher",
+            role="APPROVER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        decided = center.decide(
+            self.engagement.engagement_id,
+            str(context["approval_id"]),
+            token=token,
+            approved=True,
+        )
+        self.assertEqual(decided["state"], "APPROVED")
+        self.assertEqual(decided["decided_by"], "approval-center-researcher")
+        history = center.history(self.engagement.engagement_id)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["state"], "APPROVED")
+
+    def test_report_revision_history_preserves_versions(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = self.store.list_reports(self.engagement.engagement_id)[0]
+        initial = self.system["reporting"].revisions(str(report["report_id"]))
+        self.assertEqual([item["version"] for item in initial], [1])
+        revised = self.system["reporting"].revise(
+            str(report["report_id"]),
+            body_markdown="# Revised report\n\n## Summary\n\nEvidence-backed revision.\n",
+            reason="Clarified the evidence-backed summary.",
+        )
+        self.assertIn("Revised report", str(revised["body_markdown"]))
+        revisions = self.system["reporting"].revisions(str(report["report_id"]))
+        self.assertEqual([item["version"] for item in revisions], [1, 2])
+        self.assertEqual(revisions[-1]["reason"], "Clarified the evidence-backed summary.")
+        with self.assertRaises(ValueError):
+            self.system["reporting"].revise(
+                str(report["report_id"]),
+                body_markdown="# Invalid",
+                reason=" ",
+            )
+
     def test_learning_feedback_calibrates_recommendations(self) -> None:
         item = self.system["learning"].record(
             layer="TARGET",
@@ -1995,7 +2061,9 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.system["hypothesis"].generate_for_investigation(
                 self.engagement.engagement_id, str(investigation["investigation_id"])
             )
-        adaptive = AdaptiveInvestigationService(self.store)
+        adaptive = AdaptiveInvestigationService(
+            self.store, self.system["hypothesis"]
+        )
         result = adaptive.reassess(self.engagement.engagement_id)
         self.assertTrue(result["actions"])
         self.assertTrue(
@@ -2020,6 +2088,20 @@ class FullMockIntegrationTests(unittest.TestCase):
             len(self.store.list_adaptive_actions(self.engagement.engagement_id)),
             len(result["actions"]),
         )
+        plans_before = len(self.store.list_test_plans(self.engagement.engagement_id))
+        applied = adaptive.apply_safe_actions(self.engagement.engagement_id)
+        self.assertGreater(applied["applied_count"], 0)
+        self.assertGreater(
+            len(self.store.list_test_plans(self.engagement.engagement_id)),
+            plans_before,
+        )
+        statuses = {
+            item["status"]
+            for item in self.store.list_adaptive_actions(
+                self.engagement.engagement_id
+            )
+        }
+        self.assertIn("APPLIED", statuses)
 
     def test_structured_critic_objections_block_and_resolve_report(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)

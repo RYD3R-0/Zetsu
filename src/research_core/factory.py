@@ -6,6 +6,7 @@ from pathlib import Path
 from research_core.access_control import EvidenceAccessController, PrincipalRegistry
 from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
+from research_core.approval_center import ApprovalCenter
 from research_core.browser import MockBrowserCapture
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
@@ -195,6 +196,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         ),
         "identity_authority": identity_authority,
         "approval_identity": approval_identity,
+        "approval_center": ApprovalCenter(store, approval_identity),
         "events_dispatcher": EventDispatcher(store),
         "model_gateway": model_gateway,
         "token_optimizer": token_optimizer,

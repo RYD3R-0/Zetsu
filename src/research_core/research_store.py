@@ -615,6 +615,29 @@ class ResearchStoreMixin:
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def set_adaptive_action_status(
+        self, action_id: str, *, status: str
+    ) -> dict[str, Any]:
+        if status not in {"PROPOSED", "APPLIED", "REJECTED", "BLOCKED"}:
+            raise ValueError("Unsupported adaptive action status")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM adaptive_actions WHERE action_id = ?", (action_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Adaptive action does not exist")
+            if row["status"] != "PROPOSED":
+                raise ValueError("Only a proposed adaptive action can change status")
+            connection.execute(
+                "UPDATE adaptive_actions SET status = ? WHERE action_id = ?",
+                (status, action_id),
+            )
+        with self._connect() as connection:
+            updated = connection.execute(
+                "SELECT * FROM adaptive_actions WHERE action_id = ?", (action_id,)
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
+
     def list_adaptive_actions(self, engagement_id: str) -> list[dict[str, Any]]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -1087,6 +1110,15 @@ class ResearchStoreMixin:
             )
         return self.get_approval(approval_id)  # type: ignore[return-value]
 
+    def list_approvals(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM approvals WHERE engagement_id = ? "
+                "ORDER BY requested_at, approval_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def get_approval(self, approval_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
             row = connection.execute(
@@ -1379,6 +1411,59 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_report_revisions(self, report_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM report_revisions WHERE report_id = ? "
+                "ORDER BY version",
+                (report_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def revise_report(
+        self,
+        report_id: str,
+        *,
+        body_markdown: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        if not reason.strip():
+            raise ValueError("Report revision requires a reason")
+        if not body_markdown.strip():
+            raise ValueError("Report revision requires a body")
+        with self._connect(immediate=True) as connection:
+            report = connection.execute(
+                "SELECT * FROM reports WHERE report_id = ?", (report_id,)
+            ).fetchone()
+            if report is None:
+                raise KeyError("Report does not exist")
+            if report["lifecycle"] == "SUBMITTED":
+                raise ValueError("A submitted report cannot be revised")
+            row = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) AS version FROM report_revisions "
+                "WHERE report_id = ?",
+                (report_id,),
+            ).fetchone()
+            version = int(row["version"]) + 1
+            connection.execute(
+                "UPDATE reports SET body_markdown = ?, updated_at = ? "
+                "WHERE report_id = ?",
+                (body_markdown, _now(), report_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO report_revisions
+                    (revision_id, report_id, version, body_markdown, reason, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (_id(), report_id, version, body_markdown, reason.strip(), _now()),
+            )
+        with self._connect() as connection:
+            updated = connection.execute(
+                "SELECT * FROM reports WHERE report_id = ?", (report_id,)
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
+
     def create_report(
         self,
         engagement_id: str,
@@ -1420,6 +1505,14 @@ class ResearchStoreMixin:
                 VALUES (?, ?, NULL, 'DRAFT', ?)
                 """,
                 (_id(), report_id, now),
+            )
+            connection.execute(
+                """
+                INSERT INTO report_revisions
+                    (revision_id, report_id, version, body_markdown, reason, created_at)
+                VALUES (?, ?, 1, ?, 'initial draft', ?)
+                """,
+                (_id(), report_id, body_markdown, now),
             )
             self._insert_event(
                 connection,

@@ -107,6 +107,20 @@ class ReportWriter:
             body_markdown=body,
         )
 
+    def revise(
+        self,
+        report_id: str,
+        *,
+        body_markdown: str,
+        reason: str,
+    ) -> dict[str, object]:
+        return self.store.revise_report(
+            report_id, body_markdown=body_markdown, reason=reason
+        )
+
+    def revisions(self, report_id: str) -> list[dict[str, object]]:
+        return self.store.list_report_revisions(report_id)
+
     @staticmethod
     def _render(finding: dict[str, object], verification: dict[str, object], evidence_ids: str) -> str:
         return f"""# {finding['vulnerability_class']}
