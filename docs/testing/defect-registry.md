@@ -268,6 +268,29 @@
 - **Regression test:**
   `test_concurrent_recon_processes_do_not_duplicate_surface_records`.
 
+## ZETSU-DEF-013 — Attempt results did not propagate to hypothesis lifecycle
+
+- **Severity:** High
+- **Requirement area:** Separate operational lifecycle and security conclusion
+  (SHE05), research lifecycle integrity.
+- **Affected component:** `src/research_core/orchestrator.py`,
+  `src/research_core/hunting.py`.
+- **Discovery:** End-to-end lifecycle consistency assertions across Test Attempt
+  results and hypothesis state.
+- **Reproduction:** Run the orchestrator. Test Attempts reached
+  `SUPPORTED`/`NOT_SUPPORTED`, but the corresponding hypothesis remained
+  `READY_FOR_TESTING`/`UNRESOLVED` because the orchestrator completed attempts
+  directly rather than through `HypothesisEngine.record_attempt_result`.
+- **Expected:** Supported attempts conclude the hypothesis as `CONFIRMED`;
+  unsupported attempts conclude it as `DISPROVEN`; inconclusive attempts remain
+  unresolved.
+- **Actual:** Hypothesis conclusion/lifecycle stayed stale after testing.
+- **Fix:** Orchestrator attempt completion uses the hypothesis engine, which
+  completes the attempt and updates hypothesis state idempotently.
+- **Regression tests:**
+  `test_full_lifecycle_store_dashboard_browser_cli_consistency`,
+  `test_attempt_result_propagation_is_idempotent_and_guarded`.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

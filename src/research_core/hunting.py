@@ -530,14 +530,25 @@ class HypothesisEngine:
         attempt = self.store.get_test_attempt(attempt_id)
         if attempt is None:
             raise KeyError("Test attempt does not exist")
-        completed = self.store.complete_test_attempt(attempt_id, result)
+        if attempt["result"] is None:
+            completed = self.store.complete_test_attempt(attempt_id, result)
+        elif str(attempt["result"]) == result:
+            completed = attempt
+        else:
+            raise ValueError("Test attempt already has a different result")
         if hypothesis_conclusion is not None:
-            self.store.update_hypothesis(
-                str(attempt["hypothesis_id"]),
-                conclusion=hypothesis_conclusion,
-                lifecycle=HypothesisLifecycle.CONCLUDED.value,
-                rationale=rationale,
-            )
+            hypothesis = self.store.get_hypothesis(str(attempt["hypothesis_id"]))
+            if (
+                hypothesis is None
+                or hypothesis["lifecycle"] != HypothesisLifecycle.CONCLUDED.value
+                or hypothesis["conclusion"] != hypothesis_conclusion
+            ):
+                self.store.update_hypothesis(
+                    str(attempt["hypothesis_id"]),
+                    conclusion=hypothesis_conclusion,
+                    lifecycle=HypothesisLifecycle.CONCLUDED.value,
+                    rationale=rationale,
+                )
         return completed
 
     def reopen(

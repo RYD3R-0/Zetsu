@@ -8,7 +8,7 @@ from research_core.adaptive import AdaptiveInvestigationService
 from research_core.agent_runtime import AgentRuntime
 from research_core.agents import AgentTaskManager
 from research_core.domain import EngagementState, OperationClass, OperationIntent
-from research_core.entities import AgentRole
+from research_core.entities import AgentRole, HypothesisConclusion
 from research_core.events import EventDispatcher
 from research_core.execution import ExecutionEngine
 from research_core.hunting import HuntingEngine, HypothesisEngine
@@ -565,13 +565,21 @@ class MockOrchestrator:
             None,
         )
         if selected is None:
-            self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "INCONCLUSIVE")
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="INCONCLUSIVE",
+                hypothesis_conclusion=None,
+                rationale="No authorized mock GET endpoint was available for the test.",
+            )
             return None
 
         asset = self.store.get_asset(str(application["asset_id"]))
         if asset is None:
-            self.store.complete_test_attempt(
-                str(attempt["test_attempt_id"]), "INCONCLUSIVE"
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="INCONCLUSIVE",
+                hypothesis_conclusion=None,
+                rationale="The mock asset record was unavailable.",
             )
             return None
         origin = str(asset["origin"])
@@ -606,7 +614,12 @@ class MockOrchestrator:
             )
         )
         if not baseline.evidence_id or not alternate.evidence_id:
-            self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "INCONCLUSIVE")
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="INCONCLUSIVE",
+                hypothesis_conclusion=None,
+                rationale="Baseline or alternate mock Evidence was unavailable.",
+            )
             return None
         baseline_payload = json.loads(
             self.evidence_store.read_verified(baseline.evidence_id)
@@ -621,10 +634,26 @@ class MockOrchestrator:
             and alternate_body.get("simulated_boundary_failure") is True
             and alternate_body.get("record_owner") != baseline_body.get("record_owner")
         ):
-            self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "NOT_SUPPORTED")
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="NOT_SUPPORTED",
+                hypothesis_conclusion=HypothesisConclusion.DISPROVEN.value,
+                rationale=(
+                    "The deterministic alternate-account mock comparison did not "
+                    "reproduce the hypothesized boundary difference."
+                ),
+            )
             return None
 
-        self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "SUPPORTED")
+        self.hypothesis_engine.record_attempt_result(
+            str(attempt["test_attempt_id"]),
+            result="SUPPORTED",
+            hypothesis_conclusion=HypothesisConclusion.CONFIRMED.value,
+            rationale=(
+                "The deterministic alternate-account mock comparison reproduced "
+                "the hypothesized boundary difference."
+            ),
+        )
         finding = self.store.create_finding(
             engagement_id,
             hypothesis_id=str(hypothesis["hypothesis_id"]),

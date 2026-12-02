@@ -350,6 +350,9 @@ A researcher can:
   duplicate findings or reports.
 - Verification, Critic, and Verification Chain Evidence must belong to the
   finding Engagement; report readiness independently enforces Evidence ownership.
+- Test Attempt results propagate idempotently to hypothesis lifecycle/conclusion;
+  supported attempts conclude `CONFIRMED`, unsupported attempts conclude
+  `DISPROVEN`, and conflicting replay is rejected.
 - Structured hypothesis-evolution advisor generates split child suggestions and
   merge recommendations with claim scope, preconditions, security assumptions,
   function-class/endpoint basis, claim/Evidence mapping, contradictions,

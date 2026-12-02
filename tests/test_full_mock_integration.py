@@ -864,6 +864,15 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertEqual(plan["engagement_id"], engagement_id)
             self.assertEqual(plan["hypothesis_id"], attempt["hypothesis_id"])
             self.assertTrue(attempt["result"] in {"SUPPORTED", "NOT_SUPPORTED", "INCONCLUSIVE", "BLOCKED"})
+            hypothesis = self.store.get_hypothesis(
+                str(attempt["hypothesis_id"])
+            )
+            if attempt["result"] == "SUPPORTED":
+                self.assertEqual(hypothesis["lifecycle"], "CONCLUDED")
+                self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
+            elif attempt["result"] == "NOT_SUPPORTED":
+                self.assertEqual(hypothesis["lifecycle"], "CONCLUDED")
+                self.assertEqual(hypothesis["conclusion"], "DISPROVEN")
         for investigation in self.store.list_feature_investigations(engagement_id):
             if investigation["review_outcome"]:
                 records = self.store.list_feature_review_records(
@@ -4101,6 +4110,61 @@ class FullMockIntegrationTests(unittest.TestCase):
                 claim="Revision after supported finding.",
                 confidence="HIGH",
                 rationale="Supported findings must block mutation.",
+            )
+
+    def test_attempt_result_propagation_is_idempotent_and_guarded(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+        )
+        self.system["hypothesis"].record_attempt_result(
+            str(attempt["test_attempt_id"]),
+            result="SUPPORTED",
+            hypothesis_conclusion="CONFIRMED",
+            rationale="Supported attempt fixture.",
+        )
+        concluded = self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))
+        self.assertEqual(concluded["lifecycle"], "CONCLUDED")
+        self.assertEqual(concluded["conclusion"], "CONFIRMED")
+        version = int(concluded["version"])
+        repeated = self.system["hypothesis"].record_attempt_result(
+            str(attempt["test_attempt_id"]),
+            result="SUPPORTED",
+            hypothesis_conclusion="CONFIRMED",
+            rationale="Repeated supported attempt fixture.",
+        )
+        self.assertEqual(repeated["result"], "SUPPORTED")
+        self.assertEqual(
+            int(
+                self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))[
+                    "version"
+                ]
+            ),
+            version,
+        )
+        with self.assertRaisesRegex(ValueError, "different result"):
+            self.system["hypothesis"].record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="NOT_SUPPORTED",
+                hypothesis_conclusion="DISPROVEN",
+                rationale="Conflicting result fixture.",
             )
 
     def test_feature_review_detects_model_evidence_contradiction(self) -> None:
