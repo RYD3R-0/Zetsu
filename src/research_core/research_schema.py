@@ -957,4 +957,20 @@ CREATE TABLE IF NOT EXISTS taxonomy_relations (
     created_at TEXT NOT NULL,
     UNIQUE(taxonomy_version, source_id, target_id, relation_type)
 );
+
+CREATE TABLE IF NOT EXISTS coverage_evidence_links (
+    link_id TEXT PRIMARY KEY,
+    subclass_id TEXT NOT NULL,
+    capability TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    evidence_id TEXT NOT NULL,
+    evidence_sha256 TEXT NOT NULL,
+    verification_id TEXT NOT NULL,
+    hypothesis_id TEXT NOT NULL,
+    test_reference TEXT NOT NULL,
+    result TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(subclass_id, capability, evidence_id, verification_id)
+);
 """

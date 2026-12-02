@@ -48,6 +48,7 @@ class MockOrchestrator:
         feature_reviewer: object | None = None,
         methodology_agent: object | None = None,
         playbooks: object | None = None,
+        coverage_evidence: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -62,6 +63,14 @@ class MockOrchestrator:
         self.feature_reviewer = feature_reviewer
         self.methodology_agent = methodology_agent
         self.playbooks = playbooks
+        self.coverage_evidence = coverage_evidence
+
+    def _record_coverage_outcome(self, hypothesis_id: str) -> None:
+        if self.coverage_evidence is None:
+            return
+        self.coverage_evidence.record_conclusion(
+            hypothesis_id, actor="local-orchestrator"
+        )
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
         engagement = self.store.get_engagement(engagement_id)
@@ -182,31 +191,55 @@ class MockOrchestrator:
                 scored.append((score, str(candidate_id)))
             scored.sort(key=lambda pair: (-pair[0], pair[1]))
             hypothesis_id = scored[0][1] if scored else str(hypothesis_ids[0])
-            plan = self.hypothesis_engine.create_test_plan(
-                engagement_id, hypothesis_id
-            )
             selection_id = None
+            playbook_guidance = []
             if self.playbooks is not None:
                 hypothesis = self.store.get_hypothesis(str(hypothesis_id))
                 scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
                 class_map = {
-                    "BROKEN_ACCESS_CONTROL": ("AZ-01", "SURF-API-REST"),
-                    "ACCESS_CONTROL": ("AZ-01", "SURF-API-REST"),
-                    "BUSINESS_LOGIC": ("BL-01", "SURF-WORKFLOW"),
-                    "FILE_HANDLING": ("SRF-05", "SURF-FILE-RETRIEVAL"),
+                    "BROKEN_ACCESS_CONTROL": (
+                        "AZ-01",
+                        "SURF-API-REST",
+                        ["rest", "json"],
+                        ["read_only_execution", "two_account_contexts"],
+                    ),
+                    "ACCESS_CONTROL": (
+                        "AZ-01",
+                        "SURF-API-REST",
+                        ["rest", "json"],
+                        ["read_only_execution", "two_account_contexts"],
+                    ),
+                    "BUSINESS_LOGIC": (
+                        "BL-01",
+                        "SURF-WORKFLOW",
+                        ["rest", "workflow"],
+                        ["read_only_execution", "workflow_fixture"],
+                    ),
+                    "FILE_HANDLING": (
+                        "SRF-05",
+                        "SURF-FILE-RETRIEVAL",
+                        ["rest", "file"],
+                        ["read_only_execution", "file_fixture"],
+                    ),
                 }
-                class_id, surface_id = class_map.get(
+                class_id, surface_id, technologies, capabilities = class_map.get(
                     str(scope.get("vulnerability_class", "")),
-                    ("AZ-01", "SURF-API-REST"),
+                    (
+                        "AZ-01",
+                        "SURF-API-REST",
+                        ["rest", "json"],
+                        ["read_only_execution", "two_account_contexts"],
+                    ),
                 )
                 selection = self.playbooks.select(
                     engagement_id,
                     classification_ids=[class_id, surface_id],
-                    technologies=["rest"],
-                    capabilities=["read_only_execution"],
+                    technologies=technologies,
+                    capabilities=capabilities,
                     investigation_id=str(hypothesis["investigation_id"]),
                 )
                 selection_id = selection["selection_id"]
+                playbook_guidance = selection["selected"]
                 self.store.publish_event(
                     engagement_id,
                     event_type="PLAYBOOK_SELECTED",
@@ -221,6 +254,11 @@ class MockOrchestrator:
                         "advisory_only": True,
                     },
                 )
+            plan = self.hypothesis_engine.create_test_plan(
+                engagement_id,
+                hypothesis_id,
+                playbook_guidance=playbook_guidance,
+            )
             if self.methodology_agent is not None:
                 try:
                     self.methodology_agent.suggest_test_plan_refinement(
@@ -305,6 +343,7 @@ class MockOrchestrator:
                             "were evaluated for the tested scope."
                         ),
                     )
+                    self._record_coverage_outcome(str(finding["hypothesis_id"]))
             return {
                 "verified": verification["outcome"] == "VERIFIED",
                 "checks": verification["checks"],
@@ -861,6 +900,7 @@ class MockOrchestrator:
                 str(hypothesis["hypothesis_id"]),
                 rationale="Class-specific negative Evidence evaluated for the tested scope.",
             )
+            self._record_coverage_outcome(str(hypothesis["hypothesis_id"]))
             return None
         self.hypothesis_engine.record_attempt_result(
             str(attempt["test_attempt_id"]),

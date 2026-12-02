@@ -802,6 +802,18 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("coverage_vectors", [])[:60]
         )
+        coverage_evidence_rows = "".join(
+            "<tr><td>{subclass}</td><td>{capability}</td><td>{result}</td>"
+            "<td>{evidence}</td><td>{verification}</td><td>{hash}</td></tr>".format(
+                subclass=html.escape(str(item["subclass_id"])),
+                capability=html.escape(str(item["capability"])),
+                result=html.escape(str(item["result"])),
+                evidence=html.escape(str(item["evidence_id"])),
+                verification=html.escape(str(item["verification_id"])),
+                hash=html.escape(str(item["evidence_sha256"])[:16]),
+            )
+            for item in summary.get("coverage_evidence_links", [])[-40:]
+        )
         playbook_rows = "".join(
             """<tr><td>{id}</td><td>{title}</td><td>{status}</td><td>v{version}</td>
 <td>{integrity}</td><td>
@@ -952,6 +964,9 @@ No live target is contacted. Raw Evidence is not displayed.
 <h2>Taxonomy and coverage</h2>
 <table><tr><th>Dimension</th><th>Entries</th></tr>{''.join(f"<tr><td>{html.escape(str(k))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in taxonomy_summary.items())}</table>
 <table><tr><th>Subclass</th><th>Capability vector</th></tr>{coverage_rows}</table>
+<h3>Evidence-driven coverage links</h3>
+<table><tr><th>Subclass</th><th>Capability</th><th>Result</th><th>Evidence</th>
+<th>Verification</th><th>Evidence hash</th></tr>{coverage_evidence_rows}</table>
 <h2>Playbooks</h2><table><tr><th>ID</th><th>Title</th><th>Status</th><th>Version</th><th>Integrity</th><th>Review actions</th></tr>{playbook_rows}</table>
 <h2>Playbook selections</h2><table><tr><th>Selection</th><th>Selected</th>
 <th>Excluded</th><th>Missing context</th></tr>{selection_rows}</table>

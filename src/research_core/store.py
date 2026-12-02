@@ -196,6 +196,29 @@ class Store(ResearchStoreMixin):
                     "ALTER TABLE hypothesis_conclusion_verifications "
                     f"ADD COLUMN {column} {definition}"
                 )
+        coverage_link_table = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'coverage_evidence_links'"
+        ).fetchone()
+        if coverage_link_table is not None:
+            coverage_link_columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(coverage_evidence_links)"
+                ).fetchall()
+            }
+            for column, definition in (
+                ("engagement_id", "TEXT NOT NULL DEFAULT ''"),
+                ("evidence_sha256", "TEXT NOT NULL DEFAULT ''"),
+                ("verification_id", "TEXT NOT NULL DEFAULT ''"),
+                ("hypothesis_id", "TEXT NOT NULL DEFAULT ''"),
+                ("result", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if column not in coverage_link_columns:
+                    connection.execute(
+                        "ALTER TABLE coverage_evidence_links "
+                        f"ADD COLUMN {column} {definition}"
+                    )
         scope_columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()

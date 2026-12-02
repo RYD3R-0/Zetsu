@@ -336,6 +336,10 @@ def main(argv: list[str] | None = None) -> int:
     coverage_show = coverage_commands.add_parser("show")
     coverage_show.add_argument("subclass_id")
     _add_data_dir(coverage_show)
+    coverage_links = coverage_commands.add_parser("links")
+    coverage_links.add_argument("engagement_id")
+    coverage_links.add_argument("subclass_id")
+    _add_data_dir(coverage_links)
     coverage_update = coverage_commands.add_parser("update")
     coverage_update.add_argument("subclass_id")
     coverage_update.add_argument("capability")
@@ -1123,6 +1127,13 @@ def _run_coverage_registry_command(store: Store, args: argparse.Namespace) -> in
         return 0
     if args.coverage_action == "show":
         _print_json(system["coverage"].get_vector(args.subclass_id))
+        return 0
+    if args.coverage_action == "links":
+        _print_json(
+            system["coverage"].evidence_links(
+                args.subclass_id, engagement_id=args.engagement_id
+            )
+        )
         return 0
     _print_json(
         system["coverage"].update_capability(

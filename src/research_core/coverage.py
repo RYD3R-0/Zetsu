@@ -74,6 +74,21 @@ _IMPLEMENTED = {
     },
 }
 
+CLAIM_CLASS_TO_SUBCLASSES = {
+    "BROKEN_ACCESS_CONTROL": ("AZ-01",),
+    "ACCESS_CONTROL": ("AZ-01",),
+    "BUSINESS_LOGIC": ("BL-01",),
+    "FILE_HANDLING": ("SRF-05",),
+}
+
+__all__ = [
+    "CAPABILITIES",
+    "STATUSES",
+    "CLAIM_CLASS_TO_SUBCLASSES",
+    "CoverageRegistry",
+    "CoverageService",
+]
+
 _ALLOWED_TRANSITIONS = {
     "NOT_IMPLEMENTED": {"DEFINED", "IMPLEMENTED_UNTESTED", "DEFERRED", "NOT_APPLICABLE"},
     "DEFINED": {"IMPLEMENTED_UNTESTED", "DEFERRED", "NOT_APPLICABLE"},
@@ -192,6 +207,88 @@ class CoverageRegistry:
             for row in rows
         ]
 
+    def _apply_capability_update(
+        self,
+        connection,
+        subclass_id: str,
+        capability: str,
+        status: str,
+        *,
+        provenance: str,
+        rationale: str,
+        updated_by: str,
+        evidence_backed: bool = False,
+    ) -> dict[str, object]:
+        if capability not in CAPABILITIES:
+            raise ValueError("Unknown coverage capability")
+        if status not in STATUSES:
+            raise ValueError("Unknown coverage status")
+        if status in {"MOCK_TESTED", "INTEGRATION_TESTED"} and not evidence_backed:
+            raise ValueError(
+                "Tested coverage states require an Evidence-linked update"
+            )
+        if not provenance.strip() or not rationale.strip() or not updated_by.strip():
+            raise ValueError("Coverage update requires provenance, rationale, and actor")
+        row = connection.execute(
+            "SELECT * FROM coverage_vectors WHERE subclass_id = ?",
+            (subclass_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError("Subclass coverage record does not exist")
+        vector = json.loads(str(row["vector_json"]))
+        previous = str(vector.get(capability, "NOT_IMPLEMENTED"))
+        if status != previous and status not in _ALLOWED_TRANSITIONS.get(
+            previous, set()
+        ):
+            raise ValueError(
+                f"Coverage transition {previous} -> {status} is not permitted"
+            )
+        vector[capability] = status
+        provenance_map = json.loads(str(row["provenance_json"]))
+        provenance_map[capability] = provenance.strip()
+        version = int(row["version"]) + 1
+        now = _now()
+        connection.execute(
+            """
+            UPDATE coverage_vectors
+            SET vector_json = ?, provenance_json = ?, updated_by = ?,
+                version = ?, updated_at = ?
+            WHERE subclass_id = ?
+            """,
+            (
+                json.dumps(vector, sort_keys=True),
+                json.dumps(provenance_map, sort_keys=True),
+                updated_by.strip(),
+                version,
+                now,
+                subclass_id,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO coverage_history
+                (history_id, subclass_id, version, vector_json,
+                 provenance_json, rationale, updated_by, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                subclass_id,
+                version,
+                json.dumps(vector, sort_keys=True),
+                json.dumps(provenance_map, sort_keys=True),
+                rationale.strip(),
+                updated_by.strip(),
+                now,
+            ),
+        )
+        return {
+            "subclass_id": subclass_id,
+            "previous": previous,
+            "status": status,
+            "version": version,
+        }
+
     def update_capability(
         self,
         subclass_id: str,
@@ -202,12 +299,71 @@ class CoverageRegistry:
         rationale: str,
         updated_by: str,
     ) -> dict[str, object]:
+        with self.store._connect(immediate=True) as connection:
+            self._apply_capability_update(
+                connection,
+                subclass_id,
+                capability,
+                status,
+                provenance=provenance,
+                rationale=rationale,
+                updated_by=updated_by,
+            )
+        return self.get_vector(subclass_id) or {}
+
+    def subclasses_for_claim_scope(self, scope: dict[str, object]) -> list[str]:
+        class_name = str(scope.get("vulnerability_class", ""))
+        return list(CLAIM_CLASS_TO_SUBCLASSES.get(class_name, ()))
+
+    def record_evidence_update(
+        self,
+        subclass_id: str,
+        capability: str,
+        *,
+        engagement_id: str,
+        evidence_ids: list[str],
+        evidence_hashes: dict[str, str],
+        verification_id: str,
+        hypothesis_id: str,
+        test_reference: str,
+        result: str,
+        target_status: str,
+        rationale: str,
+        updated_by: str,
+    ) -> dict[str, object]:
+        """Record traceable Evidence and apply a permitted capability transition.
+
+        The caller is responsible for validating the conclusion verification and
+        Evidence integrity. This method enforces identifier, state, and transition
+        rules and writes the Evidence link and coverage history in one transaction.
+        """
         if capability not in CAPABILITIES:
             raise ValueError("Unknown coverage capability")
-        if status not in STATUSES:
-            raise ValueError("Unknown coverage status")
-        if not provenance.strip() or not rationale.strip() or not updated_by.strip():
-            raise ValueError("Coverage update requires provenance, rationale, and actor")
+        if result not in {"CONFIRMED", "DISPROVEN"}:
+            raise ValueError("Coverage Evidence result must be CONFIRMED or DISPROVEN")
+        if target_status not in {"MOCK_TESTED", "INTEGRATION_TESTED"}:
+            raise ValueError("Evidence-driven coverage may only target tested states")
+        if not engagement_id.strip():
+            raise ValueError("Coverage Evidence requires an Engagement reference")
+        if not evidence_ids or any(not str(item).strip() for item in evidence_ids):
+            raise ValueError("Evidence-driven coverage requires Evidence identifiers")
+        if not verification_id.strip() or not hypothesis_id.strip():
+            raise ValueError("Coverage Evidence requires verification and hypothesis provenance")
+        if not test_reference.strip() or not rationale.strip() or not updated_by.strip():
+            raise ValueError("Coverage Evidence update requires test reference, rationale, and actor")
+        unique_evidence = sorted({str(item) for item in evidence_ids})
+        for evidence_id in unique_evidence:
+            digest = evidence_hashes.get(evidence_id, "")
+            if not digest:
+                raise ValueError("Coverage Evidence requires a recorded content hash")
+        provenance = (
+            f"verification:{verification_id.strip()};"
+            f"hypothesis:{hypothesis_id.strip()};"
+            f"test:{test_reference.strip()};result:{result}"
+        )
+        applied = False
+        previous = ""
+        version = None
         with self.store._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM coverage_vectors WHERE subclass_id = ?",
@@ -217,52 +373,94 @@ class CoverageRegistry:
                 raise KeyError("Subclass coverage record does not exist")
             vector = json.loads(str(row["vector_json"]))
             previous = str(vector.get(capability, "NOT_IMPLEMENTED"))
-            if status != previous and status not in _ALLOWED_TRANSITIONS.get(
-                previous, set()
-            ):
-                raise ValueError(
-                    f"Coverage transition {previous} -> {status} is not permitted"
+            transition_allowed = (
+                target_status == previous
+                or target_status in _ALLOWED_TRANSITIONS.get(previous, set())
+            )
+            if transition_allowed and target_status != previous:
+                outcome = self._apply_capability_update(
+                    connection,
+                    subclass_id,
+                    capability,
+                    target_status,
+                    provenance=provenance,
+                    rationale=rationale,
+                    updated_by=updated_by,
+                    evidence_backed=True,
                 )
-            vector[capability] = status
-            provenance_map = json.loads(str(row["provenance_json"]))
-            provenance_map[capability] = provenance.strip()
-            version = int(row["version"]) + 1
+                applied = True
+                version = outcome["version"]
             now = _now()
-            connection.execute(
-                """
-                UPDATE coverage_vectors
-                SET vector_json = ?, provenance_json = ?, updated_by = ?,
-                    version = ?, updated_at = ?
-                WHERE subclass_id = ?
-                """,
-                (
-                    json.dumps(vector, sort_keys=True),
-                    json.dumps(provenance_map, sort_keys=True),
-                    updated_by.strip(),
-                    version,
-                    now,
-                    subclass_id,
-                ),
-            )
-            connection.execute(
-                """
-                INSERT INTO coverage_history
-                    (history_id, subclass_id, version, vector_json,
-                     provenance_json, rationale, updated_by, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    str(uuid.uuid4()),
-                    subclass_id,
-                    version,
-                    json.dumps(vector, sort_keys=True),
-                    json.dumps(provenance_map, sort_keys=True),
-                    rationale.strip(),
-                    updated_by.strip(),
-                    now,
-                ),
-            )
-        return self.get_vector(subclass_id) or {}
+            for evidence_id in unique_evidence:
+                existing = connection.execute(
+                    "SELECT 1 FROM coverage_evidence_links "
+                    "WHERE subclass_id = ? AND capability = ? AND evidence_id = ? "
+                    "AND verification_id = ? AND engagement_id = ?",
+                    (
+                        subclass_id,
+                        capability,
+                        evidence_id,
+                        verification_id.strip(),
+                        engagement_id.strip(),
+                    ),
+                ).fetchone()
+                if existing is not None:
+                    continue
+                connection.execute(
+                    """
+                    INSERT INTO coverage_evidence_links
+                        (link_id, subclass_id, capability, engagement_id,
+                         evidence_id, evidence_sha256, verification_id,
+                         hypothesis_id, test_reference, result, provenance,
+                         created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()), subclass_id, capability,
+                        engagement_id.strip(), evidence_id,
+                        evidence_hashes[evidence_id], verification_id.strip(),
+                        hypothesis_id.strip(), test_reference.strip(), result,
+                        provenance, now,
+                    ),
+                )
+        return {
+            "subclass_id": subclass_id,
+            "capability": capability,
+            "previous": previous,
+            "target": target_status,
+            "applied": applied,
+            "transition_allowed": transition_allowed,
+            "version": version,
+            "evidence_ids": unique_evidence,
+        }
+
+    def evidence_links(
+        self, subclass_id: str, *, engagement_id: str | None = None
+    ) -> list[dict[str, object]]:
+        query = (
+            "SELECT * FROM coverage_evidence_links WHERE subclass_id = ?"
+        )
+        params: list[object] = [subclass_id]
+        if engagement_id is not None:
+            query += " AND engagement_id = ?"
+            params.append(engagement_id)
+        query += " ORDER BY created_at, link_id"
+        with self.store._connect() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_evidence_links(
+        self, *, engagement_id: str | None = None
+    ) -> list[dict[str, object]]:
+        query = "SELECT * FROM coverage_evidence_links"
+        params: list[object] = []
+        if engagement_id is not None:
+            query += " WHERE engagement_id = ?"
+            params.append(engagement_id)
+        query += " ORDER BY created_at, link_id"
+        with self.store._connect() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
 
     def history(self, subclass_id: str) -> list[dict[str, object]]:
         with self.store._connect() as connection:

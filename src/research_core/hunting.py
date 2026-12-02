@@ -74,6 +74,53 @@ class HuntingEngine:
             raise PermissionError("Hunting requires an active, approved Engagement")
 
 
+_PLAYBOOK_GUIDANCE_FIELDS = {
+    "security_objective", "preconditions", "research_questions",
+    "hypothesis_patterns", "indicators", "methodology",
+    "expected_observations", "evidence_requirements", "positive_conditions",
+    "negative_conditions", "invalid_conditions", "false_positive_checks",
+    "required_capabilities", "safety", "stop_conditions",
+}
+
+
+def _normalize_playbook_guidance(
+    items: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    normalized = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Playbook guidance entries must be objects")
+        playbook_id = str(item.get("playbook_id") or "").strip()
+        version = item.get("version")
+        digest = str(item.get("content_hash") or "").strip()
+        if not playbook_id or not isinstance(version, int) or version < 1:
+            raise ValueError("Playbook guidance requires playbook_id and version")
+        if len(digest) != 64:
+            raise ValueError("Playbook guidance requires a trusted content hash")
+        if item.get("advisory_only") is not True:
+            raise ValueError("Playbook guidance must be explicitly advisory")
+        if item.get("execution_authorized") is not False:
+            raise ValueError("Playbook guidance cannot authorize execution")
+        guidance = item.get("guidance")
+        if not isinstance(guidance, dict):
+            raise ValueError("Playbook guidance must be a structured object")
+        normalized.append(
+            {
+                "playbook_id": playbook_id,
+                "version": version,
+                "content_hash": digest,
+                "advisory_only": True,
+                "execution_authorized": False,
+                "guidance": {
+                    key: guidance[key]
+                    for key in sorted(_PLAYBOOK_GUIDANCE_FIELDS)
+                    if key in guidance
+                },
+            }
+        )
+    return normalized
+
+
 class HypothesisEngine:
     """Produces and versions structured hypotheses from persisted features."""
 
@@ -496,7 +543,13 @@ class HypothesisEngine:
             dedup_group=f"{mode}:{hypothesis['feature_id']}",
         )
 
-    def create_test_plan(self, engagement_id: str, hypothesis_id: str) -> dict[str, object]:
+    def create_test_plan(
+        self,
+        engagement_id: str,
+        hypothesis_id: str,
+        *,
+        playbook_guidance: list[dict[str, object]] | None = None,
+    ) -> dict[str, object]:
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
             raise ValueError("Hypothesis does not belong to the Engagement")
@@ -601,6 +654,7 @@ class HypothesisEngine:
                 "Baseline and variation mock exchanges, account/role/tenant contexts, "
                 "response digests, and Verification/Critic review."
             )
+        playbook_guidance = _normalize_playbook_guidance(playbook_guidance or [])
         quality = next(
             (
                 item
@@ -639,6 +693,15 @@ class HypothesisEngine:
                 "required_dimensions": scope.get("required_dimensions", []),
                 "endpoints": scope_endpoints or [{"path_template": path} for path in endpoint_paths],
                 "resource_ids": scope.get("coverage", {}).get("resource_ids", []),
+                "playbook_versions": [
+                    {
+                        "playbook_id": item["playbook_id"],
+                        "version": item["version"],
+                        "content_hash": item["content_hash"],
+                    }
+                    for item in playbook_guidance
+                ],
+                "playbook_guidance": playbook_guidance,
             },
         )
         self.store.update_hypothesis(

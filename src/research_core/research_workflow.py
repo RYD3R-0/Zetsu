@@ -157,10 +157,47 @@ class ResearchWorkflowService:
             raise ValueError("Unknown source verification status")
         if not answer.strip() or not limitations.strip():
             raise ValueError("ResearchProposal requires answer and limitations")
+        if not isinstance(sources, list):
+            raise ValueError("ResearchProposal sources must be a list")
+        for source in sources:
+            if not isinstance(source, dict):
+                raise ValueError("ResearchProposal sources must be objects")
+            _sanitize_context(source)
+        _sanitize_context(
+            {
+                "taxonomy_implications": taxonomy_implications or [],
+                "proposed_playbook_changes": proposed_playbook_changes or [],
+            }
+        )
+        if source_verification_status in {"CONTENT_REVIEWED", "SOURCE_VERIFIED"}:
+            if not sources:
+                raise ValueError(
+                    "Reviewed or verified source status requires recorded sources"
+                )
+            for source in sources:
+                if not (source.get("reference") or source.get("source_id")):
+                    raise ValueError(
+                        "Reviewed or verified sources require a reference"
+                    )
+                if source.get("external_access") is not True:
+                    raise ValueError(
+                        "Reviewed or verified source status requires recorded "
+                        "external source access"
+                    )
         need = self.get_need(need_id)
         if need is None:
             raise KeyError("ResearchNeed does not exist")
         engagement_id = str(need["engagement_id"])
+        with self.store._connect() as connection:
+            proposal_count = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS count FROM research_proposals "
+                    "WHERE need_id = ?",
+                    (need_id,),
+                ).fetchone()["count"]
+            )
+        if proposal_count >= int(need["budget"]):
+            raise ValueError("ResearchNeed proposal budget is exhausted")
         proposal_id = str(uuid.uuid4())
         with self.store._connect(immediate=True) as connection:
             connection.execute(
@@ -181,10 +218,15 @@ class ResearchWorkflowService:
                     status, provider, _now(),
                 ),
             )
+            need_status = (
+                "PROPOSED"
+                if status in {"REJECTED", "SUPERSEDED"}
+                else "COMPLETED"
+            )
             connection.execute(
-                "UPDATE research_needs SET status = 'COMPLETED', updated_at = ? "
+                "UPDATE research_needs SET status = ?, updated_at = ? "
                 "WHERE need_id = ?",
-                (_now(), need_id),
+                (need_status, _now(), need_id),
             )
         return self.get_proposal(proposal_id) or {}
 
@@ -213,6 +255,79 @@ class ResearchWorkflowService:
                 self.get_proposal(str(row["proposal_id"])) for row in rows
             ) if item is not None
         ]
+
+    @staticmethod
+    def _scope_endpoints(scope: dict) -> set[tuple[str, tuple[str, ...]]]:
+        coverage = scope.get("coverage")
+        if not isinstance(coverage, dict):
+            return set()
+        endpoints = coverage.get("endpoints")
+        if not isinstance(endpoints, list):
+            return set()
+        result = set()
+        for endpoint in endpoints:
+            if not isinstance(endpoint, dict):
+                continue
+            path = str(endpoint.get("path_template") or "").strip()
+            if not path:
+                continue
+            methods = tuple(
+                sorted(
+                    {
+                        str(method).upper()
+                        for method in endpoint.get("methods", [])
+                        if str(method).strip()
+                    }
+                )
+            )
+            result.add((path, methods))
+        return result
+
+    @classmethod
+    def _scopes_overlap(cls, first: dict, second: dict) -> bool:
+        try:
+            left = json.loads(str(first.get("claim_scope_json") or "{}"))
+            right = json.loads(str(second.get("claim_scope_json") or "{}"))
+        except json.JSONDecodeError:
+            return False
+        if not left or not right:
+            return False
+        if left.get("vulnerability_class") != right.get("vulnerability_class"):
+            return False
+        if not (cls._scope_endpoints(left) & cls._scope_endpoints(right)):
+            return False
+        left_coverage = left.get("coverage")
+        right_coverage = right.get("coverage")
+        if not isinstance(left_coverage, dict) or not isinstance(right_coverage, dict):
+            return False
+        left_resources = {
+            str(item) for item in left_coverage.get("resource_ids", []) if str(item)
+        }
+        right_resources = {
+            str(item) for item in right_coverage.get("resource_ids", []) if str(item)
+        }
+        if left_resources and right_resources and not (left_resources & right_resources):
+            return False
+        left_dimensions = left.get("dimensions")
+        right_dimensions = right.get("dimensions")
+        if not isinstance(left_dimensions, dict) or not isinstance(right_dimensions, dict):
+            return False
+        for key in (
+            "operation",
+            "workflow_name",
+            "transition_name",
+            "file_resource",
+            "processing_stage",
+        ):
+            left_value = left_dimensions.get(key)
+            right_value = right_dimensions.get(key)
+            if (
+                left_value not in (None, "")
+                and right_value not in (None, "")
+                and left_value != right_value
+            ):
+                return False
+        return True
 
     def detect_concrete_needs(self, engagement_id: str) -> list[dict[str, object]]:
         """Create needs only for concrete state signals, never generic heuristics."""
@@ -252,30 +367,59 @@ class ResearchWorkflowService:
                         dedupe_key=f"repeated-inconclusive:{hypothesis['hypothesis_id']}:{len(results)}",
                     )
                 )
-        confirmed_features = {
-            str(item["feature_id"])
-            for item in hypotheses
-            if item["conclusion"] == "CONFIRMED"
-        }
-        disproven_features = {
-            str(item["feature_id"])
-            for item in hypotheses
-            if item["conclusion"] == "DISPROVEN"
-        }
-        for feature_id in sorted(confirmed_features & disproven_features):
-            created.append(
-                self.create_need(
-                    engagement_id,
-                    question=(
-                        f"What methodology can resolve conflicting conclusions for feature {feature_id}?"
-                    ),
-                    trigger="CONFLICTING_HYPOTHESIS_CONCLUSIONS",
-                    gap="Confirmed and disproven hypotheses coexist on one feature.",
-                    expected_value="Identify a discriminating test or scope difference.",
-                    sanitized_context={"feature_id": feature_id},
-                    feature_id=feature_id,
-                    budget=2,
-                    dedupe_key=f"conflict:{feature_id}",
+        for index, first in enumerate(hypotheses):
+            if first["conclusion"] not in {"CONFIRMED", "DISPROVEN"}:
+                continue
+            for second in hypotheses[index + 1 :]:
+                if second["conclusion"] not in {"CONFIRMED", "DISPROVEN"}:
+                    continue
+                if first["conclusion"] == second["conclusion"]:
+                    continue
+                if first["feature_id"] != second["feature_id"]:
+                    continue
+                if not self._scopes_overlap(first, second):
+                    continue
+                created.append(
+                    self.create_need(
+                        engagement_id,
+                        question=(
+                            "What methodology can resolve conflicting conclusions for "
+                            f"overlapping claim scopes {first['hypothesis_id']} and "
+                            f"{second['hypothesis_id']}?"
+                        ),
+                        trigger="CONFLICTING_OVERLAPPING_CLAIM_SCOPES",
+                        gap=(
+                            "Confirmed and disproven hypotheses share an overlapping "
+                            "structured endpoint/method scope."
+                        ),
+                        expected_value=(
+                            "Identify a discriminating test, evidence gap, or scope "
+                            "difference."
+                        ),
+                        sanitized_context={
+                            "feature_id": first["feature_id"],
+                            "hypothesis_ids": [
+                                first["hypothesis_id"],
+                                second["hypothesis_id"],
+                            ],
+                            "conclusions": [
+                                first["conclusion"],
+                                second["conclusion"],
+                            ],
+                        },
+                        feature_id=str(first["feature_id"]),
+                        budget=2,
+                        dedupe_key=(
+                            "conflict:"
+                            + ":".join(
+                                sorted(
+                                    [
+                                        str(first["hypothesis_id"]),
+                                        str(second["hypothesis_id"]),
+                                    ]
+                                )
+                            )
+                        ),
+                    )
                 )
-            )
         return created

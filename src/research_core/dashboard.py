@@ -438,6 +438,11 @@ class DashboardService:
             "coverage_vectors": (
                 self.coverage.list_vectors() if self.coverage is not None else []
             ),
+            "coverage_evidence_links": (
+                self.coverage.list_evidence_links(engagement_id=engagement_id)
+                if self.coverage is not None
+                else []
+            ),
             "playbooks": (
                 self.playbooks.list_playbooks() if self.playbooks is not None else []
             ),

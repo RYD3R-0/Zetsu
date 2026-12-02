@@ -42,6 +42,19 @@ CONTENT_FIELDS = [
     "safety", "stop_conditions", "dependencies", "conflicts", "sources",
     "provenance",
 ]
+GUIDANCE_FIELDS = [
+    "security_objective", "preconditions", "research_questions",
+    "hypothesis_patterns", "indicators", "methodology",
+    "expected_observations", "evidence_requirements", "positive_conditions",
+    "negative_conditions", "invalid_conditions", "false_positive_checks",
+    "required_capabilities", "safety", "stop_conditions",
+]
+
+
+def guidance_for(content: dict[str, object]) -> dict[str, object]:
+    return {key: content.get(key) for key in GUIDANCE_FIELDS}
+
+
 COLUMN_MAP = {
     "title": "title", "description": "description",
     "vulnerability_class_ids": "vulnerability_class_ids_json",
@@ -72,6 +85,29 @@ JSON_FIELDS = {
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_PROHIBITED_GLOBAL_KEYS = {
+    "engagement_id", "investigation_id", "hypothesis_id", "evidence_id",
+    "evidence_ids", "cookie", "set_cookie", "access_token", "refresh_token",
+    "password", "secret", "api_key", "raw_evidence", "target_host",
+    "target_origin",
+}
+
+
+def _reject_target_specific_data(value: object, path: str = "") -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            normalized = str(key).strip().lower()
+            if normalized in _PROHIBITED_GLOBAL_KEYS:
+                raise ValueError(
+                    "Global Playbooks cannot contain Engagement-specific field: "
+                    f"{path}{key}"
+                )
+            _reject_target_specific_data(item, f"{path}{key}.")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _reject_target_specific_data(item, f"{path}{index}.")
 
 
 def canonical_content(content: dict[str, object]) -> str:
@@ -144,6 +180,7 @@ class PlaybookRegistry:
             raise ValueError("Playbook provenance must be an object")
         if not isinstance(content.get("safety"), dict):
             raise ValueError("Playbook safety must be an object")
+        _reject_target_specific_data(content)
         sources = content.get("sources")
         if not isinstance(sources, list):
             raise ValueError("Playbook sources must be a list")
@@ -220,6 +257,13 @@ class PlaybookRegistry:
             version = int(row["version"]) + 1
             now = _now()
             digest = content_hash(content)
+            latest = connection.execute(
+                "SELECT content_hash FROM playbook_versions "
+                "WHERE playbook_id = ? ORDER BY version DESC LIMIT 1",
+                (playbook_id,),
+            ).fetchone()
+            if latest is not None and str(latest["content_hash"]) == digest:
+                raise ValueError("New Playbook version must change structured content")
             self._reject_duplicate_content(digest, playbook_id=playbook_id)
             self._insert_version(
                 connection, playbook_id, version, status, content, digest, now
@@ -464,41 +508,82 @@ class PlaybookRegistry:
             raise KeyError("Engagement does not exist")
         technologies = [str(item).lower() for item in (technologies or [])]
         capabilities = [str(item) for item in (capabilities or [])]
-        selected = []
-        excluded = []
+        class_ids: set[str] = set()
+        surface_ids: set[str] = set()
         missing = []
+        for raw_id in classification_ids:
+            entry = self.taxonomy.resolve_entry(str(raw_id))
+            if entry is None:
+                missing.append(f"unknown_classification:{raw_id}")
+                continue
+            if entry["dimension"] == "VULNERABILITY_CLASS":
+                class_ids.add(str(entry["entry_id"]))
+            elif entry["dimension"] == "ATTACK_SURFACE":
+                surface_ids.add(str(entry["entry_id"]))
+            else:
+                missing.append(f"non_classification_dimension:{raw_id}")
         if not classification_ids:
             missing.append("classification_ids")
+        elif not class_ids and not surface_ids:
+            missing.append("no_valid_classification_ids")
+        selected = []
+        excluded = []
         for item in self.trusted_versions():
-            if not item["integrity_ok"]:
-                excluded.append({"playbook_id": item["playbook_id"], "reason": "integrity_failed"})
+            class_match = bool(set(item["vulnerability_class_ids"]) & class_ids)
+            surface_match = bool(set(item["attack_surface_ids"]) & surface_ids)
+            if class_ids and not class_match:
+                excluded.append(
+                    {"playbook_id": item["playbook_id"], "reason": "class_mismatch"}
+                )
                 continue
-            class_match = bool(set(item["vulnerability_class_ids"]) & set(classification_ids))
-            surface_match = bool(set(item["attack_surface_ids"]) & set(classification_ids))
+            if surface_ids and not surface_match:
+                excluded.append(
+                    {"playbook_id": item["playbook_id"], "reason": "surface_mismatch"}
+                )
+                continue
+            if not class_ids and not surface_ids:
+                excluded.append(
+                    {"playbook_id": item["playbook_id"], "reason": "classification_mismatch"}
+                )
+                continue
             techs = {
-                str(tech).lower() for tech in item.get("applicability", {}).get("technologies", [])
+                str(tech).lower()
+                for tech in item.get("applicability", {}).get("technologies", [])
             }
             tech_match = not techs or bool(techs & set(technologies))
             cap_required = set(item.get("required_capabilities", []))
             cap_match = not cap_required or cap_required.issubset(set(capabilities))
-            if not (class_match or surface_match):
-                excluded.append({"playbook_id": item["playbook_id"], "reason": "classification_mismatch"})
-                continue
             if not tech_match:
-                excluded.append({"playbook_id": item["playbook_id"], "reason": "technology_mismatch"})
+                excluded.append(
+                    {"playbook_id": item["playbook_id"], "reason": "technology_mismatch"}
+                )
                 continue
             if not cap_match:
                 missing.extend(sorted(cap_required - set(capabilities)))
-                excluded.append({"playbook_id": item["playbook_id"], "reason": "missing_capability"})
+                excluded.append(
+                    {"playbook_id": item["playbook_id"], "reason": "missing_capability"}
+                )
                 continue
-            score = (30 if class_match else 0) + (20 if surface_match else 0) + (10 if tech_match else 0) + (5 if item.get("status") == "APPROVED" else 0)
+            score = (
+                (30 if class_match else 0)
+                + (20 if surface_match else 0)
+                + (10 if tech_match else 0)
+                + (5 if item.get("status") == "APPROVED" else 0)
+            )
             selected.append(
                 {
                     "playbook_id": item["playbook_id"],
                     "version": item["version"],
                     "title": item["title"],
+                    "content_hash": item["content_hash"],
                     "score": score,
-                    "rationale": "classification and applicability matched; approved trusted version",
+                    "rationale": (
+                        "approved trusted version matched the supplied taxonomy "
+                        "classification and applicability"
+                    ),
+                    "advisory_only": True,
+                    "execution_authorized": False,
+                    "guidance": guidance_for(item),
                 }
             )
         selected.sort(key=lambda item: (-item["score"], item["playbook_id"]))
@@ -518,6 +603,8 @@ class PlaybookRegistry:
                     json.dumps(
                         {
                             "classification_ids": classification_ids,
+                            "class_ids": sorted(class_ids),
+                            "surface_ids": sorted(surface_ids),
                             "technologies": technologies,
                             "capabilities": capabilities,
                         },
@@ -526,7 +613,14 @@ class PlaybookRegistry:
                     json.dumps(selected, sort_keys=True),
                     json.dumps(excluded, sort_keys=True),
                     json.dumps(missing, sort_keys=True),
-                    json.dumps({"advisory_only": True, "no_execution_authority": True}, sort_keys=True),
+                    json.dumps(
+                        {
+                            "advisory_only": True,
+                            "no_execution_authority": True,
+                            "guidance_is_not_an_execution_predicate": True,
+                        },
+                        sort_keys=True,
+                    ),
                     _now(),
                 ),
             )
@@ -572,8 +666,11 @@ class PlaybookRegistry:
         investigation_refs: list[str],
         created_by: str,
     ) -> dict[str, object]:
-        if self.get_version(playbook_id, base_version) is None:
+        base = self.get_version(playbook_id, base_version)
+        if base is None:
             raise KeyError("Overlay base Playbook version does not exist")
+        if not base["integrity_ok"]:
+            raise ValueError("Overlay base Playbook version failed integrity verification")
         if self.store.get_engagement(engagement_id) is None:
             raise KeyError("Engagement does not exist")
         overlay_id = str(uuid.uuid4())

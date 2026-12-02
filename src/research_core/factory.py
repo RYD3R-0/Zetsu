@@ -11,6 +11,7 @@ from research_core.approval_center import ApprovalCenter
 from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
 from research_core.coverage import CoverageRegistry
+from research_core.coverage_evidence import CoverageEvidenceService
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
@@ -72,6 +73,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     taxonomy.seed_default()
     coverage = CoverageRegistry(store)
     coverage.seed_from_taxonomy()
+    coverage_evidence = CoverageEvidenceService(store, evidence_store, coverage)
     playbooks = PlaybookRegistry(store)
     playbooks.seed_initial_candidates()
     research_workflow = ResearchWorkflowService(store)
@@ -154,6 +156,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         feature_reviewer,
         methodology_agent=methodology_agent,
         playbooks=playbooks,
+        coverage_evidence=coverage_evidence,
     )
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
@@ -273,6 +276,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "review_agent": review_agent,
         "taxonomy": taxonomy,
         "coverage": coverage,
+        "coverage_evidence": coverage_evidence,
         "playbooks": playbooks,
         "research_workflow": research_workflow,
         "report_library": report_library,
