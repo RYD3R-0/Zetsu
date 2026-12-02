@@ -40,7 +40,10 @@ class ReportWriter:
         if verifications:
             evidence_ids = json.loads(str(verifications[-1]["evidence_ids_json"]))
             evidence_ok = bool(evidence_ids) and all(
-                self.store.get_evidence(str(evidence_id)) is not None
+                (
+                    self.store.get_evidence(str(evidence_id)) or {}
+                ).get("engagement_id")
+                == finding["engagement_id"]
                 for evidence_id in evidence_ids
             )
             if evidence_ok and self.evidence_store is not None:

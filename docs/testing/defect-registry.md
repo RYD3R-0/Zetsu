@@ -229,13 +229,18 @@
 - **Discovery:** Adversarial cross-reference validation of the research chain.
 - **Reproduction:** Create a Test Attempt using a Test Plan for a different
   hypothesis, or create a Finding referencing a foreign-Engagement
-  hypothesis/attempt. The store accepted the inconsistent reference.
+  hypothesis/attempt. Also attach foreign or missing Evidence to a Verification
+  or Critic review. The store accepted the inconsistent references.
 - **Expected:** Test Attempt hypothesis must match its Test Plan; Finding
-  hypothesis/attempt must belong to the same Engagement and match each other.
+  hypothesis/attempt must belong to the same Engagement and match each other;
+  Verification/Critic Evidence must belong to the finding Engagement; report
+  readiness must reject foreign Evidence.
 - **Actual:** Only Engagement ownership was checked for some references, and
-  plan/hypothesis agreement was not checked.
-- **Fix:** Added plan/hypothesis equality validation and Finding
-  hypothesis/attempt Engagement and consistency validation.
+  plan/hypothesis agreement and verification/critic Evidence ownership were not
+  checked.
+- **Fix:** Added plan/hypothesis equality validation, Finding
+  hypothesis/attempt Engagement and consistency validation, Verification/Critic
+  Evidence ownership validation, and Engagement-aware report readiness.
 - **Regression test:**
   `test_lifecycle_cross_reference_integrity_rejects_foreign_entities`.
 

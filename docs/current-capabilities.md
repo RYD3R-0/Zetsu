@@ -341,7 +341,8 @@ A researcher can:
   the same inline diff.
 - Research lifecycle integrity validation covers Store/Dashboard/Browser/CLI
   counts, report/finding/verification/Critic consistency, Test Plan/Attempt and
-  Finding cross-reference integrity, and Feature Review record consistency.
+  Finding cross-reference integrity, Verification/Critic Evidence ownership,
+  report readiness Evidence ownership, and Feature Review record consistency.
 - Recon/orchestrator reruns reuse Applications/Features; duplicate report
   revisions and learning feedback are idempotent; finalize retries are
   idempotent; transient workflow failures can be repaired without duplicate

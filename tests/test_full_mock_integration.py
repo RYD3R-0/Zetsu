@@ -632,6 +632,35 @@ class FullMockIntegrationTests(unittest.TestCase):
                 title="Cross-Engagement report",
                 body_markdown="## Summary\n\nForeign.\n",
             )
+        own_finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="Own lifecycle finding",
+            vulnerability_class="IDOR",
+            impact="Own fixture.",
+        )
+        with self.assertRaisesRegex(ValueError, "Verification Evidence"):
+            self.store.create_verification(
+                str(own_finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Foreign Evidence must fail.",
+                evidence_ids=[foreign_evidence],
+            )
+        with self.assertRaisesRegex(ValueError, "Critic Evidence"):
+            self.store.create_critic_review(
+                str(own_finding["finding_id"]),
+                outcome="NO_OBJECTION",
+                objection="Foreign Evidence must fail.",
+                evidence_ids=[foreign_evidence],
+            )
+        with self.assertRaisesRegex(ValueError, "Verification Evidence"):
+            self.store.create_verification(
+                str(own_finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Missing Evidence must fail.",
+                evidence_ids=["missing-evidence"],
+            )
 
     def test_duplicate_report_revision_and_feedback_submissions_are_idempotent(self) -> None:
         finding = self.store.create_finding(

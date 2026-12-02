@@ -1688,6 +1688,18 @@ class ResearchStoreMixin:
             ).fetchone()
             if finding is None:
                 raise KeyError("Finding does not exist")
+            for evidence_id in evidence_ids:
+                evidence = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if (
+                    evidence is None
+                    or evidence["engagement_id"] != finding["engagement_id"]
+                ):
+                    raise ValueError(
+                        "Verification Evidence must belong to the finding Engagement"
+                    )
             connection.execute(
                 """
                 INSERT INTO verifications
@@ -1740,6 +1752,18 @@ class ResearchStoreMixin:
             ).fetchone()
             if finding is None:
                 raise KeyError("Finding does not exist")
+            for evidence_id in evidence_ids:
+                evidence = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if (
+                    evidence is None
+                    or evidence["engagement_id"] != finding["engagement_id"]
+                ):
+                    raise ValueError(
+                        "Critic Evidence must belong to the finding Engagement"
+                    )
             connection.execute(
                 """
                 INSERT INTO critic_reviews

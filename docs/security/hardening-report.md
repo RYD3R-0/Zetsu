@@ -378,6 +378,8 @@ stage; this is the remaining control-plane granularity limitation.
 - Test Attempts must reference a Test Plan for the same hypothesis.
 - Findings must reference same-Engagement hypotheses/attempts, and attempt-linked
   findings must match the finding hypothesis.
+- Verification and Critic Evidence must belong to the finding Engagement;
+  report readiness independently rejects foreign Engagement Evidence.
 - Cross-Engagement report creation remains rejected.
 - End-to-end Store/Dashboard/Browser/CLI counts and lifecycle artifacts were
   checked for consistency.
