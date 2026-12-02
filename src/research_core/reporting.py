@@ -222,6 +222,9 @@ class ReportWriter:
                     "to": after,
                     "word_delta": ReportWriter._word_count(after)
                     - ReportWriter._word_count(before),
+                    "word_segments": ReportWriter._word_segments(
+                        before or "", after or ""
+                    ),
                 }
             )
         import difflib
@@ -278,6 +281,27 @@ class ReportWriter:
             "stats": stats,
             "changed_sections": [item["heading"] for item in changed],
         }
+
+    @staticmethod
+    def _word_segments(before: str, after: str) -> list[dict[str, str]]:
+        import difflib
+        import re
+
+        left = re.findall(r"\S+|\s+", before)
+        right = re.findall(r"\S+|\s+", after)
+        matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=False)
+        segments: list[dict[str, str]] = []
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag == "equal":
+                segments.append({"op": "EQUAL", "text": "".join(left[i1:i2])})
+            elif tag == "delete":
+                segments.append({"op": "DELETE", "text": "".join(left[i1:i2])})
+            elif tag == "insert":
+                segments.append({"op": "INSERT", "text": "".join(right[j1:j2])})
+            else:
+                segments.append({"op": "DELETE", "text": "".join(left[i1:i2])})
+                segments.append({"op": "INSERT", "text": "".join(right[j1:j2])})
+        return [item for item in segments if item["text"]]
 
     @staticmethod
     def _word_count(body: str | None) -> int:

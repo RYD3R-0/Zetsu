@@ -100,6 +100,17 @@ class Store(ResearchStoreMixin):
             connection.execute(
                 "ALTER TABLE feature_investigations ADD COLUMN review_rationale TEXT"
             )
+        feedback_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(knowledge_feedback)"
+            ).fetchall()
+        }
+        for column in ("investigation_id", "hypothesis_id", "context_query"):
+            if column not in feedback_columns:
+                connection.execute(
+                    f"ALTER TABLE knowledge_feedback ADD COLUMN {column} TEXT"
+                )
         scope_columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()

@@ -803,6 +803,9 @@ class ResearchStoreMixin:
         engagement_id: str,
         decision: str,
         reason: str,
+        investigation_id: str | None = None,
+        hypothesis_id: str | None = None,
+        context_query: str | None = None,
     ) -> dict[str, Any]:
         if decision not in {"ACCEPTED", "REJECTED"}:
             raise ValueError("Knowledge feedback decision must be ACCEPTED or REJECTED")
@@ -818,10 +821,21 @@ class ResearchStoreMixin:
             connection.execute(
                 """
                 INSERT INTO knowledge_feedback
-                    (feedback_id, knowledge_id, engagement_id, decision, reason, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (feedback_id, knowledge_id, engagement_id, decision, reason,
+                     investigation_id, hypothesis_id, context_query, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (feedback_id, knowledge_id, engagement_id, decision, reason, _now()),
+                (
+                    feedback_id,
+                    knowledge_id,
+                    engagement_id,
+                    decision,
+                    reason,
+                    investigation_id,
+                    hypothesis_id,
+                    context_query,
+                    _now(),
+                ),
             )
         with self._connect() as connection:
             row = connection.execute(

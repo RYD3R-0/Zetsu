@@ -263,6 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     knowledge_feedback.add_argument("knowledge_id")
     knowledge_feedback.add_argument("--decision", required=True)
     knowledge_feedback.add_argument("--reason", required=True)
+    knowledge_feedback.add_argument("--investigation")
+    knowledge_feedback.add_argument("--hypothesis")
     knowledge_feedback.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(knowledge_feedback)
 
@@ -966,6 +968,8 @@ def _run_knowledge_command(store: Store, args: argparse.Namespace) -> int:
                 knowledge_id=args.knowledge_id,
                 decision=args.decision,
                 reason=args.reason,
+                investigation_id=args.investigation,
+                hypothesis_id=args.hypothesis,
             )
         )
         return 0

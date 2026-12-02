@@ -147,6 +147,9 @@ CREATE TABLE IF NOT EXISTS knowledge_feedback (
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
     decision TEXT NOT NULL,
     reason TEXT NOT NULL,
+    investigation_id TEXT,
+    hypothesis_id TEXT,
+    context_query TEXT,
     created_at TEXT NOT NULL
 );
 

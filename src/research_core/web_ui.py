@@ -387,6 +387,8 @@ class WebControlCenter:
                 knowledge_id=form.get("knowledge_id", ""),
                 decision=form.get("decision", ""),
                 reason=form.get("reason", ""),
+                investigation_id=form.get("investigation_id") or None,
+                hypothesis_id=form.get("hypothesis_id") or None,
             )
             return
         if action == "revise-report":
@@ -478,7 +480,9 @@ class WebControlCenter:
 table{{border-collapse:collapse}}th,td{{border:1px solid #bbb;padding:.3rem .5rem;
 text-align:left;vertical-align:top}}pre{{background:#f6f6f6;padding:.5rem;
 overflow:auto}}details{{margin:.3rem 0}}.banner{{background:#fff3cd;
-padding:.6rem;border:1px solid #d4a72c}}</style></head><body>{body}</body></html>"""
+padding:.6rem;border:1px solid #d4a72c}}del{{background:#ffd7d7}}
+ins{{background:#d7ffd7;text-decoration:none}}.word-diff{{max-width:42rem;
+white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
 
     def _render(self, summary: dict, session_id: str, csrf: str) -> str:
         hidden = f'<input type="hidden" name="csrf" value="{html.escape(csrf)}">'
@@ -837,10 +841,12 @@ No live target is contacted. Raw Evidence is not displayed.
             """<tr><td>{title}</td><td>{scope}/{layer}</td><td>{confidence}</td>
 <td>{calibrated}</td><td>{freshness}</td><td>{matched}</td>
 <td>{reason}<details><summary>Feedback history and policy</summary>
-<pre>{detail}</pre></details></td><td>
+<pre>{detail}</pre></details></td><td>{impact}</td><td>
 <form method="post" action="/action">{hidden}
 <input type="hidden" name="action" value="feedback">
 <input type="hidden" name="knowledge_id" value="{id}">
+<input type="hidden" name="investigation_id" value="{investigation}">
+<input type="hidden" name="hypothesis_id" value="{hypothesis}">
 <select name="decision"><option>ACCEPTED</option><option>REJECTED</option></select>
 <input name="reason" placeholder="Reason"><button>Record</button></form>
 </td></tr>""".format(
@@ -867,11 +873,25 @@ No live target is contacted. Raw Evidence is not displayed.
                         default=str,
                     )
                 ),
+                impact=html.escape(
+                    "ACCEPTED -> {a}; REJECTED -> {r}".format(
+                        a=self.system["learning_advisor"].feedback_impact(
+                            str(item["knowledge_id"]), decision="ACCEPTED"
+                        )["projected_calibrated"],
+                        r=self.system["learning_advisor"].feedback_impact(
+                            str(item["knowledge_id"]), decision="REJECTED"
+                        )["projected_calibrated"],
+                    )
+                ),
+                investigation=html.escape(
+                    str(context.get("investigation_id") or "")
+                ),
+                hypothesis=html.escape(str(context.get("hypothesis_id") or "")),
                 id=html.escape(str(item["knowledge_id"])),
                 hidden=hidden,
             )
             for item in result["recommendations"]
-        ) or '<tr><td colspan="8">No matching knowledge.</td></tr>'
+        ) or '<tr><td colspan="9">No matching knowledge.</td></tr>'
         outcome_advice = "".join(
             "<li>{category}: {count} — {reason}</li>".format(
                 category=html.escape(str(item["category"])),
@@ -893,7 +913,7 @@ No live target is contacted. Raw Evidence is not displayed.
 <h2>Recommendations</h2>
 <table><tr><th>Title</th><th>Scope/layer</th><th>Confidence</th>
 <th>Calibrated</th><th>Freshness</th><th>Matched terms</th>
-<th>Explanation</th><th>Feedback</th></tr>{recommendation_rows}</table>
+<th>Explanation</th><th>Impact preview</th><th>Feedback</th></tr>{recommendation_rows}</table>
 <h2>Outcome advice</h2><ul>{outcome_advice}</ul>
 """
         return self._layout("Contextual learning", body)
@@ -984,6 +1004,33 @@ No live target is contacted. Raw Evidence is not displayed.
             )
             for item in self.store.list_feature_review_records(investigation_id)
         )
+        comparison = self.system["feature_reviewer"].compare_reviews(
+            investigation_id
+        )
+        comparison_html = ""
+        if comparison["available"]:
+            check_rows = "".join(
+                "<tr><td>{check}</td><td>{before}</td><td>{after}</td></tr>".format(
+                    check=html.escape(str(item["check"])),
+                    before=html.escape(str(item["from"])),
+                    after=html.escape(str(item["to"])),
+                )
+                for item in comparison["check_changes"]
+            ) or '<tr><td colspan="3">No check changes.</td></tr>'
+            new_gaps = "".join(
+                f"<li>{html.escape(str(gap))}</li>"
+                for gap in comparison["new_gaps"]
+            ) or "<li>None.</li>"
+            resolved_gaps = "".join(
+                f"<li>{html.escape(str(gap))}</li>"
+                for gap in comparison["resolved_gaps"]
+            ) or "<li>None.</li>"
+            comparison_html = f"""
+<h2>Feature Review comparison</h2>
+<p>{html.escape(str(comparison['summary']))}</p>
+<table><tr><th>Check</th><th>Before</th><th>After</th></tr>{check_rows}</table>
+<h3>New gaps</h3><ul>{new_gaps}</ul>
+<h3>Resolved gaps</h3><ul>{resolved_gaps}</ul>"""
         body = f"""
 <h1>Investigation detail</h1>
 <p><a href="/">Back to control center</a></p>
@@ -999,6 +1046,7 @@ No live target is contacted. Raw Evidence is not displayed.
 <h2>Feature Review gaps</h2><ul>{review_gap_rows}</ul>
 <h2>Feature Review history</h2><table><tr><th>Version</th><th>Outcome</th>
 <th>Gap count</th><th>Recorded</th></tr>{review_history}</table>
+{comparison_html}
 <h2>Contextual learning</h2>
 <p><a href="/learning?investigation_id={html.escape(investigation_id)}">
 Open contextual learning recommendations</a></p>
@@ -1065,10 +1113,12 @@ Open contextual learning recommendations</a></p>
         if comparison is not None:
             sections = "".join(
                 "<tr><td>{heading}</td><td>{change}</td><td>{delta}</td>"
+                "<td><div class=\"word-diff\">{inline}</div></td>"
                 "<td><pre>{before}</pre></td><td><pre>{after}</pre></td></tr>".format(
                     heading=html.escape(str(item["heading"])),
                     change=html.escape(str(item["change"])),
                     delta=html.escape(str(item.get("word_delta", 0))),
+                    inline=self._inline_diff(item.get("word_segments", [])),
                     before=html.escape(str(item["from"] or "")),
                     after=html.escape(str(item["to"] or "")),
                 )
@@ -1271,6 +1321,20 @@ From <input name="from" size="4"> To <input name="to" size="4">
 <th>Relationship</th><th>Rationale</th></tr>{lineage}</table>
 """
         return self._layout(f"Hypothesis {hypothesis['title']}", body)
+
+    @staticmethod
+    def _inline_diff(segments: list[dict]) -> str:
+        parts = []
+        for item in segments:
+            text = html.escape(str(item.get("text", "")))
+            operation = str(item.get("op", "EQUAL"))
+            if operation == "DELETE":
+                parts.append(f"<del>{text}</del>")
+            elif operation == "INSERT":
+                parts.append(f"<ins>{text}</ins>")
+            else:
+                parts.append(text)
+        return "".join(parts)
 
     @staticmethod
     def _proposal_details(payload: dict) -> str:

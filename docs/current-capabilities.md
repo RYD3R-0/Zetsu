@@ -327,10 +327,18 @@ A researcher can:
 - Feature Review now persists versioned reviews with structured checks, gaps,
   and evolution-proposal snapshots; the latest review and full history are
   exposed through the dashboard and browser investigation page.
+- Feature Review comparison reports check flips, changed outcome, new/resolved/
+  unchanged gaps, and a human-readable trend summary.
 - Contextual learning recommendations derive a query from persisted
   investigation/hypothesis/feature/endpoint data, explain the context sources,
   and are available in the browser (`/learning`) and CLI
   (`knowledge recommend`).
+- Learning feedback can carry investigation/hypothesis context and query
+  provenance; the browser shows projected ACCEPTED/REJECTED calibration impact
+  before recording feedback.
+- Report comparison includes inline word-level insert/delete highlighting in
+  addition to line statistics and unified diff, and preflight comparisons use
+  the same inline diff.
 - Structured hypothesis-evolution advisor generates split child suggestions and
   merge recommendations with claim scope, preconditions, security assumptions,
   function-class/endpoint basis, claim/Evidence mapping, contradictions,

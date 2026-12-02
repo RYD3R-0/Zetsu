@@ -169,6 +169,8 @@ class ResearcherInterventionService:
         knowledge_id: str,
         decision: str,
         reason: str,
+        investigation_id: str | None = None,
+        hypothesis_id: str | None = None,
     ) -> dict[str, object]:
         principal = self._authorize(token, engagement_id)
         return self.learning_advisor.record_feedback(
@@ -176,4 +178,6 @@ class ResearcherInterventionService:
             knowledge_id=knowledge_id,
             decision=decision,
             reason=f"{reason} (researcher {principal})",
+            investigation_id=investigation_id,
+            hypothesis_id=hypothesis_id,
         )

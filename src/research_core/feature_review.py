@@ -12,6 +12,65 @@ from research_core.entities import FeatureReviewOutcome
 from research_core.store import EvidenceStore, Store
 
 
+def compare_feature_reviews(
+    records: list[dict],
+    *,
+    from_version: int | None = None,
+    to_version: int | None = None,
+) -> dict[str, object]:
+    """Compare two persisted Feature Review records without mutating state."""
+    if len(records) < 2:
+        return {
+            "available": False,
+            "reason": "At least two persisted Feature Reviews are required",
+            "review_count": len(records),
+        }
+    by_version = {int(item["version"]): item for item in records}
+    available = sorted(by_version)
+    left_version = from_version or available[-2]
+    right_version = to_version or available[-1]
+    if left_version not in by_version or right_version not in by_version:
+        raise ValueError("Requested Feature Review version does not exist")
+    left = by_version[left_version]
+    right = by_version[right_version]
+    left_checks = json.loads(str(left["checks_json"]))
+    right_checks = json.loads(str(right["checks_json"]))
+    left_gaps = json.loads(str(left["gaps_json"]))
+    right_gaps = json.loads(str(right["gaps_json"]))
+    check_changes = [
+        {
+            "check": name,
+            "from": left_checks.get(name),
+            "to": right_checks.get(name),
+        }
+        for name in sorted(set(left_checks) | set(right_checks))
+        if left_checks.get(name) != right_checks.get(name)
+    ]
+    new_gaps = [item for item in right_gaps if item not in left_gaps]
+    resolved_gaps = [item for item in left_gaps if item not in right_gaps]
+    unchanged_gaps = [item for item in right_gaps if item in left_gaps]
+    return {
+        "available": True,
+        "from_version": left_version,
+        "to_version": right_version,
+        "from_outcome": left["outcome"],
+        "to_outcome": right["outcome"],
+        "outcome_changed": left["outcome"] != right["outcome"],
+        "check_changes": check_changes,
+        "new_gaps": new_gaps,
+        "resolved_gaps": resolved_gaps,
+        "unchanged_gaps": unchanged_gaps,
+        "gap_count_change": len(right_gaps) - len(left_gaps),
+        "from_created_at": left["created_at"],
+        "to_created_at": right["created_at"],
+        "summary": (
+            f"{left['outcome']} -> {right['outcome']}; "
+            f"{len(check_changes)} check change(s); "
+            f"{len(new_gaps)} new gap(s); {len(resolved_gaps)} resolved gap(s)"
+        ),
+    }
+
+
 class FeatureReviewer:
     def __init__(
         self,
@@ -213,3 +272,19 @@ class FeatureReviewer:
             "review_history": history,
             "state": updated["state"],
         }
+
+    def compare_reviews(
+        self,
+        investigation_id: str,
+        *,
+        from_version: int | None = None,
+        to_version: int | None = None,
+    ) -> dict[str, object]:
+        investigation = self.store.get_feature_investigation(investigation_id)
+        if investigation is None:
+            raise KeyError("Feature investigation does not exist")
+        return compare_feature_reviews(
+            self.store.list_feature_review_records(investigation_id),
+            from_version=from_version,
+            to_version=to_version,
+        )

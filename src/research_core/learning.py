@@ -404,13 +404,85 @@ class LearningAdvisor:
         knowledge_id: str,
         decision: str,
         reason: str,
+        investigation_id: str | None = None,
+        hypothesis_id: str | None = None,
+        context_query: str | None = None,
     ) -> dict[str, object]:
+        if investigation_id is not None or hypothesis_id is not None:
+            context = self.build_context(
+                engagement_id,
+                investigation_id=investigation_id,
+                hypothesis_id=hypothesis_id,
+            )
+            investigation_id = context.get("investigation_id")
+            hypothesis_id = context.get("hypothesis_id")
+            context_query = str(context.get("query", ""))
         return self.store.record_knowledge_feedback(
             knowledge_id,
             engagement_id=engagement_id,
             decision=decision,
             reason=reason,
+            investigation_id=investigation_id,
+            hypothesis_id=hypothesis_id,
+            context_query=context_query,
         )
+
+    def feedback_impact(
+        self,
+        knowledge_id: str,
+        *,
+        decision: str,
+    ) -> dict[str, object]:
+        if decision not in {"ACCEPTED", "REJECTED"}:
+            raise ValueError("Knowledge feedback decision must be ACCEPTED or REJECTED")
+        item = self.store.get_knowledge_item(knowledge_id)
+        if item is None:
+            raise KeyError("Knowledge item does not exist")
+        feedback = self.store.list_knowledge_feedback(knowledge_id)
+        accepted = sum(1 for entry in feedback if entry["decision"] == "ACCEPTED")
+        rejected = sum(1 for entry in feedback if entry["decision"] == "REJECTED")
+        base = {"HIGH": 1.0, "MEDIUM": 0.7, "LOW": 0.4}.get(
+            str(item["confidence"]), 0.4
+        )
+        current_delta = min(
+            self.policy.max_accepted_boost,
+            accepted * self.policy.accepted_boost,
+        ) - min(
+            self.policy.max_rejected_penalty,
+            rejected * self.policy.rejected_penalty,
+        )
+        next_accepted = accepted + (1 if decision == "ACCEPTED" else 0)
+        next_rejected = rejected + (1 if decision == "REJECTED" else 0)
+        next_delta = min(
+            self.policy.max_accepted_boost,
+            next_accepted * self.policy.accepted_boost,
+        ) - min(
+            self.policy.max_rejected_penalty,
+            next_rejected * self.policy.rejected_penalty,
+        )
+        return {
+            "knowledge_id": knowledge_id,
+            "decision": decision,
+            "current_calibrated": round(
+                max(0.0, min(1.0, base + current_delta)), 4
+            ),
+            "projected_calibrated": round(
+                max(0.0, min(1.0, base + next_delta)), 4
+            ),
+            "current_delta": round(current_delta, 4),
+            "projected_delta": round(next_delta, 4),
+            "accepted_feedback": accepted,
+            "rejected_feedback": rejected,
+            "projected_accepted_feedback": next_accepted,
+            "projected_rejected_feedback": next_rejected,
+            "policy": {
+                "accepted_boost": self.policy.accepted_boost,
+                "rejected_penalty": self.policy.rejected_penalty,
+                "max_accepted_boost": self.policy.max_accepted_boost,
+                "max_rejected_penalty": self.policy.max_rejected_penalty,
+            },
+            "note": "Projection only; no feedback is written by this calculation.",
+        }
 
     def feedback_history(self, knowledge_id: str) -> list[dict[str, object]]:
         return self.store.list_knowledge_feedback(knowledge_id)

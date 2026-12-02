@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from research_core.domain import EngagementState
+from research_core.feature_review import compare_feature_reviews
 from research_core.store import Store
 
 
@@ -151,6 +152,11 @@ class DashboardService:
                         )
                         is not None
                         else None
+                    ),
+                    "review_comparison": compare_feature_reviews(
+                        self.store.list_feature_review_records(
+                            str(item["investigation_id"])
+                        )
                     ),
                     "hypothesis_count": sum(
                         1

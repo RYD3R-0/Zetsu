@@ -2247,6 +2247,13 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(second["review_version"], 2)
         self.assertEqual(len(second["review_history"]), 2)
+        comparison = self.system["feature_reviewer"].compare_reviews(
+            str(investigation["investigation_id"])
+        )
+        self.assertTrue(comparison["available"])
+        self.assertEqual(comparison["from_version"], 1)
+        self.assertEqual(comparison["to_version"], 2)
+        self.assertIn("->", comparison["summary"])
         self.assertEqual(
             self.store.latest_feature_review_record(
                 str(investigation["investigation_id"])
@@ -2272,6 +2279,58 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("Feature Review history", page)
         self.assertIn("role/account", page)
         self.assertIn("Contextual learning", page)
+
+    def test_feature_review_comparison_tracks_gap_resolution(self) -> None:
+        from research_core.entities import ReconDepth
+        from research_core.web_ui import WebControlCenter
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        investigation_id = str(investigation["investigation_id"])
+        self.store.append_feature_review_record(
+            investigation_id,
+            outcome="REQUIRES_FURTHER_INVESTIGATION",
+            rationale="First review.",
+            checks={"roles": False, "endpoints": True},
+            gaps=["role context missing", "endpoint coverage thin"],
+            evolution_proposals=[],
+        )
+        self.store.append_feature_review_record(
+            investigation_id,
+            outcome="READY_TO_CLOSE",
+            rationale="Second review.",
+            checks={"roles": True, "endpoints": True},
+            gaps=["endpoint coverage thin", "assumption drift"],
+            evolution_proposals=[],
+        )
+        comparison = self.system["feature_reviewer"].compare_reviews(
+            investigation_id
+        )
+        self.assertTrue(comparison["available"])
+        self.assertTrue(comparison["outcome_changed"])
+        self.assertEqual(comparison["new_gaps"], ["assumption drift"])
+        self.assertEqual(
+            comparison["resolved_gaps"], ["role context missing"]
+        )
+        self.assertEqual(
+            comparison["unchanged_gaps"], ["endpoint coverage thin"]
+        )
+        self.assertEqual(
+            comparison["check_changes"],
+            [{"check": "roles", "from": False, "to": True}],
+        )
+        page = WebControlCenter(self.system, self.store)._investigation_page(
+            self.engagement.engagement_id, investigation_id, "csrf-token"
+        )
+        self.assertIn("Feature Review comparison", page)
+        self.assertIn("New gaps", page)
+        self.assertIn("Resolved gaps", page)
+        self.assertIn("assumption drift", page)
 
     def test_contextual_learning_recommendation_uses_investigation_context(self) -> None:
         from contextlib import redirect_stdout
@@ -2341,6 +2400,32 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         self.assertIn("hypothesis", hypothesis_context["context"]["sources"])
         self.assertIn("claim", str(hypotheses[0]).lower())
+        impact = self.system["learning_advisor"].feedback_impact(
+            str(knowledge["knowledge_id"]), decision="REJECTED"
+        )
+        self.assertEqual(impact["decision"], "REJECTED")
+        self.assertLess(
+            impact["projected_calibrated"], impact["current_calibrated"]
+        )
+        recorded = self.system["learning_advisor"].record_feedback(
+            self.engagement.engagement_id,
+            knowledge_id=str(knowledge["knowledge_id"]),
+            decision="ACCEPTED",
+            reason="Contextual fixture feedback.",
+            investigation_id=str(investigation["investigation_id"]),
+        )
+        self.assertEqual(
+            recorded["investigation_id"], investigation["investigation_id"]
+        )
+        self.assertIn("File attachments", str(recorded["context_query"]))
+        explained = self.system["learning_advisor"].explain(
+            str(knowledge["knowledge_id"])
+        )
+        self.assertEqual(explained["accepted_feedback"], 1)
+        self.assertEqual(
+            explained["feedback"][0]["investigation_id"],
+            investigation["investigation_id"],
+        )
         page = WebControlCenter(self.system, self.store)._learning_page(
             self.engagement.engagement_id,
             str(investigation["investigation_id"]),
@@ -2350,6 +2435,8 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("Contextual learning recommendations", page)
         self.assertIn("Context sources", page)
         self.assertIn("File attachment tenant boundary", page)
+        self.assertIn("Impact preview", page)
+        self.assertIn('name="investigation_id"', page)
         stream = StringIO()
         with redirect_stdout(stream):
             code = main(
@@ -2399,6 +2486,15 @@ class FullMockIntegrationTests(unittest.TestCase):
                 item["word_delta"] != 0
                 for item in comparison["sections"]
                 if item["change"] == "CHANGED"
+            )
+        )
+        changed_section = next(
+            item for item in comparison["sections"] if item["change"] == "CHANGED"
+        )
+        self.assertTrue(
+            any(
+                segment["op"] in {"INSERT", "DELETE"}
+                for segment in changed_section["word_segments"]
             )
         )
         proposed_body = initial_body.replace(
@@ -2481,6 +2577,9 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         self.assertIn("Preflight result", preflight_page)
         self.assertIn("persisted: False", preflight_page)
+        self.assertIn('class="word-diff"', preflight_page)
+        self.assertIn("<ins>", preflight_page)
+        self.assertIn("<del>", preflight_page)
         summary = self.system["dashboard"].summary(self.engagement.engagement_id)
         self.assertTrue(
             any(

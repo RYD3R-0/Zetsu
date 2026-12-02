@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **186 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **187 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -244,9 +244,14 @@ Test modules:
   revision comparison and non-persisting preflight, learning explanations,
   session TTL/logout/close, and Host/Origin validation.
 - Versioned Feature Review records persist structured checks, gaps, and
-  evolution-proposal snapshots and are exposed through dashboard/browser views.
+  evolution-proposal snapshots and are exposed through dashboard/browser views,
+  including cross-version check/gap comparison.
 - Context-aware learning recommendations derive query context from persisted
   Feature, investigation, hypothesis, endpoint, and finding records.
+- Learning feedback records investigation/hypothesis/query context and exposes a
+  non-persisting calibration-impact preview.
+- Report comparison exposes inline word-level changes in addition to diff
+  statistics and unified diff.
 
 ## Partially implemented
 
