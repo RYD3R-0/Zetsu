@@ -744,7 +744,12 @@ def _run_console_command(store: Store, args: argparse.Namespace) -> int:
     system = build_mock_system(store, args.data_dir)
     token = args.token_file.read_text(encoding="utf-8").strip()
     return ResearcherConsole(
-        system["researcher_sessions"], args.session_id, token
+        system["researcher_sessions"],
+        args.session_id,
+        token,
+        intervention=system["intervention"],
+        approval_center=system["approval_center"],
+        evidence_hypothesis=system["evidence_hypothesis"],
     ).run(sys.stdin, sys.stdout)
 
 

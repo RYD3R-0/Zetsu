@@ -2050,6 +2050,56 @@ class FullMockIntegrationTests(unittest.TestCase):
             )
         )
 
+    def test_evidence_threshold_proposals_for_split_and_merge(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypotheses = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        first, second = hypotheses[0], hypotheses[1]
+        evidence = []
+        for index in range(2):
+            evidence_id, _ = self.system["evidence"].save(
+                engagement_id=self.engagement.engagement_id,
+                evidence_type="LOCAL_THRESHOLD_EVIDENCE",
+                raw_bytes=f'{{"fixture":"threshold-{index}"}}'.encode(),
+                metadata={"fixture": True},
+            )
+            evidence.append(evidence_id)
+        self.store.update_hypothesis(
+            str(first["hypothesis_id"]),
+            claim="Broad claim across account and tenant boundaries.",
+            evidence_ids=evidence,
+            rationale="Threshold proposal fixture.",
+        )
+        self.store.update_hypothesis(
+            str(second["hypothesis_id"]),
+            claim="Second claim sharing threshold Evidence.",
+            evidence_ids=evidence,
+            rationale="Threshold proposal fixture.",
+        )
+        result = self.system["evidence_hypothesis"].propose_actions(
+            self.engagement.engagement_id
+        )
+        action_types = {item["action_type"] for item in result["actions"]}
+        self.assertIn("SPLIT_PROPOSAL", action_types)
+        self.assertIn("MERGE_PROPOSAL", action_types)
+        split_action = next(
+            item for item in result["actions"] if item["action_type"] == "SPLIT_PROPOSAL"
+        )
+        self.assertIn(evidence[0], str(split_action["payload_json"]))
+        merge_action = next(
+            item for item in result["actions"] if item["action_type"] == "MERGE_PROPOSAL"
+        )
+        self.assertIn("hypothesis_ids", str(merge_action["payload_json"]))
+
     def test_learning_policy_controls_freshness_thresholds(self) -> None:
         from datetime import datetime, timedelta, timezone
 
@@ -2304,6 +2354,45 @@ class FullMockIntegrationTests(unittest.TestCase):
             [item["status"] for item in commands],
             ["COMPLETED", "COMPLETED"],
         )
+
+    def test_console_approval_action_uses_session_identity(self) -> None:
+        from io import StringIO
+
+        from research_core.console import ResearcherConsole
+
+        pending = self.system["execution"].execute(
+            self._intent(
+                method="POST",
+                operation_class=OperationClass.STATE_CHANGING,
+                url="https://app.example.test/api/accounts/1",
+            )
+        )
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        approval_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        token = self.system["identity_authority"].issue(
+            principal_id="console-approver",
+            role="APPROVER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        started = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        console = ResearcherConsole(
+            self.system["researcher_sessions"],
+            str(started["session_id"]),
+            token,
+            intervention=self.system["intervention"],
+            approval_center=self.system["approval_center"],
+            evidence_hypothesis=self.system["evidence_hypothesis"],
+        )
+        output = StringIO()
+        console.run(StringIO(f"approve {approval_id}\nquit\n"), output)
+        self.assertEqual(
+            self.store.get_approval(approval_id)["state"], "APPROVED"
+        )
+        self.assertIn("APPROVED", output.getvalue())
 
     def test_durable_researcher_session_dedup_and_resume(self) -> None:
         sessions = self.system["researcher_sessions"]

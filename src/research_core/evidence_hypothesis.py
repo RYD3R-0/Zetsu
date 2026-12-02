@@ -69,6 +69,100 @@ class EvidenceDrivenHypothesisService:
             raise ValueError("Operation previously failed or was interrupted; review required")
         return None, str(receipt["receipt_id"])
 
+    def propose_actions(self, engagement_id: str) -> dict[str, object]:
+        """Propose evidence-backed split/merge actions without applying them."""
+        hypotheses = [
+            item
+            for item in self.store.list_hypotheses(engagement_id)
+            if item["lifecycle"] != "CONCLUDED"
+        ]
+        attempts = self.store.list_test_attempts(engagement_id)
+        latest: dict[str, dict[str, object]] = {}
+        for attempt in attempts:
+            latest[str(attempt["hypothesis_id"])] = attempt
+        proposed: list[dict[str, object]] = []
+        for hypothesis in hypotheses:
+            evidence_ids = json.loads(str(hypothesis["evidence_ids_json"]))
+            claim = str(hypothesis["claim"]).lower()
+            if (
+                len(evidence_ids) >= 2
+                and (" and " in claim or "relationship" in claim)
+                and latest.get(str(hypothesis["hypothesis_id"]), {}).get("result")
+                in {None, "INCONCLUSIVE", "NOT_SUPPORTED", "BLOCKED"}
+            ):
+                action = self._propose(
+                    engagement_id,
+                    "SPLIT_PROPOSAL",
+                    str(hypothesis["hypothesis_id"]),
+                    "Broad claim with multiple Evidence records is a candidate for "
+                    "evidence-backed splitting; researcher must supply child claims.",
+                    {"evidence_ids": evidence_ids},
+                )
+                proposed.append(action)
+        for index, first in enumerate(hypotheses):
+            for second in hypotheses[index + 1 :]:
+                if first["investigation_id"] != second["investigation_id"]:
+                    continue
+                shared = sorted(
+                    set(json.loads(str(first["evidence_ids_json"])))
+                    & set(json.loads(str(second["evidence_ids_json"])))
+                )
+                if len(shared) < 2:
+                    continue
+                if any(
+                    latest.get(str(item["hypothesis_id"]), {}).get("result")
+                    == "SUPPORTED"
+                    for item in (first, second)
+                ):
+                    continue
+                reference = ":".join(
+                    sorted([str(first["hypothesis_id"]), str(second["hypothesis_id"])])
+                )
+                action = self._propose(
+                    engagement_id,
+                    "MERGE_PROPOSAL",
+                    reference,
+                    "Two hypotheses share at least two Evidence records in the same "
+                    "investigation; researcher review may justify a merge.",
+                    {
+                        "hypothesis_ids": [first["hypothesis_id"], second["hypothesis_id"]],
+                        "evidence_ids": shared,
+                    },
+                )
+                proposed.append(action)
+        return {
+            "engagement_id": engagement_id,
+            "proposed": len(proposed),
+            "actions": proposed,
+            "note": "Proposals only; mutations require the evidence-gated service and identity.",
+        }
+
+    def _propose(
+        self,
+        engagement_id: str,
+        action_type: str,
+        reference_id: str,
+        rationale: str,
+        payload: dict[str, object],
+    ) -> dict[str, object]:
+        existing = self.store.find_adaptive_action(
+            engagement_id, action_type, reference_id
+        )
+        if existing is not None:
+            return existing
+        return self.store.create_adaptive_action(
+            engagement_id,
+            action_type=action_type,
+            reference_id=reference_id,
+            hypothesis_id=(
+                str(payload.get("hypothesis_ids", [reference_id])[0])
+                if action_type == "MERGE_PROPOSAL"
+                else reference_id
+            ),
+            rationale=rationale,
+            payload=payload,
+        )
+
     def evaluate(
         self, hypothesis_id: str, *, evidence_ids: list[str]
     ) -> dict[str, object]:

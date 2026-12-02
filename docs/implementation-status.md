@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **176 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **178 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -230,8 +230,11 @@ Test modules:
   Evidence freshness and integrity, suppress duplicate operation receipts, and
   block SUPPORTED attempts.
 - Evidence-aware adaptive proposals with payload Evidence IDs, proposal expiry,
-  an interactive authenticated researcher console, CLI split/merge intervention,
-  and CLI report-profile/knowledge-feedback inspection and actions.
+  an interactive authenticated researcher console with mutation/approval/objection
+  actions, CLI split/merge intervention, and CLI report-profile/knowledge-feedback
+  inspection and actions.
+- Threshold proposals for evidence-backed split/merge candidates integrated into
+  control-plane adaptive reassessment.
 
 ## Partially implemented
 

@@ -294,6 +294,15 @@ class MockOrchestrator:
             }
 
         def adaptive_handler(payload):
+            from research_core.evidence_hypothesis import (
+                EvidenceDrivenHypothesisService,
+            )
+
+            evidence_proposals = EvidenceDrivenHypothesisService(
+                self.store,
+                self.hypothesis_engine,
+                self.evidence_store,
+            ).propose_actions(engagement_id)
             reassessment = adaptive.reassess(engagement_id)
             applied = adaptive.apply_safe_actions(engagement_id)
             self.store.publish_event(
@@ -305,12 +314,14 @@ class MockOrchestrator:
                     "actions": len(reassessment["actions"]),
                     "allocation": len(reassessment["allocation"]),
                     "safe_applied": applied["applied_count"],
+                    "evidence_proposals": len(evidence_proposals["actions"]),
                 },
             )
             return {
                 "actions": len(reassessment["actions"]),
                 "allocation": len(reassessment["allocation"]),
                 "safe_applied": applied["applied_count"],
+                "evidence_proposals": len(evidence_proposals["actions"]),
             }
 
         def finalize_handler(payload):
