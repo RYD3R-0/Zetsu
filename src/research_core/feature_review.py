@@ -28,6 +28,8 @@ class FeatureReviewer:
         if investigation is None:
             raise KeyError("Feature investigation does not exist")
         feature = self.store.get_feature(str(investigation["feature_id"]))
+        checks: dict[str, bool] = {}
+        gaps: list[str] = []
         if feature is None:
             outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
             rationale = "The investigation has no corresponding Feature record."
@@ -53,6 +55,30 @@ class FeatureReviewer:
                     for endpoint in endpoints
                     if endpoint.get("function_class")
                 }
+                model_endpoints = (
+                    model.get("endpoints", []) if isinstance(model, dict) else []
+                )
+                model_paths = {
+                    str(endpoint.get("path_template", ""))
+                    for endpoint in model_endpoints
+                    if isinstance(endpoint, dict)
+                }
+                evidence_paths = {
+                    str(endpoint.get("path_template", ""))
+                    for endpoint in endpoints
+                    if isinstance(endpoint, dict)
+                }
+                model_assumptions = set(
+                    model.get("assumptions", []) if isinstance(model, dict) else []
+                )
+                evidence_assumptions = set(str(item) for item in assumptions)
+                contradictions = sorted(model_paths - evidence_paths)
+                missing_assumptions = sorted(evidence_assumptions - model_assumptions)
+                gaps.extend(f"model endpoint absent from Evidence: {item}" for item in contradictions)
+                gaps.extend(
+                    f"Evidence assumption absent from model: {item}"
+                    for item in missing_assumptions
+                )
                 checks = {
                     "security_assumptions": bool(assumptions),
                     "endpoints": bool(endpoints),
@@ -62,6 +88,9 @@ class FeatureReviewer:
                         endpoint.get("path_template") and endpoint.get("methods")
                         for endpoint in endpoints
                     ),
+                    "no_endpoint_contradictions": not contradictions,
+                    "assumption_coverage": not missing_assumptions,
+                    "workflow_classes": "BUSINESS_LOGIC" in function_classes,
                 }
                 if not assumptions or not model:
                     outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
@@ -85,13 +114,20 @@ class FeatureReviewer:
                     outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
                     rationale = (
                         "One or more reconstructed endpoints lack a path template or "
-                        f"method. Checks: {checks}"
+                        f"method. Checks: {checks}; gaps: {gaps}"
+                    )
+                elif contradictions or missing_assumptions:
+                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+                    rationale = (
+                        "Independent reconstruction found model/Evidence contradictions "
+                        f"or uncovered assumptions. Checks: {checks}; gaps: {gaps}"
                     )
                 else:
                     outcome = FeatureReviewOutcome.READY_TO_CLOSE
                     rationale = (
-                        "Evidence-backed assumptions, endpoints, roles, and function "
-                        f"classes reconstruct consistently. Checks: {checks}. "
+                        "Evidence-backed assumptions, endpoints, roles, function classes, "
+                        "and model comparisons reconstruct consistently. "
+                        f"Checks: {checks}; gaps: {gaps}. "
                         "READY_TO_CLOSE means no known material gap justifies more "
                         "investigation; it is not proof of absence of vulnerabilities."
                     )
@@ -118,5 +154,7 @@ class FeatureReviewer:
             "investigation_id": investigation_id,
             "outcome": outcome.value,
             "rationale": rationale,
+            "checks": checks,
+            "gaps": gaps,
             "state": updated["state"],
         }

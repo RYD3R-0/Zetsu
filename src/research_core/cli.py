@@ -173,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
     reports_list = reports_commands.add_parser("list")
     reports_list.add_argument("engagement_id")
     _add_data_dir(reports_list)
+    reports_revisions = reports_commands.add_parser("revisions")
+    reports_revisions.add_argument("report_id")
+    _add_data_dir(reports_revisions)
 
     recovery_parser = subparsers.add_parser(
         "recovery", help="mark interrupted mock operations for review"
@@ -523,6 +526,9 @@ def _run_approvals_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
+    if args.reports_action == "revisions":
+        _print_json(store.list_report_revisions(args.report_id))
+        return 0
     _print_json(
         [
             {
@@ -530,6 +536,9 @@ def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
                 "finding_id": report["finding_id"],
                 "lifecycle": report["lifecycle"],
                 "title": report["title"],
+                "revision_count": len(
+                    store.list_report_revisions(str(report["report_id"]))
+                ),
             }
             for report in store.list_reports(args.engagement_id)
         ]

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **169 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **170 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -220,6 +220,8 @@ Test modules:
 - Durable identity-bound researcher command sessions with dedup suppression,
   context restoration, interrupted-command marking, and CLI start/execute/resume/
   close support.
+- Feature Review model/Evidence contradiction checks and CLI report-revision
+  inspection.
 
 ## Partially implemented
 

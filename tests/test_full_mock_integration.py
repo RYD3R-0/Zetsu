@@ -1995,6 +1995,34 @@ class FullMockIntegrationTests(unittest.TestCase):
             1,
         )
 
+    def test_feature_review_detects_model_evidence_contradiction(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        evidence = json.loads(
+            self.system["evidence"].read_verified(str(feature["evidence_id"]))
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": evidence.get("security_assumptions", []),
+                "endpoints": [
+                    {"path_template": "/model-only-endpoint", "methods": ["GET"]}
+                ],
+            },
+        )
+        review = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        self.assertEqual(review["outcome"], "REQUIRES_FURTHER_INVESTIGATION")
+        self.assertFalse(review["checks"]["no_endpoint_contradictions"])
+        self.assertTrue(
+            any("model endpoint absent" in gap for gap in review["gaps"])
+        )
+
     def test_durable_researcher_session_dedup_and_resume(self) -> None:
         sessions = self.system["researcher_sessions"]
         token = self.system["identity_authority"].issue(
@@ -2197,6 +2225,25 @@ class FullMockIntegrationTests(unittest.TestCase):
                 body_markdown="# Invalid",
                 reason=" ",
             )
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "reports",
+                    "revisions",
+                    str(report["report_id"]),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        cli_revisions = json.loads(stream.getvalue())
+        self.assertEqual([item["version"] for item in cli_revisions], [1, 2])
 
     def test_cli_evidence_view_and_redacted_export(self) -> None:
         from contextlib import redirect_stdout

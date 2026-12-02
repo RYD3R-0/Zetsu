@@ -132,7 +132,8 @@ class MockPipelineTests(unittest.TestCase):
             )
         reviewer = FeatureReviewer(self.store, self.evidence)
         review = reviewer.review(investigations[0]["investigation_id"])
-        self.assertEqual(review["outcome"], "READY_TO_CLOSE")
+        self.assertEqual(review["outcome"], "REQUIRES_FURTHER_INVESTIGATION")
+        self.assertTrue(review["gaps"])
         composite = self.hypotheses.generate_composite_hypotheses(
             self.engagement.engagement_id
         )

@@ -278,6 +278,10 @@ A researcher can:
   signed identity/Engagement binding, dedup-key duplicate suppression, persisted
   command context, and interrupted-command marking without blind replay. CLI
   `session` commands use a token file.
+- Feature Review independently compares persisted model endpoints/assumptions to
+  reconstructed Evidence, flagging contradictions and uncovered assumptions.
+- Report revision history is visible through dashboard metadata and the CLI
+  (`reports revisions <report_id>`).
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
