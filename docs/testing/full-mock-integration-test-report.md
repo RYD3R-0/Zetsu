@@ -1,7 +1,7 @@
 # Full Mock Integration & Testing Report
 
 Date: 2026-12-02
-Commit under test: `17eec72` plus the documentation updates in this changeset.
+Commit under test: `75369cd` plus the documentation updates in this changeset.
 Scope: the complete Mock-Only Zetsu system, all approved architecture decisions,
 and the assembled subsystem graph.
 
