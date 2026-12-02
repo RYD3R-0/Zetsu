@@ -90,6 +90,30 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     PRIMARY KEY (hypothesis_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS researcher_sessions (
+    session_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    principal_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    context_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    closed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS researcher_commands (
+    command_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES researcher_sessions(session_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    command_text TEXT NOT NULL,
+    dedup_key TEXT,
+    status TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    finished_at TEXT,
+    UNIQUE(session_id, dedup_key)
+);
+
 CREATE TABLE IF NOT EXISTS knowledge_feedback (
     feedback_id TEXT PRIMARY KEY,
     knowledge_id TEXT NOT NULL REFERENCES knowledge_items(knowledge_id),

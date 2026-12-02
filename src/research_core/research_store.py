@@ -525,6 +525,115 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def create_researcher_session(
+        self,
+        engagement_id: str,
+        *,
+        principal_id: str,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
+        session_id = _id()
+        with self._connect() as connection:
+            if self.get_engagement(engagement_id) is None:
+                raise ValueError("Researcher session Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO researcher_sessions
+                    (session_id, engagement_id, principal_id, state, context_json,
+                     created_at, updated_at)
+                VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)
+                """,
+                (session_id, engagement_id, principal_id, _dump(context), _now(), _now()),
+            )
+        return self.get_researcher_session(session_id)  # type: ignore[return-value]
+
+    def get_researcher_session(self, session_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM researcher_sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def update_researcher_session(
+        self, session_id: str, *, state: str, context: dict[str, Any]
+    ) -> dict[str, Any]:
+        if state not in {"ACTIVE", "CLOSED"}:
+            raise ValueError("Unsupported researcher session state")
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE researcher_sessions SET state = ?, context_json = ?, "
+                "updated_at = ?, closed_at = ? WHERE session_id = ?",
+                (
+                    state,
+                    _dump(context),
+                    _now(),
+                    _now() if state == "CLOSED" else None,
+                    session_id,
+                ),
+            )
+        return self.get_researcher_session(session_id)  # type: ignore[return-value]
+
+    def create_researcher_command(
+        self,
+        session_id: str,
+        *,
+        engagement_id: str,
+        command_text: str,
+        dedup_key: str | None,
+    ) -> dict[str, Any]:
+        command_id = _id()
+        with self._connect(immediate=True) as connection:
+            if dedup_key is not None:
+                existing = connection.execute(
+                    "SELECT * FROM researcher_commands WHERE session_id = ? "
+                    "AND dedup_key = ?",
+                    (session_id, dedup_key),
+                ).fetchone()
+                if existing is not None:
+                    return dict(existing)
+            connection.execute(
+                """
+                INSERT INTO researcher_commands
+                    (command_id, session_id, engagement_id, command_text, dedup_key,
+                     status, result_json, created_at)
+                VALUES (?, ?, ?, ?, ?, 'RUNNING', '{}', ?)
+                """,
+                (command_id, session_id, engagement_id, command_text, dedup_key, _now()),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM researcher_commands WHERE command_id = ?",
+                (command_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def finish_researcher_command(
+        self, command_id: str, *, status: str, result: dict[str, Any]
+    ) -> dict[str, Any]:
+        if status not in {"COMPLETED", "INTERRUPTED", "FAILED"}:
+            raise ValueError("Unsupported researcher command status")
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE researcher_commands SET status = ?, result_json = ?, "
+                "finished_at = ? WHERE command_id = ?",
+                (status, _dump(result), _now(), command_id),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM researcher_commands WHERE command_id = ?",
+                (command_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_researcher_commands(self, session_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM researcher_commands WHERE session_id = ? "
+                "ORDER BY created_at, command_id",
+                (session_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def record_knowledge_feedback(
         self,
         knowledge_id: str,

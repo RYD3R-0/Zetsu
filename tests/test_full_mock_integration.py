@@ -1926,6 +1926,138 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("role/account", review["rationale"])
         self.assertIn("Checks:", review["rationale"])
 
+    def test_cli_durable_researcher_session_roundtrip(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        token = self.system["identity_authority"].issue(
+            principal_id="cli-session-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        token_path = self.root / "session.token"
+        token_path.write_text(token, encoding="utf-8")
+        token_path.chmod(0o600)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "session",
+                    "start",
+                    self.engagement.engagement_id,
+                    "--token-file",
+                    str(token_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        session_id = json.loads(stream.getvalue())["session_id"]
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "session",
+                    "execute",
+                    session_id,
+                    "status",
+                    "--dedup-key",
+                    "cli-once",
+                    "--token-file",
+                    str(token_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        executed = json.loads(stream.getvalue())
+        self.assertEqual(executed["status"], "COMPLETED")
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "session",
+                    "resume",
+                    session_id,
+                    "--token-file",
+                    str(token_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        resumed = json.loads(stream.getvalue())
+        self.assertEqual(resumed["context"]["command_count"], 1)
+        self.assertEqual(
+            len([item for item in resumed["commands"] if item["status"] == "COMPLETED"]),
+            1,
+        )
+
+    def test_durable_researcher_session_dedup_and_resume(self) -> None:
+        sessions = self.system["researcher_sessions"]
+        token = self.system["identity_authority"].issue(
+            principal_id="session-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        started = sessions.start(self.engagement.engagement_id, token=token)
+        session_id = str(started["session_id"])
+        first = sessions.execute(
+            session_id,
+            token=token,
+            command="status",
+            dedup_key="status-once",
+        )
+        self.assertEqual(first["status"], "COMPLETED")
+        duplicate = sessions.execute(
+            session_id,
+            token=token,
+            command="status",
+            dedup_key="status-once",
+        )
+        self.assertTrue(duplicate["duplicate"])
+        self.assertEqual(duplicate["command_id"], first["command_id"])
+        self.assertEqual(
+            len(self.store.list_researcher_commands(session_id)), 1
+        )
+        running = self.store.create_researcher_command(
+            session_id,
+            engagement_id=self.engagement.engagement_id,
+            command_text="pause",
+            dedup_key="interrupted-fixture",
+        )
+        resumed = sessions.resume(session_id, token=token)
+        self.assertIn(running["command_id"], resumed["interrupted_commands"])
+        interrupted = next(
+            item
+            for item in resumed["commands"]
+            if item["command_id"] == running["command_id"]
+        )
+        self.assertEqual(interrupted["status"], "INTERRUPTED")
+        self.assertEqual(resumed["context"]["command_count"], 1)
+        self.assertIn("dashboard", resumed)
+        self.assertIn("intervention", resumed)
+        closed = sessions.close(session_id, token=token)
+        self.assertEqual(closed["state"], "CLOSED")
+        with self.assertRaises(ValueError):
+            sessions.execute(session_id, token=token, command="status")
+        wrong_principal = self.system["identity_authority"].issue(
+            principal_id="other-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        with self.assertRaisesRegex(Exception, "does not own"):
+            sessions.resume(session_id, token=wrong_principal)
+        foreign = self.system["identity_authority"].issue(
+            principal_id="foreign",
+            role="RESEARCHER",
+            engagement_id="00000000-0000-0000-0000-000000000000",
+        )
+        with self.assertRaisesRegex(Exception, "another Engagement"):
+            sessions.start(self.engagement.engagement_id, token=foreign)
+
     def test_researcher_intervention_applies_safe_revision_action(self) -> None:
         from research_core.entities import ReconDepth
 

@@ -274,6 +274,10 @@ A researcher can:
 - View redacted Evidence from the CLI (`evidence view`) and export a redacted
   Evidence package (`evidence export`); cross-Engagement Evidence IDs are
   rejected, exports are `0600`, and raw Evidence is not exposed.
+- Start, execute, resume, and close durable researcher command sessions with
+  signed identity/Engagement binding, dedup-key duplicate suppression, persisted
+  command context, and interrupted-command marking without blind replay. CLI
+  `session` commands use a token file.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

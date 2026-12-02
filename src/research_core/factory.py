@@ -34,6 +34,7 @@ from research_core.recon import ReconEngine
 from research_core.recon_planner import ReconPlanner
 from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
 from research_core.report_library import ReportIntelligence
+from research_core.researcher_session import ResearcherSessionService
 from research_core.reporting import ReportWriter
 from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
@@ -68,6 +69,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     evidence_access = EvidenceAccessController(store, evidence_store, principals)
     identity_authority = LocalIdentityAuthority(Path(data_dir) / "keys")
     approval_identity = ApprovalIdentityService(store, identity_authority)
+    dashboard_service = DashboardService(store)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -81,6 +83,17 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     learning = LearningSystem(store)
     learning_advisor = LearningAdvisor(
         store, learning, ReportOutcomeIntelligence(store, learning)
+    )
+    intervention = ResearcherInterventionService(
+        store,
+        identity_authority,
+        hypothesis,
+        critic,
+        learning_advisor,
+        AdaptiveInvestigationService(store, hypothesis),
+    )
+    researcher_sessions = ResearcherSessionService(
+        store, identity_authority, dashboard_service, intervention
     )
     methodology_agent = MethodologyResearchAgent(store, model_gateway, learning)
     blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
@@ -175,7 +188,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "reporting": reporting,
         "orchestrator": orchestrator,
         "feature_reviewer": feature_reviewer,
-        "dashboard": DashboardService(store),
+        "dashboard": dashboard_service,
+        "researcher_sessions": researcher_sessions,
         "agents": agent_manager,
         "agent_runtime": agent_runtime,
         "task_orchestrator": task_orchestrator,
@@ -188,14 +202,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         ),
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "learning_advisor": learning_advisor,
-        "intervention": ResearcherInterventionService(
-            store,
-            identity_authority,
-            hypothesis,
-            critic,
-            learning_advisor,
-            AdaptiveInvestigationService(store, hypothesis),
-        ),
+        "intervention": intervention,
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
         "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),

@@ -262,6 +262,31 @@ def main(argv: list[str] | None = None) -> int:
     evidence_export.add_argument("--principal", default="local-researcher")
     _add_data_dir(evidence_export)
 
+    session_parser = subparsers.add_parser(
+        "session", help="durable researcher command sessions"
+    )
+    session_commands = session_parser.add_subparsers(
+        dest="session_action", required=True
+    )
+    session_start = session_commands.add_parser("start")
+    session_start.add_argument("engagement_id")
+    session_start.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(session_start)
+    session_execute = session_commands.add_parser("execute")
+    session_execute.add_argument("session_id")
+    session_execute.add_argument("command_text")
+    session_execute.add_argument("--token-file", required=True, type=Path)
+    session_execute.add_argument("--dedup-key")
+    _add_data_dir(session_execute)
+    session_resume = session_commands.add_parser("resume")
+    session_resume.add_argument("session_id")
+    session_resume.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(session_resume)
+    session_close = session_commands.add_parser("close")
+    session_close.add_argument("session_id")
+    session_close.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(session_close)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -299,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_knowledge_command(store, args)
     if args.command == "evidence":
         return _run_evidence_command(store, args)
+    if args.command == "session":
+        return _run_session_command(store, args)
     return 2
 
 
@@ -572,6 +599,30 @@ def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.coverage import CoverageService
 
     _print_json(CoverageService(store).report(args.engagement_id))
+    return 0
+
+
+def _run_session_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    sessions = system["researcher_sessions"]
+    token = args.token_file.read_text(encoding="utf-8").strip()
+    if args.session_action == "start":
+        _print_json(sessions.start(args.engagement_id, token=token))
+        return 0
+    if args.session_action == "execute":
+        _print_json(
+            sessions.execute(
+                args.session_id,
+                token=token,
+                command=args.command_text,
+                dedup_key=args.dedup_key,
+            )
+        )
+        return 0
+    if args.session_action == "resume":
+        _print_json(sessions.resume(args.session_id, token=token))
+        return 0
+    _print_json(sessions.close(args.session_id, token=token))
     return 0
 
 
