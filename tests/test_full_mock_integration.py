@@ -2497,6 +2497,11 @@ class FullMockIntegrationTests(unittest.TestCase):
             "Agent tasks",
             "Findings",
             "Reports",
+            "Approval Center",
+            "Open Critic objections",
+            "Proposed adaptive actions",
+            "Learning feedback",
+            "Failed, blocked, or running tasks",
             "Recent system events",
         ):
             self.assertIn(heading, text)
@@ -2515,12 +2520,22 @@ class FullMockIntegrationTests(unittest.TestCase):
             "evidence_details",
             "finding_details",
             "report_details",
+            "approval_details",
+            "open_objections",
+            "adaptive_actions",
+            "learning_feedback",
+            "recovery_tasks",
         ):
             self.assertIn(key, document)
         self.assertGreater(document["counts"]["features"], 0)
         self.assertGreater(len(document["hypothesis_details"]), 0)
         self.assertGreater(len(document["task_details"]), 0)
         self.assertEqual(json_path.stat().st_mode & 0o777, 0o600)
+        for command in ("approvals", "objections", "adaptive", "feedback", "recovery"):
+            response = self.system["dashboard"].command(
+                self.engagement.engagement_id, command
+            )
+            self.assertTrue(response["accepted"])
 
     def test_runtime_and_evidence_capture_failure_paths(self) -> None:
         from research_core.execution import ExecutionEngine

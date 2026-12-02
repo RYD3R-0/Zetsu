@@ -267,6 +267,10 @@ A researcher can:
   foreign-Engagement tokens; reopen disproven hypotheses only with new Evidence;
   resolve Critic objections and record learning feedback under the same identity
   gate.
+- See pending approvals, open Critic objections, proposed adaptive actions,
+  learning feedback, and failed/blocked/running tasks in the local HTML/JSON
+  dashboard, with commands `approvals`, `objections`, `adaptive`, `feedback`, and
+  `recovery`.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

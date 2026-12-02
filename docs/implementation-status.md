@@ -214,6 +214,8 @@ Test modules:
   identity-bound decisions, and versioned report revisions with history.
 - Researcher-authenticated intervention service for adaptive revision/rejection,
   hypothesis reopening, Critic objection resolution, and learning feedback.
+- Dashboard approval/objection/adaptive/feedback/recovery sections and matching
+  command intake.
 
 ## Partially implemented
 

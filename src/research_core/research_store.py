@@ -559,6 +559,17 @@ class ResearchStoreMixin:
             ).fetchone()
         return dict(row)  # type: ignore[return-value]
 
+    def list_engagement_knowledge_feedback(
+        self, engagement_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM knowledge_feedback WHERE engagement_id = ? "
+                "ORDER BY created_at DESC, feedback_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_knowledge_feedback(
         self, knowledge_id: str
     ) -> list[dict[str, Any]]:

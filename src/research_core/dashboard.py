@@ -37,6 +37,27 @@ class DashboardService:
         task_counts: dict[str, int] = {}
         for task in tasks:
             task_counts[str(task["state"])] = task_counts.get(str(task["state"]), 0) + 1
+        adaptive_actions = [
+            item
+            for item in self.store.list_adaptive_actions(engagement_id)
+            if item["status"] == "PROPOSED"
+        ]
+        open_objections = [
+            item
+            for finding in findings
+            for item in self.store.list_critic_objections(
+                str(finding["finding_id"])
+            )
+            if item["status"] == "OPEN"
+        ]
+        learning_feedback = self.store.list_engagement_knowledge_feedback(
+            engagement_id
+        )[:20]
+        recovery_tasks = [
+            item
+            for item in tasks
+            if item["state"] in {"BLOCKED", "FAILED", "RUNNING"}
+        ]
         return {
             "engagement": {
                 "engagement_id": engagement.engagement_id,
@@ -166,6 +187,56 @@ class DashboardService:
                 }
                 for item in knowledge[-20:]
             ],
+            "adaptive_actions": [
+                {
+                    "action_id": item["action_id"],
+                    "action_type": item["action_type"],
+                    "reference_id": item["reference_id"],
+                    "rationale": item["rationale"],
+                }
+                for item in adaptive_actions
+            ],
+            "open_objections": [
+                {
+                    "objection_id": item["objection_id"],
+                    "finding_id": item["finding_id"],
+                    "category": item["category"],
+                    "claim": item["claim"],
+                    "reason": item["reason"],
+                    "recommended_resolution": item["recommended_resolution"],
+                }
+                for item in open_objections
+            ],
+            "learning_feedback": [
+                {
+                    "feedback_id": item["feedback_id"],
+                    "knowledge_id": item["knowledge_id"],
+                    "decision": item["decision"],
+                    "reason": item["reason"],
+                    "created_at": item["created_at"],
+                }
+                for item in learning_feedback
+            ],
+            "recovery_tasks": [
+                {
+                    "task_id": item["task_id"],
+                    "task_type": item["task_type"],
+                    "state": item["state"],
+                }
+                for item in recovery_tasks
+            ],
+            "approval_details": [
+                {
+                    "approval_id": item["approval_id"],
+                    "operation_id": item["operation_id"],
+                    "policy_version": item["policy_version"],
+                    "operation_fingerprint": item["operation_fingerprint"],
+                    "request": item["request_json"],
+                    "requested_at": item["requested_at"],
+                    "expires_at": item["expires_at"],
+                }
+                for item in approvals
+            ],
         }
 
     def _readiness(self, engagement_id: str) -> dict[str, object]:
@@ -259,6 +330,45 @@ class DashboardService:
             )
             for item in summary["applications"]
         ) or '<tr><td colspan="3">No applications.</td></tr>'
+        approval_rows = "\n".join(
+            "<tr><td>{op}</td><td>{version}</td><td>{expires}</td></tr>".format(
+                op=html.escape(str(item["operation_id"])),
+                version=html.escape(str(item["policy_version"])),
+                expires=html.escape(str(item["expires_at"])),
+            )
+            for item in summary["approval_details"]
+        ) or '<tr><td colspan="3">No pending approvals.</td></tr>'
+        objection_rows = "\n".join(
+            "<tr><td>{category}</td><td>{claim}</td><td>{reason}</td></tr>".format(
+                category=html.escape(str(item["category"])),
+                claim=html.escape(str(item["claim"])),
+                reason=html.escape(str(item["reason"])),
+            )
+            for item in summary["open_objections"]
+        ) or '<tr><td colspan="3">No open Critic objections.</td></tr>'
+        adaptive_rows = "\n".join(
+            "<tr><td>{action_type}</td><td>{reference_id}</td><td>{rationale}</td></tr>".format(
+                action_type=html.escape(str(item["action_type"])),
+                reference_id=html.escape(str(item["reference_id"])),
+                rationale=html.escape(str(item["rationale"])),
+            )
+            for item in summary["adaptive_actions"]
+        ) or '<tr><td colspan="3">No proposed adaptive actions.</td></tr>'
+        feedback_rows = "\n".join(
+            "<tr><td>{decision}</td><td>{knowledge_id}</td><td>{reason}</td></tr>".format(
+                decision=html.escape(str(item["decision"])),
+                knowledge_id=html.escape(str(item["knowledge_id"])),
+                reason=html.escape(str(item["reason"])),
+            )
+            for item in summary["learning_feedback"]
+        ) or '<tr><td colspan="3">No learning feedback.</td></tr>'
+        recovery_rows = "\n".join(
+            "<tr><td>{task_type}</td><td>{state}</td></tr>".format(
+                task_type=html.escape(str(item["task_type"])),
+                state=html.escape(str(item["state"])),
+            )
+            for item in summary["recovery_tasks"]
+        ) or '<tr><td colspan="2">No failed or blocked tasks.</td></tr>'
         document = f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Zetsu mock dashboard</title>
@@ -295,6 +405,16 @@ credentials are not included in this export.</p>
 <table><tr><th>Title</th><th>Class</th><th>Qualification</th></tr>{finding_rows}</table>
 <h2>Reports</h2>
 <table><tr><th>Title</th><th>Lifecycle</th></tr>{report_rows}</table>
+<h2>Approval Center</h2>
+<table><tr><th>Operation</th><th>Policy version</th><th>Expires</th></tr>{approval_rows}</table>
+<h2>Open Critic objections</h2>
+<table><tr><th>Category</th><th>Claim</th><th>Reason</th></tr>{objection_rows}</table>
+<h2>Proposed adaptive actions</h2>
+<table><tr><th>Action</th><th>Reference</th><th>Rationale</th></tr>{adaptive_rows}</table>
+<h2>Learning feedback</h2>
+<table><tr><th>Decision</th><th>Knowledge</th><th>Reason</th></tr>{feedback_rows}</table>
+<h2>Failed, blocked, or running tasks</h2>
+<table><tr><th>Task type</th><th>State</th></tr>{recovery_rows}</table>
 <h2>Recent system events</h2>
 <table><tr><th>Event</th><th>Aggregate</th><th>Occurred at</th></tr>{event_rows}</table>
 <p>Generated at {html.escape(datetime.now(timezone.utc).isoformat())}.</p>
@@ -342,6 +462,31 @@ credentials are not included in this export.</p>
                 engagement_id, reason="Researcher requested awaiting state."
             )
             return {"accepted": True, "state": engagement.state.value}
+        if normalized == "approvals":
+            return {
+                "accepted": True,
+                "result": self.summary(engagement_id)["approval_details"],
+            }
+        if normalized in {"objections", "critic"}:
+            return {
+                "accepted": True,
+                "result": self.summary(engagement_id)["open_objections"],
+            }
+        if normalized in {"adaptive", "actions"}:
+            return {
+                "accepted": True,
+                "result": self.summary(engagement_id)["adaptive_actions"],
+            }
+        if normalized in {"feedback", "learning"}:
+            return {
+                "accepted": True,
+                "result": self.summary(engagement_id)["learning_feedback"],
+            }
+        if normalized in {"recovery", "tasks"}:
+            return {
+                "accepted": True,
+                "result": self.summary(engagement_id)["recovery_tasks"],
+            }
         return {
             "accepted": False,
             "reason": "Command requires structured researcher review; no operation was executed.",
