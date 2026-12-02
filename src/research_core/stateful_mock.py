@@ -349,6 +349,21 @@ class StatefulMockDomain:
             result.append(item)
         return result
 
+    def get_processing_job(
+        self, engagement_id: str, job_id: str
+    ) -> dict[str, object] | None:
+        with self.store._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM synthetic_processing_jobs "
+                "WHERE engagement_id = ? AND job_id = ?",
+                (engagement_id, job_id),
+            ).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        result["result"] = _load(str(result.pop("result_json")))
+        return result
+
     def list_processing_jobs(self, engagement_id: str) -> list[dict[str, object]]:
         with self.store._connect() as connection:
             rows = connection.execute(
@@ -471,7 +486,14 @@ class StatefulMockDomain:
             body.update(extra)
         return body
 
-    def apply_workflow(self, intent: OperationIntent, *, secure: bool) -> dict[str, object]:
+    def apply_workflow(
+        self,
+        intent: OperationIntent,
+        *,
+        secure: bool,
+        enforce_idempotency: bool = True,
+        enforce_expected_version: bool = True,
+    ) -> dict[str, object]:
         """Apply one deterministic workflow action and return status + body."""
         self.ensure_seeded(intent.engagement_id)
         actor, role, tenant = self._actor(intent)
@@ -563,6 +585,8 @@ class StatefulMockDomain:
             tenant=tenant,
             secure=secure,
             headers=headers,
+            enforce_idempotency=enforce_idempotency,
+            enforce_expected_version=enforce_expected_version,
         )
 
     def _apply_workflow_action(
@@ -576,6 +600,8 @@ class StatefulMockDomain:
         tenant: str,
         secure: bool,
         headers: dict[str, str],
+        enforce_idempotency: bool,
+        enforce_expected_version: bool,
     ) -> dict[str, object]:
         resource_id = str(resource["resource_id"])
         resource_type = str(resource["resource_type"])
@@ -585,42 +611,50 @@ class StatefulMockDomain:
         data = dict(resource["data"]) if isinstance(resource["data"], dict) else {}
         authorized = actor == owner and tenant == resource_tenant
         expected_version = headers.get("x-mock-expected-version")
+        stale_conflict_accepted = False
         if expected_version is not None and _safe_int(expected_version, -1) != int(
             resource["version"]
         ):
-            body = self._resource_body(
-                resource,
-                intent=intent,
-                actor=actor,
-                role=role,
-                tenant=tenant,
-                action=action,
-                state_before=state_before,
-                state_after=state_before,
-                transition_applied=False,
-                state_owner=owner,
-                authorized=authorized,
-                reason="stale_expected_version",
-                extra={"race_detected": True, "expected_version": expected_version},
-            )
-            with self.store._connect(immediate=True) as connection:
-                self._record_workflow_event(
-                    connection,
-                    intent,
-                    resource_id=resource_id,
-                    action=action,
+            if not enforce_expected_version:
+                stale_conflict_accepted = True
+            else:
+                body = self._resource_body(
+                    resource,
+                    intent=intent,
                     actor=actor,
+                    role=role,
                     tenant=tenant,
-                    from_state=state_before,
-                    to_state=state_before,
-                    decision="STALE_VERSION",
-                    detail={"expected_version": expected_version},
+                    action=action,
+                    state_before=state_before,
+                    state_after=state_before,
+                    transition_applied=False,
+                    state_owner=owner,
+                    authorized=authorized,
+                    reason="stale_expected_version",
+                    extra={
+                        "race_detected": True,
+                        "expected_version": expected_version,
+                    },
                 )
-            return {"status": 409, **body}
+                with self.store._connect(immediate=True) as connection:
+                    self._record_workflow_event(
+                        connection,
+                        intent,
+                        resource_id=resource_id,
+                        action=action,
+                        actor=actor,
+                        tenant=tenant,
+                        from_state=state_before,
+                        to_state=state_before,
+                        decision="STALE_VERSION",
+                        detail={"expected_version": expected_version},
+                    )
+                return {"status": 409, **body}
 
         idempotency_key = headers.get("x-mock-idempotency-key", "").strip()
         processed = data.get("processed_actions", [])
-        if idempotency_key and idempotency_key in processed:
+        replay_key_seen = bool(idempotency_key and idempotency_key in processed)
+        if replay_key_seen and enforce_idempotency:
             body = self._resource_body(
                 resource,
                 intent=intent,
@@ -639,6 +673,10 @@ class StatefulMockDomain:
             return {"status": 200, **body}
 
         extra: dict[str, object] = {}
+        if stale_conflict_accepted:
+            extra["stale_state_conflict_accepted"] = True
+        if replay_key_seen and not enforce_idempotency:
+            extra["replay_accepted"] = True
         state_after = state_before
         transition_applied = False
         state_owner = owner
@@ -1091,6 +1129,27 @@ class StatefulMockDomain:
             validation_reasons.append("MISSING_OR_UNKNOWN_SIGNATURE")
         if not size_ok:
             validation_reasons.append("SIZE_CONSTRAINT")
+        with self.store._connect() as connection:
+            existing_count = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS count FROM synthetic_files "
+                    "WHERE engagement_id = ? AND tenant = ?",
+                    (intent.engagement_id, tenant),
+                ).fetchone()["count"]
+            )
+            duplicate = connection.execute(
+                "SELECT file_id FROM synthetic_files "
+                "WHERE engagement_id = ? AND tenant = ? AND owner_context = ? "
+                "AND filename = ? AND state = 'STORED' LIMIT 1",
+                (intent.engagement_id, tenant, actor, normalized_name),
+            ).fetchone()
+        quota_exceeded = existing_count >= 10
+        overwrite_requested = headers.get("x-mock-overwrite", "") == "1"
+        duplicate_filename = duplicate is not None and not overwrite_requested
+        if quota_exceeded:
+            validation_reasons.append("UPLOAD_QUOTA_EXCEEDED")
+        if duplicate_filename:
+            validation_reasons.append("DUPLICATE_FILENAME")
         valid = not validation_reasons
         validation_bypassed = bool(not valid and not secure)
         if not valid and secure:
@@ -1128,6 +1187,14 @@ class StatefulMockDomain:
                     detail={"reasons": validation_reasons},
                 )
             return {"status": 415 if not mime_matches else 400, **body}
+        if duplicate is not None and overwrite_requested:
+            with self.store._connect(immediate=True) as connection:
+                connection.execute(
+                    "UPDATE synthetic_files SET state = 'SUPERSEDED', "
+                    "version = version + 1, updated_at = ? "
+                    "WHERE engagement_id = ? AND file_id = ?",
+                    (_now(), intent.engagement_id, str(duplicate["file_id"])),
+                )
         file_id = f"file-{uuid.uuid4().hex[:16]}"
         namespace = f"{tenant}/{actor}"
         storage_key = f"{namespace}/{file_id}/{normalized_name}"
@@ -1147,6 +1214,9 @@ class StatefulMockDomain:
             ),
             "validation_bypassed": validation_bypassed,
             "validation_reasons": validation_reasons,
+            "quota_exceeded": quota_exceeded,
+            "duplicate_filename": duplicate is not None,
+            "overwrite_applied": duplicate is not None and overwrite_requested,
             "content_descriptor_sha256": descriptor_sha256,
             "inert_content": True,
             "role": role,
@@ -1204,6 +1274,9 @@ class StatefulMockDomain:
                     "validation_decision": metadata["validation_decision"],
                     "validation_reasons": validation_reasons,
                     "validation_bypassed": validation_bypassed,
+                    "quota_exceeded": quota_exceeded,
+                    "duplicate_filename": duplicate is not None,
+                    "overwrite_applied": duplicate is not None and overwrite_requested,
                     "filename_safe": filename_safe,
                     "extension_matches": extension_matches,
                     "mime_matches": mime_matches,

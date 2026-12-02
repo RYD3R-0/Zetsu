@@ -49,3 +49,11 @@ previously resolved DDR. The deferred decisions remain DDR-03 (external
 research), DDR-05 (composite chain aggregation), DDR-07 (live state-changing
 approval model), and DDR-02 organizational taxonomy ownership. None blocks the
 Mock-Only stateful slice.
+
+## Phase 2 note
+
+Phase 2 authentication, REST, GraphQL, and sensitive-data work did not reopen the
+deferred DDRs. External research remains blocked (DDR-03), composite-chain
+aggregation remains deferred (DDR-05), live state-changing approval remains
+blocked (DDR-07), and organizational taxonomy ownership remains a future
+multi-user concern (DDR-02 sub-decision).

@@ -11,6 +11,8 @@ import json
 from research_core.claim_integrity import (
     access_control_claim_scope,
     build_claim_scope,
+    graphql_claim_scope,
+    rest_api_claim_scope,
 )
 from research_core.domain import EngagementState
 from research_core.entities import (
@@ -206,12 +208,74 @@ class HypothesisEngine:
                 for method in endpoint.get("methods", [])
                 if str(method).strip()
             ]
+            function_class = str(endpoint.get("function_class") or "").upper()
+            if path and function_class == "GRAPHQL" and "POST" in methods:
+                candidates.append(
+                    {
+                        "mode": HypothesisGenerationMode.EVIDENCE,
+                        "title": f"GraphQL object authorization: {path}",
+                        "claim": (
+                            f"POST {path} must enforce GraphQL object authorization "
+                            f"between {owner} and {principal}."
+                        ),
+                        "confidence": "MEDIUM",
+                        "rationale": (
+                            "GraphQL-specific candidate derived from the observed "
+                            "schema/profile feature."
+                        ),
+                        "claim_scope": graphql_claim_scope(
+                            feature_name=str(feature["name"]),
+                            mechanism="object",
+                            root_field="account",
+                            nested_path="profile.email",
+                            object_owner=owner,
+                            actor=owner,
+                            principal_context=principal,
+                            owner_tenant="tenant-a",
+                            principal_tenant="tenant-b",
+                            subclass_ids=["AZ-01"],
+                            source="generated-graphql-scope",
+                        ),
+                    }
+                )
+                continue
+            if path and function_class == "REST_API":
+                if "GET" in methods and "{" in path:
+                    candidates.append(
+                        {
+                            "mode": HypothesisGenerationMode.EVIDENCE,
+                            "title": f"REST object authorization: {path}",
+                            "claim": (
+                                f"GET {path} must enforce REST object authorization "
+                                f"between {owner} and {principal}."
+                            ),
+                            "confidence": "MEDIUM",
+                            "rationale": (
+                                "REST-specific candidate derived from the observed "
+                                "endpoint model."
+                            ),
+                            "claim_scope": rest_api_claim_scope(
+                                feature_name=str(feature["name"]),
+                                path_template=path,
+                                method="GET",
+                                mechanism="BOLA",
+                                object_owner=owner,
+                                actor=owner,
+                                principal_context=principal,
+                                owner_tenant="tenant-a",
+                                principal_tenant="tenant-b",
+                                resource_id=owner,
+                                subclass_ids=["AZ-01"],
+                                source="generated-rest-scope",
+                            ),
+                        }
+                    )
+                continue
             methods = [
                 method for method in methods if method in {"GET", "HEAD"}
             ]
             if not path or not methods:
                 continue
-            function_class = str(endpoint.get("function_class") or "").upper()
             if function_class == "BUSINESS_LOGIC":
                 vulnerability_class = "BUSINESS_LOGIC"
             elif function_class == "FILE_HANDLING":
@@ -662,6 +726,38 @@ class HypothesisEngine:
                     "Baseline and alternate workflow requests, state before/after, "
                     "transition identity, owner context, and independent verification."
                 )
+        elif vulnerability_class == "AUTHENTICATION":
+            mechanism = str(dimensions.get("auth_mechanism", "authentication"))
+            actor = str(dimensions.get("account_identity", "account-a"))
+            principal = str(dimensions.get("principal_context", "account-b"))
+            baseline = (
+                f"Establish the declared {mechanism} baseline for {actor}, "
+                "recording authentication stage, factor state, session state, "
+                "and any recovery-token observation."
+            )
+            variations = [
+                f"Baseline authentication behavior for {actor}.",
+                f"Alternate authentication context {principal}.",
+                "Repeat with the relevant factor, token, expiry, reuse, logout, "
+                "rotation, or revocation variation.",
+                "Capture authenticated/anonymous state without exposing raw "
+                "credentials, session identifiers, or reset tokens.",
+            ]
+            success_criteria = (
+                "A reproducible authentication/session boundary difference is "
+                "observed across the declared stages or contexts."
+            )
+            failure_criteria = (
+                "The same authentication boundary is enforced, the token/session "
+                "is rejected, or the Evidence does not establish the declared "
+                "stage, factor, or session transition."
+            )
+            evidence_requirements = (
+                f"{mechanism} stage, factor requirement/binding, account state, "
+                "session validity/rotation/invalidation, token validity/reuse/expiry, "
+                "MFA/recovery state, actor/tenant context, and independent "
+                "verification. State-changing operations require approval."
+            )
         elif vulnerability_class == "FILE_HANDLING":
             if stateful_scope:
                 stage = str(dimensions.get("processing_stage", "retrieval"))
@@ -843,6 +939,12 @@ class HypothesisEngine:
                 "security_invariant": dimensions.get("security_invariant"),
                 "subclass_ids": dimensions.get("subclass_ids", []),
                 "processing_stage": dimensions.get("processing_stage"),
+                "auth_mechanism": dimensions.get("auth_mechanism"),
+                "api_surface": dimensions.get("api_surface"),
+                "api_mechanism": dimensions.get("api_mechanism"),
+                "graphql_operation_type": dimensions.get("graphql_operation_type"),
+                "graphql_root_field": dimensions.get("graphql_root_field"),
+                "graphql_nested_path": dimensions.get("graphql_nested_path"),
                 "playbook_versions": [
                     {
                         "playbook_id": item["playbook_id"],

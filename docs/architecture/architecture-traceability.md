@@ -150,3 +150,16 @@ controls are not an OS boundary.
 | DA01–DA06, UI01–UI06 | Dashboard/UI state exposure and isolation | v0.8 DA/UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Workflow/file/processing state exposed without raw content; local static UI only |
 | RR01–RR06 | Recovery/idempotency/invariants | v0.8 RR | `execution.py`, `stateful_mock.py` | PARTIALLY_IMPLEMENTED | Deterministic stale-version/idempotency/failure-retry tests; no real concurrency or live race coverage |
 | AM01–AM05 | Application/feature model integration | v0.8 AM | `mock_targets.py`, `recon.py`, `hunting.py` | PARTIALLY_IMPLEMENTED | Stateful fixtures integrate with existing checkout/file features; no live discovery |
+
+## Phase 2 authentication, REST, GraphQL, and sensitive-data traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA17, RW31, EE09 | Authentication and session investigation without bypass | v0.7 RA17/RW31; v0.8 EE09 | `auth_mock.py`, `rest_graphql_mock.py` | PARTIALLY_IMPLEMENTED | Login, reset, MFA, session lifecycle tested; no live IdP or real credential handling |
+| EA07, RA31 | Context-aware sensitive-data exposure/flow analysis | v0.7 §32/RA31 | `sensitive_data.py`, `sensitive_data_observations` | PARTIALLY_IMPLEMENTED | Hash-only observations and object-owner exposure tested; no external destination or live replay |
+| AZ-01/AZ-02 | REST object/function authorization | v0.7 HE/SHE; v0.8 GI | `rest_graphql_mock.py`, `claim_integrity.py` | PARTIALLY_IMPLEMENTED | BOLA/BFLA claims and exact coverage tested; deterministic fixture only |
+| AZ-01/AZ-02/AZ-05 | GraphQL resolver authorization | v0.7 RA17; v0.8 GI | `rest_graphql_mock.py`, `claim_integrity.py` | PARTIALLY_IMPLEMENTED | Object/function/property claims and depth limits tested; no real GraphQL parser |
+| AUTH-01/AUTH-03/AUTH-04/AUTH-05 | Authentication subclass coverage | v0.7 HE/SHE; v0.8 GI | `auth_mock.py`, `claim_integrity.py`, `coverage.py` | PARTIALLY_IMPLEMENTED | Enumeration, reset reuse, MFA bypass, and session invalidation claims update exact subclasses |
+| EE01–EE15 | Policy, approval, broker, and Evidence authority | v0.7 EE; v0.8 EE09 | `policy.py`, `execution.py`, `broker_*` | PARTIALLY_IMPLEMENTED | GraphQL read-only protocol gated; state-changing auth/API operations remain approval-gated |
+| OR01–OR07 | Orchestrator generation/execution of new read-only claims | v0.7 OR; v0.8 OR | `orchestrator.py`, `hunting.py` | PARTIALLY_IMPLEMENTED | REST and GraphQL claims generated/executed; auth state-changing claims are not auto-executed |
+| UI01–UI06, DA06 | Researcher visibility and isolation | v0.8 UI/DA | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Auth/session/REST/GraphQL/sensitive-data views tested; local static interface only |

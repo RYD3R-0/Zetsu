@@ -216,6 +216,7 @@ class OperationIntent:
     agent_role: str | None = None
     idempotency_key: str | None = None
     request_headers: tuple[tuple[str, str], ...] = ()
+    protocol: str = ""
 
 
 @dataclass(frozen=True)

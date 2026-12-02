@@ -550,6 +550,107 @@
 - **Regression test:**
   `test_file_retrieval_tenant_and_download_token_boundaries`.
 
+## ZETSU-DEF-029 — Read-only GraphQL queries were blocked by the GET/HEAD policy slice
+
+- **Severity:** Medium
+- **Requirement area:** GraphQL security capability and read-only protocol
+  semantics.
+- **Affected component:** `src/research_core/policy.py`,
+  `src/research_core/domain.py`.
+- **Discovery:** Phase 2 GraphQL execution smoke test.
+- **Reproduction:** Execute a semantically read-only GraphQL query using HTTP
+  POST; the policy returned `BLOCKED_BY_POLICY` because only GET/HEAD read-only
+  operations were allowed.
+- **Expected:** A scoped, explicitly read-only GraphQL query at `/graphql` is
+  allowed without becoming an arbitrary POST read-only bypass.
+- **Actual:** No approved read-only GraphQL transport semantics existed.
+- **Fix:** Added `OperationIntent.protocol = "GRAPHQL_QUERY"` and a policy rule
+  restricted to POST, `READ_ONLY`, `/graphql`, and that protocol.
+- **Regression test:** `test_graphql_query_protocol_policy`.
+
+## ZETSU-DEF-030 — New REST/GraphQL/auth claim scopes omitted owner context
+
+- **Severity:** Medium
+- **Requirement area:** Claim-to-Evidence alignment and verification.
+- **Affected component:** `src/research_core/claim_integrity.py`.
+- **Discovery:** Phase 2 positive-claim verification tests returned `INADEQUATE`.
+- **Reproduction:** Create a valid REST BFLA or GraphQL property claim and compare
+  its Evidence; the map rejected baseline/alternate Evidence because the claim
+  carried `actor_context` but not the generic `owner_context` used by the
+  Evidence mapper.
+- **Expected:** Valid class-specific claims map their authenticated actor to the
+  owner context.
+- **Actual:** Baseline Evidence was treated as unmatched for the new builders.
+- **Fix:** Add `owner_context` to authentication, REST, and GraphQL claim
+  dimensions and required dimensions.
+- **Regression test:** `test_authentication_claim_and_coverage`,
+  `test_rest_bfla_and_secure_tenant_boundary`,
+  `test_graphql_object_property_and_depth`.
+
+## ZETSU-DEF-031 — Failed-login Evidence lacked tenant context
+
+- **Severity:** Medium
+- **Requirement area:** Authentication claim/Evidence alignment.
+- **Affected component:** `src/research_core/rest_graphql_mock.py`.
+- **Discovery:** Phase 2 login-enumeration claim test returned `INADEQUATE`.
+- **Reproduction:** Execute the login-enumeration baseline and alternate; failed
+  login bodies have no authenticated tenant, so the runtime omitted tenant
+  provenance and the Evidence mapper rejected both records.
+- **Expected:** The operation request preserves the synthetic account/session
+  tenant even when authentication fails.
+- **Actual:** Failed-login Evidence had an empty tenant.
+- **Fix:** Derive request tenant from the synthetic session when the response
+  body does not provide one.
+- **Regression test:** `test_login_enumeration_claim_and_coverage`.
+
+## ZETSU-DEF-032 — Contextual sensitive-data work replaced the legacy Lead analyzer
+
+- **Severity:** High
+- **Requirement area:** EA07 backward compatibility and redacted Lead creation.
+- **Affected component:** `src/research_core/sensitive_data.py`.
+- **Discovery:** Full-suite regression during Phase 2.
+- **Reproduction:** `test_sensitive_data_analyzer_creates_redacted_lead` called
+  `analyze()` and expected redacted Lead records; the new implementation returned
+  a summary dictionary instead.
+- **Expected:** Existing redacted Lead behavior remains while contextual
+  observations are added.
+- **Actual:** The legacy analyzer/Lead path was replaced.
+- **Fix:** Restore legacy `analyze()` Lead creation and add contextual
+  `analyze_context()` as the new observation API.
+- **Regression test:** `test_sensitive_data_analyzer_creates_redacted_lead`,
+  `test_sensitive_data_context_redaction_and_isolation`.
+
+## ZETSU-DEF-033 — GraphQL property fixture reported unauthorized role changes as authorized
+
+- **Severity:** Medium
+- **Requirement area:** Claim-aligned verification and mass-assignment semantics.
+- **Affected component:** `src/research_core/auth_mock.py`.
+- **Discovery:** Phase 2 GraphQL property claim returned `INADEQUATE`.
+- **Reproduction:** Send a vulnerable GraphQL `updateProfile` mutation with
+  property `role`; the fixture set `property_authorized=true` even though it also
+  recorded `mass_assignment_applied=true`.
+- **Expected:** An unauthorized property mutation is not described as authorized.
+- **Actual:** The authorization flag contradicted the mass-assignment flag.
+- **Fix:** Set `property_authorized` only for the safe property allowlist.
+- **Regression test:** `test_graphql_object_property_and_depth`.
+
+## ZETSU-DEF-034 — Broker intent reconstruction omitted GraphQL protocol semantics
+
+- **Severity:** Medium
+- **Requirement area:** Broker permit fingerprint/intent binding.
+- **Affected component:** `src/research_core/broker_client.py`,
+  `src/research_core/broker_process.py`.
+- **Discovery:** Phase 2 GraphQL broker execution smoke test.
+- **Reproduction:** Execute an approved read-only GraphQL query; policy allowed
+  it, but broker authorization failed closed because the broker reconstructed the
+  intent without the protocol field and produced a different fingerprint.
+- **Expected:** Broker reconstruction and fingerprint match the execution intent.
+- **Actual:** GraphQL protocol was absent from broker IPC intent reconstruction.
+- **Fix:** Include `protocol` in broker client requests and broker process intent
+  construction.
+- **Regression test:** `test_graphql_query_protocol_policy`,
+  `test_orchestrator_generates_and_executes_rest_graphql_claims`.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

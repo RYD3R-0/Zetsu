@@ -20,12 +20,13 @@ The accepted baseline was subsequently extended locally:
 - Retry classification no longer auto-retries ambiguous `RuntimeError`; policy
   failures are classified first.
 
-Current suite after expansion: **235 tests, all passing** (94 Full Mock
-Integration tests plus 11 Phase 0 governance, 5 Phase 0.1 knowledge-workflow, and
-14 Phase 1 stateful workflow/file tests covering taxonomy, Playbooks, coverage,
-research, stateful claims, file lifecycle, adversarial multiprocessing,
-recovery, dashboard, quality, Evidence-viewing, learning-recommendation, and
-vulnerability-class behavior).
+Current suite after expansion: **254 tests, all passing** (94 Full Mock
+Integration tests plus 11 Phase 0 governance, 5 Phase 0.1 knowledge-workflow,
+14 Phase 1 stateful workflow/file, and 19 Phase 2 authentication/REST/GraphQL/
+sensitive-data tests covering taxonomy, Playbooks, coverage, research, stateful
+claims, file lifecycle, auth/session boundaries, API authorization, GraphQL
+resolvers, adversarial multiprocessing, recovery, dashboard, quality,
+Evidence-viewing, learning-recommendation, and vulnerability-class behavior).
 
 Later expansion added: protected/redacted Evidence viewing and export; explainable
 Learning Advisor recommendations with target/global isolation; vulnerability-class
@@ -161,13 +162,15 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 8. Security, reliability, and adversarial test outcomes
 
-- 235 tests pass, including 94 integration/adversarial/multiprocess/recovery/
+- 254 tests pass, including 94 integration/adversarial/multiprocess/recovery/
   hardening tests plus stateful workflow/file approval, Evidence, claim, and
   coverage tests.
-- State-changing mock workflow/file operations require real approval; no
-  automatic self-approval path exists.
+- State-changing mock workflow/file/auth/API operations require real approval;
+  no automatic self-approval path exists.
 - File uploads are inert descriptors only; no content is parsed, executed,
   decompressed, or externally retrieved.
+- Authentication, REST, and GraphQL remain deterministic local fixtures; no live
+  identity provider, target API, GraphQL server, or external transport exists.
 - Direct runtime/sandbox bypass attempts rejected.
 - Broker forged/tampered/replayed/expired/wrong-intent permits rejected.
 - Broker outage and restart behavior tested.
@@ -192,7 +195,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 10. Test and coverage evidence
 
-- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **235 passed**.
+- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **254 passed**.
 - Compilation and `git diff --check` pass.
 - Static Mock-Only check: no `AF_INET`, HTTP client, DNS resolver, `httpx`,
   `aiohttp`, or `urllib.request`; only local `AF_UNIX` broker IPC.

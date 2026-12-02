@@ -314,6 +314,35 @@ def main(argv: list[str] | None = None) -> int:
     synthesis_list.add_argument("engagement_id")
     _add_data_dir(synthesis_list)
 
+    auth_parser = subparsers.add_parser(
+        "auth", help="inspect synthetic authentication and session state"
+    )
+    auth_commands = auth_parser.add_subparsers(dest="auth_action", required=True)
+    for action_name in ("accounts", "sessions", "attempts"):
+        auth_item = auth_commands.add_parser(action_name)
+        auth_item.add_argument("engagement_id")
+        _add_data_dir(auth_item)
+    api_parser = subparsers.add_parser(
+        "api", help="inspect REST authorization and GraphQL schema fixtures"
+    )
+    api_commands = api_parser.add_subparsers(dest="api_action", required=True)
+    api_rest = api_commands.add_parser("rest-matrix")
+    api_rest.add_argument("engagement_id")
+    _add_data_dir(api_rest)
+    api_graphql = api_commands.add_parser("graphql-schema")
+    api_graphql.add_argument("engagement_id")
+    _add_data_dir(api_graphql)
+    sensitive_parser = subparsers.add_parser(
+        "sensitive", help="analyze or list sensitive-data observations"
+    )
+    sensitive_commands = sensitive_parser.add_subparsers(
+        dest="sensitive_action", required=True
+    )
+    for action_name in ("analyze", "list"):
+        sensitive_item = sensitive_commands.add_parser(action_name)
+        sensitive_item.add_argument("engagement_id")
+        _add_data_dir(sensitive_item)
+
     stateful_parser = subparsers.add_parser(
         "stateful", help="inspect synthetic workflow and file lifecycle state"
     )
@@ -564,6 +593,12 @@ def main(argv: list[str] | None = None) -> int:
         return _run_evidence_command(store, args)
     if args.command == "methodology":
         return _run_methodology_command(store, args)
+    if args.command == "auth":
+        return _run_auth_command(store, args)
+    if args.command == "api":
+        return _run_api_command(store, args)
+    if args.command == "sensitive":
+        return _run_sensitive_command(store, args)
     if args.command == "stateful":
         return _run_stateful_command(store, args)
     if args.command == "taxonomy":
@@ -1130,6 +1165,37 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
             provenance="cli-taxonomy-classification",
         )
     )
+    return 0
+
+
+def _run_auth_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    auth = system["auth"]
+    auth.ensure_seeded(args.engagement_id)
+    if args.auth_action == "accounts":
+        _print_json(auth.list_accounts(args.engagement_id))
+    elif args.auth_action == "sessions":
+        _print_json(auth.list_sessions(args.engagement_id))
+    else:
+        _print_json(auth.list_attempts(args.engagement_id))
+    return 0
+
+
+def _run_api_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.api_action == "rest-matrix":
+        _print_json(system["rest_api"].authorization_matrix(args.engagement_id))
+    else:
+        _print_json(system["graphql"].schema_summary())
+    return 0
+
+
+def _run_sensitive_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.sensitive_action == "analyze":
+        _print_json(system["sensitive_data"].analyze_context(args.engagement_id))
+    else:
+        _print_json(system["sensitive_data"].list_observations(args.engagement_id))
     return 0
 
 

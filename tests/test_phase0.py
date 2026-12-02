@@ -117,14 +117,12 @@ class Phase0Tests(unittest.TestCase):
         family = self.coverage.family_summary("AZ")
         self.assertEqual(family["subclass_count"], 7)
         self.assertIn("AZ-01", [item["subclass_id"] for item in family["children"]])
-        self.assertNotIn(
-            "INTEGRATION_TESTED",
-            [
-                value
+        self.assertTrue(
+            all(
+                item["vector"].get("orchestrator_integrated") != "INTEGRATION_TESTED"
                 for item in family["children"]
                 if item["subclass_id"] != "AZ-01" and item["vector"]
-                for value in item["vector"].values()
-            ],
+            )
         )
         updated = self.coverage.update_capability(
             "AZ-01",

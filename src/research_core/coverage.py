@@ -96,6 +96,62 @@ _IMPLEMENTED = {
         "positive_verification_supported": "MOCK_TESTED",
         "negative_verification_supported": "MOCK_TESTED",
     },
+    "AUTH-01": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "AUTH-03": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "AUTH-04": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "AUTH-05": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "AZ-02": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "AZ-04": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "AZ-05": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
 }
 
 CLAIM_CLASS_TO_SUBCLASSES = {
@@ -103,6 +159,7 @@ CLAIM_CLASS_TO_SUBCLASSES = {
     "ACCESS_CONTROL": ("AZ-01",),
     "BUSINESS_LOGIC": ("BL-01",),
     "FILE_HANDLING": ("SRF-05",),
+    "AUTHENTICATION": ("AUTH-01",),
 }
 
 __all__ = [
@@ -351,6 +408,7 @@ class CoverageRegistry:
                 "ACCESS_CONTROL": "AZ",
                 "BUSINESS_LOGIC": "BL",
                 "FILE_HANDLING": "SRF",
+                "AUTHENTICATION": "AUTH",
             }.get(str(scope.get("vulnerability_class", "")))
             selected = []
             for raw_id in requested:

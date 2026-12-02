@@ -225,6 +225,20 @@ class PolicyEngine:
                 engagement.policy_version,
                 str(snapshot["snapshot_id"]),
             )
+        if (
+            method == "POST"
+            and intent.operation_class is OperationClass.READ_ONLY
+            and intent.protocol == "GRAPHQL_QUERY"
+            and target.path == "/graphql"
+        ):
+            return self._decision(
+                PolicyOutcome.ALLOW,
+                "Exact scope match and an explicitly read-only GraphQL query intent.",
+                scope_status,
+                eligibility,
+                engagement.policy_version,
+                str(snapshot["snapshot_id"]),
+            )
         if method not in {"GET", "HEAD"} or intent.operation_class is not OperationClass.READ_ONLY:
             return self._decision(
                 PolicyOutcome.DENY,

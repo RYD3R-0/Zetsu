@@ -49,6 +49,7 @@ class MockOrchestrator:
         methodology_agent: object | None = None,
         playbooks: object | None = None,
         coverage_evidence: object | None = None,
+        sensitive_data: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -64,6 +65,7 @@ class MockOrchestrator:
         self.methodology_agent = methodology_agent
         self.playbooks = playbooks
         self.coverage_evidence = coverage_evidence
+        self.sensitive_data = sensitive_data
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -184,6 +186,12 @@ class MockOrchestrator:
                     score += 30
                 if str(scope.get("vulnerability_class")) in supported_classes:
                     score += 10
+                if str(
+                    (scope.get("dimensions") or {}).get("api_surface", "")
+                    if isinstance(scope.get("dimensions"), dict)
+                    else ""
+                ) in {"REST", "GRAPHQL"}:
+                    score += 20
                 if not attempts_by_hypothesis.get(str(candidate_id)):
                     score += 15
                 if str(candidate_id) not in plans:
@@ -726,6 +734,19 @@ class MockOrchestrator:
         )
         final_task = self.store.get_agent_task(str(finalize_task["task_id"]))
         final_output = outputs.get(str(finalize_task["task_id"]), {})
+        if self.sensitive_data is not None:
+            analysis = self.sensitive_data.analyze_context(engagement_id)
+            self.store.publish_event(
+                engagement_id,
+                event_type="SENSITIVE_DATA_ANALYZED",
+                aggregate_type="engagement",
+                aggregate_id=engagement_id,
+                payload={
+                    "observations": analysis["observations"],
+                    "evidence_scanned": analysis["evidence_scanned"],
+                    "categories": analysis["categories"],
+                },
+            )
         hypotheses += int(final_output.get("composite_hypotheses", 0))
         awaiting = bool(final_task and final_task["state"] == "COMPLETED")
         self.store.publish_event(
@@ -803,8 +824,17 @@ class MockOrchestrator:
             "ACCESS_CONTROL": "access_control",
             "BUSINESS_LOGIC": "business_logic",
             "FILE_HANDLING": "file_handling",
+            "AUTHENTICATION": "authentication",
         }
-        runtime_key = runtime_keys.get(vulnerability_class)
+        api_surface = str(
+            scope_dimensions.get("api_surface", "")
+            if isinstance(scope_dimensions, dict)
+            else ""
+        )
+        runtime_key = {
+            "REST": "rest_api",
+            "GRAPHQL": "graphql",
+        }.get(api_surface, runtime_keys.get(vulnerability_class))
         if runtime_key is None:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
@@ -826,7 +856,39 @@ class MockOrchestrator:
         path = str(endpoint.get("path_template", ""))
         import re as _re
 
-        path = _re.sub(r"\{[^}]+\}", "1", path)
+        resource_ids = (
+            coverage.get("resource_ids", [])
+            if isinstance(coverage, dict)
+            else []
+        )
+        replacement = (
+            str(resource_ids[0])
+            if isinstance(resource_ids, list) and len(resource_ids) == 1
+            else "1"
+        )
+        path = _re.sub(r"\{[^}]+\}", replacement, path)
+        extra_headers: list[tuple[str, str]] = []
+        protocol = ""
+        if str(scope_dimensions.get("api_surface", "")) == "GRAPHQL":
+            protocol = "GRAPHQL_QUERY"
+            extra_headers = [
+                (
+                    "X-Mock-GraphQL-Operation",
+                    str(scope_dimensions.get("graphql_operation_type", "query")),
+                ),
+                (
+                    "X-Mock-GraphQL-Field",
+                    str(scope_dimensions.get("graphql_root_field", "viewer")),
+                ),
+                (
+                    "X-Mock-GraphQL-Id",
+                    str(scope_dimensions.get("object_owner", "account-a")),
+                ),
+                (
+                    "X-Mock-GraphQL-Nested",
+                    str(scope_dimensions.get("graphql_nested_path", "")),
+                ),
+            ]
         asset = self.store.get_asset(str(application["asset_id"]))
         if asset is None:
             self.hypothesis_engine.record_attempt_result(
@@ -847,6 +909,8 @@ class MockOrchestrator:
                 account_context="account-a",
                 variation="baseline",
                 session_id=baseline_session_id,
+                request_headers=tuple(extra_headers),
+                protocol=protocol,
             ),
             runtime_key=runtime_key,
         )
@@ -860,6 +924,8 @@ class MockOrchestrator:
                 account_context="account-b",
                 variation="alternate-account",
                 session_id=alternate_session_id,
+                request_headers=tuple(extra_headers),
+                protocol=protocol,
             ),
             runtime_key=runtime_key,
         )

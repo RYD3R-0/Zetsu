@@ -112,6 +112,65 @@ def _default_targets() -> list[MockTarget]:
                         ),
                     ),
                     MockFeature(
+                        name="Authentication and sessions",
+                        description="Users authenticate, recover accounts, and manage sessions.",
+                        security_assumptions=(
+                            "Authentication errors do not disclose account existence.",
+                            "MFA is required before the session becomes fully authenticated.",
+                            "Password-reset tokens are bound, expiring, and single-use.",
+                            "Logout and password reset invalidate active sessions.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/auth/login",
+                                methods=("POST",),
+                                function_class="AUTHENTICATION",
+                                security_notes="Login, enumeration, and MFA boundary candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/auth/reset",
+                                methods=("POST",),
+                                function_class="AUTHENTICATION",
+                                security_notes="Reset token binding and reuse candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/auth/session",
+                                methods=("GET",),
+                                function_class="AUTHENTICATION",
+                                security_notes="Session validity and invalidation candidate.",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="REST tenant administration",
+                        description="Tenant users and administrators access REST account and organization resources.",
+                        security_assumptions=(
+                            "REST object access is bound to the authenticated owner and tenant.",
+                            "Administrative functions require the administrator role.",
+                            "Equivalent REST and GraphQL operations enforce the same authorization.",
+                        ),
+                        endpoints=(
+                            MockEndpoint(
+                                path_template="/api/rest/accounts/{account_id}",
+                                methods=("GET",),
+                                function_class="REST_API",
+                                security_notes="REST object-level authorization candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/api/rest/admin/users",
+                                methods=("GET",),
+                                function_class="REST_API",
+                                security_notes="REST function-level authorization candidate.",
+                            ),
+                            MockEndpoint(
+                                path_template="/api/rest/orgs/{org_id}/members",
+                                methods=("GET",),
+                                function_class="REST_API",
+                                security_notes="REST tenant and role boundary candidate.",
+                            ),
+                        ),
+                    ),
+                    MockFeature(
                         name="Organization administration",
                         description="Organization administrators manage members and roles.",
                         security_assumptions=(

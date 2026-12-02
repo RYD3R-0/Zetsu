@@ -802,6 +802,76 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("coverage_vectors", [])[:60]
         )
+        auth_account_rows = "".join(
+            "<tr><td>{label}</td><td>{role}</td><td>{tenant}</td><td>{email}</td>"
+            "<td>{state}</td><td>{mfa}</td><td>{failed}</td></tr>".format(
+                label=html.escape(str(item["label"])),
+                role=html.escape(str(item["role"])),
+                tenant=html.escape(str(item["tenant"])),
+                email=html.escape(str(item["email"])),
+                state=html.escape(str(item["state"])),
+                mfa=html.escape("yes" if item["mfa_enabled"] else "no"),
+                failed=html.escape(str(item["failed_attempts"])),
+            )
+            for item in summary.get("auth_accounts", [])
+        )
+        auth_session_rows = "".join(
+            "<tr><td>{ref}</td><td>{account}</td><td>{level}</td><td>{role}</td>"
+            "<td>{tenant}</td><td>{state}</td><td>{expires}</td></tr>".format(
+                ref=html.escape(str(item["session_ref"])),
+                account=html.escape(str(item["account_label"])),
+                level=html.escape(str(item["auth_level"])),
+                role=html.escape(str(item["role"])),
+                tenant=html.escape(str(item["tenant"])),
+                state=html.escape(str(item["state"])),
+                expires=html.escape(str(item["expires_at"])),
+            )
+            for item in summary.get("auth_sessions", [])
+        )
+        auth_attempt_rows = "".join(
+            "<tr><td>{account}</td><td>{stage}</td><td>{outcome}</td>"
+            "<td>{reason}</td></tr>".format(
+                account=html.escape(str(item["account_label"])),
+                stage=html.escape(str(item["stage"])),
+                outcome=html.escape(str(item["outcome"])),
+                reason=html.escape(str(item["reason"])),
+            )
+            for item in summary.get("auth_attempts", [])
+        )
+        rest_matrix_rows = "".join(
+            "<tr><td>{principal}</td><td>{role}</td><td>{tenant}</td>"
+            "<td>{operation}</td><td>{owner}</td><td>{expected}</td></tr>".format(
+                principal=html.escape(str(item["principal"])),
+                role=html.escape(str(item["role"])),
+                tenant=html.escape(str(item["tenant"])),
+                operation=html.escape(str(item["operation"])),
+                owner=html.escape(str(item["object_owner"])),
+                expected=html.escape(str(item["expected_access"])),
+            )
+            for item in summary.get("rest_authorization_matrix", [])
+        )
+        graphql_schema = summary.get("graphql_schema", {})
+        graphql_query_text = ", ".join(graphql_schema.get("query", []))
+        graphql_mutation_text = ", ".join(graphql_schema.get("mutation", []))
+        sensitive_rows = "".join(
+            "<tr><td>{category}</td><td>{status}</td><td>{confidence}</td>"
+            "<td>{location}</td><td>{source}</td><td>{destination}</td>"
+            "<td>{impact}</td><td>{hash}</td></tr>".format(
+                category=html.escape(str(item["category"])),
+                status=html.escape(str(item["exposure_status"])),
+                confidence=html.escape(str(item["confidence"])),
+                location=html.escape(str(item["location"])),
+                source=html.escape(
+                    json.dumps(item["source_context"], default=str)
+                ),
+                destination=html.escape(
+                    json.dumps(item["destination_context"], default=str)
+                ),
+                impact=html.escape(str(item["potential_impact"])),
+                hash=html.escape(str(item["value_sha256"])[:16]),
+            )
+            for item in summary.get("sensitive_data_observations", [])
+        )
         workflow_rows = "".join(
             "<tr><td>{id}</td><td>{type}</td><td>{state}</td><td>{owner}</td>"
             "<td>{tenant}</td><td>v{version}</td><td><details><summary>State</summary>"
@@ -1041,6 +1111,22 @@ No live target is contacted. Raw Evidence is not displayed.
 <table><tr><th>Subclass</th><th>Capability</th><th>Result</th><th>Evidence</th>
 <th>Verification</th><th>Evidence hash</th></tr>{coverage_evidence_rows}</table>
 <h2>Playbooks</h2><table><tr><th>ID</th><th>Title</th><th>Status</th><th>Version</th><th>Integrity</th><th>Review actions</th></tr>{playbook_rows}</table>
+<h2>Authentication and sessions</h2>
+<table><tr><th>Account</th><th>Role</th><th>Tenant</th><th>Email</th>
+<th>State</th><th>MFA</th><th>Failed attempts</th></tr>{auth_account_rows}</table>
+<table><tr><th>Session ref</th><th>Account</th><th>Level</th><th>Role</th>
+<th>Tenant</th><th>State</th><th>Expires</th></tr>{auth_session_rows}</table>
+<table><tr><th>Account</th><th>Stage</th><th>Outcome</th><th>Reason</th></tr>
+{auth_attempt_rows}</table>
+<h2>REST authorization matrix</h2>
+<table><tr><th>Principal</th><th>Role</th><th>Tenant</th><th>Operation</th>
+<th>Object/owner</th><th>Expected access</th></tr>{rest_matrix_rows}</table>
+<h2>GraphQL schema</h2>
+<p>Queries: {graphql_query_text}</p><p>Mutations: {graphql_mutation_text}</p>
+<h2>Sensitive data observations</h2>
+<table><tr><th>Category</th><th>Status</th><th>Confidence</th><th>Location</th>
+<th>Source context</th><th>Destination context</th><th>Impact</th>
+<th>Value hash</th></tr>{sensitive_rows}</table>
 <h2>Stateful workflow fixtures</h2>
 <table><tr><th>Resource</th><th>Type</th><th>State</th><th>Owner</th>
 <th>Tenant</th><th>Version</th><th>State data</th></tr>{workflow_rows}</table>

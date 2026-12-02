@@ -120,10 +120,14 @@ class MockBusinessLogicRuntime(MockRuntime):
         *,
         secure: bool = False,
         state: StatefulMockDomain | None = None,
+        enforce_idempotency: bool = True,
+        enforce_expected_version: bool = True,
     ):
         super().__init__()
         self.secure = secure
         self.state = state
+        self.enforce_idempotency = enforce_idempotency
+        self.enforce_expected_version = enforce_expected_version
         self.calls = 0
 
     @staticmethod
@@ -139,7 +143,14 @@ class MockBusinessLogicRuntime(MockRuntime):
         require_dispatch_grant()
         self.calls += 1
         if self.state is not None and self._stateful_requested(intent):
-            result = dict(self.state.apply_workflow(intent, secure=self.secure))
+            result = dict(
+                self.state.apply_workflow(
+                    intent,
+                    secure=self.secure,
+                    enforce_idempotency=self.enforce_idempotency,
+                    enforce_expected_version=self.enforce_expected_version,
+                )
+            )
             status = int(result.pop("status", 200))
             return RuntimeExchange(
                 request={
@@ -633,7 +644,7 @@ class ExecutionEngine:
                     MockToolRuntime,
                     MockScriptRuntime,
                 ),
-            )
+            ) or type(runtime).__name__.startswith("Mock")
             evidence_type = "MOCK_HTTP_EXCHANGE" if is_mock_runtime else "RUNTIME_EXCHANGE"
             message = (
                 "Mock operation completed; no external request was sent."
@@ -653,7 +664,7 @@ class ExecutionEngine:
             is_mock_runtime = isinstance(
                 self.runtime,
                 (MockRuntime, MockBrowserRuntime, MockToolRuntime, MockScriptRuntime),
-            )
+            ) or type(runtime).__name__.startswith("Mock")
             evidence_type = "MOCK_EXECUTION_ERROR" if is_mock_runtime else "RUNTIME_EXECUTION_ERROR"
             runtime_status = ExecutionStatus.EXECUTION_ERROR
             message = "Runtime failed; error evidence was retained."
@@ -800,4 +811,5 @@ def _intent_record(intent: OperationIntent) -> dict[str, object]:
         "agent_role": intent.agent_role,
         "idempotency_key": intent.idempotency_key,
         "request_headers": [list(item) for item in intent.request_headers],
+        "protocol": intent.protocol,
     }

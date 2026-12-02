@@ -8,6 +8,7 @@ from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
 from research_core.adaptive import AdaptiveInvestigationService
 from research_core.approval_center import ApprovalCenter
+from research_core.auth_mock import SyntheticAuthDomain
 from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
 from research_core.coverage import CoverageRegistry
@@ -49,6 +50,12 @@ from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
 from research_core.report_library import ReportIntelligence
 from research_core.researcher_session import ResearcherSessionService
 from research_core.reporting import ReportWriter
+from research_core.rest_graphql_mock import (
+    MockAuthenticationRuntime,
+    MockGraphQLRuntime,
+    MockRestApiRuntime,
+)
+from research_core.sensitive_data import SensitiveDataAnalyzer
 from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
@@ -93,6 +100,11 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     identity_authority = LocalIdentityAuthority(Path(data_dir) / "keys")
     approval_identity = ApprovalIdentityService(store, identity_authority)
     stateful = StatefulMockDomain(store)
+    auth = SyntheticAuthDomain(store)
+    authentication = MockAuthenticationRuntime(auth, secure=False)
+    rest_api = MockRestApiRuntime(auth, stateful, secure=False)
+    graphql = MockGraphQLRuntime(auth, stateful, secure=False)
+    sensitive_data = SensitiveDataAnalyzer(store, evidence_store)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -102,6 +114,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
             "access_control": MockAccessControlRuntime(),
             "business_logic": MockBusinessLogicRuntime(state=stateful, secure=False),
             "file_handling": MockFileHandlingRuntime(state=stateful, secure=False),
+            "authentication": authentication,
+            "rest_api": rest_api,
+            "graphql": graphql,
         },
     )
     hunting = HuntingEngine(store, evidence_store)
@@ -138,6 +153,10 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         playbooks=playbooks,
         research_workflow=research_workflow,
         stateful=stateful,
+        auth=auth,
+        rest_api=rest_api,
+        graphql=graphql,
+        sensitive_data=sensitive_data,
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
@@ -160,6 +179,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         methodology_agent=methodology_agent,
         playbooks=playbooks,
         coverage_evidence=coverage_evidence,
+        sensitive_data=sensitive_data,
     )
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
@@ -281,6 +301,11 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "coverage": coverage,
         "coverage_evidence": coverage_evidence,
         "stateful": stateful,
+        "auth": auth,
+        "authentication": authentication,
+        "rest_api": rest_api,
+        "graphql": graphql,
+        "sensitive_data": sensitive_data,
         "playbooks": playbooks,
         "research_workflow": research_workflow,
         "report_library": report_library,

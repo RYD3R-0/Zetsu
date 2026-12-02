@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 235 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 254 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -525,11 +525,38 @@ stage; this is the remaining control-plane granularity limitation.
   distinctions, and never converts Mock testing into live readiness.
 - DEF-026 through DEF-028 were fixed with focused regressions.
 
+## WP-15 — Phase 2 authentication, REST, GraphQL, and sensitive data
+
+- Added an Engagement-scoped synthetic authentication/session domain with
+  hashed credentials/MFA codes, reset tokens, session tokens, session rotation,
+  expiry, logout, revocation, and concurrent sessions. Raw secret values are not
+  persisted or exposed in ordinary views.
+- Added REST and GraphQL runtimes sharing identity, role, tenant, ownership,
+  file, and workflow services. REST BOLA/BFLA and GraphQL object/function/
+  property, depth/complexity, batching, and introspection behavior are local and
+  deterministic.
+- GraphQL read-only POST queries require the explicit `GRAPHQL_QUERY` protocol
+  and `/graphql` path in policy and broker intent reconstruction; arbitrary POST
+  read-only operations remain denied.
+- Added class-specific authentication, REST, and GraphQL Claim Scopes, Test
+  Plans, Evidence mapping, deterministic verification, and exact subclass
+  coverage.
+- The Orchestrator generates and executes read-only REST/GraphQL claims; auth and
+  other state-changing operations remain approval-gated with no self-approval.
+- Extended sensitive-data analysis with context-aware observations:
+  category/hash only, source/destination Evidence, object-owner exposure, and
+  conservative OBSERVED_VALUE/OBSERVED_FLOW/OBSERVED_EXPOSURE statuses. Legacy
+  redacted Lead creation remains compatible.
+- Upload quota, duplicate filename, and overwrite behavior were added without
+  executing or parsing content.
+- DEF-029 through DEF-034 were fixed with focused regressions.
+
 ## Test evidence
 
-- Full suite: **235 tests, all passing** (94 Full Mock Integration tests, 11
-  Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, and 14 Phase 1
-  stateful workflow/file tests, including spawned-process lease, task-claim, and
+- Full suite: **254 tests, all passing** (94 Full Mock Integration tests, 11
+  Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, 14 Phase 1
+  stateful workflow/file tests, and 19 Phase 2 authentication/REST/GraphQL/
+  sensitive-data tests, including spawned-process lease, task-claim, and
   checkpoint-restore coverage).
 - New hardening tests in `tests/test_full_mock_integration.py`:
   - `test_local_broker_process_signed_permits_and_ipc_hardening`

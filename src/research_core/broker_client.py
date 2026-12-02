@@ -120,6 +120,7 @@ class BrokerClient:
                 "agent_role": intent.agent_role,
                 "idempotency_key": intent.idempotency_key,
                 "request_headers": [list(pair) for pair in intent.request_headers],
+                "protocol": intent.protocol,
             },
         }
         try:

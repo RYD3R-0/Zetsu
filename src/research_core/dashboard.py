@@ -23,6 +23,10 @@ class DashboardService:
         playbooks: object | None = None,
         research_workflow: object | None = None,
         stateful: object | None = None,
+        auth: object | None = None,
+        rest_api: object | None = None,
+        graphql: object | None = None,
+        sensitive_data: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -32,6 +36,10 @@ class DashboardService:
         self.playbooks = playbooks
         self.research_workflow = research_workflow
         self.stateful = stateful
+        self.auth = auth
+        self.rest_api = rest_api
+        self.graphql = graphql
+        self.sensitive_data = sensitive_data
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -79,6 +87,8 @@ class DashboardService:
         ]
         if self.stateful is not None:
             self.stateful.ensure_seeded(engagement_id)
+        if self.auth is not None:
+            self.auth.ensure_seeded(engagement_id)
         return {
             "engagement": {
                 "engagement_id": engagement.engagement_id,
@@ -488,6 +498,36 @@ class DashboardService:
             "processing_jobs": (
                 self.stateful.list_processing_jobs(engagement_id)
                 if self.stateful is not None
+                else []
+            ),
+            "auth_accounts": (
+                self.auth.list_accounts(engagement_id)
+                if self.auth is not None
+                else []
+            ),
+            "auth_sessions": (
+                self.auth.list_sessions(engagement_id)
+                if self.auth is not None
+                else []
+            ),
+            "auth_attempts": (
+                self.auth.list_attempts(engagement_id)[-20:]
+                if self.auth is not None
+                else []
+            ),
+            "rest_authorization_matrix": (
+                self.rest_api.authorization_matrix(engagement_id)
+                if self.rest_api is not None
+                else []
+            ),
+            "graphql_schema": (
+                self.graphql.schema_summary()
+                if self.graphql is not None
+                else {}
+            ),
+            "sensitive_data_observations": (
+                self.sensitive_data.list_observations(engagement_id)
+                if self.sensitive_data is not None
                 else []
             ),
             "learning_feedback": [

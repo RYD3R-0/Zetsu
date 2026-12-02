@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **235 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **254 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -164,6 +164,8 @@ Test modules:
   evidence-backed coverage, claim-scope conflict, and proposal-budget tests.
 - `tests/test_stateful_phase1.py`: 14 Phase 1 stateful workflow, file lifecycle,
   approval, Evidence, claim-verification, and subclass-coverage tests.
+- `tests/test_phase2_web_security.py`: 19 Phase 2 authentication/session, REST,
+  GraphQL, sensitive-data, and cross-domain integration tests.
 - `tests/test_foundation.py`: policy, lifecycle, Evidence, capability,
   migration, and CLI security behavior.
 - `tests/test_mock_pipeline.py`: onboarding, Recon, hypotheses, full pipeline,
@@ -328,6 +330,21 @@ Test modules:
   classes remain unclaimed.
 - Dashboard, browser control center, and CLI expose workflow/file/processing
   state without exposing raw file content.
+- Phase 2 adds synthetic authentication and session state with hashed
+  credentials/MFA codes, reset tokens, session rotation/expiry/logout/revocation,
+  and MFA partial-authentication behavior.
+- REST and GraphQL are implemented as attack surfaces with shared synthetic
+  identity, role, tenant, object, file, and workflow authorization. Exact
+  subclass claims cover authentication, REST BOLA/BFLA, GraphQL object/property,
+  BL-03/BL-05, and SRF-04 behavior.
+- Read-only GraphQL POST queries use explicit `GRAPHQL_QUERY` protocol semantics
+  in policy and broker intent reconstruction; arbitrary POST read-only remains
+  denied.
+- Sensitive-data analysis adds context-aware observations while preserving the
+  existing redacted Lead path. Observations never copy raw values into ordinary
+  views.
+- The Orchestrator generates/executes read-only REST and GraphQL claims;
+  authentication and state-changing API operations remain approval-gated.
 
 ## Partially implemented
 

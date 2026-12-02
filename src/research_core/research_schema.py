@@ -1059,4 +1059,88 @@ CREATE TABLE IF NOT EXISTS synthetic_download_tokens (
     created_at TEXT NOT NULL,
     UNIQUE(engagement_id, token_hash)
 );
+
+CREATE TABLE IF NOT EXISTS synthetic_auth_accounts (
+    engagement_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    role TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    email TEXT NOT NULL,
+    state TEXT NOT NULL,
+    credential_hash TEXT NOT NULL,
+    mfa_enabled INTEGER NOT NULL DEFAULT 0,
+    mfa_code_hash TEXT NOT NULL DEFAULT '',
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (engagement_id, account_id),
+    UNIQUE(engagement_id, label)
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_auth_attempts (
+    attempt_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    account_label TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_auth_sessions (
+    session_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    account_label TEXT NOT NULL,
+    auth_level TEXT NOT NULL,
+    role TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    state TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    rotated_from TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_activity_at TEXT NOT NULL,
+    revoked_at TEXT,
+    UNIQUE(engagement_id, token_hash)
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_auth_session_events (
+    event_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    event TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_reset_tokens (
+    token_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    single_use INTEGER NOT NULL DEFAULT 1,
+    used_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, token_hash)
+);
+
+CREATE TABLE IF NOT EXISTS sensitive_data_observations (
+    observation_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    evidence_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    value_sha256 TEXT NOT NULL,
+    location TEXT NOT NULL,
+    source_context TEXT NOT NULL,
+    destination_context TEXT NOT NULL,
+    exposure_status TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    potential_impact TEXT NOT NULL,
+    limitations TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """

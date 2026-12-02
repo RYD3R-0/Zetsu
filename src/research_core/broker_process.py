@@ -141,6 +141,7 @@ def _authorize(document, policy_for, private_key, public_key) -> dict[str, objec
             (str(pair[0]), str(pair[1]))
             for pair in intent_document.get("request_headers", [])
         ),
+        protocol=str(intent_document.get("protocol", "")),
     )
     decision = policy.evaluate(intent)
     approval_id = document.get("approval_id")

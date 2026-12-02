@@ -32,16 +32,17 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **235** |
-| Passed | **235** |
+| Total automated tests (after Fix & Harden Iteration 4) | **254** |
+| Passed | **254** |
 | Failed | **0** |
 | `tests/test_full_mock_integration.py` integration/adversarial tests | **94** |
 | Phase 0 governance tests (`tests/test_phase0.py`) | **11** |
 | Phase 0.1 knowledge-workflow tests (`tests/test_knowledge_workflow.py`) | **5** |
 | Phase 1 stateful workflow/file tests (`tests/test_stateful_phase1.py`) | **14** |
+| Phase 2 web-security tests (`tests/test_phase2_web_security.py`) | **19** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **28** |
+| Confirmed defects found | **34** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -121,7 +122,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All twenty-eight confirmed defects are recorded in
+All thirty-four confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -190,6 +191,11 @@ All twenty-eight confirmed defects are recorded in
     require approval; the synthetic domain models cart/order/inventory/coupon
     and inert file lifecycle state; claim scopes and coverage track exact
     subclasses. DEF-026 through DEF-028 were fixed with regressions.
+12. **Phase 2 web security:** synthetic authentication/session, REST, GraphQL,
+    and context-aware sensitive-data analysis were added; exact subclass claims
+    and coverage were exercised for authentication, REST authorization, GraphQL
+    object/property, file upload, and BL-03/BL-05. DEF-029 through DEF-034 were
+    fixed with regressions.
 
 ## 6. Integration and contract findings
 
@@ -289,6 +295,24 @@ Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
   sibling or unsupported subclasses;
 - dashboard/CLI state exposure without raw file content.
 
+## 9.7 Phase 2 authentication, REST, GraphQL, and sensitive-data validation
+
+`tests/test_phase2_web_security.py` validates:
+
+- login enumeration and MFA partial/complete authentication boundaries;
+- password-reset token binding, expiry, reuse, and password reset;
+- session rotation/fixation, logout invalidation, expiry, concurrent sessions;
+- Evidence-backed claims for AUTH-01, AUTH-03, AUTH-04, AUTH-05, AZ-02, AZ-05,
+  BL-03, and BL-05;
+- REST BOLA/BFLA and GraphQL object/property authorization;
+- read-only GraphQL POST policy and broker protocol semantics;
+- processing-job result authorization;
+- upload quota, duplicate filename, and overwrite behavior;
+- context-aware sensitive-data observations with object-owner exposure detection
+  and no raw value disclosure;
+- Orchestrator generation/execution of REST and GraphQL claims and
+  `SENSITIVE_DATA_ANALYZED` integration.
+
 ## 10. Remaining limitations and environment restrictions
 
 - Kernel network-namespace isolation (`unshare(CLONE_NEWNET)`) returns `EPERM`;
@@ -307,10 +331,10 @@ Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 235 automated tests pass, including 94 Full Mock Integration tests,
-11 Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, and 14 Phase 1
-stateful workflow/file tests. Twenty-eight confirmed local defects were found and
-fixed with regression coverage.
+scenarios. All 254 automated tests pass, including 94 Full Mock Integration tests,
+11 Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, 14 Phase 1
+stateful workflow/file tests, and 19 Phase 2 web-security tests. Thirty-four
+confirmed local defects were found and fixed with regression coverage.
 
 This is **not complete architecture validation**: environment-blocked live
 capabilities, external providers, kernel isolation, and several full-intent

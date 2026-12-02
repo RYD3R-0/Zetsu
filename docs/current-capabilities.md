@@ -436,6 +436,21 @@ A researcher can:
 - Stateful claims carry explicit subclass IDs and state/file invariants. Coverage
   distinguishes `BL-01`, `BL-03`, `BL-05`, `BL-06`, `SRF-04`, and `SRF-05`;
   unimplemented `SRF-06` and unsupported siblings are not credited.
+- Phase 2 adds synthetic authentication and session investigation: login,
+  enumeration behavior, account state, password reset/token binding/expiry/reuse,
+  MFA partial versus complete authentication, session rotation/fixation, logout,
+  expiry, revocation, and concurrent sessions. Credentials and tokens are hashed
+  and redacted from ordinary views.
+- Phase 2 adds REST and GraphQL as attack surfaces with shared identity, role,
+  tenant, ownership, file, and workflow services. Supported examples include REST
+  BOLA/BFLA and GraphQL object/function/property authorization, nested paths,
+  depth/complexity limits, batching observations, and introspection.
+- Phase 2 adds context-aware sensitive-data observations over captured Evidence:
+  category/hash, source/destination context, object-owner mismatch, and
+  conservative OBSERVED_VALUE / OBSERVED_FLOW / OBSERVED_EXPOSURE statuses.
+- REST/GraphQL read-only claims are generated and executed by the Orchestrator.
+  Authentication and other state-changing API operations require explicit
+  approval and are not auto-executed.
 
 ## 3. End-to-End Workflows
 

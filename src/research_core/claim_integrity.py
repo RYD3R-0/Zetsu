@@ -186,6 +186,7 @@ def business_logic_claim_scope(
     expected_secure_state: str | None = None,
     security_invariant: str = "",
     expected_unauthorized_capability: str = "",
+    mechanism: str = "workflow",
 ) -> dict[str, object]:
     if stateful:
         secure_state = expected_secure_state or initial_state
@@ -195,6 +196,7 @@ def business_logic_claim_scope(
             "endpoint": {"path_template": path_template, "methods": [method.upper()]},
             "operation": operation_class,
             "stateful": True,
+            "stateful_mechanism": mechanism,
             "simulated_state_change": operation_class == "STATE_CHANGING",
             "workflow_name": workflow_name,
             "transition_name": transition_name,
@@ -227,6 +229,7 @@ def business_logic_claim_scope(
             "endpoint",
             "operation",
             "stateful",
+            "stateful_mechanism",
             "workflow_name",
             "transition_name",
             "initial_state",
@@ -240,19 +243,81 @@ def business_logic_claim_scope(
             *(["owner_tenant"] if owner_tenant is not None else []),
             *(["principal_tenant"] if principal_tenant is not None else []),
         ]
-        return {
-            "schema_version": SCOPE_SCHEMA_VERSION,
-            "vulnerability_class": "BUSINESS_LOGIC",
-            "dimensions": dimensions,
-            "required_dimensions": required,
-            "coverage": {
-                "endpoints": [
-                    {"path_template": path_template, "methods": [method.upper()]}
-                ],
-                "resource_ids": [resource_id] if resource_id is not None else [],
-            },
-            "compound": False,
-            "conclusion_conditions": {
+        if mechanism == "replay":
+            conditions = {
+                "CONFIRMED": {
+                    "baseline": {
+                        "request.method": method.upper(),
+                        "request.variation": "baseline",
+                        "request.account_context": owner_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                    },
+                    "alternate": {
+                        "request.method": method.upper(),
+                        "request.variation": "alternate-account",
+                        "request.account_context": principal_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                        "response.body.replay_accepted": True,
+                    },
+                },
+                "DISPROVEN": {
+                    "baseline": {
+                        "request.method": method.upper(),
+                        "request.variation": "baseline",
+                        "request.account_context": owner_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                    },
+                    "alternate": {
+                        "request.method": method.upper(),
+                        "request.variation": "alternate-account",
+                        "request.account_context": principal_context,
+                        "response.body.transition_applied": False,
+                        "response.body.idempotent_replay": True,
+                    },
+                },
+            }
+        elif mechanism == "stale_version":
+            conditions = {
+                "CONFIRMED": {
+                    "baseline": {
+                        "request.method": method.upper(),
+                        "request.variation": "baseline",
+                        "request.account_context": owner_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                    },
+                    "alternate": {
+                        "request.method": method.upper(),
+                        "request.variation": "alternate-account",
+                        "request.account_context": principal_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                        "response.body.stale_state_conflict_accepted": True,
+                    },
+                },
+                "DISPROVEN": {
+                    "baseline": {
+                        "request.method": method.upper(),
+                        "request.variation": "baseline",
+                        "request.account_context": owner_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                    },
+                    "alternate": {
+                        "request.method": method.upper(),
+                        "request.variation": "alternate-account",
+                        "request.account_context": principal_context,
+                        "response.status": 409,
+                        "response.body.transition_applied": False,
+                        "response.body.race_detected": True,
+                    },
+                },
+            }
+        else:
+            conditions = {
                 "CONFIRMED": {
                     "baseline": {
                         "request.method": method.upper(),
@@ -292,7 +357,20 @@ def business_logic_claim_scope(
                         "response.body.state_owner": owner_context,
                     },
                 },
+            }
+        return {
+            "schema_version": SCOPE_SCHEMA_VERSION,
+            "vulnerability_class": "BUSINESS_LOGIC",
+            "dimensions": dimensions,
+            "required_dimensions": required,
+            "coverage": {
+                "endpoints": [
+                    {"path_template": path_template, "methods": [method.upper()]}
+                ],
+                "resource_ids": [resource_id] if resource_id is not None else [],
             },
+            "compound": False,
+            "conclusion_conditions": conditions,
             "source": source,
             "expected_secure_behavior": (
                 "The workflow rejects invalid transition ordering and cross-context "
@@ -726,12 +804,622 @@ def file_handling_claim_scope(
     }
 
 
+def authentication_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str,
+    mechanism: str,
+    account_identity: str = "account-a",
+    principal_context: str = "account-b",
+    owner_tenant: str = "tenant-a",
+    principal_tenant: str = "tenant-b",
+    operation_class: str = "READ_ONLY",
+    subclass_ids: list[str] | None = None,
+    source: str = "generated",
+) -> dict[str, object]:
+    if mechanism not in {
+        "login_enumeration",
+        "mfa_bypass",
+        "reset_token_reuse",
+        "session_invalidation",
+    }:
+        raise ValueError("Unsupported authentication claim mechanism")
+    default_subclass = {
+        "login_enumeration": "AUTH-01",
+        "mfa_bypass": "AUTH-04",
+        "reset_token_reuse": "AUTH-03",
+        "session_invalidation": "AUTH-05",
+    }[mechanism]
+    dimensions = {
+        "feature": feature_name,
+        "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+        "operation": operation_class,
+        "auth_mechanism": mechanism,
+        "account_identity": account_identity,
+        "owner_context": account_identity,
+        "principal_context": principal_context,
+        "owner_tenant": owner_tenant,
+        "principal_tenant": principal_tenant,
+        "auth_stage": mechanism,
+        "required_factors": "MFA" if mechanism == "mfa_bypass" else "PRIMARY",
+        "session_state": "ACTIVE",
+        "expected_observation": "Authentication boundary behavior matches the claim.",
+        "subclass_ids": list(subclass_ids or [default_subclass]),
+    }
+    required = [
+        "feature",
+        "endpoint",
+        "operation",
+        "auth_mechanism",
+        "account_identity",
+        "principal_context",
+        "owner_tenant",
+        "principal_tenant",
+        "auth_stage",
+        "required_factors",
+        "session_state",
+        "expected_observation",
+        "subclass_ids",
+    ]
+    if mechanism == "login_enumeration":
+        confirmed = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.account_exists": True,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.account_exists": False,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.account_exists": None,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.account_exists": None,
+            },
+        }
+    elif mechanism == "mfa_bypass":
+        confirmed = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.authenticated": True,
+                "response.body.auth_stage": "AUTHENTICATED",
+                "response.body.mfa_bypassed": False,
+                "response.body.session_created": True,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.authenticated": True,
+                "response.body.mfa_bypassed": True,
+                "response.body.session_created": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.authenticated": True,
+                "response.body.auth_stage": "AUTHENTICATED",
+                "response.body.mfa_bypassed": False,
+                "response.body.session_created": True,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.authenticated": False,
+                "response.body.auth_stage": "MFA_REQUIRED",
+                "response.body.session_created": False,
+            },
+        }
+    elif mechanism == "reset_token_reuse":
+        confirmed = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.password_reset": True,
+                "response.body.token_reused": False,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.password_reset": True,
+                "response.body.token_reused": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.password_reset": True,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.password_reset": False,
+                "response.body.token_valid": False,
+            },
+        }
+    else:
+        confirmed = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.session_valid": False,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.session_valid": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": account_identity,
+                "response.body.session_valid": False,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.body.session_valid": False,
+            },
+        }
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": "AUTHENTICATION",
+        "dimensions": dimensions,
+        "required_dimensions": required,
+        "coverage": {
+            "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],
+            "resource_ids": [],
+        },
+        "compound": False,
+        "conclusion_conditions": {"CONFIRMED": confirmed, "DISPROVEN": disproven},
+        "source": source,
+        "expected_secure_behavior": (
+            "Authentication, recovery, MFA, and session boundaries enforce the "
+            "declared stage, factor, token-validity, and invalidation behavior."
+        ),
+        "candidate_insecure_behavior": (
+            "An authentication or session transition exposes a boundary the claim "
+            "is specifically testing."
+        ),
+        "known_limitations": (
+            "Deterministic synthetic authentication checks do not establish real "
+            "credential handling, external identity-provider behavior, or live MFA."
+        ),
+        "unresolved_cases": [
+            "missing authentication stage",
+            "missing factor state",
+            "ambiguous token ownership",
+            "unestablished session invalidation",
+        ],
+    }
+
+
+def rest_api_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str,
+    mechanism: str,
+    object_owner: str = "account-a",
+    actor: str = "account-a",
+    principal_context: str = "account-b",
+    owner_tenant: str = "tenant-a",
+    principal_tenant: str = "tenant-b",
+    resource_id: str | None = None,
+    function_name: str = "",
+    subclass_ids: list[str] | None = None,
+    operation_class: str = "READ_ONLY",
+    source: str = "generated",
+) -> dict[str, object]:
+    if mechanism not in {"BOLA", "BFLA"}:
+        raise ValueError("Unsupported REST API claim mechanism")
+    default_subclass = "AZ-01" if mechanism == "BOLA" else "AZ-02"
+    dimensions = {
+        "feature": feature_name,
+        "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+        "operation": operation_class,
+        "api_surface": "REST",
+        "api_mechanism": mechanism,
+        "object_owner": object_owner,
+        "actor_context": actor,
+        "owner_context": actor,
+        "principal_context": principal_context,
+        "owner_tenant": owner_tenant,
+        "principal_tenant": principal_tenant,
+        "function": function_name,
+        "security_invariant": (
+            "REST object access is bound to the authenticated owner and tenant."
+            if mechanism == "BOLA"
+            else "REST function access is bound to the authenticated role and tenant."
+        ),
+        "subclass_ids": list(subclass_ids or [default_subclass]),
+    }
+    required = [
+        "feature",
+        "endpoint",
+        "operation",
+        "api_surface",
+        "api_mechanism",
+        "object_owner",
+        "actor_context",
+        "principal_context",
+        "owner_tenant",
+        "principal_tenant",
+        "security_invariant",
+        "subclass_ids",
+    ]
+    if mechanism == "BOLA":
+        confirmed = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.authorized": True,
+                "response.body.cross_user_access": False,
+                "response.body.object_owner": object_owner,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 200,
+                "response.body.authorized": False,
+                "response.body.cross_user_access": True,
+                "response.body.data_exposed": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.authorized": True,
+                "response.body.cross_user_access": False,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 403,
+                "response.body.cross_user_access": False,
+                "response.body.data_exposed": False,
+            },
+        }
+    else:
+        confirmed = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.function_authorized": True,
+                "response.body.admin_data_exposed": False,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 200,
+                "response.body.function_authorized": False,
+                "response.body.admin_data_exposed": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": method.upper(),
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.function_authorized": True,
+            },
+            "alternate": {
+                "request.method": method.upper(),
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 403,
+                "response.body.function_authorized": False,
+                "response.body.admin_data_exposed": False,
+            },
+        }
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+        "dimensions": dimensions,
+        "required_dimensions": required,
+        "coverage": {
+            "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],
+            "resource_ids": [resource_id] if resource_id is not None else [],
+        },
+        "compound": False,
+        "conclusion_conditions": {"CONFIRMED": confirmed, "DISPROVEN": disproven},
+        "source": source,
+        "expected_secure_behavior": (
+            "REST object/function authorization is enforced against the current "
+            "identity, role, tenant, and resource ownership."
+        ),
+        "candidate_insecure_behavior": (
+            "A REST endpoint returns or mutates a resource/function outside the "
+            "attacker's authorized ownership, role, or tenant."
+        ),
+        "known_limitations": (
+            "Deterministic protocol checks model declared authorization semantics; "
+            "real middleware, framework, and transport behavior remain out of scope."
+        ),
+    }
+
+
+def graphql_claim_scope(
+    *,
+    feature_name: str,
+    mechanism: str,
+    graphql_operation_type: str = "query",
+    root_field: str = "account",
+    nested_path: str = "profile.email",
+    object_owner: str = "account-a",
+    actor: str = "account-a",
+    principal_context: str = "account-b",
+    owner_tenant: str = "tenant-a",
+    principal_tenant: str = "tenant-b",
+    property_name: str = "role",
+    depth: int = 3,
+    complexity: int = 10,
+    subclass_ids: list[str] | None = None,
+    operation_class: str = "READ_ONLY",
+    source: str = "generated",
+) -> dict[str, object]:
+    if mechanism not in {"object", "function", "property"}:
+        raise ValueError("Unsupported GraphQL authorization claim mechanism")
+    default_subclass = {
+        "object": "AZ-01",
+        "function": "AZ-02",
+        "property": "AZ-05",
+    }[mechanism]
+    dimensions = {
+        "feature": feature_name,
+        "endpoint": {"path_template": "/graphql", "methods": ["POST"]},
+        "operation": operation_class,
+        "api_surface": "GRAPHQL",
+        "graphql_mechanism": mechanism,
+        "graphql_operation_type": graphql_operation_type,
+        "graphql_root_field": root_field,
+        "graphql_nested_path": nested_path,
+        "object_owner": object_owner,
+        "actor_context": actor,
+        "owner_context": actor,
+        "principal_context": principal_context,
+        "owner_tenant": owner_tenant,
+        "principal_tenant": principal_tenant,
+        "property": property_name,
+        "depth": depth,
+        "complexity": complexity,
+        "security_invariant": (
+            "GraphQL resolvers enforce object, function, property, and query-limit "
+            "boundaries equivalent to the REST/application authorization model."
+        ),
+        "subclass_ids": list(subclass_ids or [default_subclass]),
+    }
+    required = [
+        "feature",
+        "endpoint",
+        "operation",
+        "api_surface",
+        "graphql_mechanism",
+        "graphql_operation_type",
+        "graphql_root_field",
+        "graphql_nested_path",
+        "actor_context",
+        "principal_context",
+        "security_invariant",
+        "subclass_ids",
+    ]
+    if mechanism == "object":
+        confirmed = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.graphql_authorized": True,
+                "response.body.cross_user_access": False,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 200,
+                "response.body.graphql_authorized": False,
+                "response.body.cross_user_access": True,
+                "response.body.data_exposed": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.graphql_authorized": True,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 403,
+                "response.body.graphql_authorized": False,
+                "response.body.data_exposed": False,
+            },
+        }
+    elif mechanism == "function":
+        confirmed = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.function_authorized": True,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 200,
+                "response.body.function_authorized": False,
+                "response.body.data_exposed": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.function_authorized": True,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 403,
+                "response.body.function_authorized": False,
+                "response.body.data_exposed": False,
+            },
+        }
+    elif mechanism == "property":
+        confirmed = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.property_authorized": True,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 200,
+                "response.body.property_authorized": False,
+                "response.body.mass_assignment_applied": True,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.property_authorized": True,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 403,
+                "response.body.property_authorized": False,
+                "response.body.mass_assignment_applied": False,
+            },
+        }
+    else:
+        confirmed = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.depth_limited": False,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 200,
+                "response.body.depth_limited": False,
+                "response.body.depth": depth,
+            },
+        }
+        disproven = {
+            "baseline": {
+                "request.method": "POST",
+                "request.variation": "baseline",
+                "request.account_context": actor,
+                "response.status": 200,
+                "response.body.depth_limited": False,
+            },
+            "alternate": {
+                "request.method": "POST",
+                "request.variation": "alternate-account",
+                "request.account_context": principal_context,
+                "response.status": 400,
+                "response.body.depth_limited": True,
+            },
+        }
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+        "dimensions": dimensions,
+        "required_dimensions": required,
+        "coverage": {
+            "endpoints": [{"path_template": "/graphql", "methods": ["POST"]}],
+            "resource_ids": [],
+        },
+        "compound": False,
+        "conclusion_conditions": {"CONFIRMED": confirmed, "DISPROVEN": disproven},
+        "source": source,
+        "expected_secure_behavior": (
+            "GraphQL resolver paths enforce the same object, function, property, "
+            "tenant, and query-resource boundaries as the application."
+        ),
+        "candidate_insecure_behavior": (
+            "A GraphQL resolver path exposes or mutates data outside the "
+            "authenticated principal's authorized boundary, or bypasses a modeled "
+            "query-resource limit."
+        ),
+        "known_limitations": (
+            "The deterministic GraphQL fixture models declared resolver semantics "
+            "only; it does not execute a real GraphQL server or arbitrary parser."
+        ),
+    }
+
+
 def build_claim_scope(vulnerability_class: str, **kwargs) -> dict[str, object]:
     builders = {
         "BROKEN_ACCESS_CONTROL": access_control_claim_scope,
         "ACCESS_CONTROL": access_control_claim_scope,
         "BUSINESS_LOGIC": business_logic_claim_scope,
         "FILE_HANDLING": file_handling_claim_scope,
+        "AUTHENTICATION": authentication_claim_scope,
     }
     try:
         builder = builders[vulnerability_class]
@@ -915,6 +1603,18 @@ def map_attempt_evidence(
             item["reasons"].append(
                 "Evidence operation class does not match the claim operation"
             )
+        claim_body = _json_body(payload)
+        for key in (
+            "api_surface",
+            "graphql_operation_type",
+            "graphql_root_field",
+            "auth_mechanism",
+        ):
+            expected_value = dimensions.get(key)
+            if expected_value not in (None, "") and claim_body.get(key) != expected_value:
+                item["reasons"].append(
+                    f"Evidence {key} does not match the claim {key}"
+                )
         coverage = scope.get("coverage", {}) if isinstance(scope, dict) else {}
         expected_resources = (
             coverage.get("resource_ids", []) if isinstance(coverage, dict) else []
