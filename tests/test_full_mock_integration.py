@@ -130,6 +130,29 @@ def _process_restore_checkpoint(
         result_queue.put(("error", type(exc).__name__, str(exc)))
 
 
+def _process_concurrent_recon(
+    db_path: str,
+    data_dir: str,
+    engagement_id: str,
+    barrier,
+    result_queue,
+) -> None:
+    from research_core.entities import ReconDepth
+    from research_core.factory import build_mock_system
+    from research_core.store import Store
+
+    try:
+        store = Store(Path(db_path))
+        system = build_mock_system(store, Path(data_dir))
+        barrier.wait(timeout=20)
+        result = system["recon"].run(engagement_id, depth=ReconDepth.STANDARD)
+        result_queue.put(
+            ("ok", result.assets, result.applications, result.features)
+        )
+    except Exception as exc:
+        result_queue.put(("error", type(exc).__name__, str(exc)))
+
+
 class FullMockIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -661,6 +684,35 @@ class FullMockIntegrationTests(unittest.TestCase):
                 rationale="Missing Evidence must fail.",
                 evidence_ids=["missing-evidence"],
             )
+        with self.assertRaisesRegex(ValueError, "chain Evidence must belong"):
+            self.store.create_verification_chain(
+                str(own_finding["finding_id"]),
+                steps=[
+                    {"step": "foreign", "evidence_ids": [foreign_evidence]}
+                ],
+                outcome="INVALID_VERIFICATION",
+                rationale="Foreign chain Evidence must fail.",
+            )
+        with self.assertRaisesRegex(ValueError, "at least one step"):
+            self.store.create_verification_chain(
+                str(own_finding["finding_id"]),
+                steps=[],
+                outcome="INVALID_VERIFICATION",
+                rationale="Empty chain must fail.",
+            )
+        own_evidence, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="OWN_CHAIN_EVIDENCE",
+            raw_bytes=b'{"fixture":"own-chain"}',
+            metadata={"fixture": True},
+        )
+        own_chain = self.store.create_verification_chain(
+            str(own_finding["finding_id"]),
+            steps=[{"step": "own", "evidence_ids": [own_evidence]}],
+            outcome="INVALID_VERIFICATION",
+            rationale="Own chain fixture.",
+        )
+        self.assertEqual(own_chain["engagement_id"], self.engagement.engagement_id)
 
     def test_duplicate_report_revision_and_feedback_submissions_are_idempotent(self) -> None:
         finding = self.store.create_finding(
@@ -1054,6 +1106,63 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(
             len(self.store.list_hypotheses(self.engagement.engagement_id)),
             counts["hypotheses"],
+        )
+
+    def test_concurrent_recon_processes_do_not_duplicate_surface_records(self) -> None:
+        from research_core.entities import ReconDepth
+
+        context = mp.get_context("spawn")
+        barrier = context.Barrier(2)
+        results = context.Queue()
+        processes = [
+            context.Process(
+                target=_process_concurrent_recon,
+                args=(
+                    str(self.store.database_path),
+                    str(self.root),
+                    self.engagement.engagement_id,
+                    barrier,
+                    results,
+                ),
+            )
+            for _ in range(2)
+        ]
+        for process in processes:
+            process.start()
+        outcomes = [results.get(timeout=45) for _ in processes]
+        for process in processes:
+            process.join(timeout=45)
+            self.assertEqual(process.exitcode, 0)
+        self.assertEqual([outcome[0] for outcome in outcomes], ["ok", "ok"], outcomes)
+        assets = self.store.list_assets(self.engagement.engagement_id)
+        applications = self.store.list_applications(self.engagement.engagement_id)
+        features = self.store.list_features(self.engagement.engagement_id)
+        self.assertTrue(assets)
+        self.assertTrue(applications)
+        self.assertTrue(features)
+        self.assertEqual(
+            len([asset["origin"] for asset in assets]),
+            len({asset["origin"] for asset in assets}),
+        )
+        application_keys = [
+            (item["asset_id"], item["name"]) for item in applications
+        ]
+        self.assertEqual(len(application_keys), len(set(application_keys)))
+        feature_keys = [
+            (item["application_id"], item["name"]) for item in features
+        ]
+        self.assertEqual(len(feature_keys), len(set(feature_keys)))
+        baseline = (len(assets), len(applications), len(features))
+        self.system["recon"].run(
+            self.engagement.engagement_id, depth=ReconDepth.STANDARD
+        )
+        self.assertEqual(
+            baseline,
+            (
+                len(self.store.list_assets(self.engagement.engagement_id)),
+                len(self.store.list_applications(self.engagement.engagement_id)),
+                len(self.store.list_features(self.engagement.engagement_id)),
+            ),
         )
 
     def test_transient_workflow_failure_retries_without_duplicate_artifacts(self) -> None:

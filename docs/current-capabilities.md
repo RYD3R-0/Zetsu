@@ -343,10 +343,13 @@ A researcher can:
   counts, report/finding/verification/Critic consistency, Test Plan/Attempt and
   Finding cross-reference integrity, Verification/Critic Evidence ownership,
   report readiness Evidence ownership, and Feature Review record consistency.
-- Recon/orchestrator reruns reuse Applications/Features; duplicate report
-  revisions and learning feedback are idempotent; finalize retries are
-  idempotent; transient workflow failures can be repaired without duplicate
-  findings or reports.
+- Recon/orchestrator reruns reuse Applications/Features; concurrent Recon
+  processes converge on one canonical Asset/Application/Feature/relationship set;
+  duplicate report revisions and learning feedback are idempotent; finalize
+  retries are idempotent; transient workflow failures can be repaired without
+  duplicate findings or reports.
+- Verification, Critic, and Verification Chain Evidence must belong to the
+  finding Engagement; report readiness independently enforces Evidence ownership.
 - Structured hypothesis-evolution advisor generates split child suggestions and
   merge recommendations with claim scope, preconditions, security assumptions,
   function-class/endpoint basis, claim/Evidence mapping, contradictions,

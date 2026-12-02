@@ -134,7 +134,7 @@ class ResearchStoreMixin:
             raise ValueError("Asset Engagement does not exist")
         asset_id = _id()
         now = _now()
-        with self._connect() as connection:
+        with self._connect(immediate=True) as connection:
             existing = connection.execute(
                 "SELECT * FROM assets WHERE engagement_id = ? AND origin = ?",
                 (engagement_id, origin),
@@ -2430,8 +2430,12 @@ class ResearchStoreMixin:
         confidence: str = "HIGH",
     ) -> dict[str, Any]:
         relationship_id = _id()
-        with self._connect() as connection:
-            if self.get_engagement(engagement_id) is None:
+        with self._connect(immediate=True) as connection:
+            engagement = connection.execute(
+                "SELECT 1 FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+            if engagement is None:
                 raise ValueError("Relationship Engagement does not exist")
             existing = connection.execute(
                 """
@@ -2871,6 +2875,29 @@ class ResearchStoreMixin:
             ).fetchone()
             if finding is None:
                 raise KeyError("Finding does not exist")
+            if not steps:
+                raise ValueError("A verification chain requires at least one step")
+            for step in steps:
+                if not isinstance(step, dict):
+                    raise ValueError("Verification chain steps must be objects")
+                step_evidence = step.get("evidence_ids", [])
+                if not isinstance(step_evidence, list):
+                    raise ValueError(
+                        "Verification chain step evidence_ids must be a list"
+                    )
+                for evidence_id in step_evidence:
+                    evidence = connection.execute(
+                        "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                        (str(evidence_id),),
+                    ).fetchone()
+                    if (
+                        evidence is not None
+                        and evidence["engagement_id"] != finding["engagement_id"]
+                    ):
+                        raise ValueError(
+                            "Verification chain Evidence must belong to the "
+                            "finding Engagement"
+                        )
             connection.execute(
                 """
                 INSERT INTO verification_chains

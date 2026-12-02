@@ -32,13 +32,13 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **192** |
-| Passed | **192** |
+| Total automated tests (after Fix & Harden Iteration 4) | **193** |
+| Passed | **193** |
 | Failed | **0** |
-| New integration/adversarial tests | **81** |
+| New integration/adversarial tests | **82** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **11** |
+| Confirmed defects found | **12** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -118,7 +118,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All eleven confirmed defects are recorded in
+All twelve confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -225,7 +225,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 192 automated tests pass, including 81 integration/adversarial, multiprocess,
+scenarios. All 193 automated tests pass, including 82 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

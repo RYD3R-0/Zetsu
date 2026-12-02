@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 192 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 193 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -378,15 +378,18 @@ stage; this is the remaining control-plane granularity limitation.
 - Test Attempts must reference a Test Plan for the same hypothesis.
 - Findings must reference same-Engagement hypotheses/attempts, and attempt-linked
   findings must match the finding hypothesis.
-- Verification and Critic Evidence must belong to the finding Engagement;
-  report readiness independently rejects foreign Engagement Evidence.
+- Verification, Critic, and Verification Chain Evidence must belong to the
+  finding Engagement; report readiness independently rejects foreign Engagement
+  Evidence.
+- Concurrent Recon processes produce one canonical Asset/Application/Feature/
+  relationship set without integrity errors.
 - Cross-Engagement report creation remains rejected.
 - End-to-end Store/Dashboard/Browser/CLI counts and lifecycle artifacts were
   checked for consistency.
 
 ## Test evidence
 
-- Full suite: **192 tests, all passing** (81 integration/adversarial/hardening
+- Full suite: **193 tests, all passing** (82 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
@@ -409,6 +412,7 @@ stage; this is the remaining control-plane granularity limitation.
   - `test_transient_workflow_failure_retries_without_duplicate_artifacts`
   - `test_duplicate_report_revision_and_feedback_submissions_are_idempotent`
   - `test_lifecycle_cross_reference_integrity_rejects_foreign_entities`
+  - `test_concurrent_recon_processes_do_not_duplicate_surface_records`
 - Static Mock-Only check: no external HTTP/DNS/aiohttp clients. The only
   non-loopback network primitive is the local `AF_UNIX` broker IPC in
   `broker_process.py`; the browser control center binds only to loopback and

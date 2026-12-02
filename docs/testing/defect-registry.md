@@ -229,20 +229,44 @@
 - **Discovery:** Adversarial cross-reference validation of the research chain.
 - **Reproduction:** Create a Test Attempt using a Test Plan for a different
   hypothesis, or create a Finding referencing a foreign-Engagement
-  hypothesis/attempt. Also attach foreign or missing Evidence to a Verification
-  or Critic review. The store accepted the inconsistent references.
+  hypothesis/attempt. Attach foreign or missing Evidence to a Verification,
+  Critic review, or Verification Chain. The store accepted the inconsistent
+  references.
 - **Expected:** Test Attempt hypothesis must match its Test Plan; Finding
   hypothesis/attempt must belong to the same Engagement and match each other;
-  Verification/Critic Evidence must belong to the finding Engagement; report
-  readiness must reject foreign Evidence.
+  Verification/Critic/Chain Evidence must belong to the finding Engagement;
+  report readiness must reject foreign Evidence.
 - **Actual:** Only Engagement ownership was checked for some references, and
-  plan/hypothesis agreement and verification/critic Evidence ownership were not
-  checked.
+  plan/hypothesis agreement and verification/critic/chain Evidence ownership were
+  not checked.
 - **Fix:** Added plan/hypothesis equality validation, Finding
   hypothesis/attempt Engagement and consistency validation, Verification/Critic
-  Evidence ownership validation, and Engagement-aware report readiness.
+  Evidence ownership validation, Verification Chain step/Evidence validation, and
+  Engagement-aware report readiness.
 - **Regression test:**
   `test_lifecycle_cross_reference_integrity_rejects_foreign_entities`.
+
+## ZETSU-DEF-012 — Concurrent Recon could duplicate Assets and fail on relationships
+
+- **Severity:** High
+- **Requirement area:** Concurrent restart/recon reliability, canonical surface
+  records, relationship uniqueness (RR/OR).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Two spawned Recon processes run concurrently against the same
+  Engagement.
+- **Reproduction:** Start two Recon runs simultaneously. Asset lookup used a
+  non-immediate transaction, allowing select/insert races; relationship insertion
+  could raise a UNIQUE constraint error when both processes inserted the same
+  relationship.
+- **Expected:** One canonical Asset/Application/Feature/relationship set is
+  produced; concurrent runs do not fail with integrity errors.
+- **Actual:** One process failed with
+  `UNIQUE constraint failed: entity_relationships...`; Assets were vulnerable to
+  the same select/insert race.
+- **Fix:** `add_asset` and `add_relationship` use immediate serialized
+  transactions; relationship creation re-checks existence under the write lock.
+- **Regression test:**
+  `test_concurrent_recon_processes_do_not_duplicate_surface_records`.
 
 ## Fix & Harden follow-up validation
 

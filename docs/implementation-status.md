@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **192 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **193 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -254,9 +254,12 @@ Test modules:
   statistics and unified diff.
 - Lifecycle integrity checks cover Store/Dashboard/Browser/CLI consistency and
   Test Plan/Attempt/Finding cross-references.
-- Recon/orchestrator reruns are deduplicated; duplicate report revisions and
-  feedback are idempotent; finalize/await-researcher retries are idempotent;
-  transient workflow repair avoids duplicate artifacts.
+- Recon/orchestrator reruns are deduplicated; concurrent Recon processes
+  converge on canonical surface records; duplicate report revisions and feedback
+  are idempotent; finalize/await-researcher retries are idempotent; transient
+  workflow repair avoids duplicate artifacts.
+- Verification/Critic/Chain Evidence ownership is enforced at record creation
+  and report readiness.
 
 ## Partially implemented
 
