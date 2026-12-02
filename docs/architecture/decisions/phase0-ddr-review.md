@@ -41,3 +41,11 @@ None blocks the current Mock-Only knowledge-to-testing workflow. DDR-03 and
 DDR-07 are prohibited by the active safety boundary; DDR-05 is deferred until
 composite chains exist; DDR-02 runtime behavior is implemented with versioned
 migrations and researcher-controlled changes.
+
+## Phase 1 note
+
+Phase 1 stateful workflow and file-lifecycle implementation did not reopen any
+previously resolved DDR. The deferred decisions remain DDR-03 (external
+research), DDR-05 (composite chain aggregation), DDR-07 (live state-changing
+approval model), and DDR-02 organizational taxonomy ownership. None blocks the
+Mock-Only stateful slice.

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **221 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **235 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -162,6 +162,8 @@ Test modules:
   ResearchNeed/Proposal, and control-center governance tests.
 - `tests/test_knowledge_workflow.py`: 5 Phase 0.1 guided-Test-Plan,
   evidence-backed coverage, claim-scope conflict, and proposal-budget tests.
+- `tests/test_stateful_phase1.py`: 14 Phase 1 stateful workflow, file lifecycle,
+  approval, Evidence, claim-verification, and subclass-coverage tests.
 - `tests/test_foundation.py`: policy, lifecycle, Evidence, capability,
   migration, and CLI security behavior.
 - `tests/test_mock_pipeline.py`: onboarding, Recon, hypotheses, full pipeline,
@@ -311,6 +313,21 @@ Test modules:
   overlap. Rejected proposals leave needs open, and proposal budgets are bounded.
 - Global Playbooks reject Engagement-specific identifier/credential fields;
   overlays require an integrity-valid base version.
+- Phase 1 adds an Engagement-scoped synthetic workflow state machine: carts,
+  orders, inventory, coupons, owner/tenant transitions, server-side price
+  authority, coupon reuse constraints, inventory reservation/release,
+  stale-version detection, and idempotent replay.
+- File Handling now models an inert descriptor lifecycle from upload validation
+  through storage, metadata-only processing, processing jobs/retries, and
+  retrieval. No file content is accepted, parsed, executed, or externally sent.
+- State-changing workflow/file operations remain approval-gated and use the
+  existing policy, capability, Egress Broker, execution, and Evidence path.
+- Stateful Claim Scopes carry explicit subclass IDs and state/file invariants;
+  coverage rejects wrong-family or unimplemented subclasses and keeps siblings
+  distinct. `SRF-06`, SSRF, XXE, deserialization, injection, and unrelated
+  classes remain unclaimed.
+- Dashboard, browser control center, and CLI expose workflow/file/processing
+  state without exposing raw file content.
 
 ## Partially implemented
 

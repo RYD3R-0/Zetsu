@@ -54,6 +54,22 @@ _IMPLEMENTED = {
         "positive_verification_supported": "MOCK_TESTED",
         "negative_verification_supported": "MOCK_TESTED",
     },
+    "BL-03": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
+    "BL-05": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
     "BL-06": {
         "claim_scope_defined": "INTEGRATION_TESTED",
         "evidence_evaluator_defined": "INTEGRATION_TESTED",
@@ -62,6 +78,14 @@ _IMPLEMENTED = {
         "orchestrator_integrated": "INTEGRATION_TESTED",
         "positive_verification_supported": "MOCK_TESTED",
         "negative_verification_supported": "MOCK_TESTED",
+    },
+    "SRF-04": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
     },
     "SRF-05": {
         "claim_scope_defined": "INTEGRATION_TESTED",
@@ -312,6 +336,49 @@ class CoverageRegistry:
         return self.get_vector(subclass_id) or {}
 
     def subclasses_for_claim_scope(self, scope: dict[str, object]) -> list[str]:
+        dimensions = scope.get("dimensions")
+        requested = (
+            dimensions.get("subclass_ids")
+            if isinstance(dimensions, dict)
+            else None
+        ) or scope.get("subclass_ids")
+        if requested is not None:
+            if not isinstance(requested, list) or not requested:
+                raise ValueError("Claim subclass_ids must be a non-empty list")
+            taxonomy = TaxonomyRegistry(self.store)
+            expected_family = {
+                "BROKEN_ACCESS_CONTROL": "AZ",
+                "ACCESS_CONTROL": "AZ",
+                "BUSINESS_LOGIC": "BL",
+                "FILE_HANDLING": "SRF",
+            }.get(str(scope.get("vulnerability_class", "")))
+            selected = []
+            for raw_id in requested:
+                entry = taxonomy.get_entry(str(raw_id))
+                if entry is None or entry["dimension"] != "VULNERABILITY_CLASS":
+                    raise ValueError(f"Unknown vulnerability subclass: {raw_id}")
+                if expected_family is not None and str(entry["family_id"]) != expected_family:
+                    raise ValueError(
+                        f"Subclass {raw_id} does not belong to claim class "
+                        f"{scope.get('vulnerability_class')}"
+                    )
+                vector = self.get_vector(str(entry["entry_id"]))
+                if vector is None:
+                    raise ValueError(f"Coverage vector missing for subclass: {raw_id}")
+                runtime_status = str(
+                    vector["vector"].get("mock_runtime_defined", "NOT_IMPLEMENTED")
+                )
+                if runtime_status in {
+                    "NOT_IMPLEMENTED",
+                    "DEFINED",
+                    "DEFERRED",
+                    "NOT_APPLICABLE",
+                }:
+                    raise ValueError(
+                        f"Claim subclass runtime is not implemented: {raw_id}"
+                    )
+                selected.append(str(entry["entry_id"]))
+            return sorted(set(selected))
         class_name = str(scope.get("vulnerability_class", ""))
         return list(CLAIM_CLASS_TO_SUBCLASSES.get(class_name, ()))
 

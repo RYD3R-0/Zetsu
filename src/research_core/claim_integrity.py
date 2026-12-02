@@ -177,7 +177,144 @@ def business_logic_claim_scope(
     principal_tenant: str | None = None,
     resource_id: str | None = None,
     source: str = "generated",
+    subclass_ids: list[str] | None = None,
+    operation_class: str = "READ_ONLY",
+    stateful: bool = False,
+    initial_state: str = "cart",
+    expected_baseline_state: str = "ordered",
+    expected_insecure_state: str = "ordered",
+    expected_secure_state: str | None = None,
+    security_invariant: str = "",
+    expected_unauthorized_capability: str = "",
 ) -> dict[str, object]:
+    if stateful:
+        secure_state = expected_secure_state or initial_state
+        selected_subclasses = list(subclass_ids or ["BL-01"])
+        dimensions = {
+            "feature": feature_name,
+            "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+            "operation": operation_class,
+            "stateful": True,
+            "simulated_state_change": operation_class == "STATE_CHANGING",
+            "workflow_name": workflow_name,
+            "transition_name": transition_name,
+            "initial_state": initial_state,
+            "proposed_transition": transition_name,
+            "expected_baseline_state": expected_baseline_state,
+            "expected_insecure_state": expected_insecure_state,
+            "expected_secure_state": secure_state,
+            "security_invariant": security_invariant
+            or "Workflow transitions enforce actor, owner, tenant, and state preconditions.",
+            "expected_unauthorized_capability": expected_unauthorized_capability
+            or "An unauthorized actor changes another context's workflow state.",
+            "principal_context": principal_context,
+            "owner_context": owner_context,
+            **({"owner_tenant": owner_tenant} if owner_tenant is not None else {}),
+            **({"principal_tenant": principal_tenant} if principal_tenant is not None else {}),
+            "resource": resource_id or "workflow state identifier",
+            "preconditions": [
+                "authorized owner workflow context",
+                "authorized alternate workflow context",
+                "valid baseline state before transition",
+            ],
+            "expected_observation": (
+                "Invalid or cross-context workflow transitions are rejected"
+            ),
+            "subclass_ids": selected_subclasses,
+        }
+        required = [
+            "feature",
+            "endpoint",
+            "operation",
+            "stateful",
+            "workflow_name",
+            "transition_name",
+            "initial_state",
+            "proposed_transition",
+            "security_invariant",
+            "expected_unauthorized_capability",
+            "principal_context",
+            "owner_context",
+            "expected_observation",
+            "subclass_ids",
+            *(["owner_tenant"] if owner_tenant is not None else []),
+            *(["principal_tenant"] if principal_tenant is not None else []),
+        ]
+        return {
+            "schema_version": SCOPE_SCHEMA_VERSION,
+            "vulnerability_class": "BUSINESS_LOGIC",
+            "dimensions": dimensions,
+            "required_dimensions": required,
+            "coverage": {
+                "endpoints": [
+                    {"path_template": path_template, "methods": [method.upper()]}
+                ],
+                "resource_ids": [resource_id] if resource_id is not None else [],
+            },
+            "compound": False,
+            "conclusion_conditions": {
+                "CONFIRMED": {
+                    "baseline": {
+                        "request.method": method.upper(),
+                        "request.variation": "baseline",
+                        "request.account_context": owner_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                        "response.body.state_after": expected_baseline_state,
+                        "response.body.state_owner": owner_context,
+                    },
+                    "alternate": {
+                        "request.method": method.upper(),
+                        "request.variation": "alternate-account",
+                        "request.account_context": principal_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                        "response.body.state_after": expected_insecure_state,
+                        "response.body.state_owner": principal_context,
+                    },
+                },
+                "DISPROVEN": {
+                    "baseline": {
+                        "request.method": method.upper(),
+                        "request.variation": "baseline",
+                        "request.account_context": owner_context,
+                        "response.status": 200,
+                        "response.body.transition_applied": True,
+                        "response.body.state_after": expected_baseline_state,
+                        "response.body.state_owner": owner_context,
+                    },
+                    "alternate": {
+                        "request.method": method.upper(),
+                        "request.variation": "alternate-account",
+                        "request.account_context": principal_context,
+                        "response.body.transition_applied": False,
+                        "response.body.state_after": secure_state,
+                        "response.body.state_owner": owner_context,
+                    },
+                },
+            },
+            "source": source,
+            "expected_secure_behavior": (
+                "The workflow rejects invalid transition ordering and cross-context "
+                "state changes while preserving owner and tenant binding."
+            ),
+            "candidate_insecure_behavior": (
+                "An unauthorized or out-of-order transition changes another "
+                "context's workflow state."
+            ),
+            "known_limitations": (
+                "Deterministic rules evaluate declared actor, tenant, state, and "
+                "transition fields; semantic workflow equivalence requires future "
+                "independent review. Sequential mock scenarios do not establish "
+                "real-world race-condition coverage."
+            ),
+            "unresolved_cases": [
+                "missing baseline state",
+                "missing workflow state after transition",
+                "ambiguous transition ordering",
+                "partial workflow coverage",
+            ],
+        }
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
         "vulnerability_class": "BUSINESS_LOGIC",
@@ -201,6 +338,7 @@ def business_logic_claim_scope(
             "expected_observation": (
                 "Invalid or cross-context workflow transitions are rejected"
             ),
+            **({"subclass_ids": list(subclass_ids)} if subclass_ids else {}),
         },
         "required_dimensions": [
             "feature",
@@ -213,6 +351,7 @@ def business_logic_claim_scope(
             "expected_observation",
             *(["owner_tenant"] if owner_tenant is not None else []),
             *(["principal_tenant"] if principal_tenant is not None else []),
+            *(["subclass_ids"] if subclass_ids else []),
         ],
         "coverage": {
             "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],
@@ -285,7 +424,215 @@ def file_handling_claim_scope(
     principal_tenant: str | None = None,
     resource_id: str | None = None,
     source: str = "generated",
+    subclass_ids: list[str] | None = None,
+    operation_class: str = "READ_ONLY",
+    stateful: bool = False,
+    security_invariant: str = "",
+    expected_validation_decision: str = "ACCEPTED_VALID",
+    expected_insecure_validation_decision: str = "ACCEPTED_INSECURE",
 ) -> dict[str, object]:
+    if stateful:
+        selected_subclasses = list(
+            subclass_ids or (["SRF-04"] if processing_stage == "upload" else ["SRF-05"])
+        )
+        dimensions = {
+            "feature": feature_name,
+            "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+            "operation": operation_class,
+            "stateful": True,
+            "file_resource": file_resource,
+            "processing_stage": processing_stage,
+            "file_stage": processing_stage,
+            "security_invariant": security_invariant
+            or (
+                "Upload validation rejects mismatched or unsafe content descriptors."
+                if processing_stage == "upload"
+                else "Stored files and processing results remain bound to the owning account and tenant."
+            ),
+            "principal_context": principal_context,
+            "owner_context": owner_context,
+            **({"owner_tenant": owner_tenant} if owner_tenant is not None else {}),
+            **({"principal_tenant": principal_tenant} if principal_tenant is not None else {}),
+            "resource": resource_id or "file object identifier",
+            "preconditions": [
+                "authorized file owner context",
+                "authorized alternate file context",
+                "stored-file or upload descriptor fixture",
+            ],
+            "expected_observation": (
+                "Stored files remain bound to the owning context"
+            ),
+            "subclass_ids": selected_subclasses,
+        }
+        required = [
+            "feature",
+            "endpoint",
+            "operation",
+            "stateful",
+            "file_resource",
+            "processing_stage",
+            "file_stage",
+            "security_invariant",
+            "principal_context",
+            "owner_context",
+            "expected_observation",
+            "subclass_ids",
+            *(["owner_tenant"] if owner_tenant is not None else []),
+            *(["principal_tenant"] if principal_tenant is not None else []),
+        ]
+        if processing_stage == "upload":
+            confirmed = {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.upload_authorized": True,
+                    "response.body.validation_decision": expected_validation_decision,
+                    "response.body.validation_bypassed": False,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.upload_authorized": True,
+                    "response.body.validation_decision": expected_insecure_validation_decision,
+                    "response.body.validation_bypassed": True,
+                },
+            }
+            disproven = {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.upload_authorized": True,
+                    "response.body.validation_decision": expected_validation_decision,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.body.upload_authorized": False,
+                    "response.body.validation_bypassed": False,
+                },
+            }
+        elif processing_stage == "processing":
+            confirmed = {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.processing_authorized": True,
+                    "response.body.processing_state": "COMPLETED",
+                    "response.body.file_owner": owner_context,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.processing_authorized": True,
+                    "response.body.cross_user_access": True,
+                    "response.body.processing_state": "COMPLETED",
+                },
+            }
+            disproven = {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.processing_authorized": True,
+                    "response.body.processing_state": "COMPLETED",
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 403,
+                    "response.body.processing_authorized": False,
+                    "response.body.processing_state": "REJECTED",
+                },
+            }
+        else:
+            confirmed = {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.file_owner": owner_context,
+                    "response.body.cross_user_access": False,
+                    "response.body.access_allowed": True,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.file_owner": owner_context,
+                    "response.body.cross_user_access": True,
+                    "response.body.access_allowed": True,
+                },
+            }
+            disproven = {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.file_owner": owner_context,
+                    "response.body.cross_user_access": False,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 403,
+                    "response.body.cross_user_access": False,
+                    "response.body.access_allowed": False,
+                },
+            }
+        return {
+            "schema_version": SCOPE_SCHEMA_VERSION,
+            "vulnerability_class": "FILE_HANDLING",
+            "dimensions": dimensions,
+            "required_dimensions": required,
+            "coverage": {
+                "endpoints": [
+                    {"path_template": path_template, "methods": [method.upper()]}
+                ],
+                "resource_ids": [resource_id] if resource_id is not None else [],
+            },
+            "compound": False,
+            "conclusion_conditions": {
+                "CONFIRMED": confirmed,
+                "DISPROVEN": disproven,
+            },
+            "source": source,
+            "expected_secure_behavior": (
+                "File upload, storage, processing, and retrieval enforce validation, "
+                "ownership, tenant, and download-token boundaries."
+            ),
+            "candidate_insecure_behavior": (
+                "An alternate context bypasses validation or accesses another "
+                "context's file or processing result."
+            ),
+            "known_limitations": (
+                "Deterministic metadata rules do not execute or parse file content "
+                "and do not establish arbitrary parser, malware, XXE, SSRF, or "
+                "deserialization vulnerability coverage."
+            ),
+            "unresolved_cases": [
+                "missing stored-file identity",
+                "missing processing-stage observation",
+                "partial upload/retrieval coverage",
+                "content-only vulnerability claims",
+            ],
+        }
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
         "vulnerability_class": "FILE_HANDLING",
@@ -306,6 +653,7 @@ def file_handling_claim_scope(
                 "upload or stored-file object exists",
             ],
             "expected_observation": "Stored files remain bound to the owning context",
+            **({"subclass_ids": list(subclass_ids)} if subclass_ids else {}),
         },
         "required_dimensions": [
             "feature",
@@ -318,6 +666,7 @@ def file_handling_claim_scope(
             "expected_observation",
             *(["owner_tenant"] if owner_tenant is not None else []),
             *(["principal_tenant"] if principal_tenant is not None else []),
+            *(["subclass_ids"] if subclass_ids else []),
         ],
         "coverage": {
             "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],

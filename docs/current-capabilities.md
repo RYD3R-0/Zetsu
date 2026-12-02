@@ -424,6 +424,18 @@ A researcher can:
   integrity-checked Evidence. Coverage Evidence links are Engagement-scoped.
 - Conflicting ResearchNeeds require overlapping structured claim scopes.
   Rejected proposals leave needs open, and proposal budgets are enforced.
+- Phase 1 stateful Business Logic workflows model carts, orders, inventory,
+  coupons, owner/tenant transitions, server-side price authority, coupon reuse,
+  inventory reservation/release, stale-version detection, and idempotent
+  replay. State-changing operations require real approval and create Evidence.
+- Phase 1 File Handling models an inert upload → validation → storage →
+  metadata-only processing → retrieval lifecycle. Cross-user/cross-tenant
+  retrieval, public/private visibility, download-token expiry/reuse/binding,
+  processing job ownership, failure, and retry are tested. No raw file bytes are
+  accepted, parsed, executed, or externally retrieved.
+- Stateful claims carry explicit subclass IDs and state/file invariants. Coverage
+  distinguishes `BL-01`, `BL-03`, `BL-05`, `BL-06`, `SRF-04`, and `SRF-05`;
+  unimplemented `SRF-06` and unsupported siblings are not credited.
 
 ## 3. End-to-End Workflows
 

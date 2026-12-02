@@ -52,6 +52,7 @@ from research_core.reporting import ReportWriter
 from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
+from research_core.stateful_mock import StatefulMockDomain
 from research_core.taxonomy import TaxonomyRegistry
 from research_core.store import Store
 from research_core.synthetic_data import SyntheticDataProvider
@@ -91,6 +92,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     evidence_access = EvidenceAccessController(store, evidence_store, principals)
     identity_authority = LocalIdentityAuthority(Path(data_dir) / "keys")
     approval_identity = ApprovalIdentityService(store, identity_authority)
+    stateful = StatefulMockDomain(store)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -98,8 +100,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         MockAccessControlRuntime(),
         runtimes={
             "access_control": MockAccessControlRuntime(),
-            "business_logic": MockBusinessLogicRuntime(),
-            "file_handling": MockFileHandlingRuntime(),
+            "business_logic": MockBusinessLogicRuntime(state=stateful, secure=False),
+            "file_handling": MockFileHandlingRuntime(state=stateful, secure=False),
         },
     )
     hunting = HuntingEngine(store, evidence_store)
@@ -135,6 +137,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         coverage=coverage,
         playbooks=playbooks,
         research_workflow=research_workflow,
+        stateful=stateful,
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
@@ -277,6 +280,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "taxonomy": taxonomy,
         "coverage": coverage,
         "coverage_evidence": coverage_evidence,
+        "stateful": stateful,
         "playbooks": playbooks,
         "research_workflow": research_workflow,
         "report_library": report_library,

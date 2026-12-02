@@ -575,6 +575,12 @@ class HypothesisEngine:
                 if path and path not in endpoint_paths:
                     endpoint_paths.append(path)
         scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        dimensions = (
+            scope.get("dimensions", {})
+            if isinstance(scope.get("dimensions"), dict)
+            else {}
+        )
+        stateful_scope = bool(dimensions.get("stateful"))
         scope_endpoints = [
             item
             for item in scope.get("coverage", {}).get("endpoints", [])
@@ -588,51 +594,186 @@ class HypothesisEngine:
             endpoint_paths = ["/"]
         vulnerability_class = str(scope.get("vulnerability_class", "BROKEN_ACCESS_CONTROL"))
         if vulnerability_class == "BUSINESS_LOGIC":
-            baseline = (
-                "Exercise a valid baseline workflow transition as the owning "
-                "mock account and record state before and after the transition."
-            )
-            variations = [
-                f"Valid baseline transition for {path}" for path in endpoint_paths[:2]
-            ] + [
-                "Repeat the transition with an alternate account/context.",
-                "Attempt an invalid ordering or replay of the same transition.",
-            ]
-            success_criteria = (
-                "An invalid or cross-context workflow transition is accepted with "
-                "claim-relevant state observations and baseline/alternate Evidence."
-            )
-            failure_criteria = (
-                "The invalid transition is rejected, state is unchanged, or baseline "
-                "and alternate Evidence do not cover the same workflow state."
-            )
-            evidence_requirements = (
-                "Baseline and alternate workflow requests, state before/after, "
-                "transition identity, owner context, and independent verification."
-            )
+            if stateful_scope:
+                initial_state = str(dimensions.get("initial_state", "cart"))
+                transition = str(
+                    dimensions.get("transition_name", "workflow transition")
+                )
+                owner = str(dimensions.get("owner_context", "account-a"))
+                principal = str(dimensions.get("principal_context", "account-b"))
+                expected_baseline = str(
+                    dimensions.get("expected_baseline_state", "transitioned")
+                )
+                expected_insecure = str(
+                    dimensions.get("expected_insecure_state", expected_baseline)
+                )
+                invariant = str(
+                    dimensions.get("security_invariant", "workflow invariant")
+                )
+                baseline = (
+                    f"Establish the {initial_state} state for resource "
+                    f"{dimensions.get('resource', 'workflow resource')} as {owner}, "
+                    f"record actor/tenant/owner/state, then perform {transition} "
+                    f"and record the resulting state and transition decision."
+                )
+                variations = [
+                    f"Owner {owner} performs the valid {transition} transition.",
+                    f"Alternate principal {principal} attempts the same transition "
+                    "against the owner's resource.",
+                    "Repeat with a stale expected version or duplicate submission key.",
+                    f"Verify the invariant: {invariant}",
+                ]
+                success_criteria = (
+                    f"The owner reaches {expected_baseline}; the alternate context "
+                    f"reaches {expected_insecure} or changes the owner's state, "
+                    "demonstrating the unauthorized workflow capability."
+                )
+                failure_criteria = (
+                    f"The alternate transition is rejected or state remains owned by "
+                    f"{owner}; baseline and alternate Evidence do not cover the same "
+                    "workflow state; or the transition ordering is invalid."
+                )
+                evidence_requirements = (
+                    "Actor/role/tenant, operation class, resource owner, state before, "
+                    "proposed transition, state after, transition decision, expected "
+                    "version or idempotency key, resulting ownership, and independent "
+                    "verification. State-changing operations require approval."
+                )
+            else:
+                baseline = (
+                    "Exercise a valid baseline workflow transition as the owning "
+                    "mock account and record state before and after the transition."
+                )
+                variations = [
+                    f"Valid baseline transition for {path}" for path in endpoint_paths[:2]
+                ] + [
+                    "Repeat the transition with an alternate account/context.",
+                    "Attempt an invalid ordering or replay of the same transition.",
+                ]
+                success_criteria = (
+                    "An invalid or cross-context workflow transition is accepted with "
+                    "claim-relevant state observations and baseline/alternate Evidence."
+                )
+                failure_criteria = (
+                    "The invalid transition is rejected, state is unchanged, or baseline "
+                    "and alternate Evidence do not cover the same workflow state."
+                )
+                evidence_requirements = (
+                    "Baseline and alternate workflow requests, state before/after, "
+                    "transition identity, owner context, and independent verification."
+                )
         elif vulnerability_class == "FILE_HANDLING":
-            baseline = (
-                "Upload or retrieve the stored-file fixture as the owning mock "
-                "account and record file identity and ownership."
-            )
-            variations = [
-                f"Baseline file operation for {path}" for path in endpoint_paths[:2]
-            ] + [
-                "Retrieve the same stored-file identity as an alternate account.",
-                "Exercise the relevant processing/validation stage.",
-            ]
-            success_criteria = (
-                "A cross-user file access or ownership mismatch is observed with "
-                "claim-relevant file identity and processing observations."
-            )
-            failure_criteria = (
-                "The alternate context is denied, file identity is inconsistent, or "
-                "required upload/processing Evidence is missing."
-            )
-            evidence_requirements = (
-                "Baseline/alternate file operations, file owner, file identity, "
-                "processing stage, access result, and independent verification."
-            )
+            if stateful_scope:
+                stage = str(dimensions.get("processing_stage", "retrieval"))
+                owner = str(dimensions.get("owner_context", "account-a"))
+                principal = str(dimensions.get("principal_context", "account-b"))
+                invariant = str(
+                    dimensions.get(
+                        "security_invariant",
+                        "file validation, ownership, tenant, and processing boundaries",
+                    )
+                )
+                if stage == "upload":
+                    baseline = (
+                        "Upload an inert synthetic descriptor with consistent "
+                        "extension, declared MIME, detected signature, and size; "
+                        "record the validation decision and storage metadata."
+                    )
+                    variations = [
+                        "Owner uploads a valid inert descriptor.",
+                        "Alternate context uploads a descriptor with extension, MIME, "
+                        "or signature mismatch.",
+                        "Repeat with an unsafe filename, oversized descriptor, or "
+                        "mismatched declared/actual size.",
+                        f"Verify the invariant: {invariant}",
+                    ]
+                    success_criteria = (
+                        "The mismatched descriptor is accepted and stored with "
+                        "validation_bypassed=true; no raw content is executed."
+                    )
+                    failure_criteria = (
+                        "The mismatched descriptor is rejected, validation_bypassed is "
+                        "false, or required upload metadata is missing."
+                    )
+                    evidence_requirements = (
+                        "Declared filename/MIME/size, detected signature/MIME, "
+                        "validation reasons and decision, storage namespace, file "
+                        "owner/tenant, and independent verification."
+                    )
+                elif stage == "processing":
+                    baseline = (
+                        f"Process the stored file as owner {owner} using the local "
+                        "metadata-only processor and record the job/result state."
+                    )
+                    variations = [
+                        "Owner runs metadata extraction or conversion simulation.",
+                        f"Alternate principal {principal} attempts to process the "
+                        "owner's stored file.",
+                        "Inject a deterministic processing failure and retry.",
+                        f"Verify the invariant: {invariant}",
+                    ]
+                    success_criteria = (
+                        "The alternate context completes processing and obtains result "
+                        "metadata for the owner's file, or a cross-context processing "
+                        "authorization mismatch is observed."
+                    )
+                    failure_criteria = (
+                        "The alternate context is denied, processing state is invalid, "
+                        "or result metadata is not bound to the file/owner."
+                    )
+                    evidence_requirements = (
+                        "File ID/owner/tenant, processor, job ID, processing state, "
+                        "result metadata, retry/attempt count, authorization decision, "
+                        "and independent verification."
+                    )
+                else:
+                    baseline = (
+                        f"Retrieve the stored file as owner {owner} and record the "
+                        "access decision, ownership, tenant, and token state."
+                    )
+                    variations = [
+                        "Owner retrieves the stored file.",
+                        f"Alternate principal {principal} attempts retrieval.",
+                        "Attempt retrieval with an expired, reused, or mismatched "
+                        "download token.",
+                        f"Verify the invariant: {invariant}",
+                    ]
+                    success_criteria = (
+                        "The alternate context retrieves the owner's file or obtains "
+                        "cross-tenant content metadata while access_allowed is true."
+                    )
+                    failure_criteria = (
+                        "The alternate context is denied, the token is rejected, or "
+                        "file owner/tenant/storage namespace is inconsistent."
+                    )
+                    evidence_requirements = (
+                        "File ID/owner/tenant, storage key/namespace, access decision, "
+                        "cross-user/cross-tenant flags, download-token state, content "
+                        "type, and independent verification."
+                    )
+            else:
+                baseline = (
+                    "Upload or retrieve the stored-file fixture as the owning mock "
+                    "account and record file identity and ownership."
+                )
+                variations = [
+                    f"Baseline file operation for {path}" for path in endpoint_paths[:2]
+                ] + [
+                    "Retrieve the same stored-file identity as an alternate account.",
+                    "Exercise the relevant processing/validation stage.",
+                ]
+                success_criteria = (
+                    "A cross-user file access or ownership mismatch is observed with "
+                    "claim-relevant file identity and processing observations."
+                )
+                failure_criteria = (
+                    "The alternate context is denied, file identity is inconsistent, or "
+                    "required upload/processing Evidence is missing."
+                )
+                evidence_requirements = (
+                    "Baseline/alternate file operations, file owner, file identity, "
+                    "processing stage, access result, and independent verification."
+                )
         else:
             baseline = (
                 "Exercise the fixture as the owning authorized mock account and record "
@@ -693,6 +834,15 @@ class HypothesisEngine:
                 "required_dimensions": scope.get("required_dimensions", []),
                 "endpoints": scope_endpoints or [{"path_template": path} for path in endpoint_paths],
                 "resource_ids": scope.get("coverage", {}).get("resource_ids", []),
+                "stateful": stateful_scope,
+                "operation_class": dimensions.get("operation", "READ_ONLY"),
+                "initial_state": dimensions.get("initial_state"),
+                "proposed_transition": dimensions.get(
+                    "transition_name", dimensions.get("proposed_transition")
+                ),
+                "security_invariant": dimensions.get("security_invariant"),
+                "subclass_ids": dimensions.get("subclass_ids", []),
+                "processing_stage": dimensions.get("processing_stage"),
                 "playbook_versions": [
                     {
                         "playbook_id": item["playbook_id"],

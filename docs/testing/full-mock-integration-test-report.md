@@ -32,15 +32,16 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **221** |
-| Passed | **221** |
+| Total automated tests (after Fix & Harden Iteration 4) | **235** |
+| Passed | **235** |
 | Failed | **0** |
 | `tests/test_full_mock_integration.py` integration/adversarial tests | **94** |
 | Phase 0 governance tests (`tests/test_phase0.py`) | **11** |
 | Phase 0.1 knowledge-workflow tests (`tests/test_knowledge_workflow.py`) | **5** |
+| Phase 1 stateful workflow/file tests (`tests/test_stateful_phase1.py`) | **14** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **25** |
+| Confirmed defects found | **28** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -120,7 +121,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All twenty-five confirmed defects are recorded in
+All twenty-eight confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -185,6 +186,10 @@ All twenty-five confirmed defects are recorded in
     independently verified, integrity-checked Evidence; coverage links are
     Engagement-scoped; and conflicting ResearchNeeds require overlapping claim
     scopes. DEF-021 through DEF-025 were fixed with regressions.
+11. **Phase 1 stateful capabilities:** state-changing workflow/file operations
+    require approval; the synthetic domain models cart/order/inventory/coupon
+    and inert file lifecycle state; claim scopes and coverage track exact
+    subclasses. DEF-026 through DEF-028 were fixed with regressions.
 
 ## 6. Integration and contract findings
 
@@ -264,6 +269,26 @@ Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
 - ResearchProposal source-status, sanitization, rejection, and budget guards;
 - rejection of untrusted Test Plan guidance and global Playbook contamination.
 
+## 9.6 Phase 1 stateful workflow and file lifecycle validation
+
+`tests/test_stateful_phase1.py` validates:
+
+- state-changing workflow approval enforcement and completed Evidence capture;
+- owner/tenant/context boundaries for cart and order transitions;
+- server-side price authority, coupon reuse, inventory reservation/release,
+  invalid transitions, stale expected versions, and idempotent replay;
+- inert file upload validation, MIME/signature/size/filename mismatches,
+  storage namespaces, public/private visibility, and metadata-only storage;
+- cross-user/cross-tenant retrieval denial, download-token expiry/reuse/binding,
+  and non-consumption on unauthorized use;
+- metadata-only processing, job ownership, failure injection, and retry;
+- stateful Claim Scope, Test Plan fields, positive/negative conclusion
+  verification, wrong-resource Evidence rejection, and cross-Engagement Evidence
+  rejection;
+- exact subclass coverage (`BL-06`, `SRF-04`, `SRF-05`) without promoting
+  sibling or unsupported subclasses;
+- dashboard/CLI state exposure without raw file content.
+
 ## 10. Remaining limitations and environment restrictions
 
 - Kernel network-namespace isolation (`unshare(CLONE_NEWNET)`) returns `EPERM`;
@@ -282,9 +307,10 @@ Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 221 automated tests pass, including 94 Full Mock Integration tests,
-11 Phase 0 governance tests, and 5 Phase 0.1 knowledge-workflow tests. Twenty-five
-confirmed local defects were found and fixed with regression coverage.
+scenarios. All 235 automated tests pass, including 94 Full Mock Integration tests,
+11 Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, and 14 Phase 1
+stateful workflow/file tests. Twenty-eight confirmed local defects were found and
+fixed with regression coverage.
 
 This is **not complete architecture validation**: environment-blocked live
 capabilities, external providers, kernel isolation, and several full-intent

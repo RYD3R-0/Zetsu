@@ -22,6 +22,7 @@ class DashboardService:
         coverage: object | None = None,
         playbooks: object | None = None,
         research_workflow: object | None = None,
+        stateful: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -30,6 +31,7 @@ class DashboardService:
         self.coverage = coverage
         self.playbooks = playbooks
         self.research_workflow = research_workflow
+        self.stateful = stateful
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -75,6 +77,8 @@ class DashboardService:
             for item in tasks
             if item["state"] in {"BLOCKED", "FAILED", "RUNNING"}
         ]
+        if self.stateful is not None:
+            self.stateful.ensure_seeded(engagement_id)
         return {
             "engagement": {
                 "engagement_id": engagement.engagement_id,
@@ -459,6 +463,31 @@ class DashboardService:
             "research_proposals": (
                 self.research_workflow.list_proposals(engagement_id)
                 if self.research_workflow is not None
+                else []
+            ),
+            "workflow_resources": (
+                self.stateful.list_resources(engagement_id)
+                if self.stateful is not None
+                else []
+            ),
+            "workflow_events": (
+                self.stateful.list_workflow_events(engagement_id)[-20:]
+                if self.stateful is not None
+                else []
+            ),
+            "synthetic_files": (
+                self.stateful.list_files(engagement_id)
+                if self.stateful is not None
+                else []
+            ),
+            "synthetic_file_events": (
+                self.stateful.list_file_events(engagement_id)[-20:]
+                if self.stateful is not None
+                else []
+            ),
+            "processing_jobs": (
+                self.stateful.list_processing_jobs(engagement_id)
+                if self.stateful is not None
                 else []
             ),
             "learning_feedback": [

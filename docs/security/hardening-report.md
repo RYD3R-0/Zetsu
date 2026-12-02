@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 221 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 235 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -502,11 +502,35 @@ stage; this is the remaining control-plane granularity limitation.
   overlays reject tampered base versions.
 - DEF-021 through DEF-025 were fixed with focused regressions.
 
+## WP-14 — Phase 1 stateful workflow and file lifecycle
+
+- Added an Engagement-scoped SQLite synthetic state domain for carts, orders,
+  inventory, coupons, files, file events, processing jobs, and download tokens.
+- State-changing workflow/file operations are risk-classified as
+  `STATE_CHANGING`, require operation-specific approval, and pass through the
+  existing Policy Engine, capability, Egress Broker, execution, and Evidence path.
+- The automatic Orchestrator does not self-approve state-changing claims; they
+  remain `INCONCLUSIVE` until a researcher-approved execution path is used.
+- Business Logic enforces owner/tenant boundaries, server-side price authority,
+  coupon reuse constraints, state-transition ordering, inventory
+  reservation/release, stale-version detection, and idempotent replay.
+- File uploads store inert descriptors and hashes only. No file bytes are
+  accepted, written, parsed, decompressed, executed, or externally retrieved.
+- File retrieval enforces ownership, tenant, public/private visibility, and
+  single-use/expiry/bound token checks before token consumption.
+- Processing is a deterministic metadata/thumbnail/convert simulation with job
+  ownership, failure injection, retry counts, and result metadata only.
+- Stateful claims carry explicit subclass IDs and state/file invariants. Coverage
+  rejects wrong-family and unimplemented subclasses, preserves sibling
+  distinctions, and never converts Mock testing into live readiness.
+- DEF-026 through DEF-028 were fixed with focused regressions.
+
 ## Test evidence
 
-- Full suite: **221 tests, all passing** (94 Full Mock Integration tests, 11
-  Phase 0 governance tests, and 5 Phase 0.1 knowledge-workflow tests, including
-  spawned-process lease, task-claim, and checkpoint-restore coverage).
+- Full suite: **235 tests, all passing** (94 Full Mock Integration tests, 11
+  Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, and 14 Phase 1
+  stateful workflow/file tests, including spawned-process lease, task-claim, and
+  checkpoint-restore coverage).
 - New hardening tests in `tests/test_full_mock_integration.py`:
   - `test_local_broker_process_signed_permits_and_ipc_hardening`
   - `test_cross_instance_event_and_task_leases`

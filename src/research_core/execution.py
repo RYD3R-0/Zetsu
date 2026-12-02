@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urlparse
 
 from research_core.authority import (
     CapabilityRejected,
@@ -23,6 +25,7 @@ from research_core.domain import (
     EngagementState,
     ExecutionResult,
     ExecutionStatus,
+    OperationClass,
     OperationIntent,
     PolicyDecision,
     PolicyOutcome,
@@ -30,6 +33,7 @@ from research_core.domain import (
     TestingEligibility,
 )
 from research_core.policy import RequestPolicyGateway
+from research_core.stateful_mock import StatefulMockDomain
 from research_core.store import EvidenceStore, Store
 
 
@@ -104,16 +108,55 @@ class MockAccessControlRuntime(MockRuntime):
 
 
 class MockBusinessLogicRuntime(MockRuntime):
-    """Deterministic workflow transition fixture; no live state changes."""
+    """Deterministic workflow fixture with an optional state machine.
 
-    def __init__(self, *, secure: bool = False):
+    Without a ``StatefulMockDomain`` the legacy request/response fixture is
+    preserved. With one, state-changing operations (and explicitly marked
+    read-only views) use the persisted synthetic workflow state machine.
+    """
+
+    def __init__(
+        self,
+        *,
+        secure: bool = False,
+        state: StatefulMockDomain | None = None,
+    ):
         super().__init__()
         self.secure = secure
+        self.state = state
         self.calls = 0
+
+    @staticmethod
+    def _stateful_requested(intent: OperationIntent) -> bool:
+        headers = {str(name).lower(): str(value) for name, value in intent.request_headers}
+        return (
+            intent.operation_class is OperationClass.STATE_CHANGING
+            or intent.method.upper() == "POST"
+            or headers.get("x-mock-stateful", "").lower() in {"1", "true", "yes"}
+        )
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
         require_dispatch_grant()
         self.calls += 1
+        if self.state is not None and self._stateful_requested(intent):
+            result = dict(self.state.apply_workflow(intent, secure=self.secure))
+            status = int(result.pop("status", 200))
+            return RuntimeExchange(
+                request={
+                    "method": intent.method.upper(),
+                    "url": intent.url,
+                    "account_context": intent.account_context,
+                    "tenant": str(result.get("actor_tenant") or ""),
+                    "variation": intent.variation,
+                    "stateful_fixture": True,
+                    "mock_action": str(result.get("action") or ""),
+                },
+                response={
+                    "status": status,
+                    "headers": {"content-type": "application/json"},
+                    "body": json.dumps(result, sort_keys=True),
+                },
+            )
         alternate = intent.variation == "alternate-account"
         if alternate:
             applied = not self.secure
@@ -147,16 +190,76 @@ class MockBusinessLogicRuntime(MockRuntime):
 
 
 class MockFileHandlingRuntime(MockRuntime):
-    """Deterministic upload/retrieval fixture; no filesystem processing."""
+    """Deterministic file lifecycle fixture with an optional synthetic store.
 
-    def __init__(self, *, secure: bool = False):
+    Without a ``StatefulMockDomain`` the legacy upload/retrieval fixture is
+    preserved. With one, uploads, processing, and retrieval use inert metadata
+    records only; no uploaded bytes are accepted, written, parsed, or executed.
+    """
+
+    def __init__(
+        self,
+        *,
+        secure: bool = False,
+        state: StatefulMockDomain | None = None,
+    ):
         super().__init__()
         self.secure = secure
+        self.state = state
         self.calls = 0
+
+    def _stateful_requested(self, intent: OperationIntent) -> bool:
+        if self.state is None:
+            return False
+        headers = {str(name).lower(): str(value) for name, value in intent.request_headers}
+        if (
+            intent.operation_class is OperationClass.STATE_CHANGING
+            or intent.method.upper() == "POST"
+            or headers.get("x-mock-stateful", "").lower() in {"1", "true", "yes"}
+        ):
+            return True
+        match = re.fullmatch(
+            r"/api/files/([^/]+)", urlparse(intent.url).path or ""
+        )
+        if match is not None and self.state.get_file(intent.engagement_id, match.group(1)) is not None:
+            return True
+        return False
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
         require_dispatch_grant()
         self.calls += 1
+        if self._stateful_requested(intent):
+            path = urlparse(intent.url).path or ""
+            if path.endswith("/process"):
+                result = dict(self.state.process_file(intent, secure=self.secure))
+            elif intent.method.upper() == "POST" and path.rstrip("/") == "/api/files":
+                result = dict(self.state.upload_file(intent, secure=self.secure))
+            else:
+                result = dict(self.state.retrieve_file(intent, secure=self.secure))
+            status = int(result.pop("status", 200))
+            headers = {
+                str(name).lower(): str(value)
+                for name, value in intent.request_headers
+            }
+            return RuntimeExchange(
+                request={
+                    "method": intent.method.upper(),
+                    "url": intent.url,
+                    "account_context": intent.account_context,
+                    "tenant": str(result.get("actor_tenant") or ""),
+                    "variation": intent.variation,
+                    "stateful_fixture": True,
+                    "processing_stage": str(result.get("processing_stage") or ""),
+                    "download_token_supplied": bool(
+                        headers.get("x-mock-download-token", "")
+                    ),
+                },
+                response={
+                    "status": status,
+                    "headers": {"content-type": "application/json"},
+                    "body": json.dumps(result, sort_keys=True),
+                },
+            )
         alternate = intent.variation == "alternate-account"
         owner = "account-a"
         if intent.method.upper() == "POST":

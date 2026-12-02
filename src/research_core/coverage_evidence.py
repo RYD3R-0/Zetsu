@@ -31,17 +31,21 @@ class CoverageEvidenceService:
         self.coverage = coverage
 
     @staticmethod
-    def _target_status(current: str) -> str | None:
+    def _target_status(current: str, *, integration_tested: bool) -> str | None:
         if current == "IMPLEMENTED_UNTESTED":
             return "MOCK_TESTED"
-        if current == "MOCK_TESTED":
+        if current == "MOCK_TESTED" and integration_tested:
             return "INTEGRATION_TESTED"
-        if current == "INTEGRATION_TESTED":
-            return "INTEGRATION_TESTED"
+        if current in {"MOCK_TESTED", "INTEGRATION_TESTED"}:
+            return current
         return None
 
     def record_conclusion(
-        self, hypothesis_id: str, *, actor: str = "local-orchestrator"
+        self,
+        hypothesis_id: str,
+        *,
+        actor: str = "local-orchestrator",
+        integration_tested: bool = False,
     ) -> dict[str, object]:
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None:
@@ -149,7 +153,9 @@ class CoverageEvidenceService:
                 )
                 continue
             current = str(vector["vector"].get(capability, "NOT_IMPLEMENTED"))
-            target = self._target_status(current)
+            target = self._target_status(
+                current, integration_tested=integration_tested
+            )
             if target is None:
                 results.append(
                     {

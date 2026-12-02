@@ -500,6 +500,56 @@
 - **Regression test:**
   `test_playbook_integrity_lifecycle_and_trusted_selection`.
 
+## ZETSU-DEF-026 — State-changing workflow runtime raised a NameError
+
+- **Severity:** Medium
+- **Requirement area:** State-changing mock workflow execution through the
+  centralized control plane.
+- **Affected component:** `src/research_core/execution.py`.
+- **Discovery:** Phase 1 stateful smoke test.
+- **Reproduction:** Approve a `POST` state-changing workflow operation and run
+  the Business Logic runtime. The runtime referenced `OperationClass` without
+  importing it and failed with `NameError`.
+- **Expected:** The approved operation completes and captures stateful Evidence.
+- **Actual:** The operation ended `EXECUTION_ERROR` with `MOCK_EXECUTION_ERROR`
+  Evidence despite policy approval.
+- **Fix:** Import `OperationClass` and rerun the stateful path.
+- **Regression test:**
+  `test_state_changing_workflow_requires_real_approval`.
+
+## ZETSU-DEF-027 — Coverage subclass IDs were not constrained to claim family/runtime
+
+- **Severity:** Medium
+- **Requirement area:** Accurate subclass-level Evidence-backed coverage.
+- **Affected component:** `src/research_core/coverage.py`.
+- **Discovery:** Phase 1 coverage adversarial review.
+- **Reproduction:** Build a `BUSINESS_LOGIC` claim with
+  `subclass_ids=["SRF-04"]` or select an unimplemented subclass such as
+  `SRF-06`.
+- **Expected:** Coverage credit is limited to the claim's vulnerability family
+  and subclasses with an implemented mock runtime.
+- **Actual:** Initial Phase 1 resolution accepted the requested taxonomy IDs
+  without family or runtime-implementation validation.
+- **Fix:** Validate taxonomy dimension, expected family, and
+  `mock_runtime_defined` before returning coverage subclasses.
+- **Regression test:** `test_stateful_file_claim_and_unsupported_subclass_guard`.
+
+## ZETSU-DEF-028 — Download-token validation consumed a token before ownership denial
+
+- **Severity:** Medium
+- **Requirement area:** File retrieval token binding and access ordering.
+- **Affected component:** `src/research_core/stateful_mock.py`.
+- **Discovery:** Phase 1 adversarial file-retrieval test.
+- **Reproduction:** Issue a single-use token to the owner, then use it from an
+  unauthorized account in secure mode.
+- **Expected:** The request is denied without consuming the owner's token.
+- **Actual:** Initial Phase 1 code validated and consumed the token before the
+  ownership/tenant denial, allowing an unauthorized request to burn it.
+- **Fix:** Check secure ownership/tenant first; validate and consume the token
+  only when the actor is eligible (or the file is public).
+- **Regression test:**
+  `test_file_retrieval_tenant_and_download_token_boundaries`.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

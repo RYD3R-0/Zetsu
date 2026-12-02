@@ -973,4 +973,90 @@ CREATE TABLE IF NOT EXISTS coverage_evidence_links (
     created_at TEXT NOT NULL,
     UNIQUE(subclass_id, capability, evidence_id, verification_id)
 );
+
+CREATE TABLE IF NOT EXISTS synthetic_workflow_resources (
+    engagement_id TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    owner_context TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    state TEXT NOT NULL,
+    data_json TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (engagement_id, resource_id)
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_workflow_events (
+    event_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    actor_context TEXT NOT NULL,
+    actor_tenant TEXT NOT NULL,
+    from_state TEXT NOT NULL,
+    to_state TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_files (
+    engagement_id TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    owner_context TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    declared_mime TEXT NOT NULL,
+    detected_mime TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    storage_key TEXT NOT NULL,
+    storage_namespace TEXT NOT NULL,
+    state TEXT NOT NULL,
+    processing_status TEXT NOT NULL,
+    metadata_json TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (engagement_id, file_id)
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_file_events (
+    event_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    action TEXT NOT NULL,
+    actor_context TEXT NOT NULL,
+    actor_tenant TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_processing_jobs (
+    job_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    processor TEXT NOT NULL,
+    status TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS synthetic_download_tokens (
+    token_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    owner_context TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    single_use INTEGER NOT NULL DEFAULT 1,
+    used_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, token_hash)
+);
 """

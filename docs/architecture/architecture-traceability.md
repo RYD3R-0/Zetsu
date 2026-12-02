@@ -137,3 +137,16 @@ controls are not an OS boundary.
 | OR05/OR06 | Concrete, bounded research escalation | v0.8 OR/§52 | `research_workflow.py` | PARTIALLY_IMPLEMENTED | `test_conflicting_conclusions_require_overlapping_claim_scopes`, `test_research_proposal_source_and_status_guards`; external research disabled |
 | DA06/GI08 | Engagement isolation for overlays/Evidence links | v0.8 DA/GI | `playbooks.py`, `coverage.py`, `dashboard.py` | PARTIALLY_IMPLEMENTED | `test_overlays_are_engagement_isolated_and_global_immutable`, `test_approved_guidance_and_verified_coverage_are_traceable` |
 | EE11/EE12 | No execution authority from knowledge artifacts | v0.8 EE/§52 | `hunting.py`, `playbooks.py` | IMPLEMENTED (Mock-Only) | `test_test_plan_rejects_untrusted_playbook_guidance`; live state-changing execution remains blocked |
+
+## Phase 1 stateful workflow and file-lifecycle traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| HE01–HE05, SHE01–SHE09 | Structured hypotheses, attempts, stateful claim scope | v0.7 HE/SHE | `claim_integrity.py`, `hunting.py`, `test_stateful_phase1.py` | PARTIALLY_IMPLEMENTED | Stateful BL/SRF claims and Test Plan fields tested; deterministic rules, no semantic agent reasoning |
+| EE01–EE15 | Centralized execution, policy, approval, capability, idempotency | v0.7 EE; v0.8 EE | `execution.py`, `stateful_mock.py` | PARTIALLY_IMPLEMENTED | State-changing workflow/file operations require approval and preserve Evidence; live execution remains blocked |
+| VE01–VE06, CE01–CE04 | Claim-aligned verification and adversarial review | v0.7 VE/CE | `claim_integrity.py`, `verification.py` | PARTIALLY_IMPLEMENTED | Positive/negative stateful conclusions, wrong-scope and foreign-Evidence rejection tested; deterministic verifier only |
+| OR01–OR07 | Orchestrator authority and adaptive handling | v0.7 OR; v0.8 OR | `orchestrator.py` | PARTIALLY_IMPLEMENTED | Automatic state-changing claims remain INCONCLUSIVE without researcher approval; no self-approval |
+| GI01–GI12 | Coverage and state provenance | v0.8 GI | `coverage.py`, `coverage_evidence.py` | PARTIALLY_IMPLEMENTED | Exact `BL-06`/`SRF-04`/`SRF-05` updates, sibling isolation, unsupported subclass rejection; aggregate scoring deferred |
+| DA01–DA06, UI01–UI06 | Dashboard/UI state exposure and isolation | v0.8 DA/UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Workflow/file/processing state exposed without raw content; local static UI only |
+| RR01–RR06 | Recovery/idempotency/invariants | v0.8 RR | `execution.py`, `stateful_mock.py` | PARTIALLY_IMPLEMENTED | Deterministic stale-version/idempotency/failure-retry tests; no real concurrency or live race coverage |
+| AM01–AM05 | Application/feature model integration | v0.8 AM | `mock_targets.py`, `recon.py`, `hunting.py` | PARTIALLY_IMPLEMENTED | Stateful fixtures integrate with existing checkout/file features; no live discovery |

@@ -802,6 +802,79 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("coverage_vectors", [])[:60]
         )
+        workflow_rows = "".join(
+            "<tr><td>{id}</td><td>{type}</td><td>{state}</td><td>{owner}</td>"
+            "<td>{tenant}</td><td>v{version}</td><td><details><summary>State</summary>"
+            "<pre>{data}</pre></details></td></tr>".format(
+                id=html.escape(str(item["resource_id"])),
+                type=html.escape(str(item["resource_type"])),
+                state=html.escape(str(item["state"])),
+                owner=html.escape(str(item["owner_context"])),
+                tenant=html.escape(str(item["tenant"])),
+                version=html.escape(str(item["version"])),
+                data=html.escape(
+                    json.dumps(item.get("data", {}), indent=2, default=str)
+                ),
+            )
+            for item in summary.get("workflow_resources", [])
+        )
+        workflow_event_rows = "".join(
+            "<tr><td>{resource}</td><td>{action}</td><td>{actor}</td>"
+            "<td>{tenant}</td><td>{from}</td><td>{to}</td><td>{decision}</td></tr>".format(
+                resource=html.escape(str(item["resource_id"])),
+                action=html.escape(str(item["action"])),
+                actor=html.escape(str(item["actor_context"])),
+                tenant=html.escape(str(item["actor_tenant"])),
+                **{
+                    "from": html.escape(str(item["from_state"])),
+                    "to": html.escape(str(item["to_state"])),
+                    "decision": html.escape(str(item["decision"])),
+                },
+            )
+            for item in summary.get("workflow_events", [])
+        )
+        file_rows = "".join(
+            "<tr><td>{id}</td><td>{name}</td><td>{owner}</td><td>{tenant}</td>"
+            "<td>{declared}</td><td>{detected}</td><td>{size}</td><td>{status}</td>"
+            "<td>{processing}</td><td><details><summary>Storage</summary><pre>{meta}</pre></details></td></tr>".format(
+                id=html.escape(str(item["file_id"])),
+                name=html.escape(str(item["filename"])),
+                owner=html.escape(str(item["owner_context"])),
+                tenant=html.escape(str(item["tenant"])),
+                declared=html.escape(str(item["declared_mime"])),
+                detected=html.escape(str(item["detected_mime"])),
+                size=html.escape(str(item["size_bytes"])),
+                status=html.escape(str(item["state"])),
+                processing=html.escape(str(item["processing_status"])),
+                meta=html.escape(
+                    json.dumps(
+                        {
+                            "storage_key": item["storage_key"],
+                            "storage_namespace": item["storage_namespace"],
+                            "metadata": item.get("metadata", {}),
+                        },
+                        indent=2,
+                        default=str,
+                    )
+                ),
+            )
+            for item in summary.get("synthetic_files", [])
+        )
+        job_rows = "".join(
+            "<tr><td>{job}</td><td>{file}</td><td>{processor}</td><td>{status}</td>"
+            "<td>{attempt}</td><td><details><summary>Result</summary><pre>{result}</pre>"
+            "</details></td></tr>".format(
+                job=html.escape(str(item["job_id"])),
+                file=html.escape(str(item["file_id"])),
+                processor=html.escape(str(item["processor"])),
+                status=html.escape(str(item["status"])),
+                attempt=html.escape(str(item["attempt"])),
+                result=html.escape(
+                    json.dumps(item.get("result", {}), indent=2, default=str)
+                ),
+            )
+            for item in summary.get("processing_jobs", [])
+        )
         coverage_evidence_rows = "".join(
             "<tr><td>{subclass}</td><td>{capability}</td><td>{result}</td>"
             "<td>{evidence}</td><td>{verification}</td><td>{hash}</td></tr>".format(
@@ -968,6 +1041,17 @@ No live target is contacted. Raw Evidence is not displayed.
 <table><tr><th>Subclass</th><th>Capability</th><th>Result</th><th>Evidence</th>
 <th>Verification</th><th>Evidence hash</th></tr>{coverage_evidence_rows}</table>
 <h2>Playbooks</h2><table><tr><th>ID</th><th>Title</th><th>Status</th><th>Version</th><th>Integrity</th><th>Review actions</th></tr>{playbook_rows}</table>
+<h2>Stateful workflow fixtures</h2>
+<table><tr><th>Resource</th><th>Type</th><th>State</th><th>Owner</th>
+<th>Tenant</th><th>Version</th><th>State data</th></tr>{workflow_rows}</table>
+<table><tr><th>Resource</th><th>Action</th><th>Actor</th><th>Tenant</th>
+<th>From</th><th>To</th><th>Decision</th></tr>{workflow_event_rows}</table>
+<h2>Synthetic file lifecycle</h2>
+<table><tr><th>File</th><th>Name</th><th>Owner</th><th>Tenant</th>
+<th>Declared MIME</th><th>Detected MIME</th><th>Size</th><th>State</th>
+<th>Processing</th><th>Storage metadata</th></tr>{file_rows}</table>
+<table><tr><th>Job</th><th>File</th><th>Processor</th><th>Status</th>
+<th>Attempt</th><th>Result metadata</th></tr>{job_rows}</table>
 <h2>Playbook selections</h2><table><tr><th>Selection</th><th>Selected</th>
 <th>Excluded</th><th>Missing context</th></tr>{selection_rows}</table>
 <h2>Research needs</h2><table><tr><th>Need</th><th>Question</th><th>Trigger</th><th>Status</th></tr>{research_need_rows}</table>

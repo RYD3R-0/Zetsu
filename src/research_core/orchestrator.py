@@ -69,7 +69,9 @@ class MockOrchestrator:
         if self.coverage_evidence is None:
             return
         self.coverage_evidence.record_conclusion(
-            hypothesis_id, actor="local-orchestrator"
+            hypothesis_id,
+            actor="local-orchestrator",
+            integration_tested=True,
         )
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
@@ -780,6 +782,22 @@ class MockOrchestrator:
             )
             return None
         vulnerability_class = str(scope.get("vulnerability_class", ""))
+        scope_dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+        requested_operation = str(
+            scope_dimensions.get("operation", "READ_ONLY")
+            if isinstance(scope_dimensions, dict)
+            else "READ_ONLY"
+        )
+        if requested_operation == "STATE_CHANGING":
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="INCONCLUSIVE",
+                rationale=(
+                    "State-changing claim requires an operation-specific approval; "
+                    "the automatic mock orchestration path does not self-approve."
+                ),
+            )
+            return None
         runtime_keys = {
             "BROKEN_ACCESS_CONTROL": "access_control",
             "ACCESS_CONTROL": "access_control",

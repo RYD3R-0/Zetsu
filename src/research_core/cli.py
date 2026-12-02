@@ -314,6 +314,17 @@ def main(argv: list[str] | None = None) -> int:
     synthesis_list.add_argument("engagement_id")
     _add_data_dir(synthesis_list)
 
+    stateful_parser = subparsers.add_parser(
+        "stateful", help="inspect synthetic workflow and file lifecycle state"
+    )
+    stateful_commands = stateful_parser.add_subparsers(
+        dest="stateful_action", required=True
+    )
+    for action_name in ("resources", "events", "files", "jobs"):
+        stateful_item = stateful_commands.add_parser(action_name)
+        stateful_item.add_argument("engagement_id")
+        _add_data_dir(stateful_item)
+
     taxonomy_parser = subparsers.add_parser("taxonomy", help="inspect taxonomy registry")
     taxonomy_commands = taxonomy_parser.add_subparsers(dest="taxonomy_action", required=True)
     taxonomy_list = taxonomy_commands.add_parser("list")
@@ -553,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_evidence_command(store, args)
     if args.command == "methodology":
         return _run_methodology_command(store, args)
+    if args.command == "stateful":
+        return _run_stateful_command(store, args)
     if args.command == "taxonomy":
         return _run_taxonomy_command(store, args)
     if args.command == "coverage-registry":
@@ -1117,6 +1130,21 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
             provenance="cli-taxonomy-classification",
         )
     )
+    return 0
+
+
+def _run_stateful_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    stateful = system["stateful"]
+    stateful.ensure_seeded(args.engagement_id)
+    if args.stateful_action == "resources":
+        _print_json(stateful.list_resources(args.engagement_id))
+    elif args.stateful_action == "events":
+        _print_json(stateful.list_workflow_events(args.engagement_id))
+    elif args.stateful_action == "files":
+        _print_json(stateful.list_files(args.engagement_id))
+    else:
+        _print_json(stateful.list_processing_jobs(args.engagement_id))
     return 0
 
 
