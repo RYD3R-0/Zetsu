@@ -314,6 +314,75 @@ def main(argv: list[str] | None = None) -> int:
     synthesis_list.add_argument("engagement_id")
     _add_data_dir(synthesis_list)
 
+    taxonomy_parser = subparsers.add_parser("taxonomy", help="inspect taxonomy registry")
+    taxonomy_commands = taxonomy_parser.add_subparsers(dest="taxonomy_action", required=True)
+    taxonomy_list = taxonomy_commands.add_parser("list")
+    taxonomy_list.add_argument("--dimension")
+    _add_data_dir(taxonomy_list)
+    taxonomy_resolve = taxonomy_commands.add_parser("resolve")
+    taxonomy_resolve.add_argument("entry_id")
+    _add_data_dir(taxonomy_resolve)
+    taxonomy_classify = taxonomy_commands.add_parser("classify")
+    taxonomy_classify.add_argument("engagement_id")
+    taxonomy_classify.add_argument("entity_type")
+    taxonomy_classify.add_argument("entity_id")
+    taxonomy_classify.add_argument("entry_ids", nargs="+")
+    _add_data_dir(taxonomy_classify)
+
+    coverage_parser = subparsers.add_parser("coverage-registry", help="inspect subclass coverage")
+    coverage_commands = coverage_parser.add_subparsers(dest="coverage_action", required=True)
+    coverage_list = coverage_commands.add_parser("list")
+    _add_data_dir(coverage_list)
+    coverage_show = coverage_commands.add_parser("show")
+    coverage_show.add_argument("subclass_id")
+    _add_data_dir(coverage_show)
+    coverage_update = coverage_commands.add_parser("update")
+    coverage_update.add_argument("subclass_id")
+    coverage_update.add_argument("capability")
+    coverage_update.add_argument("status")
+    coverage_update.add_argument("--provenance", required=True)
+    coverage_update.add_argument("--rationale", required=True)
+    coverage_update.add_argument("--actor", default="local-researcher")
+    _add_data_dir(coverage_update)
+
+    playbooks_parser = subparsers.add_parser("playbooks", help="inspect and review Playbooks")
+    playbook_commands = playbooks_parser.add_subparsers(dest="playbook_action", required=True)
+    playbook_list = playbook_commands.add_parser("list")
+    _add_data_dir(playbook_list)
+    playbook_show = playbook_commands.add_parser("show")
+    playbook_show.add_argument("playbook_id")
+    playbook_show.add_argument("--version", type=int)
+    _add_data_dir(playbook_show)
+    playbook_sources = playbook_commands.add_parser("sources")
+    _add_data_dir(playbook_sources)
+    playbook_transition = playbook_commands.add_parser("transition")
+    playbook_transition.add_argument("playbook_id")
+    playbook_transition.add_argument("version", type=int)
+    playbook_transition.add_argument("target_status")
+    playbook_transition.add_argument("--actor", required=True)
+    playbook_transition.add_argument("--role", required=True)
+    playbook_transition.add_argument("--rationale", required=True)
+    _add_data_dir(playbook_transition)
+    playbook_select = playbook_commands.add_parser("select")
+    playbook_select.add_argument("engagement_id")
+    playbook_select.add_argument("--class-id", action="append", default=[])
+    playbook_select.add_argument("--surface-id", action="append", default=[])
+    playbook_select.add_argument("--technology", action="append", default=[])
+    playbook_select.add_argument("--capability", action="append", default=[])
+    _add_data_dir(playbook_select)
+    playbook_overlay = playbook_commands.add_parser("overlay-list")
+    playbook_overlay.add_argument("engagement_id")
+    _add_data_dir(playbook_overlay)
+
+    research_parser = subparsers.add_parser("research", help="inspect research needs/proposals")
+    research_commands = research_parser.add_subparsers(dest="research_action", required=True)
+    research_needs = research_commands.add_parser("needs")
+    research_needs.add_argument("engagement_id")
+    _add_data_dir(research_needs)
+    research_proposals = research_commands.add_parser("proposals")
+    research_proposals.add_argument("engagement_id")
+    _add_data_dir(research_proposals)
+
     evidence_parser = subparsers.add_parser(
         "evidence", help="inspect or export redacted local Evidence"
     )
@@ -480,6 +549,14 @@ def main(argv: list[str] | None = None) -> int:
         return _run_evidence_command(store, args)
     if args.command == "methodology":
         return _run_methodology_command(store, args)
+    if args.command == "taxonomy":
+        return _run_taxonomy_command(store, args)
+    if args.command == "coverage-registry":
+        return _run_coverage_registry_command(store, args)
+    if args.command == "playbooks":
+        return _run_playbooks_command(store, args)
+    if args.command == "research":
+        return _run_research_command(store, args)
     if args.command == "blindspot":
         return _run_blindspot_command(store, args)
     if args.command == "synthesis":
@@ -1016,6 +1093,97 @@ def _run_synthesis_command(store: Store, args: argparse.Namespace) -> int:
             for item in store.list_synthesis_reports(args.engagement_id)
         ]
     )
+    return 0
+
+
+def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.taxonomy_action == "list":
+        _print_json(system["taxonomy"].list_entries(dimension=args.dimension))
+        return 0
+    if args.taxonomy_action == "resolve":
+        _print_json(system["taxonomy"].resolve_entry(args.entry_id))
+        return 0
+    _print_json(
+        system["taxonomy"].classify_entity(
+            args.engagement_id,
+            entity_type=args.entity_type,
+            entity_id=args.entity_id,
+            entry_ids=args.entry_ids,
+            provenance="cli-taxonomy-classification",
+        )
+    )
+    return 0
+
+
+def _run_coverage_registry_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.coverage_action == "list":
+        _print_json(system["coverage"].list_vectors())
+        return 0
+    if args.coverage_action == "show":
+        _print_json(system["coverage"].get_vector(args.subclass_id))
+        return 0
+    _print_json(
+        system["coverage"].update_capability(
+            args.subclass_id,
+            args.capability,
+            args.status,
+            provenance=args.provenance,
+            rationale=args.rationale,
+            updated_by=args.actor,
+        )
+    )
+    return 0
+
+
+def _run_playbooks_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    registry = system["playbooks"]
+    if args.playbook_action == "list":
+        _print_json(registry.list_playbooks())
+        return 0
+    if args.playbook_action == "sources":
+        _print_json(registry.list_sources())
+        return 0
+    if args.playbook_action == "show":
+        if args.version is None:
+            _print_json(registry.latest_version(args.playbook_id))
+        else:
+            _print_json(registry.get_version(args.playbook_id, args.version))
+        return 0
+    if args.playbook_action == "transition":
+        _print_json(
+            registry.transition(
+                args.playbook_id,
+                args.version,
+                args.target_status,
+                actor=args.actor,
+                role=args.role,
+                rationale=args.rationale,
+            )
+        )
+        return 0
+    if args.playbook_action == "select":
+        _print_json(
+            registry.select(
+                args.engagement_id,
+                classification_ids=args.class_id + args.surface_id,
+                technologies=args.technology,
+                capabilities=args.capability,
+            )
+        )
+        return 0
+    _print_json(registry.list_overlays(args.engagement_id))
+    return 0
+
+
+def _run_research_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.research_action == "needs":
+        _print_json(system["research_workflow"].list_needs(args.engagement_id))
+    else:
+        _print_json(system["research_workflow"].list_proposals(args.engagement_id))
     return 0
 
 

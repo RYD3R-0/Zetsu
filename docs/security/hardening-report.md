@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 205 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 216 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -462,9 +462,26 @@ stage; this is the remaining control-plane granularity limitation.
 - DEF-017 (endpoint placeholder substitution) and DEF-018 (class-runtime
   fallback/eligibility) were fixed with regressions.
 
+## WP-12 — Phase 0 taxonomy, Playbooks, and research governance
+
+- Taxonomy is versioned and multidimensional; API is an attack surface.
+- Coverage vectors are subclass-scoped, provenance-bearing, transition-validated,
+  and never inherited by families.
+- Playbook versions are immutable, content-hashed, schema-validated, and
+  lifecycle-guarded. Only human APPROVERs may approve/deprecate.
+- Draft/Proposed/Reviewed Playbooks cannot enter trusted selection.
+- Overlays are Engagement-scoped and cannot mutate global versions.
+- Playbook selection is advisory, records exclusions/missing context, and creates
+  no execution operations or Evidence.
+- ResearchNeeds require concrete Orchestrator-identified gaps; RA18 cannot be
+  promoted to Playbook approval or Evidence.
+- Source references are `REFERENCE_RECORDED`; no Mock-Only external content was
+  fetched or reviewed.
+- DEF-019 and DEF-020 were fixed with full-suite regressions.
+
 ## Test evidence
 
-- Full suite: **205 tests, all passing** (94 integration/adversarial/hardening
+- Full suite: **216 tests, all passing** (94 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **205 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **216 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -287,6 +287,15 @@ Test modules:
 - Verification guarantees/provenance and hypothesis versions are persisted;
   stale/forged verification cannot gate a conclusion.
 - Engagement-level Evidence freshness policy is persisted and audited.
+
+- Phase 0 taxonomy registry, subclass coverage vectors, Playbook
+  schema/version/lifecycle/overlay/selection services, and ResearchNeed/
+  ResearchProposal workflows are implemented and tested in the Mock-Only slice.
+  Initial Playbooks remain DRAFT; external research remains unavailable.
+- API is represented as an attack surface; File Handling is represented as
+  attack surfaces with underlying vulnerability classes preserved.
+- RA18 now requires concrete ResearchNeeds instead of generic category/endpoint
+  heuristics.
 
 ## Partially implemented
 

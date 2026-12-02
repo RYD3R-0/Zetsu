@@ -755,4 +755,206 @@ CREATE TABLE IF NOT EXISTS knowledge_generalizations (
     created_at TEXT NOT NULL,
     reviewed_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS taxonomy_versions (
+    taxonomy_version INTEGER PRIMARY KEY,
+    status TEXT NOT NULL,
+    description TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS taxonomy_entries (
+    entry_id TEXT NOT NULL,
+    taxonomy_version INTEGER NOT NULL REFERENCES taxonomy_versions(taxonomy_version),
+    dimension TEXT NOT NULL,
+    family_id TEXT,
+    parent_id TEXT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    lifecycle_status TEXT NOT NULL DEFAULT 'ACTIVE',
+    alias_of TEXT,
+    source_refs_json TEXT NOT NULL DEFAULT '[]',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (entry_id, taxonomy_version)
+);
+
+CREATE TABLE IF NOT EXISTS taxonomy_migrations (
+    migration_id TEXT PRIMARY KEY,
+    taxonomy_version INTEGER NOT NULL,
+    old_id TEXT NOT NULL,
+    new_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS entity_taxonomy (
+    classification_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    entry_id TEXT NOT NULL,
+    taxonomy_version INTEGER NOT NULL,
+    dimension TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS coverage_vectors (
+    subclass_id TEXT PRIMARY KEY,
+    taxonomy_version INTEGER NOT NULL,
+    vector_json TEXT NOT NULL,
+    provenance_json TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS coverage_history (
+    history_id TEXT PRIMARY KEY,
+    subclass_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    vector_json TEXT NOT NULL,
+    provenance_json TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playbooks (
+    playbook_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playbook_versions (
+    playbook_id TEXT NOT NULL REFERENCES playbooks(playbook_id),
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    vulnerability_class_ids_json TEXT NOT NULL,
+    attack_surface_ids_json TEXT NOT NULL,
+    root_cause_ids_json TEXT NOT NULL,
+    impact_ids_json TEXT NOT NULL,
+    applicability_json TEXT NOT NULL,
+    preconditions_json TEXT NOT NULL,
+    security_objective TEXT NOT NULL,
+    research_questions_json TEXT NOT NULL,
+    hypothesis_patterns_json TEXT NOT NULL,
+    indicators_json TEXT NOT NULL,
+    methodology_json TEXT NOT NULL,
+    expected_observations_json TEXT NOT NULL,
+    evidence_requirements_json TEXT NOT NULL,
+    positive_conditions_json TEXT NOT NULL,
+    negative_conditions_json TEXT NOT NULL,
+    invalid_conditions_json TEXT NOT NULL,
+    false_positive_checks_json TEXT NOT NULL,
+    required_capabilities_json TEXT NOT NULL,
+    safety_json TEXT NOT NULL,
+    stop_conditions_json TEXT NOT NULL,
+    dependencies_json TEXT NOT NULL,
+    conflicts_json TEXT NOT NULL,
+    sources_json TEXT NOT NULL,
+    provenance_json TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (playbook_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS playbook_reviews (
+    review_id TEXT PRIMARY KEY,
+    playbook_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    from_status TEXT NOT NULL,
+    to_status TEXT NOT NULL,
+    reviewer TEXT NOT NULL,
+    reviewer_role TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playbook_overlays (
+    overlay_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    playbook_id TEXT NOT NULL,
+    base_version INTEGER NOT NULL,
+    applicability_json TEXT NOT NULL,
+    observations_json TEXT NOT NULL,
+    restrictions_json TEXT NOT NULL,
+    investigation_refs_json TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playbook_selection_events (
+    selection_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    investigation_id TEXT,
+    context_json TEXT NOT NULL,
+    selected_json TEXT NOT NULL,
+    excluded_json TEXT NOT NULL,
+    missing_context_json TEXT NOT NULL,
+    rationale_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS research_needs (
+    need_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    feature_id TEXT,
+    hypothesis_id TEXT,
+    question TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    gap TEXT NOT NULL,
+    expected_value TEXT NOT NULL,
+    sanitized_context_json TEXT NOT NULL,
+    budget INTEGER NOT NULL,
+    risk TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(engagement_id, dedupe_key)
+);
+
+CREATE TABLE IF NOT EXISTS research_proposals (
+    proposal_id TEXT PRIMARY KEY,
+    need_id TEXT NOT NULL REFERENCES research_needs(need_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    answer TEXT NOT NULL,
+    sources_json TEXT NOT NULL,
+    source_verification_status TEXT NOT NULL,
+    limitations TEXT NOT NULL,
+    taxonomy_implications_json TEXT NOT NULL,
+    proposed_playbook_changes_json TEXT NOT NULL,
+    status TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playbook_sources (
+    source_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    publisher TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    verification_status TEXT NOT NULL,
+    quality TEXT NOT NULL,
+    external_access INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS taxonomy_relations (
+    relation_id TEXT PRIMARY KEY,
+    taxonomy_version INTEGER NOT NULL,
+    source_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    relation_type TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(taxonomy_version, source_id, target_id, relation_type)
+);
 """

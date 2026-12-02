@@ -10,6 +10,7 @@ from research_core.adaptive import AdaptiveInvestigationService
 from research_core.approval_center import ApprovalCenter
 from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
+from research_core.coverage import CoverageRegistry
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
@@ -35,12 +36,14 @@ from research_core.learning import LearningAdvisor, LearningSystem, ReportOutcom
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
+from research_core.playbooks import PlaybookRegistry
 from research_core.providers import ModelGateway
 from research_core.research_agents import BlindSpotResearchAgent, MethodologyResearchAgent
 from research_core.research_synthesis import CrossAgentSynthesisService
 from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
 from research_core.recon_planner import ReconPlanner
+from research_core.research_workflow import ResearchWorkflowService
 from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
 from research_core.report_library import ReportIntelligence
 from research_core.researcher_session import ResearcherSessionService
@@ -48,6 +51,7 @@ from research_core.reporting import ReportWriter
 from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
 from research_core.semantic import SemanticKnowledgeIndex
+from research_core.taxonomy import TaxonomyRegistry
 from research_core.store import Store
 from research_core.synthetic_data import SyntheticDataProvider
 from research_core.tiered_analysis import TieredAnalyzer
@@ -64,6 +68,13 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         store,
         EvidenceKeyManager(Path(data_dir) / "keys"),
     )
+    taxonomy = TaxonomyRegistry(store)
+    taxonomy.seed_default()
+    coverage = CoverageRegistry(store)
+    coverage.seed_from_taxonomy()
+    playbooks = PlaybookRegistry(store)
+    playbooks.seed_initial_candidates()
+    research_workflow = ResearchWorkflowService(store)
     policy = PolicyEngine(store)
     gateway = RequestPolicyGateway(store, policy)
     token_optimizer = TokenOptimizer(enabled=True, max_context_tokens=512)
@@ -114,7 +125,15 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     report_library = ReportIntelligence(store)
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
     reporting = ReportWriter(store, evidence_store, report_library)
-    dashboard_service = DashboardService(store, reporting, learning_advisor)
+    dashboard_service = DashboardService(
+        store,
+        reporting,
+        learning_advisor,
+        taxonomy=taxonomy,
+        coverage=coverage,
+        playbooks=playbooks,
+        research_workflow=research_workflow,
+    )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
     )
@@ -134,6 +153,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         reporting,
         feature_reviewer,
         methodology_agent=methodology_agent,
+        playbooks=playbooks,
     )
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
@@ -251,6 +271,10 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "blind_spot_agent": blind_spot_agent,
         "synthesis": synthesis_service,
         "review_agent": review_agent,
+        "taxonomy": taxonomy,
+        "coverage": coverage,
+        "playbooks": playbooks,
+        "research_workflow": research_workflow,
         "report_library": report_library,
         "traffic_analysis": TrafficAnalysis(store),
         "tiered_analysis": TieredAnalyzer(store, gateway=model_gateway),

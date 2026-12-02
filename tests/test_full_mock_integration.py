@@ -1069,19 +1069,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         research_findings = self.store.list_methodology_research_findings(
             self.engagement.engagement_id
         )
-        self.assertTrue(research_findings)
-        feature_names = {
-            str(item["feature_id"]): str(item["name"])
-            for item in self.store.list_features(self.engagement.engagement_id)
-        }
-        researched_features = {
-            feature_names.get(str(item["feature_id"]), "")
-            for item in research_findings
-        }
-        self.assertIn("File attachments", researched_features)
-        self.assertIn("Checkout workflow", researched_features)
-        self.assertNotIn("Account profile", researched_features)
-        self.assertLessEqual(len(research_findings), 12)
+        self.assertFalse(research_findings)
         self.assertTrue(
             self.store.list_blind_spot_findings(self.engagement.engagement_id)
         )
@@ -1117,14 +1105,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         research_findings = self.store.list_methodology_research_findings(
             engagement_id
         )
-        self.assertTrue(research_findings)
-        self.assertTrue(
-            all(
-                json.loads(str(item["sources_json"]))[0]["source_type"]
-                == "LOCAL_SYNTHETIC_FIXTURE"
-                for item in research_findings
-            )
-        )
+        self.assertFalse(research_findings)
         plan_refinements = [
             refinement
             for plan in self.store.list_test_plans(engagement_id)
@@ -1132,7 +1113,7 @@ class FullMockIntegrationTests(unittest.TestCase):
                 str(plan["test_plan_id"])
             )
         ]
-        self.assertTrue(plan_refinements)
+        self.assertFalse(plan_refinements)
         dashboard = self.system["dashboard"].summary(engagement_id)
         expected_counts = {
             "assets": len(self.store.list_assets(engagement_id)),

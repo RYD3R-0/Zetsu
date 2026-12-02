@@ -391,6 +391,33 @@
   `test_orchestrator_uses_class_specific_runtimes_end_to_end` and the full
   pipeline regression suite.
 
+## ZETSU-DEF-019 — Phase 0 coverage module initially removed legacy CoverageService
+
+- **Severity:** High
+- **Requirement area:** Phase 0 coverage registry and backward compatibility.
+- **Affected component:** `src/research_core/coverage.py`.
+- **Discovery:** Full-suite import failure after adding subclass coverage.
+- **Reproduction:** The new coverage registry replaced the module instead of
+  extending it; existing `CoverageService` imports failed.
+- **Expected:** New registry and legacy coverage reporting coexist.
+- **Actual:** `tests/test_operations.py` could not import `CoverageService`.
+- **Fix:** Restored the legacy `CoverageService` alongside `CoverageRegistry`.
+- **Regression test:** `tests/test_operations.py` coverage/report tests.
+
+## ZETSU-DEF-020 — Duplicate CLI coverage handler shadowed legacy report command
+
+- **Severity:** Medium
+- **Requirement area:** CLI compatibility for Phase 0 registry commands.
+- **Affected component:** `src/research_core/cli.py`.
+- **Discovery:** Full-suite CLI demo failure.
+- **Reproduction:** Adding `coverage-registry list` used the same handler name as
+  the existing `coverage <engagement>` report handler.
+- **Expected:** Registry commands and legacy coverage report remain separate.
+- **Actual:** The second handler shadowed the first and raised
+  `AttributeError: coverage_action`.
+- **Fix:** Renamed the registry handler and dispatch target.
+- **Regression test:** Full CLI regression suite.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

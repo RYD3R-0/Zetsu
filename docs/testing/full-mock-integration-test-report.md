@@ -32,13 +32,13 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **205** |
-| Passed | **205** |
+| Total automated tests (after Fix & Harden Iteration 4) | **216** |
+| Passed | **216** |
 | Failed | **0** |
 | New integration/adversarial tests | **94** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **18** |
+| Confirmed defects found | **20** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -118,7 +118,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All eighteen confirmed defects are recorded in
+All twenty confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -173,6 +173,11 @@ All eighteen confirmed defects are recorded in
    selection, class-specific Test Plans, adaptive plan selection, compound
    decomposition, and trigger/budget-gated RA18 research were added. DEF-017 and
    DEF-018 were fixed with regressions.
+
+8. **Phase 0 governance:** `tests/test_phase0.py` adds 11 tests covering
+   multidimensional taxonomy, API-as-surface migration, subclass coverage,
+   Playbook integrity/lifecycle/selection/overlays, and ResearchNeed/Proposal
+   advisory boundaries.
 
 ## 6. Integration and contract findings
 
@@ -251,7 +256,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 205 automated tests pass, including 94 integration/adversarial, multiprocess,
+scenarios. All 216 automated tests pass, including 94 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

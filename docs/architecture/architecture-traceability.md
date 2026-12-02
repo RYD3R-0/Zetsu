@@ -118,3 +118,12 @@ controls are not an OS boundary.
 | SHE07 | Evidence-based decomposition/lineage | v0.7 §35.9 | `HypothesisEngine.decompose_compound_hypothesis` | PARTIALLY_IMPLEMENTED | `test_compound_hypothesis_decomposition_preserves_parent_and_child_scope`; aggregate parent conclusion policy remains open |
 | RA18 | Contextual methodology research | v0.7 RA18 | `methodology_research.py`, Orchestrator triggers | PARTIALLY_IMPLEMENTED | `test_orchestrator_uses_class_specific_runtimes_end_to_end`; local synthetic provider, external research disabled |
 | RA19/RA20 | Blind-spot and cross-agent synthesis | v0.7 RA19–RA20 | `research_synthesis.py` | PARTIALLY_IMPLEMENTED | `test_blind_spot_and_cross_agent_synthesis_are_advisory`; contextual local fixtures, advisory only |
+
+## Phase 0 taxonomy, coverage, and Playbook traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA17/RA18/RA20 | Taxonomy, research needs, Playbook guidance | v0.7 RA17–RA20 | `taxonomy.py`, `playbooks.py`, `research_workflow.py` | PARTIALLY_IMPLEMENTED | `tests/test_phase0.py`; local synthetic knowledge only, external research disabled |
+| HE/SHE | Structured hypothesis/testing knowledge | v0.7 §§34–35 | `playbooks.py` claim/applicability fields | PARTIALLY_IMPLEMENTED | Playbooks are advisory, not Evidence or execution authority |
+| DA/OR/UI | Shared data/registry/control-center integration | v0.8 §§40,43,46 | taxonomy/coverage/playbook/research services, dashboard | PARTIALLY_IMPLEMENTED | `test_control_center_exposes_phase0_human_workflows`; initial candidates remain DRAFT |
+| GI07/GI09 | No blind learning; traceable decisions | v0.8 §50 | immutable versions, review records, content hashes | PARTIALLY_IMPLEMENTED | `test_playbook_integrity_lifecycle_and_trusted_selection`; hashes are integrity, not truth |

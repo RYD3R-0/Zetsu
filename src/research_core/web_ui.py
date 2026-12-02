@@ -428,6 +428,26 @@ class WebControlCenter:
                 evidence_ids=payload.get("evidence_ids"),
             )
             return
+        if action in {"playbook-transition", "playbook-reject"}:
+            claims = self.system["identity_authority"].verify(token)
+            if action == "playbook-transition":
+                self.system["playbooks"].transition(
+                    form.get("playbook_id", ""),
+                    int(form.get("version", "0")),
+                    form.get("target_status", ""),
+                    actor=claims.principal_id,
+                    role=claims.role,
+                    rationale=form.get("rationale", ""),
+                )
+            else:
+                self.system["playbooks"].reject(
+                    form.get("playbook_id", ""),
+                    int(form.get("version", "0")),
+                    actor=claims.principal_id,
+                    role=claims.role,
+                    rationale=form.get("rationale", ""),
+                )
+            return
         if action in {"split-action", "merge-action"}:
             action_id = form.get("action_id", "")
             stored = next(
@@ -764,6 +784,72 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("synthesis_reports", [])
         )
+        taxonomy_summary = summary.get("taxonomy_summary", {})
+        coverage_rows = "".join(
+            "<tr><td>{id}</td><td>{vector}</td></tr>".format(
+                id=html.escape(str(item["subclass_id"])),
+                vector=html.escape(
+                    ", ".join(
+                        f"{key}={value}"
+                        for key, value in item["vector"].items()
+                    )
+                ),
+            )
+            for item in summary.get("coverage_vectors", [])[:60]
+        )
+        playbook_rows = "".join(
+            """<tr><td>{id}</td><td>{title}</td><td>{status}</td><td>v{version}</td>
+<td>{integrity}</td><td>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="playbook-transition">
+<input type="hidden" name="playbook_id" value="{id}">
+<input type="hidden" name="version" value="{version}">
+<input type="hidden" name="target_status" value="PROPOSED">
+<input name="rationale" placeholder="Review rationale"><button>Submit</button></form>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="playbook-transition">
+<input type="hidden" name="playbook_id" value="{id}">
+<input type="hidden" name="version" value="{version}">
+<input type="hidden" name="target_status" value="REVIEWED">
+<input name="rationale" placeholder="Review rationale"><button>Review</button></form>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="playbook-transition">
+<input type="hidden" name="playbook_id" value="{id}">
+<input type="hidden" name="version" value="{version}">
+<input type="hidden" name="target_status" value="APPROVED">
+<input name="rationale" placeholder="Approval rationale"><button>Approve</button></form>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="playbook-reject">
+<input type="hidden" name="playbook_id" value="{id}">
+<input type="hidden" name="version" value="{version}">
+<input name="rationale" placeholder="Rejection rationale"><button>Reject</button></form>
+</td></tr>""".format(
+                id=html.escape(str(item["playbook_id"])),
+                title=html.escape(str(item["title"])),
+                status=html.escape(str(item["status"])),
+                version=html.escape(str(item["version"])),
+                integrity=html.escape(str(item["integrity_ok"])),
+                hidden=hidden,
+            )
+            for item in summary.get("playbooks", [])
+        )
+        research_need_rows = "".join(
+            "<tr><td>{id}</td><td>{question}</td><td>{trigger}</td><td>{status}</td></tr>".format(
+                id=html.escape(str(item["need_id"])),
+                question=html.escape(str(item["question"])),
+                trigger=html.escape(str(item["trigger"])),
+                status=html.escape(str(item["status"])),
+            )
+            for item in summary.get("research_needs", [])
+        )
+        research_proposal_rows = "".join(
+            "<tr><td>{id}</td><td>{status}</td><td>{verification}</td></tr>".format(
+                id=html.escape(str(item["proposal_id"])),
+                status=html.escape(str(item["status"])),
+                verification=html.escape(str(item["source_verification_status"])),
+            )
+            for item in summary.get("research_proposals", [])
+        )
         tree_parts = []
         for investigation in summary.get("investigation_details", []):
             related = [
@@ -824,6 +910,12 @@ No live target is contacted. Raw Evidence is not displayed.
 <h2>Reports</h2><table><tr><th>Title</th><th>Lifecycle</th><th>Profile</th>
 <th>Revisions</th><th>Ready</th><th>Missing sections</th><th>Immutable</th>
 <th>Revise</th></tr>{reports}</table>
+<h2>Taxonomy and coverage</h2>
+<table><tr><th>Dimension</th><th>Entries</th></tr>{''.join(f"<tr><td>{html.escape(str(k))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in taxonomy_summary.items())}</table>
+<table><tr><th>Subclass</th><th>Capability vector</th></tr>{coverage_rows}</table>
+<h2>Playbooks</h2><table><tr><th>ID</th><th>Title</th><th>Status</th><th>Version</th><th>Integrity</th><th>Review actions</th></tr>{playbook_rows}</table>
+<h2>Research needs</h2><table><tr><th>Need</th><th>Question</th><th>Trigger</th><th>Status</th></tr>{research_need_rows}</table>
+<h2>Research proposals</h2><table><tr><th>Proposal</th><th>Status</th><th>Source verification</th></tr>{research_proposal_rows}</table>
 <h2>Learning knowledge</h2><table><tr><th>Title</th><th>Layer</th>
 <th>Confidence</th><th>Calibrated</th><th>Freshness</th><th>Feedback</th>
 <th>Explanation</th><th>Feedback action</th></tr>{knowledge}</table>

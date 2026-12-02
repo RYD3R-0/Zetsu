@@ -407,6 +407,16 @@ A researcher can:
   freshness/feedback policy thresholds drive recommendation recalibration.
 - View a dashboard summary and issue basic local commands.
 
+- Phase 0 knowledge foundation: versioned multidimensional taxonomy
+  (`VULNERABILITY_CLASS`, `ATTACK_SURFACE`, `ROOT_CAUSE`, `IMPACT`), API as an
+  attack surface, subclass coverage vectors with provenance/history, immutable
+  DRAFT Playbooks with content hashes and human approval lifecycle,
+  Engagement-scoped overlays, advisory Playbook selection, and
+  ResearchNeed/ResearchProposal lifecycles.
+- Initial Playbook candidates are DRAFT only and cannot be selected until a
+  human APPROVER promotes them. Reference URLs are recorded but no external
+  source content was fetched or reviewed.
+
 ## 3. End-to-End Workflows
 
 ### Fully working: complete mock research pipeline

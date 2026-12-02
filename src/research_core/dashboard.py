@@ -18,10 +18,18 @@ class DashboardService:
         store: Store,
         reporting: object | None = None,
         learning_advisor: object | None = None,
+        taxonomy: object | None = None,
+        coverage: object | None = None,
+        playbooks: object | None = None,
+        research_workflow: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
         self.learning_advisor = learning_advisor
+        self.taxonomy = taxonomy
+        self.coverage = coverage
+        self.playbooks = playbooks
+        self.research_workflow = research_workflow
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -412,6 +420,37 @@ class DashboardService:
                     str(plan["test_plan_id"])
                 )
             ],
+            "taxonomy_summary": (
+                {
+                    dimension: len(
+                        self.taxonomy.list_entries(dimension=dimension)
+                    )
+                    for dimension in (
+                        "VULNERABILITY_CLASS",
+                        "ATTACK_SURFACE",
+                        "ROOT_CAUSE",
+                        "IMPACT",
+                    )
+                }
+                if self.taxonomy is not None
+                else {}
+            ),
+            "coverage_vectors": (
+                self.coverage.list_vectors() if self.coverage is not None else []
+            ),
+            "playbooks": (
+                self.playbooks.list_playbooks() if self.playbooks is not None else []
+            ),
+            "research_needs": (
+                self.research_workflow.list_needs(engagement_id)
+                if self.research_workflow is not None
+                else []
+            ),
+            "research_proposals": (
+                self.research_workflow.list_proposals(engagement_id)
+                if self.research_workflow is not None
+                else []
+            ),
             "learning_feedback": [
                 {
                     "feedback_id": item["feedback_id"],

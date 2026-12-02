@@ -47,6 +47,7 @@ class MockOrchestrator:
         report_writer: ReportWriter,
         feature_reviewer: object | None = None,
         methodology_agent: object | None = None,
+        playbooks: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -60,6 +61,7 @@ class MockOrchestrator:
         self.report_writer = report_writer
         self.feature_reviewer = feature_reviewer
         self.methodology_agent = methodology_agent
+        self.playbooks = playbooks
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
         engagement = self.store.get_engagement(engagement_id)
@@ -117,60 +119,6 @@ class MockOrchestrator:
                 engagement_id, str(investigation_id)
             )
             research_hypotheses = []
-            if self.methodology_agent is not None:
-                feature = self.store.get_feature(str(payload["feature_id"]))
-                vulnerability_class = "BROKEN_ACCESS_CONTROL"
-                classes = set()
-                endpoints_count = 0
-                if feature is not None:
-                    try:
-                        feature_payload = json.loads(
-                            self.evidence_store.read_verified(
-                                str(feature["evidence_id"])
-                            )
-                        )
-                        classes = {
-                            str(endpoint.get("function_class", "")).upper()
-                            for endpoint in feature_payload.get("endpoints", [])
-                            if isinstance(endpoint, dict)
-                        }
-                        endpoints_count = len(
-                            feature_payload.get("endpoints", [])
-                        )
-                        if "FILE_HANDLING" in classes:
-                            vulnerability_class = "FILE_HANDLING"
-                        elif "BUSINESS_LOGIC" in classes:
-                            vulnerability_class = "BUSINESS_LOGIC"
-                    except (KeyError, ValueError, json.JSONDecodeError):
-                        pass
-                existing_research = self.store.list_methodology_research_findings(
-                    engagement_id, investigation_id=str(investigation_id)
-                )
-                engagement_research = self.store.list_methodology_research_findings(
-                    engagement_id
-                )
-                trigger = bool(
-                    classes & {"BUSINESS_LOGIC", "FILE_HANDLING"}
-                    or endpoints_count >= 3
-                )
-                if (
-                    feature is not None
-                    and trigger
-                    and not existing_research
-                    and len(engagement_research) < 12
-                ):
-                    self.methodology_agent.research(
-                        engagement_id,
-                        investigation_id=str(investigation_id),
-                        vulnerability_class=vulnerability_class,
-                        research_question=(
-                            f"Which methodology gaps affect {feature['name']} "
-                            f"for {vulnerability_class}?"
-                        ),
-                    )
-                    research_hypotheses = self.methodology_agent.propose_hypotheses(
-                        engagement_id, investigation_id=str(investigation_id)
-                    )
             self.store.publish_event(
                 engagement_id,
                 event_type="FEATURE_HYPOTHESES_GENERATED",
@@ -237,6 +185,42 @@ class MockOrchestrator:
             plan = self.hypothesis_engine.create_test_plan(
                 engagement_id, hypothesis_id
             )
+            selection_id = None
+            if self.playbooks is not None:
+                hypothesis = self.store.get_hypothesis(str(hypothesis_id))
+                scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+                class_map = {
+                    "BROKEN_ACCESS_CONTROL": ("AZ-01", "SURF-API-REST"),
+                    "ACCESS_CONTROL": ("AZ-01", "SURF-API-REST"),
+                    "BUSINESS_LOGIC": ("BL-01", "SURF-WORKFLOW"),
+                    "FILE_HANDLING": ("SRF-05", "SURF-FILE-RETRIEVAL"),
+                }
+                class_id, surface_id = class_map.get(
+                    str(scope.get("vulnerability_class", "")),
+                    ("AZ-01", "SURF-API-REST"),
+                )
+                selection = self.playbooks.select(
+                    engagement_id,
+                    classification_ids=[class_id, surface_id],
+                    technologies=["rest"],
+                    capabilities=["read_only_execution"],
+                    investigation_id=str(hypothesis["investigation_id"]),
+                )
+                selection_id = selection["selection_id"]
+                self.store.publish_event(
+                    engagement_id,
+                    event_type="PLAYBOOK_SELECTED",
+                    aggregate_type="hypothesis",
+                    aggregate_id=str(hypothesis_id),
+                    payload={
+                        "selection_id": selection_id,
+                        "selected": [
+                            item["playbook_id"] for item in selection["selected"]
+                        ],
+                        "excluded": len(selection["excluded"]),
+                        "advisory_only": True,
+                    },
+                )
             if self.methodology_agent is not None:
                 try:
                     self.methodology_agent.suggest_test_plan_refinement(
@@ -247,6 +231,7 @@ class MockOrchestrator:
             return {
                 "plan_id": str(plan["test_plan_id"]),
                 "hypothesis_id": hypothesis_id,
+                "playbook_selection_id": selection_id,
             }
 
         def attempt_handler(payload):
@@ -433,6 +418,39 @@ class MockOrchestrator:
             )
             from research_core.hypothesis_evolution import HypothesisEvolutionAdvisor
 
+            from research_core.research_workflow import ResearchWorkflowService
+
+            research_workflow = ResearchWorkflowService(self.store)
+            research_needs = research_workflow.detect_concrete_needs(engagement_id)
+            research_proposals = 0
+            if self.methodology_agent is not None:
+                for need in research_needs[:2]:
+                    if need.get("duplicate") or need.get("status") != "PROPOSED":
+                        continue
+                    context = need.get("sanitized_context", {})
+                    result = self.methodology_agent.research(
+                        engagement_id,
+                        investigation_id=context.get("investigation_id"),
+                        hypothesis_id=need.get("hypothesis_id"),
+                        vulnerability_class=context.get("vulnerability_class"),
+                        research_question=str(need["question"]),
+                    )
+                    if result.get("findings"):
+                        research_workflow.record_proposal(
+                            str(need["need_id"]),
+                            answer="; ".join(
+                                str(item["methodology"])
+                                for item in result["findings"]
+                            ),
+                            sources=result["findings"][0].get("sources", []),
+                            source_verification_status="SYNTHETIC_FIXTURE",
+                            limitations=(
+                                "Local synthetic methodology; not external public "
+                                "research and not application Evidence."
+                            ),
+                            provider=str(result["provider"]),
+                        )
+                        research_proposals += 1
             evidence_proposals = EvidenceDrivenHypothesisService(
                 self.store,
                 self.hypothesis_engine,
@@ -456,6 +474,8 @@ class MockOrchestrator:
                     "evidence_proposal_types": evidence_proposals.get(
                         "action_types", {}
                     ),
+                    "research_needs": len(research_needs),
+                    "research_proposals": research_proposals,
                 },
             )
             return {
@@ -466,6 +486,8 @@ class MockOrchestrator:
                 "evidence_proposal_types": evidence_proposals.get(
                     "action_types", {}
                 ),
+                "research_needs": len(research_needs),
+                "research_proposals": research_proposals,
             }
 
         def finalize_handler(payload):

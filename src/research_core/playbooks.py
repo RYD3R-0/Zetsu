@@ -1,0 +1,713 @@
+"""Structured, versioned, versioned Playbook registry and lifecycle."""
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import datetime, timezone
+
+from research_core.store import Store
+from research_core.taxonomy import TaxonomyRegistry
+
+PLAYBOOK_STATUSES = {
+    "DRAFT", "PROPOSED", "REVIEWED", "APPROVED", "DEPRECATED", "SUPERSEDED"
+}
+TRANSITIONS = {
+    "DRAFT": {"PROPOSED", "SUPERSEDED"},
+    "PROPOSED": {"REVIEWED", "SUPERSEDED"},
+    "REVIEWED": {"APPROVED", "SUPERSEDED"},
+    "APPROVED": {"DEPRECATED", "SUPERSEDED"},
+    "DEPRECATED": {"SUPERSEDED"},
+    "SUPERSEDED": set(),
+}
+SOURCES = [
+    ("SRC-OWASP-WSTG", "OWASP Web Security Testing Guide", "https://owasp.org/www-project-web-security-testing-guide/stable/", "OWASP", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-PORTSWIGGER-ACADEMY", "PortSwigger Web Security Academy", "https://portswigger.net/web-security", "PortSwigger", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-OWASP-API", "OWASP API Security Project", "https://owasp.org/www-project-api-security/", "OWASP", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-IETF-RFC", "IETF RFCs and protocol specifications", "https://www.rfc-editor.org/", "IETF", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-GRAPHQL-SECURITY", "GraphQL Security Guidance", "https://graphql.org/learn/security/", "GraphQL Foundation", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-MITRE-CWE", "MITRE CWE", "https://cwe.mitre.org/", "MITRE", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-MITRE-CAPEC", "MITRE CAPEC", "https://capec.mitre.org/", "MITRE", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-OWASP-ASVS", "OWASP ASVS", "https://owasp.org/www-project-application-security-verification-standard/", "OWASP", "REFERENCE_RECORDED", "HIGH"),
+    ("SRC-OWASP-CHEATSHEETS", "OWASP Cheat Sheet Series", "https://cheatsheetseries.owasp.org/", "OWASP", "REFERENCE_RECORDED", "HIGH"),
+]
+# Content columns collectively form the immutable, hashable version content.
+CONTENT_FIELDS = [
+    "title", "description", "vulnerability_class_ids", "attack_surface_ids",
+    "root_cause_ids", "impact_ids", "applicability", "preconditions",
+    "security_objective", "research_questions", "hypothesis_patterns",
+    "indicators", "methodology", "expected_observations",
+    "evidence_requirements", "positive_conditions", "negative_conditions",
+    "invalid_conditions", "false_positive_checks", "required_capabilities",
+    "safety", "stop_conditions", "dependencies", "conflicts", "sources",
+    "provenance",
+]
+COLUMN_MAP = {
+    "title": "title", "description": "description",
+    "vulnerability_class_ids": "vulnerability_class_ids_json",
+    "attack_surface_ids": "attack_surface_ids_json",
+    "root_cause_ids": "root_cause_ids_json",
+    "impact_ids": "impact_ids_json",
+    "applicability": "applicability_json",
+    "preconditions": "preconditions_json",
+    "security_objective": "security_objective",
+    "research_questions": "research_questions_json",
+    "hypothesis_patterns": "hypothesis_patterns_json",
+    "indicators": "indicators_json", "methodology": "methodology_json",
+    "expected_observations": "expected_observations_json",
+    "evidence_requirements": "evidence_requirements_json",
+    "positive_conditions": "positive_conditions_json",
+    "negative_conditions": "negative_conditions_json",
+    "invalid_conditions": "invalid_conditions_json",
+    "false_positive_checks": "false_positive_checks_json",
+    "required_capabilities": "required_capabilities_json",
+    "safety": "safety_json", "stop_conditions": "stop_conditions_json",
+    "dependencies": "dependencies_json", "conflicts": "conflicts_json",
+    "sources": "sources_json", "provenance": "provenance_json",
+}
+JSON_FIELDS = {
+    key for key, column in COLUMN_MAP.items() if column.endswith("_json")
+}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def canonical_content(content: dict[str, object]) -> str:
+    selected = {key: content.get(key) for key in CONTENT_FIELDS}
+    return json.dumps(selected, sort_keys=True, separators=(",", ":"))
+
+
+def content_hash(content: dict[str, object]) -> str:
+    return hashlib.sha256(canonical_content(content).encode("utf-8")).hexdigest()
+
+
+class PlaybookRegistry:
+    def __init__(self, store: Store):
+        self.store = store
+        self.taxonomy = TaxonomyRegistry(store)
+
+    def seed_sources(self) -> list[dict[str, object]]:
+        with self.store._connect(immediate=True) as connection:
+            for source_id, title, url, publisher, status, quality in SOURCES:
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO playbook_sources
+                        (source_id, title, url, publisher, source_type,
+                         verification_status, quality, external_access, notes, created_at)
+                    VALUES (?, ?, ?, ?, 'REFERENCE_DOCUMENTATION', ?, ?, 0, ?, ?)
+                    """,
+                    (
+                        source_id, title, url, publisher, status, quality,
+                        "Canonical reference recorded only; no Mock-Only fetch, scrape, or content review.",
+                        _now(),
+                    ),
+                )
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM playbook_sources ORDER BY source_id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_sources(self) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM playbook_sources ORDER BY source_id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def _validate(self, content: dict[str, object]) -> None:
+        missing = [key for key in CONTENT_FIELDS if key not in content]
+        if missing:
+            raise ValueError("Playbook missing fields: " + ", ".join(missing))
+        if not str(content.get("title", "")).strip():
+            raise ValueError("Playbook title is required")
+        if not str(content.get("description", "")).strip():
+            raise ValueError("Playbook description is required")
+        for key, dimension in (
+            ("vulnerability_class_ids", "VULNERABILITY_CLASS"),
+            ("attack_surface_ids", "ATTACK_SURFACE"),
+            ("root_cause_ids", "ROOT_CAUSE"),
+            ("impact_ids", "IMPACT"),
+        ):
+            values = content.get(key)
+            if not isinstance(values, list):
+                raise ValueError(f"{key} must be a list")
+            for entry_id in values:
+                entry = self.taxonomy.resolve_entry(str(entry_id))
+                if entry is None or entry["dimension"] != dimension:
+                    raise ValueError(f"Invalid {key} taxonomy reference: {entry_id}")
+        if not isinstance(content.get("applicability"), dict):
+            raise ValueError("Playbook applicability must be an object")
+        if not isinstance(content.get("provenance"), dict):
+            raise ValueError("Playbook provenance must be an object")
+        if not isinstance(content.get("safety"), dict):
+            raise ValueError("Playbook safety must be an object")
+        sources = content.get("sources")
+        if not isinstance(sources, list):
+            raise ValueError("Playbook sources must be a list")
+        for source in sources:
+            if not isinstance(source, dict) or not source.get("reference"):
+                raise ValueError("Every Playbook source requires a reference")
+
+    def _reject_duplicate_content(self, digest: str, *, playbook_id: str | None = None) -> None:
+        with self.store._connect() as connection:
+            row = connection.execute(
+                "SELECT playbook_id, version FROM playbook_versions "
+                "WHERE content_hash = ? AND playbook_id != ? LIMIT 1",
+                (digest, playbook_id or ""),
+            ).fetchone()
+        if row is not None:
+            raise ValueError(
+                "Duplicate Playbook content already exists at "
+                f"{row['playbook_id']} v{row['version']}"
+            )
+
+    def create(
+        self,
+        playbook_id: str,
+        content: dict[str, object],
+        *,
+        actor: str,
+        status: str = "DRAFT",
+    ) -> dict[str, object]:
+        if status not in {"DRAFT", "PROPOSED"}:
+            raise ValueError("New Playbooks may only start as DRAFT or PROPOSED")
+        if not playbook_id.strip() or not actor.strip():
+            raise ValueError("Playbook ID and actor are required")
+        self._validate(content)
+        with self.store._connect(immediate=True) as connection:
+            existing = connection.execute(
+                "SELECT 1 FROM playbooks WHERE playbook_id = ?", (playbook_id,)
+            ).fetchone()
+            if existing is not None:
+                raise ValueError("Playbook already exists; create a new immutable version")
+            now = _now()
+            connection.execute(
+                "INSERT INTO playbooks (playbook_id, created_at, updated_at) VALUES (?, ?, ?)",
+                (playbook_id, now, now),
+            )
+            version = 1
+            digest = content_hash(content)
+            self._reject_duplicate_content(digest)
+            self._insert_version(
+                connection, playbook_id, version, status, content, digest, now
+            )
+        return self.get_version(playbook_id, version) or {}
+
+    def add_version(
+        self,
+        playbook_id: str,
+        content: dict[str, object],
+        *,
+        actor: str,
+        status: str = "DRAFT",
+    ) -> dict[str, object]:
+        if status not in {"DRAFT", "PROPOSED"}:
+            raise ValueError("New Playbook versions may only start as DRAFT or PROPOSED")
+        self._validate(content)
+        with self.store._connect(immediate=True) as connection:
+            if connection.execute(
+                "SELECT 1 FROM playbooks WHERE playbook_id = ?", (playbook_id,)
+            ).fetchone() is None:
+                raise KeyError("Playbook does not exist")
+            row = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) AS version FROM playbook_versions "
+                "WHERE playbook_id = ?",
+                (playbook_id,),
+            ).fetchone()
+            version = int(row["version"]) + 1
+            now = _now()
+            digest = content_hash(content)
+            self._reject_duplicate_content(digest, playbook_id=playbook_id)
+            self._insert_version(
+                connection, playbook_id, version, status, content, digest, now
+            )
+            connection.execute(
+                "UPDATE playbooks SET updated_at = ? WHERE playbook_id = ?",
+                (now, playbook_id),
+            )
+        return self.get_version(playbook_id, version) or {}
+
+    def _insert_version(
+        self,
+        connection,
+        playbook_id: str,
+        version: int,
+        status: str,
+        content: dict[str, object],
+        digest: str,
+        now: str,
+    ) -> None:
+        values = []
+        for key in CONTENT_FIELDS:
+            value = content[key]
+            values.append(
+                json.dumps(value, sort_keys=True) if key in JSON_FIELDS else value
+            )
+        columns = ["playbook_id", "version", "status"] + [
+            COLUMN_MAP[key] for key in CONTENT_FIELDS
+        ] + ["content_hash", "schema_version", "created_at"]
+        placeholders = ", ".join("?" for _ in columns)
+        connection.execute(
+            f"INSERT INTO playbook_versions ({', '.join(columns)}) VALUES ({placeholders})",
+            (playbook_id, version, status, *values, digest, 1, now),
+        )
+
+    def get_version(
+        self, playbook_id: str, version: int
+    ) -> dict[str, object] | None:
+        with self.store._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM playbook_versions WHERE playbook_id = ? AND version = ?",
+                (playbook_id, version),
+            ).fetchone()
+        if row is None:
+            return None
+        return self._decode(row)
+
+    def _decode(self, row) -> dict[str, object]:
+        result = dict(row)
+        for key, column in COLUMN_MAP.items():
+            if column.endswith("_json"):
+                result[key] = json.loads(str(result.pop(column)))
+            else:
+                result[key] = result.pop(column)
+        result["integrity_ok"] = (
+            content_hash(result) == str(result.get("content_hash"))
+        )
+        return result
+
+    def latest_version(self, playbook_id: str) -> dict[str, object] | None:
+        with self.store._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM playbook_versions WHERE playbook_id = ? "
+                "ORDER BY version DESC LIMIT 1",
+                (playbook_id,),
+            ).fetchone()
+        return self._decode(row) if row is not None else None
+
+    def list_versions(self, playbook_id: str) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM playbook_versions WHERE playbook_id = ? "
+                "ORDER BY version",
+                (playbook_id,),
+            ).fetchall()
+        return [self._decode(row) for row in rows]
+
+    def compare_versions(
+        self, playbook_id: str, from_version: int, to_version: int
+    ) -> dict[str, object]:
+        left = self.get_version(playbook_id, from_version)
+        right = self.get_version(playbook_id, to_version)
+        if left is None or right is None:
+            raise KeyError("Playbook version does not exist")
+        changes = {}
+        for field in CONTENT_FIELDS:
+            if left.get(field) != right.get(field):
+                changes[field] = {
+                    "from": left.get(field),
+                    "to": right.get(field),
+                }
+        return {
+            "playbook_id": playbook_id,
+            "from_version": from_version,
+            "to_version": to_version,
+            "changed_fields": sorted(changes),
+            "changes": changes,
+            "from_hash": left["content_hash"],
+            "to_hash": right["content_hash"],
+        }
+
+    def list_playbooks(self) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT playbook_id FROM playbooks ORDER BY playbook_id"
+            ).fetchall()
+        result = []
+        for row in rows:
+            latest = self.latest_version(str(row["playbook_id"]))
+            if latest is not None:
+                result.append(latest)
+        return result
+
+    def transition(
+        self,
+        playbook_id: str,
+        version: int,
+        to_status: str,
+        *,
+        actor: str,
+        role: str,
+        rationale: str,
+    ) -> dict[str, object]:
+        if to_status not in PLAYBOOK_STATUSES:
+            raise ValueError("Unknown Playbook status")
+        if not actor.strip() or not role.strip() or not rationale.strip():
+            raise ValueError("Playbook transition requires actor, role, and rationale")
+        with self.store._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM playbook_versions WHERE playbook_id = ? AND version = ?",
+                (playbook_id, version),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Playbook version does not exist")
+            decoded = self._decode(row)
+            if to_status in {"REVIEWED", "APPROVED"} and not decoded["integrity_ok"]:
+                raise ValueError("Playbook content integrity verification failed")
+            current = str(row["status"])
+            if to_status not in TRANSITIONS.get(current, set()):
+                raise ValueError(f"Playbook transition {current} -> {to_status} is not permitted")
+            if to_status in {"APPROVED", "DEPRECATED"} and role != "APPROVER":
+                raise ValueError("Only a human APPROVER may approve or deprecate a Playbook")
+            if role in {"RA18", "LEARNING", "METHODOLOGY_RESEARCH", "LEARNING_SYSTEM"}:
+                raise ValueError("Research and Learning cannot approve or promote Playbooks")
+            now = _now()
+            connection.execute(
+                "UPDATE playbook_versions SET status = ? WHERE playbook_id = ? AND version = ?",
+                (to_status, playbook_id, version),
+            )
+            connection.execute(
+                """
+                INSERT INTO playbook_reviews
+                    (review_id, playbook_id, version, from_status, to_status,
+                     reviewer, reviewer_role, rationale, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()), playbook_id, version, current, to_status,
+                    actor.strip(), role.strip(), rationale.strip(), now,
+                ),
+            )
+        return self.get_version(playbook_id, version) or {}
+
+    def reject(
+        self,
+        playbook_id: str,
+        version: int,
+        *,
+        actor: str,
+        role: str,
+        rationale: str,
+    ) -> dict[str, object]:
+        if not actor.strip() or not role.strip() or not rationale.strip():
+            raise ValueError("Playbook rejection requires actor, role, and rationale")
+        with self.store._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT status FROM playbook_versions WHERE playbook_id = ? AND version = ?",
+                (playbook_id, version),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Playbook version does not exist")
+            current = str(row["status"])
+            if current not in {"PROPOSED", "REVIEWED"}:
+                raise ValueError("Only proposed/reviewed Playbooks may be rejected")
+            connection.execute(
+                """
+                INSERT INTO playbook_reviews
+                    (review_id, playbook_id, version, from_status, to_status,
+                     reviewer, reviewer_role, rationale, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()), playbook_id, version, current, current,
+                    actor.strip(), role.strip(), rationale.strip(), _now(),
+                ),
+            )
+        return self.get_version(playbook_id, version) or {}
+
+    def reviews(self, playbook_id: str) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM playbook_reviews WHERE playbook_id = ? "
+                "ORDER BY created_at, review_id",
+                (playbook_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def trusted_versions(self) -> list[dict[str, object]]:
+        return [
+            item for item in self.list_playbooks()
+            if item["status"] == "APPROVED" and item["integrity_ok"]
+        ]
+
+    def search(
+        self,
+        *,
+        class_id: str | None = None,
+        surface_id: str | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, object]]:
+        result = []
+        for item in self.list_playbooks():
+            if class_id is not None and class_id not in item["vulnerability_class_ids"]:
+                continue
+            if surface_id is not None and surface_id not in item["attack_surface_ids"]:
+                continue
+            if status is not None and item["status"] != status:
+                continue
+            result.append(item)
+        return result
+
+    def select(
+        self,
+        engagement_id: str,
+        *,
+        classification_ids: list[str],
+        technologies: list[str] | None = None,
+        capabilities: list[str] | None = None,
+        investigation_id: str | None = None,
+    ) -> dict[str, object]:
+        if self.store.get_engagement(engagement_id) is None:
+            raise KeyError("Engagement does not exist")
+        technologies = [str(item).lower() for item in (technologies or [])]
+        capabilities = [str(item) for item in (capabilities or [])]
+        selected = []
+        excluded = []
+        missing = []
+        if not classification_ids:
+            missing.append("classification_ids")
+        for item in self.trusted_versions():
+            if not item["integrity_ok"]:
+                excluded.append({"playbook_id": item["playbook_id"], "reason": "integrity_failed"})
+                continue
+            class_match = bool(set(item["vulnerability_class_ids"]) & set(classification_ids))
+            surface_match = bool(set(item["attack_surface_ids"]) & set(classification_ids))
+            techs = {
+                str(tech).lower() for tech in item.get("applicability", {}).get("technologies", [])
+            }
+            tech_match = not techs or bool(techs & set(technologies))
+            cap_required = set(item.get("required_capabilities", []))
+            cap_match = not cap_required or cap_required.issubset(set(capabilities))
+            if not (class_match or surface_match):
+                excluded.append({"playbook_id": item["playbook_id"], "reason": "classification_mismatch"})
+                continue
+            if not tech_match:
+                excluded.append({"playbook_id": item["playbook_id"], "reason": "technology_mismatch"})
+                continue
+            if not cap_match:
+                missing.extend(sorted(cap_required - set(capabilities)))
+                excluded.append({"playbook_id": item["playbook_id"], "reason": "missing_capability"})
+                continue
+            score = (30 if class_match else 0) + (20 if surface_match else 0) + (10 if tech_match else 0) + (5 if item.get("status") == "APPROVED" else 0)
+            selected.append(
+                {
+                    "playbook_id": item["playbook_id"],
+                    "version": item["version"],
+                    "title": item["title"],
+                    "score": score,
+                    "rationale": "classification and applicability matched; approved trusted version",
+                }
+            )
+        selected.sort(key=lambda item: (-item["score"], item["playbook_id"]))
+        missing = sorted(set(missing))
+        selection_id = str(uuid.uuid4())
+        with self.store._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO playbook_selection_events
+                    (selection_id, engagement_id, investigation_id, context_json,
+                     selected_json, excluded_json, missing_context_json,
+                     rationale_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    selection_id, engagement_id, investigation_id,
+                    json.dumps(
+                        {
+                            "classification_ids": classification_ids,
+                            "technologies": technologies,
+                            "capabilities": capabilities,
+                        },
+                        sort_keys=True,
+                    ),
+                    json.dumps(selected, sort_keys=True),
+                    json.dumps(excluded, sort_keys=True),
+                    json.dumps(missing, sort_keys=True),
+                    json.dumps({"advisory_only": True, "no_execution_authority": True}, sort_keys=True),
+                    _now(),
+                ),
+            )
+        return {
+            "selection_id": selection_id,
+            "engagement_id": engagement_id,
+            "selected": selected,
+            "excluded": excluded,
+            "missing_context": missing,
+            "advisory_only": True,
+            "execution_authorized": False,
+        }
+
+    def create_overlay(
+        self,
+        engagement_id: str,
+        *,
+        playbook_id: str,
+        base_version: int,
+        applicability: dict[str, object],
+        observations: list[str],
+        restrictions: list[str],
+        investigation_refs: list[str],
+        created_by: str,
+    ) -> dict[str, object]:
+        if self.get_version(playbook_id, base_version) is None:
+            raise KeyError("Overlay base Playbook version does not exist")
+        if self.store.get_engagement(engagement_id) is None:
+            raise KeyError("Engagement does not exist")
+        overlay_id = str(uuid.uuid4())
+        with self.store._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO playbook_overlays
+                    (overlay_id, engagement_id, playbook_id, base_version,
+                     applicability_json, observations_json, restrictions_json,
+                     investigation_refs_json, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    overlay_id, engagement_id, playbook_id, base_version,
+                    json.dumps(applicability, sort_keys=True),
+                    json.dumps(observations, sort_keys=True),
+                    json.dumps(restrictions, sort_keys=True),
+                    json.dumps(investigation_refs, sort_keys=True),
+                    created_by, _now(),
+                ),
+            )
+        return self.get_overlay(overlay_id, engagement_id) or {}
+
+    def get_overlay(self, overlay_id: str, engagement_id: str) -> dict[str, object] | None:
+        with self.store._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM playbook_overlays WHERE overlay_id = ? AND engagement_id = ?",
+                (overlay_id, engagement_id),
+            ).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        for key in ("applicability", "observations", "restrictions", "investigation_refs"):
+            result[key] = json.loads(str(result.pop(f"{key}_json")))
+        return result
+
+    def list_overlays(self, engagement_id: str) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT overlay_id FROM playbook_overlays WHERE engagement_id = ? "
+                "ORDER BY created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [
+            item for item in (
+                self.get_overlay(str(row["overlay_id"]), engagement_id)
+                for row in rows
+            ) if item is not None
+        ]
+
+    def seed_initial_candidates(self) -> list[dict[str, object]]:
+        self.seed_sources()
+        candidates = [
+            (
+                "PB-AZ-01-IDOR",
+                {
+                    "title": "Object ownership boundary comparison",
+                    "description": "Compare owning and alternate authenticated contexts against one object endpoint.",
+                    "vulnerability_class_ids": ["AZ-01"],
+                    "attack_surface_ids": ["SURF-API-REST"],
+                    "root_cause_ids": ["RC-AUTHZ-OBJECT"],
+                    "impact_ids": ["IMPACT-DATA-DISCLOSURE", "IMPACT-DATA-MODIFICATION"],
+                    "applicability": {"technologies": ["rest", "json"], "feature_kinds": ["account", "object"]},
+                    "preconditions": ["two authorized mock contexts", "same resource identifier"],
+                    "security_objective": "Determine whether alternate contexts can access another owner's object.",
+                    "research_questions": ["Does object authorization use the authenticated owner context?"],
+                    "hypothesis_patterns": ["{method} {endpoint} must enforce object ownership."],
+                    "indicators": ["object identifier in path", "alternate account context"],
+                    "methodology": ["Baseline owner request", "Alternate principal request", "Compare owner and status"],
+                    "expected_observations": ["Baseline owner record", "Alternate denied or owner mismatch"],
+                    "evidence_requirements": ["baseline exchange", "alternate exchange", "identity/resource binding"],
+                    "positive_conditions": {"alternate": "owner mismatch or unauthorized data"},
+                    "negative_conditions": {"alternate": "denied or owner remains baseline"},
+                    "invalid_conditions": ["missing baseline", "missing resource identity"],
+                    "false_positive_checks": ["deterministic fixture", "no caching or shared representation"],
+                    "required_capabilities": ["read_only_execution", "two_account_contexts"],
+                    "safety": {"risk": "LOW", "approval_required": False, "mock_only": True},
+                    "stop_conditions": ["policy deny", "missing context"],
+                    "dependencies": [],
+                    "conflicts": [],
+                    "sources": [{"source_id": "SRC-OWASP-WSTG", "reference": "SRC-OWASP-WSTG", "verification": "REFERENCE_RECORDED", "external_access": False}],
+                    "provenance": {"author": "phase0-seed", "status": "DRAFT_NOT_REVIEWED"},
+                },
+            ),
+            (
+                "PB-BL-01-WORKFLOW",
+                {
+                    "title": "Read-only workflow transition comparison",
+                    "description": "Exercise valid and alternate-context mock workflow transitions.",
+                    "vulnerability_class_ids": ["BL-01", "BL-06"],
+                    "attack_surface_ids": ["SURF-WORKFLOW"],
+                    "root_cause_ids": ["RC-STATE-VALIDATION"],
+                    "impact_ids": ["IMPACT-BUSINESS-VALUE-LOSS", "IMPACT-BOUNDARY-BYPASS"],
+                    "applicability": {"technologies": ["rest", "workflow"], "feature_kinds": ["workflow"]},
+                    "preconditions": ["baseline state", "valid transition", "alternate context"],
+                    "security_objective": "Determine whether invalid/cross-context transitions are accepted.",
+                    "research_questions": ["Are workflow ordering and ownership enforced?"],
+                    "hypothesis_patterns": ["{method} {endpoint} must reject invalid workflow transitions."],
+                    "indicators": ["state transitions", "replay", "multi-step workflow"],
+                    "methodology": ["Capture baseline state", "Apply valid transition", "Apply alternate/invalid transition", "Compare state"],
+                    "expected_observations": ["Baseline state change", "Alternate rejected or state owner retained"],
+                    "evidence_requirements": ["state before/after", "transition identity", "owner context"],
+                    "positive_conditions": {"alternate": "invalid transition accepted"},
+                    "negative_conditions": {"alternate": "invalid transition rejected"},
+                    "invalid_conditions": ["missing baseline state"],
+                    "false_positive_checks": ["deterministic state", "no async side effects"],
+                    "required_capabilities": ["read_only_execution", "workflow_fixture"],
+                    "safety": {"risk": "LOW", "approval_required": False, "mock_only": True},
+                    "stop_conditions": ["state-changing live operation"],
+                    "dependencies": [],
+                    "conflicts": [],
+                    "sources": [{"source_id": "SRC-OWASP-WSTG", "reference": "SRC-OWASP-WSTG", "verification": "REFERENCE_RECORDED", "external_access": False}],
+                    "provenance": {"author": "phase0-seed", "status": "DRAFT_NOT_REVIEWED"},
+                },
+            ),
+            (
+                "PB-SRF-05-FILE-RETRIEVAL",
+                {
+                    "title": "Stored-file retrieval ownership comparison",
+                    "description": "Compare stored-file retrieval across owning and alternate contexts.",
+                    "vulnerability_class_ids": ["SRF-05"],
+                    "attack_surface_ids": ["SURF-FILE-RETRIEVAL"],
+                    "root_cause_ids": ["RC-FILE-IDENTITY", "RC-AUTHZ-OBJECT"],
+                    "impact_ids": ["IMPACT-DATA-DISCLOSURE"],
+                    "applicability": {"technologies": ["rest", "file"], "feature_kinds": ["file"]},
+                    "preconditions": ["stored file identity", "two contexts"],
+                    "security_objective": "Determine whether file identity and ownership are enforced.",
+                    "research_questions": ["Can an alternate context retrieve another owner's stored file?"],
+                    "hypothesis_patterns": ["{method} {endpoint} must keep files bound to the owner."],
+                    "indicators": ["file identifier", "upload/retrieval endpoint"],
+                    "methodology": ["Baseline owner retrieval", "Alternate retrieval", "Compare file owner/access"],
+                    "expected_observations": ["Baseline owner file", "Alternate denied or cross-user flag"],
+                    "evidence_requirements": ["baseline/alternate retrieval", "file owner", "file id"],
+                    "positive_conditions": {"alternate": "cross-user access true"},
+                    "negative_conditions": {"alternate": "denied or cross-user false"},
+                    "invalid_conditions": ["missing file identity"],
+                    "false_positive_checks": ["deterministic file fixture"],
+                    "required_capabilities": ["read_only_execution", "file_fixture"],
+                    "safety": {"risk": "LOW", "approval_required": False, "mock_only": True},
+                    "stop_conditions": ["upload/processing live effect"],
+                    "dependencies": [],
+                    "conflicts": [],
+                    "sources": [{"source_id": "SRC-OWASP-WSTG", "reference": "SRC-OWASP-WSTG", "verification": "REFERENCE_RECORDED", "external_access": False}],
+                    "provenance": {"author": "phase0-seed", "status": "DRAFT_NOT_REVIEWED"},
+                },
+            ),
+        ]
+        created = []
+        for playbook_id, content in candidates:
+            try:
+                self.create(playbook_id, content, actor="phase0-seed", status="DRAFT")
+                created.append(playbook_id)
+            except ValueError as exc:
+                if "already exists" in str(exc):
+                    continue
+                raise
+        return self.search(status="DRAFT")
