@@ -352,7 +352,9 @@ stage; this is the remaining control-plane granularity limitation.
   and request logging is suppressed.
 - Browser cookies are `HttpOnly`, `SameSite=Strict`, path-scoped, `Max-Age`
   8 hours, with server-side expiry. Logout revokes the browser session; closing
-  the durable session blocks further reads/writes.
+  the durable session blocks further reads/writes. Responses set a restrictive
+  Content-Security-Policy (`default-src 'none'`, `frame-ancestors 'none'`) and
+  `Referrer-Policy: no-referrer`.
 - Every state-changing POST requires a per-browser-session CSRF token and fails
   with 403 when missing or wrong. Stale browser sessions and closed durable
   sessions fail with 401.

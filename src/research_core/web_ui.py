@@ -40,6 +40,11 @@ class WebControlCenter:
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'none'; style-src 'unsafe-inline'; "
+                    "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+                )
                 for key, value in (extra or {}).items():
                     self.send_header(key, value)
                 self.end_headers()

@@ -2677,6 +2677,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             page = request("GET", "/", headers={"Cookie": second_cookie})
             self.assertEqual(page[0], 200)
             self.assertNotIn(token, page[2])
+            self.assertIn("frame-ancestors 'none'", page[1].get("Content-Security-Policy", ""))
             csrf = re.search(r'name="csrf" value="([^"]+)"', page[2]).group(1)
             self.assertIn("Learning knowledge", page[2])
             self.assertIn("Proposal detail", page[2])
