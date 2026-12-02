@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 
+from research_core.claim_integrity import access_control_claim_scope
 from research_core.domain import EngagementState
 from research_core.entities import (
     FeatureState,
@@ -77,6 +78,57 @@ class HypothesisEngine:
         self.store = store
         self.evidence_store = evidence_store
 
+    def _claim_scope_for_feature(
+        self,
+        feature: dict[str, object],
+        evidence: dict[str, object],
+        *,
+        vulnerability_class: str = "BROKEN_ACCESS_CONTROL",
+    ) -> dict[str, object]:
+        endpoints = [
+            endpoint
+            for endpoint in evidence.get("endpoints", [])
+            if isinstance(endpoint, dict) and endpoint.get("path_template")
+        ]
+        methods_endpoint = next(
+            (endpoint for endpoint in endpoints if endpoint.get("methods")), None
+        )
+        if methods_endpoint is None:
+            return {
+                "schema_version": 1,
+                "vulnerability_class": vulnerability_class,
+                "dimensions": {"feature": feature["name"]},
+                "required_dimensions": ["feature", "endpoint"],
+                "coverage": {"endpoints": []},
+                "compound": True,
+                "conclusion_conditions": {},
+                "source": "generated-feature-scope",
+            }
+        methods = methods_endpoint.get("methods", [])
+        method = str(methods[0]).upper() if methods else "GET"
+        scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template=str(methods_endpoint["path_template"]),
+            method=method,
+            vulnerability_class=vulnerability_class,
+            source="generated-feature-scope",
+        )
+        scope["coverage"]["endpoints"] = [
+            {
+                "path_template": str(endpoint["path_template"]),
+                "methods": [
+                    str(value).upper() for value in endpoint.get("methods", [])
+                ],
+            }
+            for endpoint in endpoints
+        ]
+        scope["compound"] = len(endpoints) > 1 or any(
+            len(endpoint.get("methods", [])) > 1 for endpoint in endpoints
+        )
+        if scope["compound"]:
+            scope["source"] = "generated-compound-feature-scope"
+        return scope
+
     def generate_for_investigation(
         self,
         engagement_id: str,
@@ -90,6 +142,13 @@ class HypothesisEngine:
             raise RuntimeError("Investigation has no feature")
         evidence_ids = [str(feature["evidence_id"])]
         feature_name = str(feature["name"])
+        try:
+            feature_payload = json.loads(
+                self.evidence_store.read_verified(str(feature["evidence_id"]))
+            )
+        except (KeyError, ValueError, json.JSONDecodeError):
+            feature_payload = {}
+        claim_scope = self._claim_scope_for_feature(feature, feature_payload)
         candidates = [
             (
                 HypothesisGenerationMode.LOGIC,
@@ -141,6 +200,7 @@ class HypothesisEngine:
                 confidence=confidence,
                 evidence_ids=evidence_ids,
                 rationale=rationale,
+                claim_scope=claim_scope,
             )
             self._record_quality(
                 hypothesis, confidence=confidence, mode=mode.value
@@ -417,6 +477,7 @@ class HypothesisEngine:
         if not rationale.strip():
             raise ValueError("A split requires a rationale")
         evidence_ids = json.loads(str(parent["evidence_ids_json"]))
+        parent_scope = json.loads(str(parent.get("claim_scope_json") or "{}"))
         created: list[dict[str, object]] = []
         for child in children:
             claim = str(child.get("claim", "")).strip()
@@ -432,6 +493,7 @@ class HypothesisEngine:
                 confidence=str(child.get("confidence", parent["confidence"])),
                 evidence_ids=evidence_ids,
                 rationale=f"Split from {hypothesis_id}: {rationale}",
+                claim_scope=parent_scope,
             )
             self.store.add_hypothesis_lineage(
                 str(parent["engagement_id"]),
@@ -484,6 +546,11 @@ class HypothesisEngine:
             confidence=confidence,
             evidence_ids=evidence,
             rationale=rationale,
+            claim_scope={
+                **json.loads(str(hypotheses[0].get("claim_scope_json") or "{}")),
+                "source": "merged-hypothesis",
+                "compound": True,
+            },
         )
         for source in hypotheses:
             self.store.add_hypothesis_lineage(
@@ -504,6 +571,7 @@ class HypothesisEngine:
         confidence: str,
         rationale: str,
         evidence_ids: list[str] | None = None,
+        claim_scope: dict[str, object] | None = None,
     ) -> dict[str, object]:
         if not claim.strip() or not rationale.strip():
             raise ValueError("Revision requires a claim and rationale")
@@ -512,6 +580,7 @@ class HypothesisEngine:
             claim=claim,
             confidence=confidence,
             evidence_ids=evidence_ids,
+            claim_scope=claim_scope,
             rationale=rationale,
         )
         self._record_quality(
@@ -541,138 +610,35 @@ class HypothesisEngine:
             raise ValueError("Test attempt already has a different result")
         return completed
 
-    @staticmethod
-    def _claim_is_precise(claim: str) -> bool:
-        text = " ".join(str(claim).lower().split())
-        if len(text) < 20:
-            return False
-        broad_markers = (
-            " and ",
-            "relationship",
-            "cross-feature",
-            "multiple ",
-            "all ",
-            "or ",
-        )
-        return not any(marker in text for marker in broad_markers)
-
     def evaluate_conclusion(
         self,
         hypothesis_id: str,
         *,
         rationale: str = "",
     ) -> dict[str, object]:
-        """Evaluate a hypothesis conclusion from adequate attempts and verification."""
+        """Consume an independent structured conclusion verification record."""
+        from research_core.claim_integrity import validate_claim_scope
+
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None:
             raise KeyError("Hypothesis does not exist")
         engagement_id = str(hypothesis["engagement_id"])
+        scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        validation = validate_claim_scope(scope)
         attempts = [
             item
             for item in self.store.list_test_attempts(engagement_id)
             if str(item["hypothesis_id"]) == hypothesis_id
         ]
-        findings = [
-            item
-            for item in self.store.list_findings(engagement_id)
-            if item["hypothesis_id"] == hypothesis_id
-        ]
-        precise = self._claim_is_precise(str(hypothesis["claim"]))
-        positive_attempts: list[str] = []
-        verified_positive: list[str] = []
-        negative_attempts: list[str] = []
-        adequate_negative: list[str] = []
-        pending_positive: list[str] = []
-        ignored: list[dict[str, object]] = []
-        for attempt in attempts:
-            attempt_id = str(attempt["test_attempt_id"])
-            result = str(attempt["result"] or "")
-            evidence_ids = json.loads(str(attempt.get("evidence_ids_json") or "[]"))
-            if result == "SUPPORTED":
-                positive_attempts.append(attempt_id)
-                linked_findings = [
-                    finding
-                    for finding in findings
-                    if str(finding["test_attempt_id"]) == attempt_id
-                ]
-                verification_ok = False
-                for finding in linked_findings:
-                    verifications = self.store.list_verifications(
-                        str(finding["finding_id"])
-                    )
-                    if (
-                        verifications
-                        and verifications[-1]["outcome"] == "VERIFIED"
-                    ):
-                        verification_ok = True
-                        break
-                if verification_ok and evidence_ids:
-                    verified_positive.append(attempt_id)
-                else:
-                    pending_positive.append(attempt_id)
-            elif result == "NOT_SUPPORTED":
-                negative_attempts.append(attempt_id)
-                if len(evidence_ids) >= 2:
-                    adequate_negative.append(attempt_id)
-                else:
-                    ignored.append(
-                        {
-                            "attempt_id": attempt_id,
-                            "reason": "Negative attempt lacks baseline/alternate Evidence",
-                        }
-                    )
-            elif result in {
-                "INCONCLUSIVE",
-                "INVALID_TEST",
-                "BLOCKED_BY_POLICY",
-                "EXECUTION_ERROR",
-            }:
-                ignored.append(
-                    {
-                        "attempt_id": attempt_id,
-                        "reason": f"Attempt outcome {result} cannot establish a conclusion",
-                    }
-                )
-
-        if verified_positive and negative_attempts:
-            conclusion = HypothesisConclusion.UNRESOLVED.value
-            reason = (
-                "Conflicting adequate positive and negative attempts require "
-                "researcher review"
-            )
-        elif verified_positive and precise:
-            conclusion = HypothesisConclusion.CONFIRMED.value
-            reason = (
-                "Supported attempts have adequate Evidence and an independent "
-                "VERIFIED verification for a precise claim"
-            )
-        elif verified_positive and not precise:
-            conclusion = HypothesisConclusion.UNRESOLVED.value
-            reason = (
-                "The verified support covers only part of a broad/compound claim; "
-                "the remaining claim boundary is unresolved"
-            )
-        elif adequate_negative and not precise and negative_attempts:
-            conclusion = HypothesisConclusion.UNRESOLVED.value
-            reason = (
-                "The claim is broad/compound; a partial negative attempt does not "
-                "disprove the precise claim boundary"
-            )
-        elif adequate_negative and not positive_attempts and not pending_positive:
-            conclusion = HypothesisConclusion.DISPROVEN.value
-            reason = (
-                "A precise claim received adequate baseline/alternate Evidence and "
-                "a NOT_SUPPORTED result"
-            )
-        elif pending_positive:
-            conclusion = HypothesisConclusion.UNRESOLVED.value
-            reason = (
-                "A supported attempt exists but required verification is incomplete"
-            )
-        else:
-            conclusion = HypothesisConclusion.UNRESOLVED.value
-            reason = "No attempt satisfies the conclusion adequacy criteria"
-
+        current_attempt_ids = sorted(
+            str(item["test_attempt_id"]) for item in attempts
+        )
+        verification = self.store.latest_conclusion_verification(hypothesis_id)
+        verification_attempt_ids = (
+            sorted(json.loads(str(verification["attempt_ids_json"])))
+            if verification is not None
+            else []
+        )
         current_conclusion = str(hypothesis["conclusion"])
         current_lifecycle = str(hypothesis["lifecycle"])
         applied = False
@@ -680,25 +646,54 @@ class HypothesisEngine:
             HypothesisConclusion.CONFIRMED.value,
             HypothesisConclusion.DISPROVEN.value,
         } and current_lifecycle == HypothesisLifecycle.CONCLUDED.value:
-            if current_conclusion == conclusion:
-                reason = "Hypothesis conclusion is unchanged"
-            else:
-                conclusion = current_conclusion
-                reason = (
-                    "Hypothesis is already concluded; conflicting evidence requires "
-                    "explicit reopening or researcher review"
-                )
-        elif conclusion in {
+            conclusion = current_conclusion
+            reason = (
+                "Hypothesis is already concluded; new conclusions require the "
+                "explicit reopening/review workflow"
+            )
+        elif not validation["precise"]:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = "Claim scope is not precise: " + "; ".join(
+                validation["reasons"]
+            )
+        elif verification is None:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = "Independent conclusion verification has not been recorded"
+        elif verification_attempt_ids != current_attempt_ids:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = (
+                "Conclusion verification is stale relative to the current attempt set"
+            )
+        elif (
+            verification["verifier_kind"] != "DETERMINISTIC_CLAIM_REVIEW"
+            or verification["provider"] != "local-claim-fixture"
+            or json.loads(str(verification["scope_json"])) != scope
+        ):
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = (
+                "Conclusion verification provenance or tested scope does not match"
+            )
+        elif verification["outcome"] == "VERIFIED_POSITIVE":
+            conclusion = HypothesisConclusion.CONFIRMED.value
+            reason = str(verification["rationale"])
+        elif verification["outcome"] == "VERIFIED_NEGATIVE":
+            conclusion = HypothesisConclusion.DISPROVEN.value
+            reason = str(verification["rationale"])
+        elif verification["outcome"] == "CONFLICT":
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = "Conflicting claim-relevant Evidence requires researcher review"
+        else:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = str(verification["rationale"])
+        if conclusion in {
             HypothesisConclusion.CONFIRMED.value,
             HypothesisConclusion.DISPROVEN.value,
-        }:
-            self.store.update_hypothesis(
+        } and current_lifecycle != HypothesisLifecycle.CONCLUDED.value:
+            applied, _ = self.store.conclude_hypothesis(
                 hypothesis_id,
                 conclusion=conclusion,
-                lifecycle=HypothesisLifecycle.CONCLUDED.value,
                 rationale=rationale or reason,
             )
-            applied = True
         return {
             "hypothesis_id": hypothesis_id,
             "conclusion": conclusion,
@@ -713,13 +708,23 @@ class HypothesisEngine:
             ),
             "reason": reason,
             "applied": applied,
-            "claim_precise": precise,
-            "positive_attempts": positive_attempts,
-            "verified_positive_attempts": verified_positive,
-            "negative_attempts": negative_attempts,
-            "adequate_negative_attempts": adequate_negative,
-            "pending_positive_attempts": pending_positive,
-            "ignored_attempts": ignored,
+            "claim_precise": bool(validation["precise"]),
+            "scope_validation": validation,
+            "verification_id": (
+                verification["verification_id"] if verification is not None else None
+            ),
+            "verification_outcome": (
+                verification["outcome"] if verification is not None else None
+            ),
+            "attempt_ids": current_attempt_ids,
+            "verification_attempt_ids": verification_attempt_ids,
+            "attempts": [
+                {
+                    "attempt_id": str(item["test_attempt_id"]),
+                    "result": item["result"],
+                }
+                for item in attempts
+            ],
         }
 
     def reopen(

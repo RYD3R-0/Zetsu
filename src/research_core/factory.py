@@ -9,6 +9,7 @@ from research_core.agent_runtime import AgentRuntime
 from research_core.adaptive import AdaptiveInvestigationService
 from research_core.approval_center import ApprovalCenter
 from research_core.browser import MockBrowserCapture
+from research_core.claim_integrity import ConclusionVerificationService
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
@@ -93,7 +94,10 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         learning_advisor,
         AdaptiveInvestigationService(store, hypothesis),
     )
-    methodology_agent = MethodologyResearchAgent(store, model_gateway, learning)
+    conclusion_verifier = ConclusionVerificationService(store, evidence_store)
+    methodology_agent = MethodologyResearchAgent(
+        store, evidence_store, model_gateway, learning
+    )
     blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
     report_library = ReportIntelligence(store)
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
@@ -117,6 +121,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         learning,
         reporting,
         feature_reviewer,
+        methodology_agent=methodology_agent,
     )
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
@@ -230,6 +235,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "model_gateway": model_gateway,
         "token_optimizer": token_optimizer,
         "methodology_agent": methodology_agent,
+        "conclusion_verifier": conclusion_verifier,
         "blind_spot_agent": blind_spot_agent,
         "review_agent": review_agent,
         "report_library": report_library,

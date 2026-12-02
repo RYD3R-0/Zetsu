@@ -350,11 +350,22 @@ A researcher can:
   duplicate findings or reports.
 - Verification, Critic, and Verification Chain Evidence must belong to the
   finding Engagement; report readiness independently enforces Evidence ownership.
-- Attempt outcomes and hypothesis conclusions remain separate. A dedicated
-  conclusion evaluator requires precise claims, adequate Evidence, and
-  independent verification before `CONFIRMED`/`DISPROVEN`; invalid, blocked,
-  inconclusive, insufficient-evidence, partial-negative, broad-supported, and
-  mixed multi-attempt cases remain `UNRESOLVED`.
+- Attempt outcomes and hypothesis conclusions remain separate. Structured claim
+  scopes persist dimensions, endpoint/method coverage, principal/tenant/resource
+  bindings, operation, preconditions, and class-specific conclusion conditions.
+  A claim-to-Evidence mapper validates operation provenance, integrity,
+  freshness, endpoint, method, principal, tenant, resource, and
+  baseline/alternate observations. A separate deterministic conclusion verifier
+  records scope and Evidence mapping; `CONFIRMED` additionally requires
+  independent finding verification. Invalid, blocked, inconclusive,
+  insufficient-evidence, partial-negative, broad-supported, irrelevant-Evidence,
+  and mixed multi-attempt cases remain `UNRESOLVED`.
+- Concurrent conclusion evaluation is atomic and version-idempotent.
+- A dedicated advisory Methodology Research Agent builds contextual,
+  source-attributed methodology findings with a provider interface. The current
+  provider is an explicit local synthetic fixture with `external_access: false`;
+  findings feed hypotheses and Test Plan refinements but never satisfy Evidence,
+  approve execution, or establish conclusions.
 - Concurrent attempt completion and finding creation are idempotent for
   identical inputs and reject conflicting replay; multiprocess approval
   consumption remains single-effect.

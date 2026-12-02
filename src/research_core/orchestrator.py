@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from research_core.adaptive import AdaptiveInvestigationService
 from research_core.agent_runtime import AgentRuntime
+from research_core.claim_integrity import ConclusionVerificationService
 from research_core.agents import AgentTaskManager
 from research_core.domain import EngagementState, OperationClass, OperationIntent
 from research_core.entities import AgentRole
@@ -45,6 +46,7 @@ class MockOrchestrator:
         learning: LearningSystem,
         report_writer: ReportWriter,
         feature_reviewer: object | None = None,
+        methodology_agent: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -57,6 +59,7 @@ class MockOrchestrator:
         self.learning = learning
         self.report_writer = report_writer
         self.feature_reviewer = feature_reviewer
+        self.methodology_agent = methodology_agent
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
         engagement = self.store.get_engagement(engagement_id)
@@ -113,14 +116,32 @@ class MockOrchestrator:
             generated = self.hypothesis_engine.generate_for_investigation(
                 engagement_id, str(investigation_id)
             )
+            research_hypotheses = []
+            if self.methodology_agent is not None:
+                self.methodology_agent.research(
+                    engagement_id,
+                    investigation_id=str(investigation_id),
+                    vulnerability_class="BROKEN_ACCESS_CONTROL",
+                )
+                research_hypotheses = self.methodology_agent.propose_hypotheses(
+                    engagement_id, investigation_id=str(investigation_id)
+                )
             self.store.publish_event(
                 engagement_id,
                 event_type="FEATURE_HYPOTHESES_GENERATED",
                 aggregate_type="feature",
                 aggregate_id=str(payload["feature_id"]),
-                payload={"count": len(generated)},
+                payload={
+                    "count": len(generated) + len(research_hypotheses),
+                    "methodology_hypotheses": len(research_hypotheses),
+                },
             )
-            return {"hypothesis_ids": [str(item["hypothesis_id"]) for item in generated]}
+            return {
+                "hypothesis_ids": [
+                    str(item["hypothesis_id"])
+                    for item in generated + research_hypotheses
+                ]
+            }
 
         def plan_handler(payload):
             hypothesis_ids = output_of(payload["hypothesize_task_id"]).get(
@@ -132,6 +153,13 @@ class MockOrchestrator:
             plan = self.hypothesis_engine.create_test_plan(
                 engagement_id, hypothesis_id
             )
+            if self.methodology_agent is not None:
+                try:
+                    self.methodology_agent.suggest_test_plan_refinement(
+                        engagement_id, hypothesis_id=hypothesis_id
+                    )
+                except ValueError:
+                    pass
             return {
                 "plan_id": str(plan["test_plan_id"]),
                 "hypothesis_id": hypothesis_id,
@@ -189,11 +217,14 @@ class MockOrchestrator:
             if verification["outcome"] == "VERIFIED":
                 finding = self.store.get_finding(str(execution["finding_id"]))
                 if finding is not None and finding["hypothesis_id"]:
+                    ConclusionVerificationService(
+                        self.store, self.evidence_store
+                    ).verify(str(finding["hypothesis_id"]))
                     self.hypothesis_engine.evaluate_conclusion(
                         str(finding["hypothesis_id"]),
                         rationale=(
-                            "Verified mock finding satisfies the positive "
-                            "conclusion evidence criterion."
+                            "Claim-specific Evidence and independent verification "
+                            "were evaluated for the tested scope."
                         ),
                     )
             return {
@@ -650,11 +681,14 @@ class MockOrchestrator:
                     "reproduce the hypothesized boundary difference."
                 ),
             )
+            ConclusionVerificationService(
+                self.store, self.evidence_store
+            ).verify(str(hypothesis["hypothesis_id"]))
             self.hypothesis_engine.evaluate_conclusion(
                 str(hypothesis["hypothesis_id"]),
                 rationale=(
                     "Negative mock comparison evaluated against the precise "
-                    "hypothesis scope and captured Evidence."
+                    "hypothesis scope and mapped Evidence."
                 ),
             )
             return None

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **197 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **198 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -260,13 +260,18 @@ Test modules:
   workflow repair avoids duplicate artifacts.
 - Verification/Critic/Chain Evidence ownership is enforced at record creation
   and report readiness.
-- Attempt outcomes remain separate from hypothesis conclusions; an adequacy
-  evaluator requires precise claims, appropriate Evidence, and independent
-  verification before concluding `CONFIRMED`/`DISPROVEN`.
-- Concurrent attempt completion and finding creation are idempotent for
-  identical inputs; conflicting replay is rejected.
+- Attempt outcomes remain separate from hypothesis conclusions. Structured
+  claim scopes and claim-to-Evidence mapping validate dimensions, operation
+  provenance, integrity, endpoint/method/context/resource relevance, and
+  baseline/alternate conditions. A recorded deterministic conclusion verifier
+  gates conclusions; positive conclusions also require finding verification.
+- Concurrent conclusion evaluation is atomic; attempt completion and finding
+  creation are idempotent for identical inputs.
 - Concurrent checkpoint restore is serialized and reports missing records and
   Evidence without recreating them.
+- Methodology Research Agent is contextual, source-attributed, advisory, and
+  provider-based. Only a local synthetic provider is enabled; external research
+  access remains disabled.
 
 ## Partially implemented
 

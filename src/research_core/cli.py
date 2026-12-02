@@ -268,6 +268,27 @@ def main(argv: list[str] | None = None) -> int:
     knowledge_feedback.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(knowledge_feedback)
 
+    methodology_parser = subparsers.add_parser(
+        "methodology", help="research advisory methodology and test refinements"
+    )
+    methodology_commands = methodology_parser.add_subparsers(
+        dest="methodology_action", required=True
+    )
+    methodology_research = methodology_commands.add_parser("research")
+    methodology_research.add_argument("engagement_id")
+    methodology_research.add_argument("--investigation")
+    methodology_research.add_argument("--hypothesis")
+    methodology_research.add_argument("--vulnerability-class")
+    _add_data_dir(methodology_research)
+    methodology_hypotheses = methodology_commands.add_parser("hypotheses")
+    methodology_hypotheses.add_argument("engagement_id")
+    methodology_hypotheses.add_argument("--investigation", required=True)
+    _add_data_dir(methodology_hypotheses)
+    methodology_refine = methodology_commands.add_parser("refine")
+    methodology_refine.add_argument("engagement_id")
+    methodology_refine.add_argument("--hypothesis", required=True)
+    _add_data_dir(methodology_refine)
+
     evidence_parser = subparsers.add_parser(
         "evidence", help="inspect or export redacted local Evidence"
     )
@@ -432,6 +453,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_knowledge_command(store, args)
     if args.command == "evidence":
         return _run_evidence_command(store, args)
+    if args.command == "methodology":
+        return _run_methodology_command(store, args)
     if args.command == "session":
         return _run_session_command(store, args)
     if args.command == "intervention":
@@ -931,6 +954,35 @@ def _run_evidence_command(store: Store, args: argparse.Namespace) -> int:
             purpose=args.purpose,
             offset=args.offset,
             max_bytes=args.max_bytes,
+        )
+    )
+    return 0
+
+
+def _run_methodology_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    agent = system["methodology_agent"]
+    if args.methodology_action == "research":
+        _print_json(
+            agent.research(
+                args.engagement_id,
+                investigation_id=args.investigation,
+                hypothesis_id=args.hypothesis,
+                vulnerability_class=args.vulnerability_class,
+            )
+        )
+        return 0
+    if args.methodology_action == "hypotheses":
+        _print_json(
+            agent.propose_hypotheses(
+                args.engagement_id,
+                investigation_id=args.investigation,
+            )
+        )
+        return 0
+    _print_json(
+        agent.suggest_test_plan_refinement(
+            args.engagement_id, hypothesis_id=args.hypothesis
         )
     )
     return 0

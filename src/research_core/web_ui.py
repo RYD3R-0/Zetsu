@@ -1004,6 +1004,36 @@ No live target is contacted. Raw Evidence is not displayed.
             )
             for item in self.store.list_feature_review_records(investigation_id)
         )
+        methodology_rows = "".join(
+            "<tr><td>{methodology}</td><td>{quality}</td><td>{external}</td>"
+            "<td><pre>{sources}</pre></td></tr>".format(
+                methodology=html.escape(str(item["methodology"])),
+                quality=html.escape(str(item["source_quality"])),
+                external=html.escape(str(bool(item["external_access"]))),
+                sources=html.escape(
+                    json.dumps(
+                        json.loads(str(item["sources_json"])),
+                        indent=2,
+                        default=str,
+                    )
+                ),
+            )
+            for item in self.store.list_methodology_research_findings(
+                engagement_id, investigation_id=investigation_id
+            )
+        )
+        refinement_rows = "".join(
+            "<tr><td>{plan}</td><td>{hypothesis}</td><td>{rationale}</td></tr>".format(
+                plan=html.escape(str(item["test_plan_id"])),
+                hypothesis=html.escape(str(item["hypothesis_id"])),
+                rationale=html.escape(str(item["rationale"])),
+            )
+            for plan in self.store.list_test_plans(engagement_id)
+            for item in self.store.list_test_plan_refinements(
+                str(plan["test_plan_id"])
+            )
+            if item["hypothesis_id"] in hypothesis_ids
+        )
         comparison = self.system["feature_reviewer"].compare_reviews(
             investigation_id
         )
@@ -1047,6 +1077,11 @@ No live target is contacted. Raw Evidence is not displayed.
 <h2>Feature Review history</h2><table><tr><th>Version</th><th>Outcome</th>
 <th>Gap count</th><th>Recorded</th></tr>{review_history}</table>
 {comparison_html}
+<h2>Methodology research</h2>
+<table><tr><th>Methodology</th><th>Source quality</th><th>External access</th>
+<th>Sources</th></tr>{methodology_rows}</table>
+<h2>Test plan refinements</h2><table><tr><th>Plan</th><th>Hypothesis</th>
+<th>Rationale</th></tr>{refinement_rows}</table>
 <h2>Contextual learning</h2>
 <p><a href="/learning?investigation_id={html.escape(investigation_id)}">
 Open contextual learning recommendations</a></p>
@@ -1292,6 +1327,17 @@ From <input name="from" size="4"> To <input name="to" size="4">
             if item["hypothesis_id"] == hypothesis_id
         ]
         quality = quality_items[0] if quality_items else {}
+        conclusion_rows = "".join(
+            "<tr><td>{outcome}</td><td>{kind}</td><td>{provider}</td>"
+            "<td>{rationale}</td><td>{created}</td></tr>".format(
+                outcome=html.escape(str(item["outcome"])),
+                kind=html.escape(str(item["verifier_kind"])),
+                provider=html.escape(str(item["provider"])),
+                rationale=html.escape(str(item["rationale"])),
+                created=html.escape(str(item["created_at"])),
+            )
+            for item in self.store.list_conclusion_verifications(hypothesis_id)
+        ) or '<tr><td colspan="5">No conclusion verification recorded.</td></tr>'
         body = f"""
 <h1>Hypothesis detail</h1>
 <p><a href="/">Back to control center</a> ·
@@ -1299,6 +1345,7 @@ From <input name="from" size="4"> To <input name="to" size="4">
 <table>
 <tr><th>Title</th><td>{html.escape(str(hypothesis['title']))}</td></tr>
 <tr><th>Claim</th><td>{html.escape(str(hypothesis['claim']))}</td></tr>
+<tr><th>Claim scope</th><td><pre>{html.escape(json.dumps(json.loads(str(hypothesis.get('claim_scope_json') or '{}')), indent=2, default=str))}</pre></td></tr>
 <tr><th>Feature</th><td>{html.escape(str((feature or {}).get('name', '')))}</td></tr>
 <tr><th>Investigation</th><td>{html.escape(str(hypothesis['investigation_id']))}</td></tr>
 <tr><th>Lifecycle</th><td>{html.escape(str(hypothesis['lifecycle']))}</td></tr>
@@ -1313,6 +1360,8 @@ From <input name="from" size="4"> To <input name="to" size="4">
 <th>Conclusion</th><th>Rationale</th><th>Recorded</th></tr>{version_rows}</table>
 <h2>Evidence mapping</h2><table><tr><th>Evidence ID</th><th>Type</th>
 <th>SHA-256</th><th>Bytes</th><th>Captured</th></tr>{evidence_rows}</table>
+<h2>Conclusion verification history</h2><table><tr><th>Outcome</th><th>Verifier</th>
+<th>Provider</th><th>Rationale</th><th>Recorded</th></tr>{conclusion_rows}</table>
 <h2>Adaptive proposals and actions</h2><table><tr><th>Type</th><th>Status</th>
 <th>Rationale</th><th>Proposal detail</th></tr>{actions}</table>
 <h2>Critic objections for linked findings</h2><table><tr><th>Finding</th>

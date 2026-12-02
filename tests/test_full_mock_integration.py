@@ -132,6 +132,60 @@ def _process_restore_checkpoint(
         result_queue.put(("error", type(exc).__name__, str(exc)))
 
 
+def _record_evidence_exchange(
+    store,
+    evidence_store,
+    engagement_id,
+    *,
+    request,
+    response,
+):
+    import uuid
+
+    operation_id = str(uuid.uuid4())
+    raw = json.dumps(
+        {
+            "operation_id": operation_id,
+            "request": request,
+            "response": response,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    evidence_id, sha256 = evidence_store.save(
+        engagement_id=engagement_id,
+        evidence_type="MOCK_HTTP_EXCHANGE",
+        raw_bytes=raw,
+        metadata={"operation_id": operation_id, "fixture": True},
+    )
+    store.record_execution(
+        operation_id=operation_id,
+        intent={
+            "engagement_id": engagement_id,
+            "method": request["method"],
+            "url": request["url"],
+            "operation_class": "READ_ONLY",
+            "purpose": "conclusion evidence fixture",
+        },
+        status=ExecutionStatus.PREPARED,
+        policy_outcome=PolicyOutcome.ALLOW,
+        reason="conclusion evidence fixture",
+        evidence_id=evidence_id,
+    )
+    store.transition_execution(
+        operation_id,
+        expected_status=ExecutionStatus.PREPARED,
+        new_status=ExecutionStatus.STARTED,
+    )
+    store.transition_execution(
+        operation_id,
+        expected_status=ExecutionStatus.STARTED,
+        new_status=ExecutionStatus.COMPLETED,
+        evidence_id=evidence_id,
+    )
+    return evidence_id, sha256
+
+
 def _process_complete_attempt(
     db_path: str,
     data_dir: str,
@@ -879,6 +933,25 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         self.assertTrue(summary.awaiting_researcher)
         engagement_id = self.engagement.engagement_id
+        research_findings = self.store.list_methodology_research_findings(
+            engagement_id
+        )
+        self.assertTrue(research_findings)
+        self.assertTrue(
+            all(
+                json.loads(str(item["sources_json"]))[0]["source_type"]
+                == "LOCAL_SYNTHETIC_FIXTURE"
+                for item in research_findings
+            )
+        )
+        plan_refinements = [
+            refinement
+            for plan in self.store.list_test_plans(engagement_id)
+            for refinement in self.store.list_test_plan_refinements(
+                str(plan["test_plan_id"])
+            )
+        ]
+        self.assertTrue(plan_refinements)
         dashboard = self.system["dashboard"].summary(engagement_id)
         expected_counts = {
             "assets": len(self.store.list_assets(engagement_id)),
@@ -4420,6 +4493,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             )
 
     def test_hypothesis_conclusion_integrity_scenarios(self) -> None:
+        from research_core.claim_integrity import access_control_claim_scope
         from research_core.entities import ReconDepth
 
         self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
@@ -4429,18 +4503,18 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        evidence = []
-        for index in range(2):
-            evidence_id, _ = self.system["evidence"].save(
-                engagement_id=self.engagement.engagement_id,
-                evidence_type="CONCLUSION_EVIDENCE",
-                raw_bytes=f'{{"fixture":"conclusion-{index}"}}'.encode(),
-                metadata={"fixture": True},
-            )
-            evidence.append(evidence_id)
+        scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/accounts/{account_id}",
+            method="GET",
+            resource_id="1",
+            owner_tenant="tenant-a",
+            principal_tenant="tenant-b",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+        )
         counter = {"value": 0}
 
-        def make_hypothesis(claim: str) -> dict:
+        def make_hypothesis(claim: str, claim_scope=scope) -> dict:
             counter["value"] += 1
             return self.store.create_hypothesis(
                 self.engagement.engagement_id,
@@ -4449,8 +4523,9 @@ class FullMockIntegrationTests(unittest.TestCase):
                 claim=claim,
                 mode="LOGIC",
                 confidence="MEDIUM",
-                evidence_ids=evidence,
+                evidence_ids=[str(feature["evidence_id"])],
                 rationale="Conclusion integrity fixture.",
+                claim_scope=claim_scope,
             )
 
         def make_attempt(hypothesis: dict) -> dict:
@@ -4465,7 +4540,63 @@ class FullMockIntegrationTests(unittest.TestCase):
                 account_context="account-a",
             )
 
-        def complete(attempt: dict, result: str, evidence_ids=None):
+        def exchange(
+            *,
+            path="/api/accounts/1",
+            owner="account-a",
+            principal="account-b",
+            owner_tenant="tenant-a",
+            principal_tenant="tenant-b",
+            positive=True,
+            operation_class="READ_ONLY",
+        ):
+            baseline = _record_evidence_exchange(
+                self.store,
+                self.system["evidence"],
+                self.engagement.engagement_id,
+                request={
+                    "method": "GET",
+                    "url": f"https://app.example.test{path}",
+                    "account_context": owner,
+                    "tenant": owner_tenant,
+                    "variation": "baseline",
+                },
+                response={
+                    "status": 200,
+                    "body": json.dumps(
+                        {
+                            "fixture": "conclusion-fixture",
+                            "simulated_boundary_failure": False,
+                            "record_owner": owner,
+                        }
+                    ),
+                },
+            )[0]
+            alternate = _record_evidence_exchange(
+                self.store,
+                self.system["evidence"],
+                self.engagement.engagement_id,
+                request={
+                    "method": "GET",
+                    "url": f"https://app.example.test{path}",
+                    "account_context": principal,
+                    "tenant": principal_tenant,
+                    "variation": "alternate-account",
+                },
+                response={
+                    "status": 200,
+                    "body": json.dumps(
+                        {
+                            "fixture": "conclusion-fixture",
+                            "simulated_boundary_failure": positive,
+                            "record_owner": principal if positive else owner,
+                        }
+                    ),
+                },
+            )[0]
+            return [baseline, alternate]
+
+        def complete(attempt: dict, result: str, evidence_ids):
             return self.system["hypothesis"].record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result=result,
@@ -4473,66 +4604,63 @@ class FullMockIntegrationTests(unittest.TestCase):
                 rationale=f"{result} fixture.",
             )
 
-        for result in ("INVALID_TEST", "BLOCKED_BY_POLICY", "INCONCLUSIVE"):
-            hypothesis = make_hypothesis(
-                f"Precise claim for {result.lower()} outcome."
-            )
-            attempt = make_attempt(hypothesis)
-            complete(attempt, result)
-            evaluated = self.system["hypothesis"].evaluate_conclusion(
+        def verify(hypothesis: dict, **kwargs):
+            service = self.system["conclusion_verifier"]
+            if kwargs:
+                service = type(service)(
+                    self.store,
+                    self.system["evidence"],
+                    max_evidence_age_days=kwargs["max_evidence_age_days"],
+                )
+            return service.verify(str(hypothesis["hypothesis_id"]))
+
+        def evaluate(hypothesis: dict):
+            return self.system["hypothesis"].evaluate_conclusion(
                 str(hypothesis["hypothesis_id"])
             )
-            self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
-            self.assertNotEqual(evaluated["lifecycle"], "CONCLUDED")
-            self.assertFalse(evaluated["applied"])
 
-        insufficient = make_hypothesis(
-            "GET /api/accounts/{account_id} rejects alternate-account access."
+        # Claim text alone, however precise it reads, is not a structured scope.
+        text_only = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Text-only claim fixture",
+            claim="GET /api/accounts/1 must deny account-b.",
+            mode="LOGIC",
+            confidence="MEDIUM",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Text-only scope must not be treated as precise.",
+            claim_scope={},
         )
-        complete(make_attempt(insufficient), "NOT_SUPPORTED", [evidence[0]])
-        evaluated = self.system["hypothesis"].evaluate_conclusion(
-            str(insufficient["hypothesis_id"])
-        )
-        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
-        self.assertTrue(evaluated["ignored_attempts"])
+        complete(make_attempt(text_only), "NOT_SUPPORTED", exchange(positive=False))
+        self.assertFalse(verify(text_only)["scope_validation"]["precise"])
+        self.assertEqual(evaluate(text_only)["conclusion"], "UNRESOLVED")
 
-        partial = make_hypothesis(
-            "Cross-feature access between two features may cross an identity "
-            "or resource boundary."
+        # Attempt outcome alone is not a conclusion.
+        unverified = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
         )
-        complete(make_attempt(partial), "NOT_SUPPORTED", evidence)
-        evaluated = self.system["hypothesis"].evaluate_conclusion(
-            str(partial["hypothesis_id"])
-        )
-        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
-        self.assertFalse(evaluated["claim_precise"])
+        complete(make_attempt(unverified), "SUPPORTED", exchange())
+        self.assertEqual(evaluate(unverified)["conclusion"], "UNRESOLVED")
 
-        negative = make_hypothesis(
-            "GET /api/accounts/{account_id} rejects alternate-account access."
+        # Correct Evidence + independent conclusion verification + finding
+        # verification establishes CONFIRMED for the tested scope.
+        positive = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
         )
-        complete(make_attempt(negative), "NOT_SUPPORTED", evidence)
-        evaluated = self.system["hypothesis"].evaluate_conclusion(
-            str(negative["hypothesis_id"])
+        positive_attempt = make_attempt(positive)
+        positive_evidence = exchange()
+        complete(positive_attempt, "SUPPORTED", positive_evidence)
+        self.assertEqual(
+            verify(positive)["outcome"],
+            "ADEQUATE_POSITIVE_UNVERIFIED",
+            verify(positive),
         )
-        self.assertEqual(evaluated["conclusion"], "DISPROVEN")
-        self.assertEqual(evaluated["lifecycle"], "CONCLUDED")
-        self.assertTrue(evaluated["applied"])
-
-        supported = make_hypothesis(
-            "GET /api/profile returns another account's record."
-        )
-        supported_attempt = make_attempt(supported)
-        complete(supported_attempt, "SUPPORTED", evidence)
-        pending = self.system["hypothesis"].evaluate_conclusion(
-            str(supported["hypothesis_id"])
-        )
-        self.assertEqual(pending["conclusion"], "UNRESOLVED")
-        self.assertFalse(pending["applied"])
+        self.assertEqual(evaluate(positive)["conclusion"], "UNRESOLVED")
         finding = self.store.create_finding(
             self.engagement.engagement_id,
-            hypothesis_id=str(supported["hypothesis_id"]),
-            test_attempt_id=str(supported_attempt["test_attempt_id"]),
-            title="Supported conclusion finding",
+            hypothesis_id=str(positive["hypothesis_id"]),
+            test_attempt_id=str(positive_attempt["test_attempt_id"]),
+            title="Positive conclusion finding",
             vulnerability_class="BROKEN_ACCESS_CONTROL",
             impact="Conclusion fixture.",
         )
@@ -4540,62 +4668,231 @@ class FullMockIntegrationTests(unittest.TestCase):
             str(finding["finding_id"]),
             outcome="VERIFIED",
             rationale="Verified conclusion fixture.",
-            evidence_ids=evidence,
+            evidence_ids=positive_evidence,
         )
-        confirmed = self.system["hypothesis"].evaluate_conclusion(
-            str(supported["hypothesis_id"])
-        )
+        self.assertEqual(verify(positive)["outcome"], "VERIFIED_POSITIVE")
+        confirmed = evaluate(positive)
         self.assertEqual(confirmed["conclusion"], "CONFIRMED")
         self.assertEqual(confirmed["lifecycle"], "CONCLUDED")
-        confirmed_hypothesis = self.store.get_hypothesis(
-            str(supported["hypothesis_id"])
+        self.assertTrue(confirmed["claim_precise"])
+        self.assertEqual(confirmed["scope_validation"]["coverage"]["resource_ids"], ["1"])
+        hypothesis_versions = self.store.list_hypothesis_versions(
+            str(positive["hypothesis_id"])
         )
-        version = int(confirmed_hypothesis["version"])
-        replayed = complete(supported_attempt, "SUPPORTED", evidence)
-        self.assertEqual(replayed["result"], "SUPPORTED")
         self.assertEqual(
-            int(
-                self.store.get_hypothesis(str(supported["hypothesis_id"]))[
-                    "version"
-                ]
-            ),
+            json.loads(str(hypothesis_versions[-1]["claim_scope_json"]))[
+                "coverage"
+            ]["resource_ids"],
+            ["1"],
+        )
+        verifications = self.store.list_conclusion_verifications(
+            str(positive["hypothesis_id"])
+        )
+        self.assertEqual(
+            json.loads(str(verifications[-1]["scope_json"]))["coverage"][
+                "resource_ids"
+            ],
+            ["1"],
+        )
+        self.assertIn(
+            str(positive_attempt["test_attempt_id"]),
+            json.loads(str(verifications[-1]["attempt_ids_json"])),
+        )
+        version = int(self.store.get_hypothesis(str(positive["hypothesis_id"]))["version"])
+        verify(positive)
+        self.assertEqual(evaluate(positive)["conclusion"], "CONFIRMED")
+        self.assertEqual(
+            int(self.store.get_hypothesis(str(positive["hypothesis_id"]))["version"]),
             version,
         )
-        with self.assertRaisesRegex(ValueError, "different result"):
-            complete(supported_attempt, "NOT_SUPPORTED", evidence)
 
-        broad_supported = make_hypothesis(
-            "Cross-feature access between account and file boundaries returns "
-            "another account's record."
+        # Correct claim-relevant negative Evidence establishes DISPROVEN.
+        negative = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
         )
-        broad_attempt = make_attempt(broad_supported)
-        complete(broad_attempt, "SUPPORTED", evidence)
-        broad_finding = self.store.create_finding(
-            self.engagement.engagement_id,
-            hypothesis_id=str(broad_supported["hypothesis_id"]),
-            test_attempt_id=str(broad_attempt["test_attempt_id"]),
-            title="Broad supported conclusion finding",
-            vulnerability_class="BROKEN_ACCESS_CONTROL",
-            impact="Broad conclusion fixture.",
-        )
-        self.store.create_verification(
-            str(broad_finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Verified broad fixture.",
-            evidence_ids=evidence,
-        )
-        evaluated = self.system["hypothesis"].evaluate_conclusion(
-            str(broad_supported["hypothesis_id"])
-        )
-        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
-        self.assertFalse(evaluated["applied"])
-        self.assertNotEqual(evaluated["lifecycle"], "CONCLUDED")
+        complete(make_attempt(negative), "NOT_SUPPORTED", exchange(positive=False))
+        self.assertEqual(verify(negative)["outcome"], "VERIFIED_NEGATIVE")
+        self.assertEqual(evaluate(negative)["conclusion"], "DISPROVEN")
 
+        # Irrelevant Evidence with enough IDs does not establish a conclusion.
+        irrelevant = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(
+            make_attempt(irrelevant),
+            "NOT_SUPPORTED",
+            exchange(path="/api/files/1", positive=False),
+        )
+        self.assertEqual(verify(irrelevant)["outcome"], "INADEQUATE")
+        self.assertEqual(evaluate(irrelevant)["conclusion"], "UNRESOLVED")
+
+        # Wrong principal and wrong resource are both irrelevant.
+        wrong_principal = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(
+            make_attempt(wrong_principal),
+            "NOT_SUPPORTED",
+            exchange(principal="account-c", positive=False),
+        )
+        self.assertEqual(verify(wrong_principal)["outcome"], "INADEQUATE")
+        wrong_resource = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(
+            make_attempt(wrong_resource),
+            "NOT_SUPPORTED",
+            exchange(path="/api/accounts/2", positive=False),
+        )
+        self.assertEqual(verify(wrong_resource)["outcome"], "INADEQUATE")
+
+        wrong_tenant = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(
+            make_attempt(wrong_tenant),
+            "NOT_SUPPORTED",
+            exchange(principal_tenant="tenant-c", positive=False),
+        )
+        self.assertEqual(verify(wrong_tenant)["outcome"], "INADEQUATE")
+        wrong_operation_scope = json.loads(json.dumps(scope))
+        wrong_operation_scope["dimensions"]["operation"] = "WRITE"
+        wrong_operation = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access.",
+            wrong_operation_scope,
+        )
+        complete(
+            make_attempt(wrong_operation),
+            "NOT_SUPPORTED",
+            exchange(positive=False),
+        )
+        self.assertEqual(verify(wrong_operation)["outcome"], "INADEQUATE")
+
+        blocking = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(make_attempt(blocking), "NOT_SUPPORTED", exchange(positive=False))
+        complete(make_attempt(blocking), "INCONCLUSIVE", None)
+        self.assertEqual(verify(blocking)["outcome"], "INADEQUATE")
+        self.assertEqual(evaluate(blocking)["conclusion"], "UNRESOLVED")
+
+        # Only baseline Evidence is inadequate, and an empty payload is not
+        # silently treated as present.
+        baseline_only = exchange(positive=False)[0]
+        insufficient = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(make_attempt(insufficient), "NOT_SUPPORTED", [baseline_only])
+        self.assertEqual(verify(insufficient)["outcome"], "INADEQUATE")
+        missing = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        missing_evidence = exchange(positive=False)
+        missing_attempt = make_attempt(missing)
+        complete(missing_attempt, "NOT_SUPPORTED", missing_evidence)
+        artifact = self.root / "evidence" / str(
+            self.store.get_evidence(missing_evidence[1])["artifact_path"]
+        )
+        artifact.unlink()
+        self.assertEqual(verify(missing)["outcome"], "INADEQUATE")
+
+        # Foreign-Engagement Evidence cannot contribute even if injected into
+        # an attempt record outside the normal completion API.
+        other = self.store.create_engagement(
+            "foreign-conclusion-engagement",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test",
+                    source_reference="foreign conclusion fixture",
+                )
+            ],
+        )
+        foreign_evidence = _record_evidence_exchange(
+            self.store,
+            self.system["evidence"],
+            other.engagement_id,
+            request={
+                "method": "GET",
+                "url": "https://other.example.test/api/accounts/1",
+                "account_context": "account-a",
+                "tenant": "tenant-a",
+                "variation": "baseline",
+            },
+            response={
+                "status": 200,
+                "body": json.dumps(
+                    {
+                        "fixture": "foreign",
+                        "simulated_boundary_failure": False,
+                        "record_owner": "account-a",
+                    }
+                ),
+            },
+        )[0]
+        foreign = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        foreign_attempt = make_attempt(foreign)
+        complete(foreign_attempt, "NOT_SUPPORTED", exchange(positive=False))
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE test_attempts SET evidence_ids_json = ? "
+                "WHERE test_attempt_id = ?",
+                (
+                    json.dumps([foreign_evidence]),
+                    str(foreign_attempt["test_attempt_id"]),
+                ),
+            )
+        self.assertEqual(verify(foreign)["outcome"], "INADEQUATE")
+        self.assertEqual(evaluate(foreign)["conclusion"], "UNRESOLVED")
+
+        # Tampered Evidence fails the authoritative read path.
+        tampered = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        tampered_evidence = exchange(positive=False)
+        tampered_attempt = make_attempt(tampered)
+        complete(tampered_attempt, "NOT_SUPPORTED", tampered_evidence)
+        artifact = self.root / "evidence" / str(
+            self.store.get_evidence(tampered_evidence[1])["artifact_path"]
+        )
+        original = artifact.read_bytes()
+        data = bytearray(original)
+        data[-1] ^= 0xFF
+        artifact.write_bytes(bytes(data))
+        self.assertEqual(verify(tampered)["outcome"], "INADEQUATE")
+        artifact.write_bytes(original)
+
+        # Stale Evidence is rejected by a stricter verifier age bound.
+        stale = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(make_attempt(stale), "NOT_SUPPORTED", exchange(positive=False))
+        self.assertEqual(
+            verify(stale, max_evidence_age_days=-1)["outcome"], "INADEQUATE"
+        )
+
+        # Broad/compound scope cannot conclude from one tested boundary.
+        broad_scope = json.loads(json.dumps(scope))
+        broad_scope["compound"] = True
+        broad_scope["coverage"]["endpoints"] = [
+            {"path_template": "/api/accounts/{account_id}", "methods": ["GET"]},
+            {"path_template": "/api/profile", "methods": ["GET"]},
+        ]
+        broad = make_hypothesis(
+            "Cross-feature account and profile boundary must reject alternate access.",
+            broad_scope,
+        )
+        complete(make_attempt(broad), "NOT_SUPPORTED", exchange(positive=False))
+        self.assertFalse(verify(broad)["scope_validation"]["precise"])
+        self.assertEqual(evaluate(broad)["conclusion"], "UNRESOLVED")
+
+        # Conflicting positive and negative attempts remain UNRESOLVED.
         mixed = make_hypothesis(
-            "GET /api/files/{file_id} returns another account's file."
+            "GET /api/accounts/{account_id} must reject alternate-account access."
         )
         mixed_positive = make_attempt(mixed)
-        complete(mixed_positive, "SUPPORTED", evidence)
+        complete(mixed_positive, "SUPPORTED", exchange())
         mixed_finding = self.store.create_finding(
             self.engagement.engagement_id,
             hypothesis_id=str(mixed["hypothesis_id"]),
@@ -4608,16 +4905,213 @@ class FullMockIntegrationTests(unittest.TestCase):
             str(mixed_finding["finding_id"]),
             outcome="VERIFIED",
             rationale="Verified mixed fixture.",
-            evidence_ids=evidence,
+            evidence_ids=exchange(),
         )
-        mixed_negative = make_attempt(mixed)
-        complete(mixed_negative, "NOT_SUPPORTED", evidence)
-        evaluated = self.system["hypothesis"].evaluate_conclusion(
-            str(mixed["hypothesis_id"])
+        complete(make_attempt(mixed), "NOT_SUPPORTED", exchange(positive=False))
+        self.assertEqual(verify(mixed)["outcome"], "CONFLICT")
+        self.assertEqual(evaluate(mixed)["conclusion"], "UNRESOLVED")
+
+        forged = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
         )
-        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
-        self.assertFalse(evaluated["applied"])
-        self.assertNotEqual(evaluated["lifecycle"], "CONCLUDED")
+        forged_attempt = make_attempt(forged)
+        complete(forged_attempt, "NOT_SUPPORTED", exchange(positive=False))
+        self.store.record_conclusion_verification(
+            str(forged["hypothesis_id"]),
+            engagement_id=self.engagement.engagement_id,
+            attempt_ids=[str(forged_attempt["test_attempt_id"])],
+            scope=scope,
+            evidence_mapping={"attempts": []},
+            outcome="VERIFIED_NEGATIVE",
+            rationale="Forged verifier provenance.",
+            verifier_kind="EXTERNAL_MODEL_CLAIM",
+            provider="unapproved-external",
+        )
+        self.assertEqual(evaluate(forged)["conclusion"], "UNRESOLVED")
+
+        # Concurrent verification is replay-safe and does not establish a
+        # conclusion for an unrelated/inadequate attempt set.
+        replay = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(make_attempt(replay), "NOT_SUPPORTED", exchange(positive=False))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(
+                pool.map(lambda _: verify(replay), range(2))
+            )
+        self.assertEqual(
+            {item["outcome"] for item in outcomes},
+            {"VERIFIED_NEGATIVE"},
+        )
+        self.assertEqual(evaluate(replay)["conclusion"], "DISPROVEN")
+        concurrent = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        complete(make_attempt(concurrent), "NOT_SUPPORTED", exchange(positive=False))
+        self.assertEqual(verify(concurrent)["outcome"], "VERIFIED_NEGATIVE")
+        before_version = int(
+            self.store.get_hypothesis(str(concurrent["hypothesis_id"]))["version"]
+        )
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            evaluations = list(
+                pool.map(lambda _: evaluate(concurrent), range(2))
+            )
+        self.assertEqual(
+            {item["conclusion"] for item in evaluations}, {"DISPROVEN"}
+        )
+        after_version = int(
+            self.store.get_hypothesis(str(concurrent["hypothesis_id"]))["version"]
+        )
+        self.assertEqual(after_version, before_version + 1)
+
+        version = int(self.store.get_hypothesis(str(replay["hypothesis_id"]))["version"])
+        self.assertEqual(evaluate(replay)["conclusion"], "DISPROVEN")
+        self.assertEqual(
+            int(self.store.get_hypothesis(str(replay["hypothesis_id"]))["version"]),
+            version,
+        )
+
+    def test_methodology_research_is_contextual_source_attributed_and_advisory(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "File attachments"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        class ExternalProvider:
+            name = "unapproved-external"
+            external_access = True
+
+            def research(self, request):
+                return []
+
+        from research_core.methodology_research import MethodologyResearchService
+
+        with self.assertRaisesRegex(ValueError, "disabled"):
+            MethodologyResearchService(
+                self.store, self.system["evidence"], provider=ExternalProvider()
+            )
+        before_operations = len(
+            self.store.list_execution_operations(self.engagement.engagement_id)
+        )
+        research = self.system["methodology_agent"].research(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+        )
+        self.assertFalse(research["external_access"])
+        self.assertTrue(research["advisory_only"])
+        self.assertTrue(research["findings"])
+        finding = research["findings"][0]
+        self.assertEqual(finding["source_quality"], "SYNTHETIC_FIXTURE")
+        sources = json.loads(str(finding["sources_json"]))
+        self.assertEqual(sources[0]["source_type"], "LOCAL_SYNTHETIC_FIXTURE")
+        self.assertFalse(sources[0]["external_access"])
+        self.assertIn("fixture:methodology:", sources[0]["reference"])
+        self.assertIn("File attachments", str(research["context"]))
+        self.assertIn("endpoints", research["context"])
+        self.assertEqual(
+            len(self.store.list_execution_operations(self.engagement.engagement_id)),
+            before_operations,
+        )
+        self.assertEqual(
+            len(self.store.list_findings(self.engagement.engagement_id)),
+            0,
+        )
+        findings = self.store.list_methodology_research_findings(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+        )
+        self.assertEqual(len(findings), 1)
+        proposed = self.system["methodology_agent"].propose_hypotheses(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+        )
+        self.assertTrue(proposed)
+        proposed_ids = {str(item["hypothesis_id"]) for item in proposed}
+        for item in proposed:
+            self.assertIn(item["hypothesis_id"], proposed_ids)
+            self.assertNotIn(
+                str(finding["finding_id"]),
+                json.loads(str(item["evidence_ids_json"])),
+            )
+            version = self.store.list_hypothesis_versions(
+                str(item["hypothesis_id"])
+            )[-1]
+            self.assertIn(str(finding["finding_id"]), str(version["rationale"]))
+            self.assertIn("claim_scope_json", item)
+            self.assertEqual(item["conclusion"], "UNRESOLVED")
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(proposed[0]["hypothesis_id"])
+        )
+        refinement = self.system["methodology_agent"].suggest_test_plan_refinement(
+            self.engagement.engagement_id,
+            hypothesis_id=str(proposed[0]["hypothesis_id"]),
+        )
+        self.assertEqual(refinement["test_plan_id"], plan["test_plan_id"])
+        self.assertIn(
+            str(finding["finding_id"]),
+            json.loads(str(refinement["research_finding_ids_json"])),
+        )
+        self.assertEqual(plan["hypothesis_id"], proposed[0]["hypothesis_id"])
+        self.assertNotEqual(
+            len(json.loads(str(refinement["suggested_variations_json"]))),
+            0,
+        )
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+        from research_core.web_ui import WebControlCenter
+
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "methodology",
+                    "research",
+                    self.engagement.engagement_id,
+                    "--investigation",
+                    str(investigation["investigation_id"]),
+                    "--vulnerability-class",
+                    "BROKEN_ACCESS_CONTROL",
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        cli_research = json.loads(stream.getvalue())
+        self.assertFalse(cli_research["external_access"])
+        page = WebControlCenter(self.system, self.store)._investigation_page(
+            self.engagement.engagement_id,
+            str(investigation["investigation_id"]),
+            "csrf-token",
+        )
+        self.assertIn("Methodology research", page)
+        self.assertIn("Test plan refinements", page)
+        self.assertIn("LOCAL_SYNTHETIC_FIXTURE", page)
+        with self.assertRaisesRegex(ValueError, "Evidence"):
+            self.system["hypothesis"].record_attempt_result(
+                self.store.create_test_attempt(
+                    self.engagement.engagement_id,
+                    test_plan_id=str(plan["test_plan_id"]),
+                    hypothesis_id=str(proposed[0]["hypothesis_id"]),
+                    account_context="account-a",
+                )["test_attempt_id"],
+                result="SUPPORTED",
+                evidence_ids=[str(finding["finding_id"])],
+            )
 
     def test_feature_review_detects_model_evidence_contradiction(self) -> None:
         from research_core.entities import ReconDepth

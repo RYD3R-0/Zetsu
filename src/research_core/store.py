@@ -122,6 +122,28 @@ class Store(ResearchStoreMixin):
                 "ALTER TABLE test_attempts ADD COLUMN evidence_ids_json "
                 "TEXT NOT NULL DEFAULT '[]'"
             )
+        hypothesis_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(hypotheses)"
+            ).fetchall()
+        }
+        if "claim_scope_json" not in hypothesis_columns:
+            connection.execute(
+                "ALTER TABLE hypotheses ADD COLUMN claim_scope_json "
+                "TEXT NOT NULL DEFAULT '{}'"
+            )
+        version_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(hypothesis_versions)"
+            ).fetchall()
+        }
+        if "claim_scope_json" not in version_columns:
+            connection.execute(
+                "ALTER TABLE hypothesis_versions ADD COLUMN claim_scope_json "
+                "TEXT NOT NULL DEFAULT '{}'"
+            )
         scope_columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()

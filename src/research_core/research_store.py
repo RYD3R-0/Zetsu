@@ -564,6 +564,7 @@ class ResearchStoreMixin:
         confidence: str,
         evidence_ids: list[str],
         rationale: str,
+        claim_scope: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         hypothesis_id = _id()
         now = _now()
@@ -587,9 +588,10 @@ class ResearchStoreMixin:
                 INSERT INTO hypotheses
                     (hypothesis_id, engagement_id, feature_id, investigation_id,
                      title, claim, mode, lifecycle, conclusion, version,
-                     confidence, evidence_ids_json, created_at, updated_at)
+                     confidence, evidence_ids_json, claim_scope_json,
+                     created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'READY_FOR_TESTING',
-                        'UNRESOLVED', 1, ?, ?, ?, ?)
+                        'UNRESOLVED', 1, ?, ?, ?, ?, ?)
                 """,
                 (
                     hypothesis_id,
@@ -601,6 +603,7 @@ class ResearchStoreMixin:
                     mode,
                     confidence,
                     _dump(evidence_ids),
+                    _dump(claim_scope or {}),
                     now,
                     now,
                 ),
@@ -609,10 +612,17 @@ class ResearchStoreMixin:
                 """
                 INSERT INTO hypothesis_versions
                     (hypothesis_id, version, claim, lifecycle, conclusion,
-                     evidence_ids_json, rationale, recorded_at)
-                VALUES (?, 1, ?, 'READY_FOR_TESTING', 'UNRESOLVED', ?, ?, ?)
+                     evidence_ids_json, claim_scope_json, rationale, recorded_at)
+                VALUES (?, 1, ?, 'READY_FOR_TESTING', 'UNRESOLVED', ?, ?, ?, ?)
                 """,
-                (hypothesis_id, claim, _dump(evidence_ids), rationale, now),
+                (
+                    hypothesis_id,
+                    claim,
+                    _dump(evidence_ids),
+                    _dump(claim_scope or {}),
+                    rationale,
+                    now,
+                ),
             )
             self._insert_event(
                 connection,
@@ -1168,6 +1178,7 @@ class ResearchStoreMixin:
         confidence: str | None = None,
         claim: str | None = None,
         evidence_ids: list[str] | None = None,
+        claim_scope: dict[str, Any] | None = None,
         rationale: str,
     ) -> dict[str, Any]:
         with self._connect(immediate=True) as connection:
@@ -1182,12 +1193,18 @@ class ResearchStoreMixin:
             new_confidence = confidence or row["confidence"]
             new_claim = claim or row["claim"]
             new_evidence = _dump(evidence_ids) if evidence_ids is not None else row["evidence_ids_json"]
+            new_scope = (
+                _dump(claim_scope)
+                if claim_scope is not None
+                else row["claim_scope_json"]
+            )
             version = int(row["version"]) + 1
             connection.execute(
                 """
                 UPDATE hypotheses
                 SET lifecycle = ?, conclusion = ?, confidence = ?, claim = ?,
-                    evidence_ids_json = ?, version = ?, updated_at = ?
+                    evidence_ids_json = ?, claim_scope_json = ?, version = ?,
+                    updated_at = ?
                 WHERE hypothesis_id = ?
                 """,
                 (
@@ -1196,6 +1213,7 @@ class ResearchStoreMixin:
                     new_confidence,
                     new_claim,
                     new_evidence,
+                    new_scope,
                     version,
                     _now(),
                     hypothesis_id,
@@ -1205,8 +1223,8 @@ class ResearchStoreMixin:
                 """
                 INSERT INTO hypothesis_versions
                     (hypothesis_id, version, claim, lifecycle, conclusion,
-                     evidence_ids_json, rationale, recorded_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     evidence_ids_json, claim_scope_json, rationale, recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     hypothesis_id,
@@ -1215,6 +1233,7 @@ class ResearchStoreMixin:
                     new_lifecycle,
                     new_conclusion,
                     new_evidence,
+                    new_scope,
                     rationale,
                     _now(),
                 ),
@@ -1233,6 +1252,73 @@ class ResearchStoreMixin:
             )
         return self.get_hypothesis(hypothesis_id)  # type: ignore[return-value]
 
+    def conclude_hypothesis(
+        self,
+        hypothesis_id: str,
+        *,
+        conclusion: str,
+        rationale: str,
+    ) -> tuple[bool, dict[str, Any]]:
+        """Atomically conclude an unconcluded hypothesis exactly once."""
+        if conclusion not in {"CONFIRMED", "DISPROVEN"}:
+            raise ValueError("Conclusion must be CONFIRMED or DISPROVEN")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Hypothesis does not exist")
+            if (
+                row["lifecycle"] == "CONCLUDED"
+                and row["conclusion"] in {"CONFIRMED", "DISPROVEN"}
+            ):
+                return False, dict(row)
+            version = int(row["version"]) + 1
+            connection.execute(
+                """
+                UPDATE hypotheses
+                SET lifecycle = 'CONCLUDED', conclusion = ?, version = ?,
+                    updated_at = ?
+                WHERE hypothesis_id = ?
+                """,
+                (conclusion, version, _now(), hypothesis_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO hypothesis_versions
+                    (hypothesis_id, version, claim, lifecycle, conclusion,
+                     evidence_ids_json, claim_scope_json, rationale, recorded_at)
+                VALUES (?, ?, ?, 'CONCLUDED', ?, ?, ?, ?, ?)
+                """,
+                (
+                    hypothesis_id,
+                    version,
+                    row["claim"],
+                    conclusion,
+                    row["evidence_ids_json"],
+                    row["claim_scope_json"],
+                    rationale,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "HYPOTHESIS_CONCLUDED",
+                {
+                    "hypothesis_id": hypothesis_id,
+                    "version": version,
+                    "conclusion": conclusion,
+                    "rationale": rationale,
+                },
+            )
+            updated = connection.execute(
+                "SELECT * FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+        return True, dict(updated)
+
     def list_hypothesis_versions(self, hypothesis_id: str) -> list[dict[str, Any]]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -1243,6 +1329,98 @@ class ResearchStoreMixin:
                 (hypothesis_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def record_conclusion_verification(
+        self,
+        hypothesis_id: str,
+        *,
+        engagement_id: str,
+        attempt_ids: list[str],
+        scope: dict[str, Any],
+        evidence_mapping: dict[str, Any],
+        outcome: str,
+        rationale: str,
+        verifier_kind: str,
+        provider: str,
+    ) -> dict[str, Any]:
+        verification_id = _id()
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if row is None or row["engagement_id"] != engagement_id:
+                raise ValueError(
+                    "Conclusion verification hypothesis must belong to the Engagement"
+                )
+            connection.execute(
+                """
+                INSERT INTO hypothesis_conclusion_verifications
+                    (verification_id, hypothesis_id, engagement_id,
+                     attempt_ids_json, scope_json, evidence_mapping_json,
+                     outcome, rationale, verifier_kind, provider, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    verification_id,
+                    hypothesis_id,
+                    engagement_id,
+                    _dump(attempt_ids),
+                    _dump(scope),
+                    _dump(evidence_mapping),
+                    outcome,
+                    rationale,
+                    verifier_kind,
+                    provider,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "HYPOTHESIS_CONCLUSION_VERIFIED",
+                {
+                    "verification_id": verification_id,
+                    "hypothesis_id": hypothesis_id,
+                    "outcome": outcome,
+                    "attempt_ids": attempt_ids,
+                },
+            )
+        return self.get_conclusion_verification(verification_id)  # type: ignore[return-value]
+
+    def get_conclusion_verification(
+        self, verification_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypothesis_conclusion_verifications "
+                "WHERE verification_id = ?",
+                (verification_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_conclusion_verifications(
+        self, hypothesis_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM hypothesis_conclusion_verifications "
+                "WHERE hypothesis_id = ? ORDER BY created_at, verification_id",
+                (hypothesis_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def latest_conclusion_verification(
+        self, hypothesis_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypothesis_conclusion_verifications "
+                "WHERE hypothesis_id = ? ORDER BY created_at DESC, verification_id DESC "
+                "LIMIT 1",
+                (hypothesis_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     # Test Plans and Attempts --------------------------------------------------
     def create_test_plan(
@@ -2995,6 +3173,225 @@ class ResearchStoreMixin:
                 "SELECT * FROM verification_chains WHERE finding_id = ? "
                 "ORDER BY created_at",
                 (finding_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_methodology_research_finding(
+        self,
+        engagement_id: str,
+        *,
+        investigation_id: str | None,
+        hypothesis_id: str | None,
+        feature_id: str | None,
+        vulnerability_class: str,
+        methodology: str,
+        relevance: str,
+        preconditions: list[str],
+        potential_test_path: str,
+        expected_observations: list[str],
+        edge_cases: list[str],
+        bypass_possibilities: list[str],
+        sources: list[dict[str, Any]],
+        source_quality: str,
+        uncertainty: str,
+        limitations: str,
+        provider: str,
+        external_access: bool,
+    ) -> dict[str, Any]:
+        finding_id = _id()
+        with self._connect(immediate=True) as connection:
+            if connection.execute(
+                "SELECT 1 FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone() is None:
+                raise ValueError("Methodology research Engagement does not exist")
+            if investigation_id is not None:
+                row = connection.execute(
+                    "SELECT engagement_id FROM feature_investigations "
+                    "WHERE investigation_id = ?",
+                    (investigation_id,),
+                ).fetchone()
+                if row is None or row["engagement_id"] != engagement_id:
+                    raise ValueError(
+                        "Methodology research investigation must belong to the Engagement"
+                    )
+            if hypothesis_id is not None:
+                row = connection.execute(
+                    "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                    (hypothesis_id,),
+                ).fetchone()
+                if row is None or row["engagement_id"] != engagement_id:
+                    raise ValueError(
+                        "Methodology research hypothesis must belong to the Engagement"
+                    )
+            connection.execute(
+                """
+                INSERT INTO methodology_research_findings
+                    (finding_id, engagement_id, investigation_id, hypothesis_id,
+                     feature_id, vulnerability_class, methodology, relevance,
+                     preconditions_json, potential_test_path,
+                     expected_observations_json, edge_cases_json,
+                     bypass_possibilities_json, sources_json, source_quality,
+                     uncertainty, limitations, provider, external_access,
+                     created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    finding_id,
+                    engagement_id,
+                    investigation_id,
+                    hypothesis_id,
+                    feature_id,
+                    vulnerability_class,
+                    methodology,
+                    relevance,
+                    _dump(preconditions),
+                    potential_test_path,
+                    _dump(expected_observations),
+                    _dump(edge_cases),
+                    _dump(bypass_possibilities),
+                    _dump(sources),
+                    source_quality,
+                    uncertainty,
+                    limitations,
+                    provider,
+                    1 if external_access else 0,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "METHODOLOGY_RESEARCH_FINDING_RECORDED",
+                {
+                    "finding_id": finding_id,
+                    "investigation_id": investigation_id,
+                    "hypothesis_id": hypothesis_id,
+                    "vulnerability_class": vulnerability_class,
+                    "external_access": bool(external_access),
+                },
+            )
+        return self.get_methodology_research_finding(finding_id)  # type: ignore[return-value]
+
+    def get_methodology_research_finding(
+        self, finding_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM methodology_research_findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_methodology_research_findings(
+        self,
+        engagement_id: str,
+        *,
+        investigation_id: str | None = None,
+        hypothesis_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        query = (
+            "SELECT * FROM methodology_research_findings WHERE engagement_id = ?"
+        )
+        params: list[Any] = [engagement_id]
+        if investigation_id is not None:
+            query += " AND investigation_id = ?"
+            params.append(investigation_id)
+        if hypothesis_id is not None:
+            query += " AND hypothesis_id = ?"
+            params.append(hypothesis_id)
+        query += " ORDER BY created_at, finding_id"
+        with self._connect() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_test_plan_refinement(
+        self,
+        *,
+        engagement_id: str,
+        test_plan_id: str,
+        hypothesis_id: str,
+        research_finding_ids: list[str],
+        suggested_variations: list[str],
+        evidence_requirements: list[str],
+        rationale: str,
+    ) -> dict[str, Any]:
+        refinement_id = _id()
+        with self._connect(immediate=True) as connection:
+            plan = connection.execute(
+                "SELECT engagement_id, hypothesis_id FROM test_plans "
+                "WHERE test_plan_id = ?",
+                (test_plan_id,),
+            ).fetchone()
+            if (
+                plan is None
+                or plan["engagement_id"] != engagement_id
+                or plan["hypothesis_id"] != hypothesis_id
+            ):
+                raise ValueError(
+                    "Test plan refinement must match the Engagement and hypothesis"
+                )
+            for finding_id in research_finding_ids:
+                row = connection.execute(
+                    "SELECT engagement_id FROM methodology_research_findings "
+                    "WHERE finding_id = ?",
+                    (finding_id,),
+                ).fetchone()
+                if row is None or row["engagement_id"] != engagement_id:
+                    raise ValueError(
+                        "Research finding must belong to the Engagement"
+                    )
+            connection.execute(
+                """
+                INSERT INTO test_plan_refinements
+                    (refinement_id, engagement_id, test_plan_id, hypothesis_id,
+                     research_finding_ids_json, suggested_variations_json,
+                     evidence_requirements_json, rationale, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    refinement_id,
+                    engagement_id,
+                    test_plan_id,
+                    hypothesis_id,
+                    _dump(research_finding_ids),
+                    _dump(suggested_variations),
+                    _dump(evidence_requirements),
+                    rationale,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "TEST_PLAN_REFINEMENT_RECORDED",
+                {
+                    "refinement_id": refinement_id,
+                    "test_plan_id": test_plan_id,
+                    "hypothesis_id": hypothesis_id,
+                    "research_finding_ids": research_finding_ids,
+                },
+            )
+        return self.get_test_plan_refinement(refinement_id)  # type: ignore[return-value]
+
+    def get_test_plan_refinement(
+        self, refinement_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM test_plan_refinements WHERE refinement_id = ?",
+                (refinement_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_test_plan_refinements(
+        self, test_plan_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM test_plan_refinements WHERE test_plan_id = ? "
+                "ORDER BY created_at, refinement_id",
+                (test_plan_id,),
             ).fetchall()
         return [dict(row) for row in rows]
 

@@ -158,6 +158,18 @@ class DashboardService:
                             str(item["investigation_id"])
                         )
                     ),
+                    "methodology_findings": [
+                        {
+                            "finding_id": finding["finding_id"],
+                            "methodology": finding["methodology"],
+                            "source_quality": finding["source_quality"],
+                            "external_access": bool(finding["external_access"]),
+                        }
+                        for finding in self.store.list_methodology_research_findings(
+                            engagement_id,
+                            investigation_id=str(item["investigation_id"]),
+                        )
+                    ],
                     "hypothesis_count": sum(
                         1
                         for hypothesis in hypotheses
@@ -218,6 +230,22 @@ class DashboardService:
                     "feature_id": item["feature_id"],
                     "investigation_id": item["investigation_id"],
                     "evidence_ids": json.loads(str(item["evidence_ids_json"])),
+                    "claim_scope": json.loads(
+                        str(item.get("claim_scope_json") or "{}")
+                    ),
+                    "conclusion_verifications": [
+                        {
+                            "verification_id": verification["verification_id"],
+                            "outcome": verification["outcome"],
+                            "rationale": verification["rationale"],
+                            "verifier_kind": verification["verifier_kind"],
+                            "provider": verification["provider"],
+                            "created_at": verification["created_at"],
+                        }
+                        for verification in self.store.list_conclusion_verifications(
+                            str(item["hypothesis_id"])
+                        )
+                    ],
                 }
                 for item in hypotheses
             ],
@@ -348,6 +376,21 @@ class DashboardService:
                     "recommended_resolution": item["recommended_resolution"],
                 }
                 for item in open_objections
+            ],
+            "test_plan_refinements": [
+                {
+                    "refinement_id": refinement["refinement_id"],
+                    "test_plan_id": refinement["test_plan_id"],
+                    "hypothesis_id": refinement["hypothesis_id"],
+                    "research_finding_ids": json.loads(
+                        str(refinement["research_finding_ids_json"])
+                    ),
+                    "rationale": refinement["rationale"],
+                }
+                for plan in test_plans
+                for refinement in self.store.list_test_plan_refinements(
+                    str(plan["test_plan_id"])
+                )
             ],
             "learning_feedback": [
                 {

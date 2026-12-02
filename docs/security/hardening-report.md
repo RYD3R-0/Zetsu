@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 197 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 198 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -402,9 +402,27 @@ stage; this is the remaining control-plane granularity limitation.
 - End-to-end Store/Dashboard/Browser/CLI counts and lifecycle artifacts were
   checked for consistency.
 
+## WP-09 — Evidence-to-claim integrity and methodology research
+
+- Hypothesis claim scopes are persisted as structured dimensions and coverage
+  rather than inferred from claim strings.
+- Conclusion verification requires claim-relevant baseline/alternate Evidence,
+  operation provenance, endpoint/method/principal/tenant/resource alignment,
+  Evidence integrity, and stored independent claim-review provenance.
+- Positive conclusions additionally require independent finding verification.
+- Concurrent conclusion evaluation is atomic; one version transition wins.
+- Report research and methodology research remain distinct: methodology
+  findings are advisory, source-attributed, and cannot satisfy application
+  Evidence or execution authorization.
+- Current methodology provider is a local synthetic fixture with
+  `external_access: false`; constructing a provider with external access enabled
+  is rejected. No public Internet research is enabled.
+- Real Internet research remains blocked by the Mock-Only boundary and requires
+  an approved research-provider path before activation.
+
 ## Test evidence
 
-- Full suite: **197 tests, all passing** (86 integration/adversarial/hardening
+- Full suite: **198 tests, all passing** (87 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
@@ -432,6 +450,8 @@ stage; this is the remaining control-plane granularity limitation.
   - `test_multiprocess_attempt_and_finding_effects_are_singular`
   - `test_multiprocess_approval_consumption_has_one_effect`
   - `test_concurrent_checkpoint_restores_preserve_missing_record_reporting`
+  - `test_hypothesis_conclusion_integrity_scenarios`
+  - `test_methodology_research_is_contextual_source_attributed_and_advisory`
 - Static Mock-Only check: no external HTTP/DNS/aiohttp clients. The only
   non-loopback network primitive is the local `AF_UNIX` broker IPC in
   `broker_process.py`; the browser control center binds only to loopback and

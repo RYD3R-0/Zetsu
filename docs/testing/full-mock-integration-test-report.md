@@ -32,13 +32,13 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **197** |
-| Passed | **197** |
+| Total automated tests (after Fix & Harden Iteration 4) | **198** |
+| Passed | **198** |
 | Failed | **0** |
-| New integration/adversarial tests | **86** |
+| New integration/adversarial tests | **87** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **15** |
+| Confirmed defects found | **16** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -118,7 +118,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All fifteen confirmed defects are recorded in
+All sixteen confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -158,6 +158,13 @@ All fifteen confirmed defects are recorded in
    `test_hypothesis_conclusion_integrity_scenarios`,
    `test_multiprocess_attempt_and_finding_effects_are_singular`, and
    `test_multiprocess_approval_consumption_has_one_effect`.
+5. **ZETSU-DEF-016 — Concurrent conclusion evaluation incremented versions
+   twice (Medium).** Added atomic `conclude_hypothesis`; regression test:
+   `test_hypothesis_conclusion_integrity_scenarios`.
+6. **Evidence-to-claim integrity and methodology research:** structured claim
+   scopes, claim-to-Evidence mapping, recorded deterministic conclusion
+   verification, and an advisory source-attributed local methodology provider
+   were added. Actual Internet research remains disabled under Mock-Only.
 
 ## 6. Integration and contract findings
 
@@ -236,7 +243,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 197 automated tests pass, including 86 integration/adversarial, multiprocess,
+scenarios. All 198 automated tests pass, including 87 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

@@ -330,6 +330,25 @@
 - **Regression test:**
   `test_multiprocess_attempt_and_finding_effects_are_singular`.
 
+## ZETSU-DEF-016 — Concurrent conclusion evaluation double-incremented hypothesis versions
+
+- **Severity:** Medium
+- **Requirement area:** Conclusion idempotency and replay protection
+  (SHE05, RR03).
+- **Affected component:** `src/research_core/hunting.py`,
+  `src/research_core/research_store.py`.
+- **Discovery:** Two concurrent `evaluate_conclusion` calls for the same verified
+  negative conclusion.
+- **Reproduction:** Record an independent conclusion verification, then invoke
+  conclusion evaluation concurrently. Both callers observed an unconcluded
+  hypothesis and each wrote a conclusion version.
+- **Expected:** Exactly one conclusion transition and one version increment.
+- **Actual:** Version incremented twice for the same conclusion.
+- **Fix:** Added atomic `conclude_hypothesis`, which updates only an unconcluded
+  hypothesis and returns `applied: false` for a concurrent loser.
+- **Regression test:** `test_hypothesis_conclusion_integrity_scenarios`
+  (concurrent evaluation section).
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

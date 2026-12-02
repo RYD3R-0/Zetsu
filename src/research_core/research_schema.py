@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS hypotheses (
     version INTEGER NOT NULL,
     confidence TEXT NOT NULL,
     evidence_ids_json TEXT NOT NULL,
+    claim_scope_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -99,9 +100,59 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     lifecycle TEXT NOT NULL,
     conclusion TEXT NOT NULL,
     evidence_ids_json TEXT NOT NULL,
+    claim_scope_json TEXT NOT NULL DEFAULT '{}',
     rationale TEXT NOT NULL,
     recorded_at TEXT NOT NULL,
     PRIMARY KEY (hypothesis_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS hypothesis_conclusion_verifications (
+    verification_id TEXT PRIMARY KEY,
+    hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    attempt_ids_json TEXT NOT NULL,
+    scope_json TEXT NOT NULL,
+    evidence_mapping_json TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    verifier_kind TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS methodology_research_findings (
+    finding_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    investigation_id TEXT,
+    hypothesis_id TEXT,
+    feature_id TEXT,
+    vulnerability_class TEXT NOT NULL,
+    methodology TEXT NOT NULL,
+    relevance TEXT NOT NULL,
+    preconditions_json TEXT NOT NULL,
+    potential_test_path TEXT NOT NULL,
+    expected_observations_json TEXT NOT NULL,
+    edge_cases_json TEXT NOT NULL,
+    bypass_possibilities_json TEXT NOT NULL,
+    sources_json TEXT NOT NULL,
+    source_quality TEXT NOT NULL,
+    uncertainty TEXT NOT NULL,
+    limitations TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_access INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS test_plan_refinements (
+    refinement_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    test_plan_id TEXT NOT NULL REFERENCES test_plans(test_plan_id),
+    hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    research_finding_ids_json TEXT NOT NULL,
+    suggested_variations_json TEXT NOT NULL,
+    evidence_requirements_json TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS hypothesis_operation_receipts (

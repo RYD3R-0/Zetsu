@@ -1,0 +1,610 @@
+"""Structured claim scope, Evidence mapping, and conclusion verification.
+
+This module enforces claim-to-Evidence relevance for hypothesis conclusions.
+It is deterministic mock-only logic. It does not reason with an external model
+and it never treats a research reference as application Evidence.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+from research_core.store import EvidenceStore, Store
+
+SCOPE_SCHEMA_VERSION = 1
+VERIFIER_KIND = "DETERMINISTIC_CLAIM_REVIEW"
+VERIFIER_PROVIDER = "local-claim-fixture"
+_DEFAULT_MAX_EVIDENCE_AGE_DAYS = 30
+
+
+def _empty(value: object) -> bool:
+    return value is None or value == "" or value == [] or value == {}
+
+
+def _dot_get(payload: object, path: str):
+    current = payload
+    for part in path.split("."):
+        if not isinstance(current, dict) or part not in current:
+            return None
+        current = current[part]
+    return current
+
+
+def _json_body(payload: dict) -> dict:
+    response = payload.get("response", {})
+    body = response.get("body") if isinstance(response, dict) else None
+    if isinstance(body, dict):
+        return body
+    if isinstance(body, str):
+        try:
+            parsed = json.loads(body)
+            return parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
+
+
+def _condition_value(payload: dict, path: str):
+    if path.startswith("response.body."):
+        return _dot_get(_json_body(payload), path[len("response.body.") :])
+    return _dot_get(payload, path)
+
+
+def _path_matches(template: str, actual: str) -> bool:
+    if not template:
+        return False
+    pattern = re.escape(template)
+    pattern = re.sub(r"\\\{[^}]+\\\}", r"[^/]+", pattern)
+    return re.fullmatch(pattern, actual) is not None
+
+
+def access_control_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str,
+    vulnerability_class: str = "BROKEN_ACCESS_CONTROL",
+    owner_context: str = "account-a",
+    principal_context: str = "account-b",
+    owner_tenant: str | None = None,
+    principal_tenant: str | None = None,
+    resource_id: str | None = None,
+    source: str = "generated",
+) -> dict[str, object]:
+    """Build a precise access-control scope with explicit conclusion conditions."""
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": vulnerability_class,
+        "dimensions": {
+            "feature": feature_name,
+            "endpoint": {"path_template": path_template, "methods": [method]},
+            "operation": "READ_ONLY",
+            "principal_context": principal_context,
+            "owner_context": owner_context,
+            **(
+                {"owner_tenant": owner_tenant} if owner_tenant is not None else {}
+            ),
+            **(
+                {"principal_tenant": principal_tenant}
+                if principal_tenant is not None
+                else {}
+            ),
+            "resource": resource_id or "object identifier in the endpoint path",
+            "preconditions": [
+                "authorized owner context",
+                "authorized alternate principal context",
+            ],
+            "expected_observation": (
+                "The alternate principal is denied access to the owner's resource"
+            ),
+        },
+        "required_dimensions": [
+            "feature",
+            "endpoint",
+            "operation",
+            "principal_context",
+            "owner_context",
+            "expected_observation",
+            *(["owner_tenant"] if owner_tenant is not None else []),
+            *(["principal_tenant"] if principal_tenant is not None else []),
+        ],
+        "coverage": {
+            "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],
+            "resource_ids": [resource_id] if resource_id is not None else [],
+        },
+        "compound": False,
+        "conclusion_conditions": {
+            "CONFIRMED": {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.simulated_boundary_failure": False,
+                    "response.body.record_owner": owner_context,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.simulated_boundary_failure": True,
+                    "response.body.record_owner": principal_context,
+                },
+            },
+            "DISPROVEN": {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.simulated_boundary_failure": False,
+                    "response.body.record_owner": owner_context,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.simulated_boundary_failure": False,
+                    "response.body.record_owner": owner_context,
+                },
+            },
+        },
+        "source": source,
+    }
+
+
+def _path_captures(template: str, actual: str) -> list[str]:
+    pattern = re.escape(template)
+    pattern = re.sub(r"\\\{[^}]+\\\}", r"([^/]+)", pattern)
+    match = re.fullmatch(pattern, actual)
+    return list(match.groups()) if match else []
+
+
+def validate_claim_scope(scope: dict | None) -> dict[str, object]:
+    """Validate structural precision and conclusion conditions."""
+    if not isinstance(scope, dict) or not scope:
+        return {
+            "precise": False,
+            "missing_dimensions": ["scope"],
+            "reasons": ["Hypothesis has no structured claim scope"],
+            "coverage": {},
+        }
+    if int(scope.get("schema_version", 0)) != SCOPE_SCHEMA_VERSION:
+        return {
+            "precise": False,
+            "missing_dimensions": ["schema_version"],
+            "reasons": ["Unsupported claim scope schema version"],
+            "coverage": {},
+        }
+    dimensions = scope.get("dimensions")
+    required = scope.get("required_dimensions")
+    if not isinstance(dimensions, dict) or not isinstance(required, list):
+        return {
+            "precise": False,
+            "missing_dimensions": ["dimensions", "required_dimensions"],
+            "reasons": ["Claim scope must define dimensions and required_dimensions"],
+            "coverage": {},
+        }
+    missing = [name for name in required if _empty(dimensions.get(name))]
+    coverage = scope.get("coverage", {})
+    endpoints = coverage.get("endpoints", []) if isinstance(coverage, dict) else []
+    if not isinstance(endpoints, list):
+        endpoints = []
+    reasons = []
+    if missing:
+        reasons.append("Missing required dimensions: " + ", ".join(missing))
+    if scope.get("compound"):
+        reasons.append("Claim is explicitly compound and requires decomposition")
+    if len(endpoints) != 1:
+        reasons.append(
+            "A conclusive claim scope must cover exactly one endpoint boundary"
+        )
+    endpoint = endpoints[0] if len(endpoints) == 1 else {}
+    if not isinstance(endpoint, dict):
+        endpoint = {}
+    if not endpoint.get("path_template"):
+        reasons.append("Coverage endpoint lacks a path template")
+    methods = endpoint.get("methods", [])
+    if not isinstance(methods, list) or len(methods) != 1:
+        reasons.append("Coverage endpoint must specify exactly one HTTP method")
+    resource_ids = coverage.get("resource_ids", []) if isinstance(coverage, dict) else []
+    if not isinstance(resource_ids, list) or len(resource_ids) != 1:
+        reasons.append("Coverage must bind exactly one resource identifier")
+    conditions = scope.get("conclusion_conditions")
+    if not isinstance(conditions, dict) or not conditions:
+        reasons.append("Claim scope defines no conclusion conditions")
+    return {
+        "precise": not missing and not reasons,
+        "missing_dimensions": missing,
+        "reasons": reasons,
+        "coverage": coverage,
+    }
+
+
+def _evidence_age_days(record: dict) -> int:
+    captured = datetime.fromisoformat(str(record["captured_at"]))
+    if captured.tzinfo is None:
+        captured = captured.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - captured).days
+
+
+def map_attempt_evidence(
+    store: Store,
+    evidence_store: EvidenceStore,
+    *,
+    engagement_id: str,
+    scope: dict,
+    attempt: dict,
+    max_age_days: int = _DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+) -> dict[str, object]:
+    """Read and map attempt Evidence to the claim scope."""
+    evidence_ids = json.loads(str(attempt.get("evidence_ids_json") or "[]"))
+    mapped: list[dict[str, object]] = []
+    dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+    endpoint = (
+        scope.get("coverage", {}).get("endpoints", [{}])[0]
+        if isinstance(scope.get("coverage"), dict)
+        else {}
+    )
+    path_template = str(endpoint.get("path_template", ""))
+    methods = {
+        str(method).upper() for method in endpoint.get("methods", [])
+    }
+    for evidence_id in evidence_ids:
+        item: dict[str, object] = {
+            "evidence_id": str(evidence_id),
+            "valid": False,
+            "reasons": [],
+        }
+        record = store.get_evidence(str(evidence_id))
+        if record is None:
+            item["reasons"].append("Evidence record does not exist")
+            mapped.append(item)
+            continue
+        if record["engagement_id"] != engagement_id:
+            item["reasons"].append("Evidence belongs to another Engagement")
+            mapped.append(item)
+            continue
+        item["evidence_type"] = record["evidence_type"]
+        item["captured_at"] = record["captured_at"]
+        if _evidence_age_days(record) > max_age_days:
+            item["reasons"].append("Evidence is stale for conclusion evaluation")
+            mapped.append(item)
+            continue
+        try:
+            raw = evidence_store.read_verified(
+                str(evidence_id),
+                accessor="conclusion-verifier",
+                purpose="claim-to-evidence-conclusion",
+            )
+            payload = json.loads(raw)
+        except (KeyError, ValueError, FileNotFoundError, json.JSONDecodeError) as exc:
+            item["reasons"].append(
+                f"Evidence payload unavailable or integrity verification failed: {type(exc).__name__}"
+            )
+            mapped.append(item)
+            continue
+        if not isinstance(payload, dict):
+            item["reasons"].append("Evidence payload is not a structured exchange")
+            mapped.append(item)
+            continue
+        metadata = json.loads(str(record.get("metadata_json") or "{}"))
+        operation_id = str(payload.get("operation_id", ""))
+        if not operation_id or metadata.get("operation_id") != operation_id:
+            item["reasons"].append(
+                "Evidence provenance does not link to the recorded operation"
+            )
+            mapped.append(item)
+            continue
+        operation = store.get_execution_operation(operation_id)
+        if (
+            operation is None
+            or operation["engagement_id"] != engagement_id
+            or str(operation.get("evidence_id") or "") != str(evidence_id)
+        ):
+            item["reasons"].append(
+                "Execution operation provenance does not match the Evidence"
+            )
+            mapped.append(item)
+            continue
+        if str(operation.get("execution_status")) != "COMPLETED":
+            item["reasons"].append("Execution operation did not complete")
+            mapped.append(item)
+            continue
+        request = payload.get("request", {})
+        response = payload.get("response", {})
+        if not isinstance(request, dict) or not isinstance(response, dict):
+            item["reasons"].append("Evidence request/response structure is invalid")
+            mapped.append(item)
+            continue
+        url = str(request.get("url", ""))
+        actual_path = urlparse(url).path or "/"
+        method = str(request.get("method", "")).upper()
+        if not _path_matches(path_template, actual_path):
+            item["reasons"].append("Evidence endpoint does not match the claim endpoint")
+        if methods and method not in methods:
+            item["reasons"].append("Evidence method does not match the claim method")
+        required_operation = str(dimensions.get("operation", ""))
+        operation_class = str(operation.get("operation_class", ""))
+        if required_operation and operation_class != required_operation:
+            item["reasons"].append(
+                "Evidence operation class does not match the claim operation"
+            )
+        coverage = scope.get("coverage", {}) if isinstance(scope, dict) else {}
+        expected_resources = (
+            coverage.get("resource_ids", []) if isinstance(coverage, dict) else []
+        )
+        if expected_resources:
+            captures = _path_captures(path_template, actual_path)
+            if not any(value in expected_resources for value in captures):
+                item["reasons"].append(
+                    "Evidence resource identifier does not match the claim resource"
+                )
+        owner = str(dimensions.get("owner_context", {}))
+        principal = str(dimensions.get("principal_context", {}))
+        variation = str(request.get("variation", ""))
+        account_context = str(request.get("account_context", ""))
+        role = None
+        if variation == "baseline" and account_context == owner:
+            role = "baseline"
+        elif variation == "alternate-account" and account_context == principal:
+            role = "alternate"
+        elif variation == "baseline":
+            role = "baseline"
+        elif variation == "alternate-account":
+            role = "alternate"
+        else:
+            item["reasons"].append("Evidence variation is not a claim-relevant context")
+        if role is None:
+            mapped.append(item)
+            continue
+        tenant_key = "owner_tenant" if role == "baseline" else "principal_tenant"
+        expected_tenant = dimensions.get(tenant_key)
+        if expected_tenant is not None and str(request.get("tenant", "")) != str(
+            expected_tenant
+        ):
+            item["reasons"].append(
+                "Evidence tenant context does not match the claim tenant"
+            )
+        item["role"] = role
+        item["method"] = method
+        item["path"] = actual_path
+        item["account_context"] = account_context
+        item["variation"] = variation
+        item["integrity_verified"] = True
+        item["operation_id"] = operation_id
+        item["_payload"] = payload
+        item["valid"] = not item["reasons"]
+        mapped.append(item)
+
+    baseline = [item for item in mapped if item.get("role") == "baseline" and item["valid"]]
+    alternate = [
+        item for item in mapped if item.get("role") == "alternate" and item["valid"]
+    ]
+    return {
+        "evidence_ids": [str(item) for item in evidence_ids],
+        "mapped": mapped,
+        "baseline": baseline,
+        "alternate": alternate,
+        "coverage_complete": bool(baseline) and bool(alternate),
+        "invalid_count": sum(1 for item in mapped if not item["valid"]),
+    }
+
+
+def _conditions_match(
+    mapping: dict[str, object],
+    conditions: dict[str, object],
+) -> bool:
+    baseline = mapping.get("baseline", [])
+    alternate = mapping.get("alternate", [])
+    if not isinstance(baseline, list) or not isinstance(alternate, list):
+        return False
+    if not baseline or not alternate:
+        return False
+    for role, items in (("baseline", baseline), ("alternate", alternate)):
+        expected = conditions.get(role)
+        if not isinstance(expected, dict):
+            return False
+        for item in items:
+            payload = item.get("_payload")
+            if not isinstance(payload, dict):
+                return False
+            for path, value in expected.items():
+                if _condition_value(payload, path) != value:
+                    return False
+    return True
+
+
+def evaluate_attempt_adequacy(
+    store: Store,
+    evidence_store: EvidenceStore,
+    *,
+    engagement_id: str,
+    scope: dict,
+    attempt: dict,
+    max_age_days: int = _DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+) -> dict[str, object]:
+    mapping = map_attempt_evidence(
+        store,
+        evidence_store,
+        engagement_id=engagement_id,
+        scope=scope,
+        attempt=attempt,
+        max_age_days=max_age_days,
+    )
+    validation = validate_claim_scope(scope)
+    conditions = scope.get("conclusion_conditions", {}) if isinstance(scope, dict) else {}
+    confirmed_conditions = conditions.get("CONFIRMED") if isinstance(conditions, dict) else None
+    disproven_conditions = conditions.get("DISPROVEN") if isinstance(conditions, dict) else None
+    result = str(attempt.get("result") or "")
+    adequate_positive = bool(
+        validation["precise"]
+        and mapping["coverage_complete"]
+        and result == "SUPPORTED"
+        and isinstance(confirmed_conditions, dict)
+        and _conditions_match(mapping, confirmed_conditions)
+    )
+    adequate_negative = bool(
+        validation["precise"]
+        and mapping["coverage_complete"]
+        and result == "NOT_SUPPORTED"
+        and isinstance(disproven_conditions, dict)
+        and _conditions_match(mapping, disproven_conditions)
+    )
+    reasons = []
+    if not validation["precise"]:
+        reasons.extend(validation["reasons"])
+    if not mapping["coverage_complete"]:
+        reasons.append("Attempt lacks valid baseline/alternate Evidence for the claim")
+    if result not in {"SUPPORTED", "NOT_SUPPORTED"}:
+        reasons.append(f"Attempt outcome {result or 'UNKNOWN'} cannot support a conclusion")
+    if not adequate_positive and not adequate_negative and result in {
+        "SUPPORTED",
+        "NOT_SUPPORTED",
+    }:
+        reasons.append("Evidence does not match the claim-specific conclusion conditions")
+    return {
+        **mapping,
+        "attempt_id": str(attempt.get("test_attempt_id", "")),
+        "attempt_result": result,
+        "scope_validation": validation,
+        "adequate_positive": adequate_positive,
+        "adequate_negative": adequate_negative,
+        "reasons": reasons,
+    }
+
+
+class ConclusionVerificationService:
+    """Independent deterministic claim reviewer for conclusion records."""
+
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        *,
+        max_evidence_age_days: int = _DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+    ):
+        self.store = store
+        self.evidence_store = evidence_store
+        self.max_evidence_age_days = max_evidence_age_days
+
+    def verify(self, hypothesis_id: str) -> dict[str, object]:
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None:
+            raise KeyError("Hypothesis does not exist")
+        engagement_id = str(hypothesis["engagement_id"])
+        scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        validation = validate_claim_scope(scope)
+        attempts = [
+            item
+            for item in self.store.list_test_attempts(engagement_id)
+            if str(item["hypothesis_id"]) == hypothesis_id
+        ]
+        attempt_results = []
+        positive = []
+        negative = []
+        for attempt in attempts:
+            evaluated = evaluate_attempt_adequacy(
+                self.store,
+                self.evidence_store,
+                engagement_id=engagement_id,
+                scope=scope,
+                attempt=attempt,
+                max_age_days=self.max_evidence_age_days,
+            )
+            attempt_results.append(evaluated)
+            if evaluated["adequate_positive"]:
+                positive.append(str(attempt["test_attempt_id"]))
+            if evaluated["adequate_negative"]:
+                negative.append(str(attempt["test_attempt_id"]))
+        findings = [
+            item
+            for item in self.store.list_findings(engagement_id)
+            if str(item["hypothesis_id"]) == hypothesis_id
+        ]
+        verified_finding = False
+        for finding in findings:
+            verifications = self.store.list_verifications(
+                str(finding["finding_id"])
+            )
+            if verifications and verifications[-1]["outcome"] == "VERIFIED":
+                verified_finding = True
+        blocking_results = [
+            str(item.get("result") or "")
+            for item in attempts
+            if str(item.get("result") or "")
+            in {"INCONCLUSIVE", "INVALID_TEST", "BLOCKED_BY_POLICY", "EXECUTION_ERROR"}
+        ]
+        if blocking_results:
+            outcome = "INADEQUATE"
+            rationale = (
+                "A blocked, invalid, inconclusive, or execution-error attempt "
+                "prevents a conclusive result"
+            )
+        elif positive and negative:
+            outcome = "CONFLICT"
+            rationale = "Adequate positive and negative attempt evidence conflicts"
+        elif positive and verified_finding:
+            outcome = "VERIFIED_POSITIVE"
+            rationale = (
+                "Claim-specific positive Evidence and an independent finding "
+                "verification support CONFIRMED within the tested scope"
+            )
+        elif positive:
+            outcome = "ADEQUATE_POSITIVE_UNVERIFIED"
+            rationale = "Positive claim Evidence exists but finding verification is missing"
+        elif negative and not any(
+            item.get("attempt_result") == "SUPPORTED" for item in attempt_results
+        ):
+            outcome = "VERIFIED_NEGATIVE"
+            rationale = (
+                "Claim-specific baseline/alternate Evidence supports DISPROVEN "
+                "within the tested scope"
+            )
+        else:
+            outcome = "INADEQUATE"
+            rationale = "No attempt satisfies the structured conclusion conditions"
+        mapping_summary = [
+            {
+                "attempt_id": item["attempt_id"],
+                "attempt_result": item["attempt_result"],
+                "adequate_positive": item["adequate_positive"],
+                "adequate_negative": item["adequate_negative"],
+                "coverage_complete": item["coverage_complete"],
+                "invalid_count": item["invalid_count"],
+                "reasons": item["reasons"],
+            }
+            for item in attempt_results
+        ]
+        record = self.store.record_conclusion_verification(
+            hypothesis_id,
+            engagement_id=engagement_id,
+            attempt_ids=[str(item["test_attempt_id"]) for item in attempts],
+            scope=scope,
+            evidence_mapping={"attempts": mapping_summary},
+            outcome=outcome,
+            rationale=rationale,
+            verifier_kind=VERIFIER_KIND,
+            provider=VERIFIER_PROVIDER,
+        )
+        return {
+            "verification_id": record["verification_id"],
+            "hypothesis_id": hypothesis_id,
+            "outcome": outcome,
+            "rationale": rationale,
+            "scope_validation": validation,
+            "attempt_ids": [str(item["test_attempt_id"]) for item in attempts],
+            "attempts": attempt_results,
+            "verified_finding": verified_finding,
+            "independent_reasoning": False,
+            "verifier_kind": VERIFIER_KIND,
+            "provider": VERIFIER_PROVIDER,
+            "note": (
+                "Deterministic mock review adapter; structural independence and "
+                "provenance are enforced, but no external independent model reasons."
+            ),
+        }

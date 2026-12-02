@@ -88,3 +88,13 @@ controls are not an OS boundary.
 | UI01–UI06 — Researcher dashboard/command interface | PARTIALLY_IMPLEMENTED | `src/research_core/dashboard.py`, CLI commands | Dashboard test; local service/CLI only, no browser UI/auth |
 | RR01–RR06 — Reliability/recovery | PARTIALLY_IMPLEMENTED | `recovery.py`, operation event log, `research_store.py` | Recovery test; no checkpoint replay/full crash recovery |
 | All live HTTP/Browser/tool execution | BLOCKED | Mock runtimes only | No live tests; future OS-isolation review required |
+
+## Evidence-to-claim and methodology traceability correction
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA18 | Methodology Research Agent | v0.7 §v0.3 RA18 | `methodology_research.py`, `research_agents.py` | PARTIALLY_IMPLEMENTED | `test_methodology_research_is_contextual_source_attributed_and_advisory`; contextual findings are source-attributed and advisory; only a local synthetic provider is enabled, so actual Internet research remains blocked by the Mock-Only boundary |
+| RA19 | Overlooked-Opportunity / Blind-Spot Research Agent | v0.7 §v0.3 RA19 | `research_agents.py` (`BlindSpotResearchAgent`) | PARTIALLY_IMPLEMENTED | `test_methodology_and_blind_spot_agents_record_provenance`; local deterministic review, no external public discussion research |
+| RA20 | Agent Independence and Cross-Agent Synthesis | v0.7 §v0.3 RA20 | Hypothesis/evolution services, local review adapters | PARTIALLY_IMPLEMENTED | Agent contexts are task-isolated; no full cross-agent synthesis/correlation service |
+| SHE05–SHE07 | Separate lifecycle/conclusion, baseline-first test strategy, evidence-based evolution | v0.7 §35.7–35.9 | `claim_integrity.py`, `hunting.py`, `research_store.py` | PARTIALLY_IMPLEMENTED | `test_hypothesis_conclusion_integrity_scenarios`; structured scopes and claim-relevant Evidence are enforced, but independent review is deterministic/local and negative adequacy conditions are limited to implemented vulnerability fixtures |
+| RWA03–RWA04 | Public report reference research and report intelligence library | v0.8 §49 | `report_library.py`, `reporting.py` | PARTIALLY_IMPLEMENTED | Local supplied references only; no public report research or external source-quality acquisition |
