@@ -111,6 +111,17 @@ class Store(ResearchStoreMixin):
                 connection.execute(
                     f"ALTER TABLE knowledge_feedback ADD COLUMN {column} TEXT"
                 )
+        attempt_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(test_attempts)"
+            ).fetchall()
+        }
+        if "evidence_ids_json" not in attempt_columns:
+            connection.execute(
+                "ALTER TABLE test_attempts ADD COLUMN evidence_ids_json "
+                "TEXT NOT NULL DEFAULT '[]'"
+            )
         scope_columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()

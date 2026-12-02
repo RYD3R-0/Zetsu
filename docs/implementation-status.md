@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **194 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **197 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -260,8 +260,13 @@ Test modules:
   workflow repair avoids duplicate artifacts.
 - Verification/Critic/Chain Evidence ownership is enforced at record creation
   and report readiness.
-- Attempt results synchronize hypothesis lifecycle/conclusion idempotently and
-  reject conflicting replay.
+- Attempt outcomes remain separate from hypothesis conclusions; an adequacy
+  evaluator requires precise claims, appropriate Evidence, and independent
+  verification before concluding `CONFIRMED`/`DISPROVEN`.
+- Concurrent attempt completion and finding creation are idempotent for
+  identical inputs; conflicting replay is rejected.
+- Concurrent checkpoint restore is serialized and reports missing records and
+  Evidence without recreating them.
 
 ## Partially implemented
 

@@ -524,32 +524,203 @@ class HypothesisEngine:
         attempt_id: str,
         *,
         result: str,
-        hypothesis_conclusion: str | None,
-        rationale: str,
+        evidence_ids: list[str] | None = None,
+        rationale: str = "",
     ) -> dict[str, object]:
+        """Record only the attempt outcome; never infer a hypothesis conclusion."""
         attempt = self.store.get_test_attempt(attempt_id)
         if attempt is None:
             raise KeyError("Test attempt does not exist")
         if attempt["result"] is None:
-            completed = self.store.complete_test_attempt(attempt_id, result)
+            completed = self.store.complete_test_attempt(
+                attempt_id, result, evidence_ids=evidence_ids
+            )
         elif str(attempt["result"]) == result:
             completed = attempt
         else:
             raise ValueError("Test attempt already has a different result")
-        if hypothesis_conclusion is not None:
-            hypothesis = self.store.get_hypothesis(str(attempt["hypothesis_id"]))
-            if (
-                hypothesis is None
-                or hypothesis["lifecycle"] != HypothesisLifecycle.CONCLUDED.value
-                or hypothesis["conclusion"] != hypothesis_conclusion
-            ):
-                self.store.update_hypothesis(
-                    str(attempt["hypothesis_id"]),
-                    conclusion=hypothesis_conclusion,
-                    lifecycle=HypothesisLifecycle.CONCLUDED.value,
-                    rationale=rationale,
-                )
         return completed
+
+    @staticmethod
+    def _claim_is_precise(claim: str) -> bool:
+        text = " ".join(str(claim).lower().split())
+        if len(text) < 20:
+            return False
+        broad_markers = (
+            " and ",
+            "relationship",
+            "cross-feature",
+            "multiple ",
+            "all ",
+            "or ",
+        )
+        return not any(marker in text for marker in broad_markers)
+
+    def evaluate_conclusion(
+        self,
+        hypothesis_id: str,
+        *,
+        rationale: str = "",
+    ) -> dict[str, object]:
+        """Evaluate a hypothesis conclusion from adequate attempts and verification."""
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None:
+            raise KeyError("Hypothesis does not exist")
+        engagement_id = str(hypothesis["engagement_id"])
+        attempts = [
+            item
+            for item in self.store.list_test_attempts(engagement_id)
+            if str(item["hypothesis_id"]) == hypothesis_id
+        ]
+        findings = [
+            item
+            for item in self.store.list_findings(engagement_id)
+            if item["hypothesis_id"] == hypothesis_id
+        ]
+        precise = self._claim_is_precise(str(hypothesis["claim"]))
+        positive_attempts: list[str] = []
+        verified_positive: list[str] = []
+        negative_attempts: list[str] = []
+        adequate_negative: list[str] = []
+        pending_positive: list[str] = []
+        ignored: list[dict[str, object]] = []
+        for attempt in attempts:
+            attempt_id = str(attempt["test_attempt_id"])
+            result = str(attempt["result"] or "")
+            evidence_ids = json.loads(str(attempt.get("evidence_ids_json") or "[]"))
+            if result == "SUPPORTED":
+                positive_attempts.append(attempt_id)
+                linked_findings = [
+                    finding
+                    for finding in findings
+                    if str(finding["test_attempt_id"]) == attempt_id
+                ]
+                verification_ok = False
+                for finding in linked_findings:
+                    verifications = self.store.list_verifications(
+                        str(finding["finding_id"])
+                    )
+                    if (
+                        verifications
+                        and verifications[-1]["outcome"] == "VERIFIED"
+                    ):
+                        verification_ok = True
+                        break
+                if verification_ok and evidence_ids:
+                    verified_positive.append(attempt_id)
+                else:
+                    pending_positive.append(attempt_id)
+            elif result == "NOT_SUPPORTED":
+                negative_attempts.append(attempt_id)
+                if len(evidence_ids) >= 2:
+                    adequate_negative.append(attempt_id)
+                else:
+                    ignored.append(
+                        {
+                            "attempt_id": attempt_id,
+                            "reason": "Negative attempt lacks baseline/alternate Evidence",
+                        }
+                    )
+            elif result in {
+                "INCONCLUSIVE",
+                "INVALID_TEST",
+                "BLOCKED_BY_POLICY",
+                "EXECUTION_ERROR",
+            }:
+                ignored.append(
+                    {
+                        "attempt_id": attempt_id,
+                        "reason": f"Attempt outcome {result} cannot establish a conclusion",
+                    }
+                )
+
+        if verified_positive and negative_attempts:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = (
+                "Conflicting adequate positive and negative attempts require "
+                "researcher review"
+            )
+        elif verified_positive and precise:
+            conclusion = HypothesisConclusion.CONFIRMED.value
+            reason = (
+                "Supported attempts have adequate Evidence and an independent "
+                "VERIFIED verification for a precise claim"
+            )
+        elif verified_positive and not precise:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = (
+                "The verified support covers only part of a broad/compound claim; "
+                "the remaining claim boundary is unresolved"
+            )
+        elif adequate_negative and not precise and negative_attempts:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = (
+                "The claim is broad/compound; a partial negative attempt does not "
+                "disprove the precise claim boundary"
+            )
+        elif adequate_negative and not positive_attempts and not pending_positive:
+            conclusion = HypothesisConclusion.DISPROVEN.value
+            reason = (
+                "A precise claim received adequate baseline/alternate Evidence and "
+                "a NOT_SUPPORTED result"
+            )
+        elif pending_positive:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = (
+                "A supported attempt exists but required verification is incomplete"
+            )
+        else:
+            conclusion = HypothesisConclusion.UNRESOLVED.value
+            reason = "No attempt satisfies the conclusion adequacy criteria"
+
+        current_conclusion = str(hypothesis["conclusion"])
+        current_lifecycle = str(hypothesis["lifecycle"])
+        applied = False
+        if current_conclusion in {
+            HypothesisConclusion.CONFIRMED.value,
+            HypothesisConclusion.DISPROVEN.value,
+        } and current_lifecycle == HypothesisLifecycle.CONCLUDED.value:
+            if current_conclusion == conclusion:
+                reason = "Hypothesis conclusion is unchanged"
+            else:
+                conclusion = current_conclusion
+                reason = (
+                    "Hypothesis is already concluded; conflicting evidence requires "
+                    "explicit reopening or researcher review"
+                )
+        elif conclusion in {
+            HypothesisConclusion.CONFIRMED.value,
+            HypothesisConclusion.DISPROVEN.value,
+        }:
+            self.store.update_hypothesis(
+                hypothesis_id,
+                conclusion=conclusion,
+                lifecycle=HypothesisLifecycle.CONCLUDED.value,
+                rationale=rationale or reason,
+            )
+            applied = True
+        return {
+            "hypothesis_id": hypothesis_id,
+            "conclusion": conclusion,
+            "lifecycle": (
+                HypothesisLifecycle.CONCLUDED.value
+                if conclusion
+                in {
+                    HypothesisConclusion.CONFIRMED.value,
+                    HypothesisConclusion.DISPROVEN.value,
+                }
+                else current_lifecycle
+            ),
+            "reason": reason,
+            "applied": applied,
+            "claim_precise": precise,
+            "positive_attempts": positive_attempts,
+            "verified_positive_attempts": verified_positive,
+            "negative_attempts": negative_attempts,
+            "adequate_negative_attempts": adequate_negative,
+            "pending_positive_attempts": pending_positive,
+            "ignored_attempts": ignored,
+        }
 
     def reopen(
         self,

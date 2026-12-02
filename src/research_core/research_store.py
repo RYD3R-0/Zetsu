@@ -1385,20 +1385,56 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def complete_test_attempt(self, test_attempt_id: str, result: str) -> dict[str, Any]:
+    def complete_test_attempt(
+        self,
+        test_attempt_id: str,
+        result: str,
+        *,
+        evidence_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT engagement_id, hypothesis_id, result FROM test_attempts "
-                "WHERE test_attempt_id = ?",
+                "SELECT * FROM test_attempts WHERE test_attempt_id = ?",
                 (test_attempt_id,),
             ).fetchone()
             if row is None:
                 raise KeyError("Test attempt does not exist")
             if row["result"] is not None:
-                raise ValueError("Test attempt is already complete")
+                if str(row["result"]) != result:
+                    raise ValueError(
+                        "Test attempt is already complete with a different result"
+                    )
+                existing_evidence = json.loads(
+                    str(row["evidence_ids_json"])
+                )
+                if evidence_ids is not None and sorted(
+                    str(item) for item in evidence_ids
+                ) != sorted(str(item) for item in existing_evidence):
+                    raise ValueError(
+                        "Test attempt is already complete with different Evidence"
+                    )
+                return dict(row)  # type: ignore[return-value]
+            attempt_evidence = (
+                list(evidence_ids)
+                if evidence_ids is not None
+                else json.loads(str(row["evidence_ids_json"]))
+            )
+            for evidence_id in attempt_evidence:
+                evidence = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (str(evidence_id),),
+                ).fetchone()
+                if (
+                    evidence is None
+                    or evidence["engagement_id"] != row["engagement_id"]
+                ):
+                    raise ValueError(
+                        "Test attempt Evidence must belong to the Engagement"
+                    )
             connection.execute(
-                "UPDATE test_attempts SET result = ? WHERE test_attempt_id = ?",
-                (result, test_attempt_id),
+                "UPDATE test_attempts SET result = ?, evidence_ids_json = ? "
+                "WHERE test_attempt_id = ?",
+                (result, _dump(attempt_evidence), test_attempt_id),
             )
             self._insert_event(
                 connection,
@@ -1408,6 +1444,7 @@ class ResearchStoreMixin:
                     "test_attempt_id": test_attempt_id,
                     "hypothesis_id": row["hypothesis_id"],
                     "result": result,
+                    "evidence_count": len(attempt_evidence),
                 },
             )
         return self.get_test_attempt(test_attempt_id)  # type: ignore[return-value]
@@ -1600,6 +1637,22 @@ class ResearchStoreMixin:
                     raise ValueError(
                         "Finding test attempt must match the finding hypothesis"
                     )
+            if hypothesis_id is not None and test_attempt_id is not None:
+                existing = connection.execute(
+                    "SELECT * FROM findings WHERE engagement_id = ? "
+                    "AND hypothesis_id = ? AND test_attempt_id = ? "
+                    "AND vulnerability_class = ? LIMIT 1",
+                    (
+                        engagement_id,
+                        hypothesis_id,
+                        test_attempt_id,
+                        vulnerability_class,
+                    ),
+                ).fetchone()
+                if existing is not None:
+                    duplicate = dict(existing)
+                    duplicate["duplicate"] = True
+                    return duplicate
             connection.execute(
                 """
                 INSERT INTO findings

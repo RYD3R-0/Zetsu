@@ -211,6 +211,7 @@ CREATE TABLE IF NOT EXISTS test_attempts (
     test_plan_id TEXT NOT NULL REFERENCES test_plans(test_plan_id),
     hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
     result TEXT,
+    evidence_ids_json TEXT NOT NULL DEFAULT '[]',
     account_context TEXT NOT NULL,
     notes TEXT NOT NULL,
     created_at TEXT NOT NULL

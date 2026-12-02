@@ -117,15 +117,99 @@ def _process_run_ready_tasks(
 
 
 def _process_restore_checkpoint(
-    db_path: str, checkpoint_id: str, result_queue
+    db_path: str, checkpoint_id: str, result_queue, barrier=None
 ) -> None:
     from research_core.checkpoint import CheckpointService
     from research_core.store import Store
 
     try:
         service = CheckpointService(Store(Path(db_path)))
+        if barrier is not None:
+            barrier.wait(timeout=20)
         result = service.restore_live_state(checkpoint_id)
         result_queue.put(("ok", result))
+    except Exception as exc:
+        result_queue.put(("error", type(exc).__name__, str(exc)))
+
+
+def _process_complete_attempt(
+    db_path: str,
+    data_dir: str,
+    attempt_id: str,
+    evidence_ids: list[str],
+    barrier,
+    result_queue,
+) -> None:
+    from research_core.factory import build_mock_system
+    from research_core.store import Store
+
+    try:
+        store = Store(Path(db_path))
+        system = build_mock_system(store, Path(data_dir))
+        barrier.wait(timeout=20)
+        result = system["hypothesis"].record_attempt_result(
+            attempt_id,
+            result="SUPPORTED",
+            evidence_ids=evidence_ids,
+            rationale="Multiprocess attempt fixture.",
+        )
+        result_queue.put(("ok", result["result"]))
+    except Exception as exc:
+        result_queue.put(("error", type(exc).__name__, str(exc)))
+
+
+def _process_create_finding(
+    db_path: str,
+    engagement_id: str,
+    hypothesis_id: str,
+    attempt_id: str,
+    barrier,
+    result_queue,
+) -> None:
+    from research_core.store import Store
+
+    try:
+        store = Store(Path(db_path))
+        barrier.wait(timeout=20)
+        finding = store.create_finding(
+            engagement_id,
+            hypothesis_id=hypothesis_id,
+            test_attempt_id=attempt_id,
+            title="Multiprocess finding",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="Multiprocess finding fixture.",
+        )
+        result_queue.put(("ok", finding["finding_id"], bool(finding.get("duplicate"))))
+    except Exception as exc:
+        result_queue.put(("error", type(exc).__name__, str(exc)))
+
+
+def _process_consume_approval(
+    db_path: str,
+    data_dir: str,
+    engagement_id: str,
+    approval_id: str,
+    barrier,
+    result_queue,
+) -> None:
+    from research_core.domain import OperationClass, OperationIntent
+    from research_core.factory import build_mock_system
+    from research_core.store import Store
+
+    try:
+        store = Store(Path(db_path))
+        system = build_mock_system(store, Path(data_dir))
+        barrier.wait(timeout=20)
+        intent = OperationIntent(
+            engagement_id,
+            "POST",
+            "https://app.example.test/api/accounts/1",
+            OperationClass.STATE_CHANGING,
+            "integration test",
+            account_context="account-a",
+        )
+        result = system["execution"].execute(intent, approval_id=approval_id)
+        result_queue.put(("ok", result.status.value, result.message))
     except Exception as exc:
         result_queue.put(("error", type(exc).__name__, str(exc)))
 
@@ -867,12 +951,18 @@ class FullMockIntegrationTests(unittest.TestCase):
             hypothesis = self.store.get_hypothesis(
                 str(attempt["hypothesis_id"])
             )
-            if attempt["result"] == "SUPPORTED":
-                self.assertEqual(hypothesis["lifecycle"], "CONCLUDED")
+            if (
+                attempt["result"] == "SUPPORTED"
+                and hypothesis["lifecycle"] == "CONCLUDED"
+            ):
                 self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
-            elif attempt["result"] == "NOT_SUPPORTED":
-                self.assertEqual(hypothesis["lifecycle"], "CONCLUDED")
+            elif (
+                attempt["result"] == "NOT_SUPPORTED"
+                and hypothesis["lifecycle"] == "CONCLUDED"
+            ):
                 self.assertEqual(hypothesis["conclusion"], "DISPROVEN")
+            else:
+                self.assertEqual(hypothesis["conclusion"], "UNRESOLVED")
         for investigation in self.store.list_feature_investigations(engagement_id):
             if investigation["review_outcome"]:
                 records = self.store.list_feature_review_records(
@@ -1173,6 +1263,165 @@ class FullMockIntegrationTests(unittest.TestCase):
                 len(self.store.list_features(self.engagement.engagement_id)),
             ),
         )
+
+    def test_multiprocess_attempt_and_finding_effects_are_singular(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+        )
+        evidence = []
+        for index in range(2):
+            evidence_id, _ = self.system["evidence"].save(
+                engagement_id=self.engagement.engagement_id,
+                evidence_type="MULTIPROCESS_ATTEMPT_EVIDENCE",
+                raw_bytes=f'{{"fixture":"mp-attempt-{index}"}}'.encode(),
+                metadata={"fixture": True},
+            )
+            evidence.append(evidence_id)
+        context = mp.get_context("spawn")
+        barrier = context.Barrier(2)
+        results = context.Queue()
+        processes = [
+            context.Process(
+                target=_process_complete_attempt,
+                args=(
+                    str(self.store.database_path),
+                    str(self.root),
+                    str(attempt["test_attempt_id"]),
+                    evidence,
+                    barrier,
+                    results,
+                ),
+            )
+            for _ in range(2)
+        ]
+        for process in processes:
+            process.start()
+        outcomes = [results.get(timeout=45) for _ in processes]
+        for process in processes:
+            process.join(timeout=45)
+            self.assertEqual(process.exitcode, 0)
+        self.assertEqual([item[0] for item in outcomes], ["ok", "ok"], outcomes)
+        completed = self.store.get_test_attempt(
+            str(attempt["test_attempt_id"])
+        )
+        self.assertEqual(completed["result"], "SUPPORTED")
+        self.assertEqual(
+            sorted(json.loads(str(completed["evidence_ids_json"]))),
+            sorted(evidence),
+        )
+        completion_events = [
+            event
+            for event in self.store.list_events(self.engagement.engagement_id)
+            if event["event_type"] == "TEST_ATTEMPT_COMPLETED"
+            and json.loads(str(event["details_json"]))["test_attempt_id"]
+            == attempt["test_attempt_id"]
+        ]
+        self.assertEqual(len(completion_events), 1, (outcomes, completion_events))
+
+        barrier = context.Barrier(2)
+        results = context.Queue()
+        processes = [
+            context.Process(
+                target=_process_create_finding,
+                args=(
+                    str(self.store.database_path),
+                    self.engagement.engagement_id,
+                    str(hypothesis["hypothesis_id"]),
+                    str(attempt["test_attempt_id"]),
+                    barrier,
+                    results,
+                ),
+            )
+            for _ in range(2)
+        ]
+        for process in processes:
+            process.start()
+        finding_outcomes = [results.get(timeout=45) for _ in processes]
+        for process in processes:
+            process.join(timeout=45)
+            self.assertEqual(process.exitcode, 0)
+        self.assertEqual(
+            [item[0] for item in finding_outcomes], ["ok", "ok"], finding_outcomes
+        )
+        self.assertEqual(
+            len({item[1] for item in finding_outcomes}),
+            1,
+        )
+        self.assertEqual(
+            sum(1 for item in finding_outcomes if item[2]), 1
+        )
+        self.assertEqual(
+            len(self.store.list_findings(self.engagement.engagement_id)),
+            1,
+        )
+
+    def test_multiprocess_approval_consumption_has_one_effect(self) -> None:
+        pending = self.system["execution"].execute(
+            self._intent(
+                method="POST",
+                operation_class=OperationClass.STATE_CHANGING,
+                url="https://app.example.test/api/accounts/1",
+            )
+        )
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        approval_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        self.store.decide_approval(
+            approval_id, approved=True, approver="multiprocess-approver"
+        )
+        context = mp.get_context("spawn")
+        barrier = context.Barrier(2)
+        results = context.Queue()
+        processes = [
+            context.Process(
+                target=_process_consume_approval,
+                args=(
+                    str(self.store.database_path),
+                    str(self.root),
+                    self.engagement.engagement_id,
+                    approval_id,
+                    barrier,
+                    results,
+                ),
+            )
+            for _ in range(2)
+        ]
+        for process in processes:
+            process.start()
+        outcomes = [results.get(timeout=45) for _ in processes]
+        for process in processes:
+            process.join(timeout=45)
+            self.assertEqual(process.exitcode, 0)
+        statuses = [
+            item[1] for item in outcomes if item[0] == "ok"
+        ]
+        self.assertEqual(
+            statuses.count(ExecutionStatus.COMPLETED.value), 1, outcomes
+        )
+        self.assertEqual(
+            statuses.count(ExecutionStatus.BLOCKED_BY_POLICY.value), 1, outcomes
+        )
+        approval = self.store.get_approval(approval_id)
+        self.assertIsNotNone(approval["consumed_at"])
 
     def test_transient_workflow_failure_retries_without_duplicate_artifacts(self) -> None:
         from unittest.mock import patch
@@ -1923,6 +2172,64 @@ class FullMockIntegrationTests(unittest.TestCase):
             outcome[1]["checkpoint_id"], checkpoint.checkpoint_id
         )
         self.assertFalse(outcome[1]["replay_permitted"])
+
+    def test_concurrent_checkpoint_restores_preserve_missing_record_reporting(self) -> None:
+        from research_core.checkpoint import CheckpointService
+
+        self.system["recon"].run(self.engagement.engagement_id)
+        task = self.system["agents"].queue(
+            self.engagement.engagement_id,
+            role=AgentRole.HYPOTHESIS,
+            task_type="checkpoint-missing-fixture",
+            task_input={"fixture": True},
+        )
+        checkpoint = CheckpointService(self.store).create(
+            self.engagement.engagement_id
+        )
+        missing_task_id = str(task["task_id"])
+        with self.store._connect() as connection:
+            connection.execute(
+                "DELETE FROM agent_tasks WHERE task_id = ?",
+                (missing_task_id,),
+            )
+        context = mp.get_context("spawn")
+        barrier = context.Barrier(2)
+        results = context.Queue()
+        processes = [
+            context.Process(
+                target=_process_restore_checkpoint,
+                args=(
+                    str(self.store.database_path),
+                    checkpoint.checkpoint_id,
+                    results,
+                    barrier,
+                ),
+            )
+            for _ in range(2)
+        ]
+        for process in processes:
+            process.start()
+        outcomes = [results.get(timeout=45) for _ in processes]
+        for process in processes:
+            process.join(timeout=45)
+            self.assertEqual(process.exitcode, 0)
+        self.assertEqual([item[0] for item in outcomes], ["ok", "ok"], outcomes)
+        for _, result in outcomes:
+            self.assertFalse(result["replay_permitted"])
+        self.assertEqual(
+            self.store.get_agent_task(missing_task_id),
+            None,
+        )
+        self.assertTrue(
+            any(
+                item["type"] == "task" and item["id"] == missing_task_id
+                for item in outcomes[0][1]["missing_records"]
+                + outcomes[1][1]["missing_records"]
+            )
+        )
+        self.system["evidence"].read_verified(
+            str(self.store.list_evidence(self.engagement.engagement_id)[0]["evidence_id"])
+        )
 
     def test_checkpoint_live_state_restore_is_safe_and_idempotent(self) -> None:
         from research_core.checkpoint import CheckpointService
@@ -4112,7 +4419,7 @@ class FullMockIntegrationTests(unittest.TestCase):
                 rationale="Supported findings must block mutation.",
             )
 
-    def test_attempt_result_propagation_is_idempotent_and_guarded(self) -> None:
+    def test_hypothesis_conclusion_integrity_scenarios(self) -> None:
         from research_core.entities import ReconDepth
 
         self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
@@ -4122,50 +4429,195 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        hypothesis = self.system["hypothesis"].generate_for_investigation(
-            self.engagement.engagement_id, str(investigation["investigation_id"])
-        )[0]
-        plan = self.system["hypothesis"].create_test_plan(
-            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        evidence = []
+        for index in range(2):
+            evidence_id, _ = self.system["evidence"].save(
+                engagement_id=self.engagement.engagement_id,
+                evidence_type="CONCLUSION_EVIDENCE",
+                raw_bytes=f'{{"fixture":"conclusion-{index}"}}'.encode(),
+                metadata={"fixture": True},
+            )
+            evidence.append(evidence_id)
+        counter = {"value": 0}
+
+        def make_hypothesis(claim: str) -> dict:
+            counter["value"] += 1
+            return self.store.create_hypothesis(
+                self.engagement.engagement_id,
+                investigation_id=str(investigation["investigation_id"]),
+                title=f"Conclusion fixture {counter['value']}",
+                claim=claim,
+                mode="LOGIC",
+                confidence="MEDIUM",
+                evidence_ids=evidence,
+                rationale="Conclusion integrity fixture.",
+            )
+
+        def make_attempt(hypothesis: dict) -> dict:
+            plan = self.system["hypothesis"].create_test_plan(
+                self.engagement.engagement_id,
+                str(hypothesis["hypothesis_id"]),
+            )
+            return self.store.create_test_attempt(
+                self.engagement.engagement_id,
+                test_plan_id=str(plan["test_plan_id"]),
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                account_context="account-a",
+            )
+
+        def complete(attempt: dict, result: str, evidence_ids=None):
+            return self.system["hypothesis"].record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result=result,
+                evidence_ids=evidence_ids,
+                rationale=f"{result} fixture.",
+            )
+
+        for result in ("INVALID_TEST", "BLOCKED_BY_POLICY", "INCONCLUSIVE"):
+            hypothesis = make_hypothesis(
+                f"Precise claim for {result.lower()} outcome."
+            )
+            attempt = make_attempt(hypothesis)
+            complete(attempt, result)
+            evaluated = self.system["hypothesis"].evaluate_conclusion(
+                str(hypothesis["hypothesis_id"])
+            )
+            self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
+            self.assertNotEqual(evaluated["lifecycle"], "CONCLUDED")
+            self.assertFalse(evaluated["applied"])
+
+        insufficient = make_hypothesis(
+            "GET /api/accounts/{account_id} rejects alternate-account access."
         )
-        attempt = self.store.create_test_attempt(
+        complete(make_attempt(insufficient), "NOT_SUPPORTED", [evidence[0]])
+        evaluated = self.system["hypothesis"].evaluate_conclusion(
+            str(insufficient["hypothesis_id"])
+        )
+        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
+        self.assertTrue(evaluated["ignored_attempts"])
+
+        partial = make_hypothesis(
+            "Cross-feature access between two features may cross an identity "
+            "or resource boundary."
+        )
+        complete(make_attempt(partial), "NOT_SUPPORTED", evidence)
+        evaluated = self.system["hypothesis"].evaluate_conclusion(
+            str(partial["hypothesis_id"])
+        )
+        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
+        self.assertFalse(evaluated["claim_precise"])
+
+        negative = make_hypothesis(
+            "GET /api/accounts/{account_id} rejects alternate-account access."
+        )
+        complete(make_attempt(negative), "NOT_SUPPORTED", evidence)
+        evaluated = self.system["hypothesis"].evaluate_conclusion(
+            str(negative["hypothesis_id"])
+        )
+        self.assertEqual(evaluated["conclusion"], "DISPROVEN")
+        self.assertEqual(evaluated["lifecycle"], "CONCLUDED")
+        self.assertTrue(evaluated["applied"])
+
+        supported = make_hypothesis(
+            "GET /api/profile returns another account's record."
+        )
+        supported_attempt = make_attempt(supported)
+        complete(supported_attempt, "SUPPORTED", evidence)
+        pending = self.system["hypothesis"].evaluate_conclusion(
+            str(supported["hypothesis_id"])
+        )
+        self.assertEqual(pending["conclusion"], "UNRESOLVED")
+        self.assertFalse(pending["applied"])
+        finding = self.store.create_finding(
             self.engagement.engagement_id,
-            test_plan_id=str(plan["test_plan_id"]),
-            hypothesis_id=str(hypothesis["hypothesis_id"]),
-            account_context="account-a",
+            hypothesis_id=str(supported["hypothesis_id"]),
+            test_attempt_id=str(supported_attempt["test_attempt_id"]),
+            title="Supported conclusion finding",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="Conclusion fixture.",
         )
-        self.system["hypothesis"].record_attempt_result(
-            str(attempt["test_attempt_id"]),
-            result="SUPPORTED",
-            hypothesis_conclusion="CONFIRMED",
-            rationale="Supported attempt fixture.",
+        self.store.create_verification(
+            str(finding["finding_id"]),
+            outcome="VERIFIED",
+            rationale="Verified conclusion fixture.",
+            evidence_ids=evidence,
         )
-        concluded = self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))
-        self.assertEqual(concluded["lifecycle"], "CONCLUDED")
-        self.assertEqual(concluded["conclusion"], "CONFIRMED")
-        version = int(concluded["version"])
-        repeated = self.system["hypothesis"].record_attempt_result(
-            str(attempt["test_attempt_id"]),
-            result="SUPPORTED",
-            hypothesis_conclusion="CONFIRMED",
-            rationale="Repeated supported attempt fixture.",
+        confirmed = self.system["hypothesis"].evaluate_conclusion(
+            str(supported["hypothesis_id"])
         )
-        self.assertEqual(repeated["result"], "SUPPORTED")
+        self.assertEqual(confirmed["conclusion"], "CONFIRMED")
+        self.assertEqual(confirmed["lifecycle"], "CONCLUDED")
+        confirmed_hypothesis = self.store.get_hypothesis(
+            str(supported["hypothesis_id"])
+        )
+        version = int(confirmed_hypothesis["version"])
+        replayed = complete(supported_attempt, "SUPPORTED", evidence)
+        self.assertEqual(replayed["result"], "SUPPORTED")
         self.assertEqual(
             int(
-                self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))[
+                self.store.get_hypothesis(str(supported["hypothesis_id"]))[
                     "version"
                 ]
             ),
             version,
         )
         with self.assertRaisesRegex(ValueError, "different result"):
-            self.system["hypothesis"].record_attempt_result(
-                str(attempt["test_attempt_id"]),
-                result="NOT_SUPPORTED",
-                hypothesis_conclusion="DISPROVEN",
-                rationale="Conflicting result fixture.",
-            )
+            complete(supported_attempt, "NOT_SUPPORTED", evidence)
+
+        broad_supported = make_hypothesis(
+            "Cross-feature access between account and file boundaries returns "
+            "another account's record."
+        )
+        broad_attempt = make_attempt(broad_supported)
+        complete(broad_attempt, "SUPPORTED", evidence)
+        broad_finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=str(broad_supported["hypothesis_id"]),
+            test_attempt_id=str(broad_attempt["test_attempt_id"]),
+            title="Broad supported conclusion finding",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="Broad conclusion fixture.",
+        )
+        self.store.create_verification(
+            str(broad_finding["finding_id"]),
+            outcome="VERIFIED",
+            rationale="Verified broad fixture.",
+            evidence_ids=evidence,
+        )
+        evaluated = self.system["hypothesis"].evaluate_conclusion(
+            str(broad_supported["hypothesis_id"])
+        )
+        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
+        self.assertFalse(evaluated["applied"])
+        self.assertNotEqual(evaluated["lifecycle"], "CONCLUDED")
+
+        mixed = make_hypothesis(
+            "GET /api/files/{file_id} returns another account's file."
+        )
+        mixed_positive = make_attempt(mixed)
+        complete(mixed_positive, "SUPPORTED", evidence)
+        mixed_finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=str(mixed["hypothesis_id"]),
+            test_attempt_id=str(mixed_positive["test_attempt_id"]),
+            title="Mixed conclusion finding",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="Mixed conclusion fixture.",
+        )
+        self.store.create_verification(
+            str(mixed_finding["finding_id"]),
+            outcome="VERIFIED",
+            rationale="Verified mixed fixture.",
+            evidence_ids=evidence,
+        )
+        mixed_negative = make_attempt(mixed)
+        complete(mixed_negative, "NOT_SUPPORTED", evidence)
+        evaluated = self.system["hypothesis"].evaluate_conclusion(
+            str(mixed["hypothesis_id"])
+        )
+        self.assertEqual(evaluated["conclusion"], "UNRESOLVED")
+        self.assertFalse(evaluated["applied"])
+        self.assertNotEqual(evaluated["lifecycle"], "CONCLUDED")
 
     def test_feature_review_detects_model_evidence_contradiction(self) -> None:
         from research_core.entities import ReconDepth

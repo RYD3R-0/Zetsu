@@ -268,28 +268,67 @@
 - **Regression test:**
   `test_concurrent_recon_processes_do_not_duplicate_surface_records`.
 
-## ZETSU-DEF-013 — Attempt results did not propagate to hypothesis lifecycle
+## ZETSU-DEF-013 — Attempt outcomes were translated into conclusions without adequacy criteria
 
 - **Severity:** High
 - **Requirement area:** Separate operational lifecycle and security conclusion
-  (SHE05), research lifecycle integrity.
+  (SHE05/SHE06/SHE07).
 - **Affected component:** `src/research_core/orchestrator.py`,
   `src/research_core/hunting.py`.
-- **Discovery:** End-to-end lifecycle consistency assertions across Test Attempt
-  results and hypothesis state.
-- **Reproduction:** Run the orchestrator. Test Attempts reached
-  `SUPPORTED`/`NOT_SUPPORTED`, but the corresponding hypothesis remained
-  `READY_FOR_TESTING`/`UNRESOLVED` because the orchestrator completed attempts
-  directly rather than through `HypothesisEngine.record_attempt_result`.
-- **Expected:** Supported attempts conclude the hypothesis as `CONFIRMED`;
-  unsupported attempts conclude it as `DISPROVEN`; inconclusive attempts remain
-  unresolved.
-- **Actual:** Hypothesis conclusion/lifecycle stayed stale after testing.
-- **Fix:** Orchestrator attempt completion uses the hypothesis engine, which
-  completes the attempt and updates hypothesis state idempotently.
-- **Regression tests:**
-  `test_full_lifecycle_store_dashboard_browser_cli_consistency`,
-  `test_attempt_result_propagation_is_idempotent_and_guarded`.
+- **Discovery:** Audit against approved SHE05/SHE06/SHE07 semantics after the
+  earlier lifecycle-propagation change.
+- **Reproduction:** Complete a `SUPPORTED` attempt and mark the hypothesis
+  `CONFIRMED`, or complete `NOT_SUPPORTED` and mark it `DISPROVEN`, without
+  checking claim precision, attempt Evidence adequacy, or verification criteria.
+  Broad/compound claims could be marked disproven by a partial-negative test.
+- **Expected:** Attempt outcomes and security conclusions remain independent.
+  `CONFIRMED` requires a precise claim, adequate attempt Evidence, and an
+  independent `VERIFIED` verification. `DISPROVEN` requires a precise claim and
+  adequate baseline/alternate Evidence. Invalid, blocked, inconclusive,
+  insufficient-evidence, partial-negative, and mixed multi-attempt cases remain
+  `UNRESOLVED`.
+- **Actual:** Supported/unsupported attempt results were automatically copied
+  into `CONFIRMED`/`DISPROVEN` without an adequacy evaluator.
+- **Fix:** Added `HypothesisEngine.evaluate_conclusion` with explicit claim,
+  Evidence, verification, multi-attempt, and conflict criteria. Attempt recording
+  now records only the attempt outcome and Evidence. Orchestrator calls the
+  evaluator after verification or an adequate negative comparison.
+- **Regression test:** `test_hypothesis_conclusion_integrity_scenarios` covers
+  invalid, blocked, inconclusive, insufficient-evidence, partial-negative,
+  broad-supported, mixed multi-attempt, replay, confirmed, and disproven cases.
+
+## ZETSU-DEF-014 — Concurrent attempt completion was not idempotent
+
+- **Severity:** Medium
+- **Requirement area:** Concurrent attempt completion and duplicate-submission
+  safety (RR03, SHE06).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Two spawned processes completed the same Test Attempt with the
+  same result and Evidence.
+- **Reproduction:** Concurrent `complete_test_attempt` calls; the second observed
+  an already-complete attempt and raised rather than returning the durable result.
+- **Expected:** Identical concurrent completions are idempotent; conflicting
+  result/Evidence is rejected.
+- **Fix:** `complete_test_attempt` returns the existing attempt when result and
+  Evidence match, and rejects different result/Evidence.
+- **Regression test:**
+  `test_multiprocess_attempt_and_finding_effects_are_singular`.
+
+## ZETSU-DEF-015 — Concurrent finding creation could duplicate a finding
+
+- **Severity:** High
+- **Requirement area:** Finding lifecycle idempotency and concurrent execution
+  (RR03).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Two spawned processes created a finding for the same
+  attempt/hypothesis/vulnerability class.
+- **Reproduction:** Concurrent `create_finding` calls with identical
+  Engagement/hypothesis/attempt/class.
+- **Expected:** One durable finding and one duplicate result.
+- **Fix:** `create_finding` checks for an existing matching finding inside the
+  immediate transaction and returns it with `duplicate: true`.
+- **Regression test:**
+  `test_multiprocess_attempt_and_finding_effects_are_singular`.
 
 ## Fix & Harden follow-up validation
 

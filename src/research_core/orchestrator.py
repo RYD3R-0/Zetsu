@@ -8,7 +8,7 @@ from research_core.adaptive import AdaptiveInvestigationService
 from research_core.agent_runtime import AgentRuntime
 from research_core.agents import AgentTaskManager
 from research_core.domain import EngagementState, OperationClass, OperationIntent
-from research_core.entities import AgentRole, HypothesisConclusion
+from research_core.entities import AgentRole
 from research_core.events import EventDispatcher
 from research_core.execution import ExecutionEngine
 from research_core.hunting import HuntingEngine, HypothesisEngine
@@ -186,6 +186,16 @@ class MockOrchestrator:
                     "mock responses found a reproducible owner mismatch."
                 ),
             )
+            if verification["outcome"] == "VERIFIED":
+                finding = self.store.get_finding(str(execution["finding_id"]))
+                if finding is not None and finding["hypothesis_id"]:
+                    self.hypothesis_engine.evaluate_conclusion(
+                        str(finding["hypothesis_id"]),
+                        rationale=(
+                            "Verified mock finding satisfies the positive "
+                            "conclusion evidence criterion."
+                        ),
+                    )
             return {
                 "verified": verification["outcome"] == "VERIFIED",
                 "checks": verification["checks"],
@@ -568,7 +578,6 @@ class MockOrchestrator:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="INCONCLUSIVE",
-                hypothesis_conclusion=None,
                 rationale="No authorized mock GET endpoint was available for the test.",
             )
             return None
@@ -578,7 +587,6 @@ class MockOrchestrator:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="INCONCLUSIVE",
-                hypothesis_conclusion=None,
                 rationale="The mock asset record was unavailable.",
             )
             return None
@@ -617,7 +625,6 @@ class MockOrchestrator:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="INCONCLUSIVE",
-                hypothesis_conclusion=None,
                 rationale="Baseline or alternate mock Evidence was unavailable.",
             )
             return None
@@ -637,10 +644,17 @@ class MockOrchestrator:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="NOT_SUPPORTED",
-                hypothesis_conclusion=HypothesisConclusion.DISPROVEN.value,
+                evidence_ids=[baseline.evidence_id, alternate.evidence_id],
                 rationale=(
                     "The deterministic alternate-account mock comparison did not "
                     "reproduce the hypothesized boundary difference."
+                ),
+            )
+            self.hypothesis_engine.evaluate_conclusion(
+                str(hypothesis["hypothesis_id"]),
+                rationale=(
+                    "Negative mock comparison evaluated against the precise "
+                    "hypothesis scope and captured Evidence."
                 ),
             )
             return None
@@ -648,7 +662,7 @@ class MockOrchestrator:
         self.hypothesis_engine.record_attempt_result(
             str(attempt["test_attempt_id"]),
             result="SUPPORTED",
-            hypothesis_conclusion=HypothesisConclusion.CONFIRMED.value,
+            evidence_ids=[baseline.evidence_id, alternate.evidence_id],
             rationale=(
                 "The deterministic alternate-account mock comparison reproduced "
                 "the hypothesized boundary difference."
