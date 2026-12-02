@@ -100,6 +100,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     methodology_agent = MethodologyResearchAgent(store, model_gateway, learning)
     blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
     report_library = ReportIntelligence(store)
+    evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
     reporting = ReportWriter(store, evidence_store, report_library)
     registry = MockTargetRegistry()
     recon = ReconEngine(store, evidence_store, registry)
@@ -206,9 +207,13 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "learning_advisor": learning_advisor,
         "intervention": intervention,
         "evidence_hypothesis": EvidenceDrivenHypothesisService(
-            store, hypothesis, evidence_store, identity_authority
+            store,
+            hypothesis,
+            evidence_store,
+            identity_authority,
+            evolution_advisor=evolution_advisor,
         ),
-        "hypothesis_evolution": HypothesisEvolutionAdvisor(store, evidence_store),
+        "hypothesis_evolution": evolution_advisor,
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
         "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),

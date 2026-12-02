@@ -32,10 +32,10 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **180** |
-| Passed | **180** |
+| Total automated tests (after Fix & Harden Iteration 4) | **181** |
+| Passed | **181** |
 | Failed | **0** |
-| New integration/adversarial tests | **69** |
+| New integration/adversarial tests | **70** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
 | Confirmed defects found | **7** |
@@ -215,7 +215,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 180 automated tests pass, including 69 integration/adversarial, multiprocess,
+scenarios. All 181 automated tests pass, including 70 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

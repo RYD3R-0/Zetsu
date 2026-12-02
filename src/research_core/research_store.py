@@ -1621,6 +1621,7 @@ class ResearchStoreMixin:
         *,
         body_markdown: str,
         reason: str,
+        profile: str | None = None,
     ) -> dict[str, Any]:
         if not reason.strip():
             raise ValueError("Report revision requires a reason")
@@ -1641,9 +1642,9 @@ class ResearchStoreMixin:
             ).fetchone()
             version = int(row["version"]) + 1
             connection.execute(
-                "UPDATE reports SET body_markdown = ?, updated_at = ? "
-                "WHERE report_id = ?",
-                (body_markdown, _now(), report_id),
+                "UPDATE reports SET body_markdown = ?, profile = COALESCE(?, profile), "
+                "updated_at = ? WHERE report_id = ?",
+                (body_markdown, profile, _now(), report_id),
             )
             connection.execute(
                 """

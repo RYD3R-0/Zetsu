@@ -102,6 +102,27 @@ class DashboardService:
                 for item in investigations
                 if item["state"] not in {"CLOSED", "COMPLETED"}
             ],
+            "investigation_details": [
+                {
+                    "investigation_id": item["investigation_id"],
+                    "feature_id": item["feature_id"],
+                    "feature_name": (
+                        self.store.get_feature(str(item["feature_id"])) or {}
+                    ).get("name", ""),
+                    "state": item["state"],
+                    "review_outcome": item.get("review_outcome"),
+                }
+                for item in investigations
+            ],
+            "hypothesis_lineage": [
+                {
+                    "source": item["source_hypothesis_id"],
+                    "target": item["target_hypothesis_id"],
+                    "relationship": item["relationship"],
+                    "rationale": item["rationale"],
+                }
+                for item in self.store.list_hypothesis_lineage(engagement_id)
+            ],
             "applications": [
                 {
                     "application_id": item["application_id"],
@@ -173,6 +194,7 @@ class DashboardService:
             "report_details": [
                 {
                     "report_id": item["report_id"],
+                    "finding_id": item["finding_id"],
                     "title": item["title"],
                     "lifecycle": item["lifecycle"],
                     "profile": item.get("profile", "default"),

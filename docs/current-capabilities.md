@@ -307,13 +307,17 @@ A researcher can:
   `reject-approval`, `resolve`, and `record-feedback` actions through the
   authenticated durable session.
 - Loopback-only browser control center (`web serve`) renders the investigation,
-  hypotheses, approvals, objections, adaptive actions, reports/profiles, and
-  learning knowledge, with authenticated approve/reject/resolve/feedback/report
-  revision/adaptive revision actions. Raw Evidence is not rendered.
+  hypothesis lineage, Evidence metadata, approvals, objections, adaptive actions,
+  reports/profiles, learning knowledge, and recovery. Authenticated CSRF-protected
+  actions include approve/reject, resolve objection, feedback, report revision
+  with profile selection, adaptive revision, evidence-gated split/merge, and
+  session commands. Cookies are HttpOnly/SameSite=Strict with TTL; logout revokes
+  the browser session. Raw Evidence is not rendered.
 - Structured hypothesis-evolution advisor generates split child suggestions and
   merge recommendations with claim/Evidence mapping, preconditions, confidence,
   contradictions, semantic compatibility, evidence-quality checks, and lineage
-  expectations.
+  expectations. Split/merge proposals flow into adaptive actions and the browser
+  UI; mutation remains researcher-authorized.
 - Configurable learning freshness/feedback policy thresholds drive recommendation
   freshness and calibration.
 - View a dashboard summary and issue basic local commands.

@@ -124,9 +124,17 @@ class ReportWriter:
         *,
         body_markdown: str,
         reason: str,
+        profile: str | None = None,
     ) -> dict[str, object]:
+        from research_core.report_profiles import validate_body
+
+        if profile is not None and not validate_body(body_markdown, profile)["complete"]:
+            raise PermissionError("Report profile is incomplete")
         return self.store.revise_report(
-            report_id, body_markdown=body_markdown, reason=reason
+            report_id,
+            body_markdown=body_markdown,
+            reason=reason,
+            profile=profile,
         )
 
     def revisions(self, report_id: str) -> list[dict[str, object]]:

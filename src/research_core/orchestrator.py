@@ -297,11 +297,15 @@ class MockOrchestrator:
             from research_core.evidence_hypothesis import (
                 EvidenceDrivenHypothesisService,
             )
+            from research_core.hypothesis_evolution import HypothesisEvolutionAdvisor
 
             evidence_proposals = EvidenceDrivenHypothesisService(
                 self.store,
                 self.hypothesis_engine,
                 self.evidence_store,
+                evolution_advisor=HypothesisEvolutionAdvisor(
+                    self.store, self.evidence_store
+                ),
             ).propose_actions(engagement_id)
             reassessment = adaptive.reassess(engagement_id)
             applied = adaptive.apply_safe_actions(engagement_id)

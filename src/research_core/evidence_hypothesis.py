@@ -17,12 +17,14 @@ class EvidenceDrivenHypothesisService:
         evidence_store: EvidenceStore,
         identity_authority: LocalIdentityAuthority | None = None,
         max_evidence_age_days: int = 30,
+        evolution_advisor: object | None = None,
     ):
         self.store = store
         self.hypothesis_engine = hypothesis_engine
         self.evidence_store = evidence_store
         self.identity_authority = identity_authority
         self.max_evidence_age_days = max_evidence_age_days
+        self.evolution_advisor = evolution_advisor
 
     def _authorize(self, token: str, engagement_id: str) -> str:
         if self.identity_authority is None:
@@ -81,6 +83,69 @@ class EvidenceDrivenHypothesisService:
         for attempt in attempts:
             latest[str(attempt["hypothesis_id"])] = attempt
         proposed: list[dict[str, object]] = []
+        if self.evolution_advisor is not None:
+            for hypothesis in hypotheses:
+                split = self.evolution_advisor.split_suggestions(
+                    str(hypothesis["hypothesis_id"])
+                )
+                if split["eligible"]:
+                    proposed.append(
+                        self._propose(
+                            engagement_id,
+                            "SPLIT_PROPOSAL",
+                            str(hypothesis["hypothesis_id"]),
+                            "Structured split suggestion with claim/Evidence mapping "
+                            "and lineage expectation; researcher review required.",
+                            {
+                                "evidence_ids": json.loads(
+                                    str(hypothesis["evidence_ids_json"])
+                                ),
+                                "children": split["children"],
+                                "evidence_quality": split["evidence_quality"],
+                                "semantic_basis": split["semantic_basis"],
+                            },
+                        )
+                    )
+            for index, first in enumerate(hypotheses):
+                for second in hypotheses[index + 1 :]:
+                    merge = self.evolution_advisor.merge_suggestion(
+                        [
+                            str(first["hypothesis_id"]),
+                            str(second["hypothesis_id"]),
+                        ]
+                    )
+                    if not merge.get("eligible"):
+                        continue
+                    reference = ":".join(
+                        sorted(
+                            [
+                                str(first["hypothesis_id"]),
+                                str(second["hypothesis_id"]),
+                            ]
+                        )
+                    )
+                    proposed.append(
+                        self._propose(
+                            engagement_id,
+                            "MERGE_PROPOSAL",
+                            reference,
+                            "Structured merge suggestion preserving shared Evidence, "
+                            "assumptions, contradictions, and lineage expectations.",
+                            {
+                                "hypothesis_ids": [
+                                    first["hypothesis_id"],
+                                    second["hypothesis_id"],
+                                ],
+                                **merge,
+                            },
+                        )
+                    )
+            return {
+                "engagement_id": engagement_id,
+                "proposed": len(proposed),
+                "actions": proposed,
+                "note": "Structured proposals only; mutations require authorization.",
+            }
         for hypothesis in hypotheses:
             evidence_ids = json.loads(str(hypothesis["evidence_ids_json"]))
             claim = str(hypothesis["claim"]).lower()

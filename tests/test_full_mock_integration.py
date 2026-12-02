@@ -2052,6 +2052,7 @@ class FullMockIntegrationTests(unittest.TestCase):
 
     def test_loopback_browser_control_center_login_and_approval_action(self) -> None:
         import http.client
+        import re
         import threading
         from urllib.parse import urlencode
 
@@ -2106,7 +2107,11 @@ class FullMockIntegrationTests(unittest.TestCase):
             )
             response = connection.getresponse()
             self.assertEqual(response.status, 303)
-            cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+            set_cookie = response.getheader("Set-Cookie") or ""
+            self.assertIn("HttpOnly", set_cookie)
+            self.assertIn("SameSite=Strict", set_cookie)
+            self.assertIn("Max-Age=", set_cookie)
+            cookie = set_cookie.split(";", 1)[0]
             response.read()
             connection.close()
 
@@ -2117,10 +2122,76 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertIn("loopback Mock-Only control center", html_body)
             self.assertNotIn("ZETSENC", html_body)
+            csrf_match = re.search(r'name="csrf" value="([^"]+)"', html_body)
+            self.assertIsNotNone(csrf_match)
+            csrf = csrf_match.group(1)
             connection.close()
 
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             body = urlencode({"action": "approve", "approval_id": approval_id})
+            connection.request(
+                "POST",
+                "/action",
+                body=body,
+                headers={
+                    "Cookie": cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            body = urlencode(
+                {"action": "approve", "approval_id": approval_id, "csrf": "wrong"}
+            )
+            connection.request(
+                "POST",
+                "/action",
+                body=body,
+                headers={
+                    "Cookie": cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            body = urlencode(
+                {
+                    "action": "approve",
+                    "approval_id": approval_id,
+                    "csrf": csrf,
+                }
+            )
+            connection.request(
+                "POST",
+                "/action",
+                body=body,
+                headers={
+                    "Cookie": cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Origin": "http://evil.example.test",
+                },
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            body = urlencode(
+                {
+                    "action": "approve",
+                    "approval_id": approval_id,
+                    "csrf": csrf,
+                }
+            )
             connection.request(
                 "POST",
                 "/action",
@@ -2137,10 +2208,84 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertEqual(
                 self.store.get_approval(approval_id)["state"], "APPROVED"
             )
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("GET", "/logout", headers={"Cookie": cookie})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 303)
+            response.read()
+            connection.close()
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("GET", "/api/state", headers={"Cookie": cookie})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 401)
+            response.read()
+            connection.close()
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)
+
+    def test_browser_split_action_uses_evidence_gated_service(self) -> None:
+        from research_core.entities import ReconDepth
+        from research_core.web_ui import WebControlCenter
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "File attachments"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        extra, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_BROWSER_SPLIT_EVIDENCE",
+            raw_bytes=b'{"fixture":"browser-split"}',
+            metadata={"fixture": True},
+        )
+        split_action = self.store.create_adaptive_action(
+            self.engagement.engagement_id,
+            action_type="SPLIT_PROPOSAL",
+            reference_id="browser-split-fixture",
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            rationale="Browser split fixture with new Evidence.",
+            payload={"evidence_ids": [extra]},
+        )
+        token = self.system["identity_authority"].issue(
+            principal_id="browser-split-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        session = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        center = WebControlCenter(self.system, self.store)
+        center._dispatch(
+            self.engagement.engagement_id,
+            str(session["session_id"]),
+            token,
+            {
+                "action": "split-action",
+                "action_id": split_action["action_id"],
+                "child1_title": "Browser child one",
+                "child1_claim": "Browser child one claim.",
+                "child2_title": "Browser child two",
+                "child2_claim": "Browser child two claim.",
+                "rationale": "Browser-driven split.",
+            },
+        )
+        children = [
+            item
+            for item in self.store.list_hypotheses(self.engagement.engagement_id)
+            if item["title"].startswith("Browser child")
+        ]
+        self.assertEqual(len(children), 2)
 
     def test_hypothesis_evolution_suggestions_include_claim_and_evidence_mapping(self) -> None:
         from research_core.entities import ReconDepth
