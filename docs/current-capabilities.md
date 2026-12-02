@@ -253,6 +253,9 @@ A researcher can:
   starvation-prevention factors with explanations.
 - Record ACCEPTED/REJECTED knowledge feedback, keep durable feedback history,
   calibrate recommendation confidence, and expose freshness in explanations.
+- Feature Review independently reconstructs requirements for assumptions,
+  endpoints, endpoint models, function classes, and role/account context; missing
+  role context yields REQUIRES_FURTHER_INVESTIGATION with explicit checks.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

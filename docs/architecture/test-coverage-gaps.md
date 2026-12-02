@@ -2,7 +2,7 @@
 
 The matrix contains **263** audited decisions. **3** have no behavioral test evidence. A passing test suite does not prove the complete requirement.
 
-`tests/test_full_mock_integration.py` now contains **51** integration, adversarial, failure-injection, multiprocessing, control-plane, restore, and hardening tests. The full suite is **162 tests, all passing**. Six confirmed local defects were fixed with regression coverage; see `docs/testing/full-mock-integration-test-report.md`, `docs/testing/defect-registry.md`, and `docs/security/hardening-report.md`.
+`tests/test_full_mock_integration.py` now contains **52** integration, adversarial, failure-injection, multiprocessing, control-plane, restore, and hardening tests. The full suite is **163 tests, all passing**. Six confirmed local defects were fixed with regression coverage; see `docs/testing/full-mock-integration-test-report.md`, `docs/testing/defect-registry.md`, and `docs/security/hardening-report.md`.
 
 ## Requirements with no behavioral test evidence
 

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **162 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **163 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -208,6 +208,8 @@ Test modules:
   deduplicated PROPOSED actions and starvation prevention.
 - Knowledge feedback history and feedback-calibrated learning recommendations
   with freshness explanations.
+- Feature Review expanded checks for assumptions, endpoints, endpoint models,
+  function classes, and role/account context, with explicit review rationale.
 
 ## Partially implemented
 

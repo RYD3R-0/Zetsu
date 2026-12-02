@@ -46,18 +46,54 @@ class FeatureReviewer:
             else:
                 assumptions = reconstructed.get("security_assumptions", [])
                 endpoints = reconstructed.get("endpoints", [])
-                model_text = str(investigation["feature_model_json"])
-                if not assumptions or not model_text or model_text == "{}":
+                model = json.loads(str(investigation["feature_model_json"]))
+                roles = model.get("roles", []) if isinstance(model, dict) else []
+                function_classes = {
+                    str(endpoint.get("function_class", ""))
+                    for endpoint in endpoints
+                    if endpoint.get("function_class")
+                }
+                checks = {
+                    "security_assumptions": bool(assumptions),
+                    "endpoints": bool(endpoints),
+                    "roles": bool(roles),
+                    "function_classes": bool(function_classes),
+                    "endpoint_models": all(
+                        endpoint.get("path_template") and endpoint.get("methods")
+                        for endpoint in endpoints
+                    ),
+                }
+                if not assumptions or not model:
                     outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
-                    rationale = "The reconstructed model lacks assumptions or a persisted Feature model."
+                    rationale = (
+                        "The reconstructed model lacks assumptions or a persisted "
+                        f"Feature model. Checks: {checks}"
+                    )
                 elif not endpoints:
                     outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
-                    rationale = "The Evidence does not contain endpoints for meaningful testing."
+                    rationale = (
+                        "The Evidence does not contain endpoints for meaningful "
+                        f"testing. Checks: {checks}"
+                    )
+                elif not roles:
+                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+                    rationale = (
+                        "The persisted Feature model does not identify role/account "
+                        f"contexts for authorization testing. Checks: {checks}"
+                    )
+                elif not checks["endpoint_models"]:
+                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+                    rationale = (
+                        "One or more reconstructed endpoints lack a path template or "
+                        f"method. Checks: {checks}"
+                    )
                 else:
                     outcome = FeatureReviewOutcome.READY_TO_CLOSE
                     rationale = (
-                        "Evidence-backed assumptions and endpoints reconstruct consistently "
-                        "with the persisted mock Feature model."
+                        "Evidence-backed assumptions, endpoints, roles, and function "
+                        f"classes reconstruct consistently. Checks: {checks}. "
+                        "READY_TO_CLOSE means no known material gap justifies more "
+                        "investigation; it is not proof of absence of vulnerabilities."
                     )
         updated = self.store.set_feature_review_outcome(
             investigation_id,

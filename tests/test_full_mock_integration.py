@@ -1909,6 +1909,23 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(item["preconditions"])
             self.assertIn(":", item["dedup_group"])
 
+    def test_feature_review_requires_role_context_and_reports_checks(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        incomplete = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"assumptions": ["ownership assumption"]},
+        )
+        review = self.system["feature_reviewer"].review(
+            str(incomplete["investigation_id"])
+        )
+        self.assertEqual(review["outcome"], "REQUIRES_FURTHER_INVESTIGATION")
+        self.assertIn("role/account", review["rationale"])
+        self.assertIn("Checks:", review["rationale"])
+
     def test_learning_feedback_calibrates_recommendations(self) -> None:
         item = self.system["learning"].record(
             layer="TARGET",

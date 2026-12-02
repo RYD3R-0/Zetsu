@@ -124,7 +124,10 @@ class MockPipelineTests(unittest.TestCase):
                 self.hunting.start_feature_investigation(
                     self.engagement.engagement_id,
                     feature_id=feature["feature_id"],
-                    feature_model={"assumptions": ["mock assumption"]},
+                    feature_model={
+                        "assumptions": ["mock assumption"],
+                        "roles": ["account-a", "account-b"],
+                    },
                 )
             )
         reviewer = FeatureReviewer(self.store, self.evidence)
