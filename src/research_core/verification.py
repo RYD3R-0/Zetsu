@@ -299,3 +299,49 @@ class CriticEngine:
                 task_type="critic",
             )
         return review
+
+    def challenge(
+        self,
+        finding_id: str,
+        *,
+        evidence_ids: list[str],
+        objections: list[dict[str, object]],
+        rationale: str,
+    ) -> dict[str, object]:
+        finding = self.store.get_finding(finding_id)
+        if finding is None:
+            raise KeyError("Finding does not exist")
+        if not objections:
+            raise ValueError("A structured challenge requires at least one objection")
+        review = self.review(
+            finding_id,
+            evidence_ids=evidence_ids,
+            material_objection=True,
+            objection=rationale,
+        )
+        created = []
+        for objection in objections:
+            created.append(
+                self.store.create_critic_objection(
+                    str(finding["engagement_id"]),
+                    critic_review_id=str(review["critic_review_id"]),
+                    finding_id=finding_id,
+                    category=str(objection.get("category", "OTHER")),
+                    claim=str(objection.get("claim", "")),
+                    reason=str(objection.get("reason", "")),
+                    evidence_ids=[str(item) for item in objection.get("evidence_ids", evidence_ids)],
+                    recommended_resolution=str(objection.get("recommended_resolution", "")),
+                )
+            )
+        return {**review, "objections": created}
+
+    def resolve_objection(
+        self,
+        objection_id: str,
+        *,
+        resolution: str,
+        resolver: str = "local-researcher",
+    ) -> dict[str, object]:
+        return self.store.resolve_critic_objection(
+            objection_id, resolution=resolution, resolver=resolver
+        )

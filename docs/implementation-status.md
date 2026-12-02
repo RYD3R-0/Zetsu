@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **159 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **160 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -202,6 +202,8 @@ Test modules:
 - Deep verification of baseline/alternate Evidence: account separation, status,
   boundary behavior, owner mismatch, and deterministic-fixture checks integrated
   into the control-plane verification stage.
+- Structured Critic objections with Evidence ownership validation, actionable
+  resolution, audit history, and open-objection report blocking.
 
 ## Partially implemented
 

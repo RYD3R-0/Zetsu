@@ -40,6 +40,8 @@ Additional expansion security checks:
   investigation context and explicit rationale.
 - Deep verification rejects incomplete Evidence (for example baseline-only) and
   records granular baseline/alternate/account/status/owner checks.
+- Structured Critic objections require same-Engagement Evidence, preserve
+  OPEN/RESOLVED history, and block report readiness until resolved and re-reviewed.
 
 No new bypass of Broker, policy, egress, sandbox, Evidence, or recovery controls
 was found. At-least-once event semantics, same-UID limits, kernel isolation, and
@@ -77,7 +79,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 159 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 160 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -332,7 +334,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **159 tests, all passing** (48 integration/adversarial/hardening
+- Full suite: **160 tests, all passing** (49 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

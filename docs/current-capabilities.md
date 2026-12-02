@@ -243,6 +243,10 @@ A researcher can:
 - Perform deep verification that independently parses baseline and alternate
   Evidence, checks account separation, status, boundary behavior, owner mismatch,
   and fixture determinism before confirming a finding.
+- Raise structured Critic objections with category, claim, reason, Evidence,
+  recommended resolution, and OPEN/RESOLVED history. Open objections block report
+  readiness; resolution is audited and a fresh no-objection review restores
+  readiness.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

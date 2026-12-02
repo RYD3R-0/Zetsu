@@ -33,6 +33,9 @@ class ReportWriter:
         checks["no_material_objection"] = not (
             critic and critic[-1]["outcome"] == "MATERIAL_OBJECTION"
         )
+        checks["no_open_objections"] = not self.store.has_open_critic_objections(
+            finding_id
+        )
         evidence_ok = False
         if verifications:
             evidence_ids = json.loads(str(verifications[-1]["evidence_ids_json"]))

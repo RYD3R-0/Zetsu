@@ -90,6 +90,22 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     PRIMARY KEY (hypothesis_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS critic_objections (
+    objection_id TEXT PRIMARY KEY,
+    critic_review_id TEXT NOT NULL REFERENCES critic_reviews(critic_review_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    category TEXT NOT NULL,
+    claim TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL,
+    recommended_resolution TEXT NOT NULL,
+    status TEXT NOT NULL,
+    resolution TEXT,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS hypothesis_lineage (
     lineage_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

@@ -525,6 +525,117 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def create_critic_objection(
+        self,
+        engagement_id: str,
+        *,
+        critic_review_id: str,
+        finding_id: str,
+        category: str,
+        claim: str,
+        reason: str,
+        evidence_ids: list[str],
+        recommended_resolution: str,
+    ) -> dict[str, Any]:
+        if not claim.strip() or not reason.strip():
+            raise ValueError("Critic objection requires claim and reason")
+        if not evidence_ids:
+            raise ValueError("Critic objection requires Evidence references")
+        objection_id = _id()
+        with self._connect() as connection:
+            for evidence_id in evidence_ids:
+                row = connection.execute(
+                    "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if row is None or row["engagement_id"] != engagement_id:
+                    raise ValueError("Objection Evidence must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO critic_objections
+                    (objection_id, critic_review_id, engagement_id, finding_id,
+                     category, claim, reason, evidence_ids_json,
+                     recommended_resolution, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)
+                """,
+                (
+                    objection_id,
+                    critic_review_id,
+                    engagement_id,
+                    finding_id,
+                    category,
+                    claim,
+                    reason,
+                    _dump(evidence_ids),
+                    recommended_resolution,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM critic_objections WHERE objection_id = ?",
+                (objection_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_critic_objections(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM critic_objections WHERE finding_id = ? "
+                "ORDER BY created_at, objection_id",
+                (finding_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def has_open_critic_objections(self, finding_id: str) -> bool:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM critic_objections WHERE finding_id = ? "
+                "AND status = 'OPEN' LIMIT 1",
+                (finding_id,),
+            ).fetchone()
+        return row is not None
+
+    def resolve_critic_objection(
+        self,
+        objection_id: str,
+        *,
+        resolution: str,
+        resolver: str,
+    ) -> dict[str, Any]:
+        if not resolution.strip() or not resolver.strip():
+            raise ValueError("Resolution and resolver are required")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM critic_objections WHERE objection_id = ?",
+                (objection_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Critic objection does not exist")
+            if row["status"] != "OPEN":
+                raise ValueError("Only an open objection can be resolved")
+            connection.execute(
+                "UPDATE critic_objections SET status = 'RESOLVED', resolution = ?, "
+                "resolved_at = ? WHERE objection_id = ?",
+                (resolution.strip(), _now(), objection_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "CRITIC_OBJECTION_RESOLVED",
+                {
+                    "objection_id": objection_id,
+                    "finding_id": row["finding_id"],
+                    "resolver": resolver.strip(),
+                },
+            )
+        with self._connect() as connection:
+            updated = connection.execute(
+                "SELECT * FROM critic_objections WHERE objection_id = ?",
+                (objection_id,),
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
+
     def add_hypothesis_lineage(
         self,
         engagement_id: str,

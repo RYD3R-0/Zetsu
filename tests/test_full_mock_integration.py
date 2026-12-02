@@ -1907,6 +1907,68 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(item["preconditions"])
             self.assertIn(":", item["dedup_group"])
 
+    def test_structured_critic_objections_block_and_resolve_report(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        verification = self.store.list_verifications(str(finding["finding_id"]))[-1]
+        evidence_ids = json.loads(str(verification["evidence_ids_json"]))
+        challenge = self.system["critic"].challenge(
+            str(finding["finding_id"]),
+            evidence_ids=evidence_ids,
+            objections=[
+                {
+                    "category": "UNSUPPORTED_IMPACT",
+                    "claim": "The impact statement exceeds the captured Evidence.",
+                    "reason": "Only a synthetic record mismatch is shown.",
+                    "recommended_resolution": "Narrow the impact claim or add Evidence.",
+                }
+            ],
+            rationale="Structured adversarial challenge.",
+        )
+        self.assertEqual(len(challenge["objections"]), 1)
+        objection = challenge["objections"][0]
+        self.assertEqual(objection["status"], "OPEN")
+        self.assertTrue(
+            self.store.has_open_critic_objections(str(finding["finding_id"]))
+        )
+        self.assertFalse(
+            self.system["reporting"].readiness(str(finding["finding_id"]))["ready"]
+        )
+        resolved = self.system["critic"].resolve_objection(
+            str(objection["objection_id"]),
+            resolution="Impact wording narrowed to the synthetic Evidence.",
+        )
+        self.assertEqual(resolved["status"], "RESOLVED")
+        self.assertFalse(
+            self.store.has_open_critic_objections(str(finding["finding_id"]))
+        )
+        self.assertFalse(
+            self.system["reporting"].readiness(str(finding["finding_id"]))["ready"]
+        )
+        self.system["critic"].review(
+            str(finding["finding_id"]),
+            evidence_ids=evidence_ids,
+            material_objection=False,
+            objection="Objection resolved; no remaining material objection.",
+        )
+        self.assertTrue(
+            self.system["reporting"].readiness(str(finding["finding_id"]))["ready"]
+        )
+
+        with self.assertRaises(ValueError):
+            self.system["critic"].challenge(
+                str(finding["finding_id"]),
+                evidence_ids=["00000000-0000-0000-0000-000000000000"],
+                objections=[
+                    {
+                        "category": "FOREIGN_EVIDENCE",
+                        "claim": "Foreign Evidence claim.",
+                        "reason": "Should be rejected.",
+                    }
+                ],
+                rationale="Cross-Engagement objection must fail.",
+            )
+
     def test_deep_verification_checks_baseline_and_alternate_evidence(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
         finding = self.store.list_findings(self.engagement.engagement_id)[0]
