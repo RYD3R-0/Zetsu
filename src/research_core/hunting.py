@@ -47,11 +47,20 @@ class HuntingEngine:
         outcome: str,
         rationale: str,
     ) -> dict[str, object]:
-        return self.store.set_feature_review_outcome(
+        updated = self.store.set_feature_review_outcome(
             investigation_id,
             outcome=outcome,
             rationale=rationale,
         )
+        self.store.append_feature_review_record(
+            investigation_id,
+            outcome=outcome,
+            rationale=rationale,
+            checks={},
+            gaps=[],
+            evolution_proposals=[],
+        )
+        return updated
 
     def _require_active(self, engagement_id: str) -> None:
         engagement = self.store.get_engagement(engagement_id)

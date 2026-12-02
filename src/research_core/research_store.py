@@ -211,6 +211,21 @@ class ResearchStoreMixin:
             ).fetchone()
             if evidence is None or evidence["engagement_id"] != engagement_id:
                 raise ValueError("Application Evidence must belong to the Engagement")
+            existing = connection.execute(
+                "SELECT * FROM applications WHERE engagement_id = ? "
+                "AND asset_id = ? AND name = ?",
+                (engagement_id, asset_id, name),
+            ).fetchone()
+            if existing is not None:
+                connection.execute(
+                    "UPDATE applications SET technology = ?, evidence_id = ? "
+                    "WHERE application_id = ?",
+                    (technology, evidence_id, existing["application_id"]),
+                )
+                updated = dict(existing)
+                updated["technology"] = technology
+                updated["evidence_id"] = evidence_id
+                return updated
             connection.execute(
                 """
                 INSERT INTO applications
@@ -281,6 +296,21 @@ class ResearchStoreMixin:
             ).fetchone()
             if evidence is None or evidence["engagement_id"] != engagement_id:
                 raise ValueError("Feature Evidence must belong to the Engagement")
+            existing = connection.execute(
+                "SELECT * FROM features WHERE engagement_id = ? "
+                "AND application_id = ? AND name = ?",
+                (engagement_id, application_id, name),
+            ).fetchone()
+            if existing is not None:
+                connection.execute(
+                    "UPDATE features SET description = ?, evidence_id = ? "
+                    "WHERE feature_id = ?",
+                    (description, evidence_id, existing["feature_id"]),
+                )
+                updated = dict(existing)
+                updated["description"] = description
+                updated["evidence_id"] = evidence_id
+                return updated
             connection.execute(
                 """
                 INSERT INTO features
@@ -816,8 +846,29 @@ class ResearchStoreMixin:
             raise KeyError("Knowledge item does not exist")
         if item["engagement_id"] is not None and item["engagement_id"] != engagement_id:
             raise ValueError("Knowledge feedback must remain Engagement-scoped")
-        feedback_id = _id()
-        with self._connect() as connection:
+        with self._connect(immediate=True) as connection:
+            existing = connection.execute(
+                "SELECT * FROM knowledge_feedback WHERE knowledge_id = ? "
+                "AND engagement_id = ? AND decision = ? AND reason = ? "
+                "AND COALESCE(investigation_id, '') = ? "
+                "AND COALESCE(hypothesis_id, '') = ? "
+                "AND COALESCE(context_query, '') = ? "
+                "ORDER BY created_at, feedback_id LIMIT 1",
+                (
+                    knowledge_id,
+                    engagement_id,
+                    decision,
+                    reason,
+                    investigation_id or "",
+                    hypothesis_id or "",
+                    context_query or "",
+                ),
+            ).fetchone()
+            if existing is not None:
+                duplicate = dict(existing)
+                duplicate["duplicate"] = True
+                return duplicate
+            feedback_id = _id()
             connection.execute(
                 """
                 INSERT INTO knowledge_feedback
@@ -837,7 +888,6 @@ class ResearchStoreMixin:
                     _now(),
                 ),
             )
-        with self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM knowledge_feedback WHERE feedback_id = ?",
                 (feedback_id,),
@@ -1285,6 +1335,10 @@ class ResearchStoreMixin:
                 raise ValueError("Test attempt plan must belong to the Engagement")
             if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
                 raise ValueError("Test attempt hypothesis must belong to the Engagement")
+            if str(plan["hypothesis_id"]) != hypothesis_id:
+                raise ValueError(
+                    "Test attempt hypothesis must match the Test Plan hypothesis"
+                )
             connection.execute(
                 """
                 INSERT INTO test_attempts
@@ -1517,6 +1571,35 @@ class ResearchStoreMixin:
         with self._connect(immediate=True) as connection:
             if self.get_engagement(engagement_id) is None:
                 raise ValueError("Finding Engagement does not exist")
+            if hypothesis_id is not None:
+                hypothesis = connection.execute(
+                    "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                    (hypothesis_id,),
+                ).fetchone()
+                if (
+                    hypothesis is None
+                    or hypothesis["engagement_id"] != engagement_id
+                ):
+                    raise ValueError(
+                        "Finding hypothesis must belong to the Engagement"
+                    )
+            if test_attempt_id is not None:
+                attempt = connection.execute(
+                    "SELECT engagement_id, hypothesis_id FROM test_attempts "
+                    "WHERE test_attempt_id = ?",
+                    (test_attempt_id,),
+                ).fetchone()
+                if attempt is None or attempt["engagement_id"] != engagement_id:
+                    raise ValueError(
+                        "Finding test attempt must belong to the Engagement"
+                    )
+                if (
+                    hypothesis_id is not None
+                    and str(attempt["hypothesis_id"]) != hypothesis_id
+                ):
+                    raise ValueError(
+                        "Finding test attempt must match the finding hypothesis"
+                    )
             connection.execute(
                 """
                 INSERT INTO findings
@@ -1738,6 +1821,20 @@ class ResearchStoreMixin:
                 raise KeyError("Report does not exist")
             if report["lifecycle"] == "SUBMITTED":
                 raise ValueError("A submitted report cannot be revised")
+            latest = connection.execute(
+                "SELECT * FROM report_revisions WHERE report_id = ? "
+                "ORDER BY version DESC LIMIT 1",
+                (report_id,),
+            ).fetchone()
+            if (
+                latest is not None
+                and str(latest["body_markdown"]) == body_markdown
+                and str(latest["reason"]) == reason.strip()
+                and (profile is None or profile == report["profile"])
+            ):
+                duplicate = dict(report)
+                duplicate["duplicate"] = True
+                return duplicate
             row = connection.execute(
                 "SELECT COALESCE(MAX(version), 0) AS version FROM report_revisions "
                 "WHERE report_id = ?",

@@ -160,6 +160,85 @@
   INTERRUPTED.
 - **Regression test:** `test_evidence_gated_hypothesis_revision_split_and_merge`.
 
+## ZETSU-DEF-008 — Recon rerun duplicated Applications and Features
+
+- **Severity:** High
+- **Requirement area:** Research lifecycle integrity, restart/recovery, duplicate
+  mutations (RR/OR, Engagement restart behavior).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** End-to-end restart test that resumed an Engagement and reran the
+  orchestrator.
+- **Reproduction:** Run orchestrator or recon, resume the Engagement, run again.
+  `add_asset` deduplicated by origin, but `add_application` and `add_feature`
+  always inserted new rows, producing duplicate Features and downstream
+  investigations.
+- **Expected:** A repeated recon pass reuses existing Applications/Features and
+  refreshes their provenance rather than creating duplicates.
+- **Actual:** Application and Feature counts grew on every rerun.
+- **Fix:** `add_application` deduplicates by Engagement/asset/name and refreshes
+  technology/Evidence; `add_feature` deduplicates by
+  Engagement/application/name and refreshes description/Evidence.
+- **Regression test:** `test_recon_and_orchestrator_rerun_are_idempotent_after_resume`.
+
+## ZETSU-DEF-009 — Duplicate report revisions and feedback inflated durable state
+
+- **Severity:** Medium
+- **Requirement area:** Reliability, duplicate-submission safety, learning
+  calibration correctness (RR, LS).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Concurrent duplicate-submission tests for report revisions and
+  knowledge feedback.
+- **Reproduction:** Submit the same report revision or feedback more than once,
+  including concurrently. Each submission created a new revision/feedback row;
+  duplicate ACCEPTED feedback could over-boost calibration.
+- **Expected:** Exact duplicate submissions are idempotent and do not create
+  additional durable effects.
+- **Actual:** Duplicate revisions and feedback rows were persisted.
+- **Fix:** Report revision deduplicates identical latest body/reason/profile.
+  Knowledge feedback deduplicates identical
+  decision/reason/context within one serialized transaction.
+- **Regression test:**
+  `test_duplicate_report_revision_and_feedback_submissions_are_idempotent`.
+
+## ZETSU-DEF-010 — Retried finalize failed on an already-awaiting Engagement
+
+- **Severity:** High
+- **Requirement area:** Interruption/restart recovery and idempotent workflow
+  completion (RR/OR).
+- **Affected component:** `src/research_core/store.py`.
+- **Discovery:** Transient verification failure followed by task repair and
+  orchestrator rerun.
+- **Reproduction:** Fail verification transiently, repair the task, rerun the
+  orchestrator. A reused finalize task attempted
+  `AWAITING_RESEARCHER -> AWAITING_RESEARCHER` and failed.
+- **Expected:** Finalize retries are idempotent; a repeated wait-state transition
+  is a no-op.
+- **Actual:** The second finalize task failed and the workflow did not report
+  completion.
+- **Fix:** `await_researcher` returns the existing Engagement when already in
+  `AWAITING_RESEARCHER`.
+- **Regression test:**
+  `test_transient_workflow_failure_retries_without_duplicate_artifacts`.
+
+## ZETSU-DEF-011 — Test attempts and findings accepted inconsistent cross-references
+
+- **Severity:** High
+- **Requirement area:** Lifecycle record integrity, Engagement isolation,
+  Evidence/report ownership (EA/RR).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Adversarial cross-reference validation of the research chain.
+- **Reproduction:** Create a Test Attempt using a Test Plan for a different
+  hypothesis, or create a Finding referencing a foreign-Engagement
+  hypothesis/attempt. The store accepted the inconsistent reference.
+- **Expected:** Test Attempt hypothesis must match its Test Plan; Finding
+  hypothesis/attempt must belong to the same Engagement and match each other.
+- **Actual:** Only Engagement ownership was checked for some references, and
+  plan/hypothesis agreement was not checked.
+- **Fix:** Added plan/hypothesis equality validation and Finding
+  hypothesis/attempt Engagement and consistency validation.
+- **Regression test:**
+  `test_lifecycle_cross_reference_integrity_rejects_foreign_entities`.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

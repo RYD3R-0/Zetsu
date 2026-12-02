@@ -32,13 +32,13 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **187** |
-| Passed | **187** |
+| Total automated tests (after Fix & Harden Iteration 4) | **192** |
+| Passed | **192** |
 | Failed | **0** |
-| New integration/adversarial tests | **76** |
+| New integration/adversarial tests | **81** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **7** |
+| Confirmed defects found | **11** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -118,7 +118,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All seven confirmed defects are recorded in
+All eleven confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -137,6 +137,16 @@ All seven confirmed defects are recorded in
    same offset and process the same events. Fixed with a per-consumer lock.
    Regression test:
    `test_concurrent_event_dispatch_does_not_duplicate_handling`.
+3. **ZETSU-DEF-008–011 — Lifecycle integrity defects (High/Medium).** Recon
+   reruns duplicated Applications/Features; duplicate report revisions and
+   feedback inflated durable state; finalize retries failed on an
+   already-awaiting Engagement; Test Attempts/Findings accepted inconsistent
+   cross-references. Fixed with deduplication, idempotent await transition, and
+   cross-reference validation. Regression tests:
+   `test_recon_and_orchestrator_rerun_are_idempotent_after_resume`,
+   `test_duplicate_report_revision_and_feedback_submissions_are_idempotent`,
+   `test_transient_workflow_failure_retries_without_duplicate_artifacts`, and
+   `test_lifecycle_cross_reference_integrity_rejects_foreign_entities`.
 
 ## 6. Integration and contract findings
 
@@ -215,7 +225,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 187 automated tests pass, including 76 integration/adversarial, multiprocess,
+scenarios. All 192 automated tests pass, including 81 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

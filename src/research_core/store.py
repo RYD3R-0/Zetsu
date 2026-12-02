@@ -443,6 +443,13 @@ class Store(ResearchStoreMixin):
         )
 
     def await_researcher(self, engagement_id: str, *, reason: str) -> Engagement:
+        engagement = self.get_engagement(engagement_id)
+        if engagement is None:
+            raise KeyError("Engagement does not exist")
+        if engagement.state is EngagementState.AWAITING_RESEARCHER:
+            # Finalize work can be retried after an interruption. Re-entering the
+            # same terminal-wait state is a no-op rather than a failed transition.
+            return engagement
         return self._transition_engagement(
             engagement_id,
             EngagementState.AWAITING_RESEARCHER,

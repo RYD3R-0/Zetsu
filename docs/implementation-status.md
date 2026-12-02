@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **187 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **192 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -252,6 +252,11 @@ Test modules:
   non-persisting calibration-impact preview.
 - Report comparison exposes inline word-level changes in addition to diff
   statistics and unified diff.
+- Lifecycle integrity checks cover Store/Dashboard/Browser/CLI consistency and
+  Test Plan/Attempt/Finding cross-references.
+- Recon/orchestrator reruns are deduplicated; duplicate report revisions and
+  feedback are idempotent; finalize/await-researcher retries are idempotent;
+  transient workflow repair avoids duplicate artifacts.
 
 ## Partially implemented
 

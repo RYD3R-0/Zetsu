@@ -520,6 +520,333 @@ class FullMockIntegrationTests(unittest.TestCase):
         operation = self.store.get_execution_operation(failed.operation_id)
         self.assertEqual(operation["execution_status"], "BLOCKED_BY_POLICY")
 
+    def test_lifecycle_cross_reference_integrity_rejects_foreign_entities(self) -> None:
+        other = self.store.create_engagement(
+            "cross-reference-other",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test",
+                    source_reference="cross-reference fixture",
+                )
+            ],
+        )
+        foreign_evidence, _ = self.system["evidence"].save(
+            engagement_id=other.engagement_id,
+            evidence_type="FOREIGN_LIFECYCLE_EVIDENCE",
+            raw_bytes=b'{"fixture":"foreign-lifecycle"}',
+            metadata={"fixture": True},
+        )
+        foreign_asset = self.store.add_asset(
+            other.engagement_id,
+            origin="https://other.example.test",
+            kind="WEB_APPLICATION",
+            scope_status="IN_SCOPE",
+            eligibility="ELIGIBLE",
+            source_reference="fixture",
+        )
+        foreign_application = self.store.add_application(
+            other.engagement_id,
+            asset_id=str(foreign_asset["asset_id"]),
+            name="Foreign app",
+            technology="fixture",
+            evidence_id=foreign_evidence,
+        )
+        foreign_feature = self.store.add_feature(
+            other.engagement_id,
+            application_id=str(foreign_application["application_id"]),
+            name="Foreign feature",
+            description="Foreign feature fixture.",
+            evidence_id=foreign_evidence,
+        )
+        foreign_investigation = self.store.create_feature_investigation(
+            other.engagement_id,
+            feature_id=str(foreign_feature["feature_id"]),
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        first_hypothesis = self.store.create_hypothesis(
+            other.engagement_id,
+            investigation_id=str(foreign_investigation["investigation_id"]),
+            title="Foreign hypothesis one",
+            claim="Foreign claim one.",
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[foreign_evidence],
+            rationale="Foreign fixture.",
+        )
+        second_hypothesis = self.store.create_hypothesis(
+            other.engagement_id,
+            investigation_id=str(foreign_investigation["investigation_id"]),
+            title="Foreign hypothesis two",
+            claim="Foreign claim two.",
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[foreign_evidence],
+            rationale="Foreign fixture.",
+        )
+        foreign_plan = self.system["hypothesis"].create_test_plan(
+            other.engagement_id, str(first_hypothesis["hypothesis_id"])
+        )
+        with self.assertRaisesRegex(ValueError, "Test Plan hypothesis"):
+            self.store.create_test_attempt(
+                other.engagement_id,
+                test_plan_id=str(foreign_plan["test_plan_id"]),
+                hypothesis_id=str(second_hypothesis["hypothesis_id"]),
+                account_context="account-a",
+            )
+        foreign_attempt = self.store.create_test_attempt(
+            other.engagement_id,
+            test_plan_id=str(foreign_plan["test_plan_id"]),
+            hypothesis_id=str(first_hypothesis["hypothesis_id"]),
+            account_context="account-a",
+        )
+        with self.assertRaisesRegex(ValueError, "hypothesis must belong"):
+            self.store.create_finding(
+                self.engagement.engagement_id,
+                hypothesis_id=str(first_hypothesis["hypothesis_id"]),
+                test_attempt_id=None,
+                title="Foreign hypothesis finding",
+                vulnerability_class="IDOR",
+                impact="Foreign fixture.",
+            )
+        with self.assertRaisesRegex(ValueError, "test attempt must belong"):
+            self.store.create_finding(
+                self.engagement.engagement_id,
+                hypothesis_id=None,
+                test_attempt_id=str(foreign_attempt["test_attempt_id"]),
+                title="Foreign attempt finding",
+                vulnerability_class="IDOR",
+                impact="Foreign fixture.",
+            )
+        foreign_finding = self.store.create_finding(
+            other.engagement_id,
+            hypothesis_id=str(first_hypothesis["hypothesis_id"]),
+            test_attempt_id=str(foreign_attempt["test_attempt_id"]),
+            title="Foreign finding",
+            vulnerability_class="IDOR",
+            impact="Foreign fixture.",
+        )
+        with self.assertRaisesRegex(ValueError, "finding must belong"):
+            self.store.create_report(
+                self.engagement.engagement_id,
+                finding_id=str(foreign_finding["finding_id"]),
+                title="Cross-Engagement report",
+                body_markdown="## Summary\n\nForeign.\n",
+            )
+
+    def test_duplicate_report_revision_and_feedback_submissions_are_idempotent(self) -> None:
+        finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="Duplicate submission finding",
+            vulnerability_class="IDOR",
+            impact="Duplicate submission fixture.",
+        )
+        report = self.store.create_report(
+            self.engagement.engagement_id,
+            finding_id=str(finding["finding_id"]),
+            title="Duplicate submission report",
+            body_markdown="## Summary\n\nInitial.\n",
+        )
+        report_id = str(report["report_id"])
+        body = "## Summary\n\nIdempotent revision.\n"
+        first = self.store.revise_report(
+            report_id, body_markdown=body, reason="Idempotent reason."
+        )
+        self.assertNotIn("duplicate", first)
+        second = self.store.revise_report(
+            report_id, body_markdown=body, reason="Idempotent reason."
+        )
+        self.assertTrue(second["duplicate"])
+        self.assertEqual(len(self.store.list_report_revisions(report_id)), 2)
+
+        def revise_concurrently(_):
+            return self.store.revise_report(
+                report_id,
+                body_markdown="## Summary\n\nConcurrent body.\n",
+                reason="Concurrent reason.",
+            )
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results = list(executor.map(revise_concurrently, range(4)))
+        self.assertEqual(sum(1 for item in results if item.get("duplicate")), 3)
+        self.assertEqual(len(self.store.list_report_revisions(report_id)), 3)
+
+        knowledge = self.system["learning"].record(
+            layer="TARGET",
+            title="Duplicate feedback knowledge",
+            body="Tenant authorization observation.",
+            provenance="duplicate-feedback-fixture",
+            applicability="Engagement only.",
+            confidence="MEDIUM",
+            engagement_id=self.engagement.engagement_id,
+        )
+
+        def feedback_concurrently(_):
+            return self.store.record_knowledge_feedback(
+                str(knowledge["knowledge_id"]),
+                engagement_id=self.engagement.engagement_id,
+                decision="ACCEPTED",
+                reason="Same feedback submission.",
+            )
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            feedback_results = list(
+                executor.map(feedback_concurrently, range(4))
+            )
+        self.assertEqual(
+            sum(1 for item in feedback_results if item.get("duplicate")), 3
+        )
+        history = self.store.list_knowledge_feedback(
+            str(knowledge["knowledge_id"])
+        )
+        self.assertEqual(len(history), 1)
+
+    def test_full_lifecycle_store_dashboard_browser_cli_consistency(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+        from research_core.web_ui import WebControlCenter
+
+        summary = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(summary.awaiting_researcher)
+        engagement_id = self.engagement.engagement_id
+        dashboard = self.system["dashboard"].summary(engagement_id)
+        expected_counts = {
+            "assets": len(self.store.list_assets(engagement_id)),
+            "applications": len(self.store.list_applications(engagement_id)),
+            "features": len(self.store.list_features(engagement_id)),
+            "investigations": len(
+                self.store.list_feature_investigations(engagement_id)
+            ),
+            "hypotheses": len(self.store.list_hypotheses(engagement_id)),
+            "test_attempts": len(self.store.list_test_attempts(engagement_id)),
+            "findings": len(self.store.list_findings(engagement_id)),
+            "reports": len(self.store.list_reports(engagement_id)),
+            "evidence": len(self.store.list_evidence(engagement_id)),
+        }
+        for key, value in expected_counts.items():
+            self.assertEqual(dashboard["counts"][key], value)
+
+        evidence_ids = {
+            str(item["evidence_id"])
+            for item in self.store.list_evidence(engagement_id)
+        }
+        for report in self.store.list_reports(engagement_id):
+            finding = self.store.get_finding(str(report["finding_id"]))
+            self.assertIsNotNone(finding)
+            self.assertEqual(finding["engagement_id"], engagement_id)
+            self.assertEqual(finding["qualification"], "REPORTABLE")
+            self.assertEqual(report["lifecycle"], "READY")
+            self.assertTrue(
+                self.system["reporting"].readiness(
+                    str(finding["finding_id"])
+                )["ready"]
+            )
+            self.assertEqual(
+                len(self.store.list_report_revisions(str(report["report_id"]))),
+                1,
+            )
+        for finding in self.store.list_findings(engagement_id):
+            verifications = self.store.list_verifications(
+                str(finding["finding_id"])
+            )
+            self.assertTrue(verifications)
+            self.assertEqual(verifications[-1]["outcome"], "VERIFIED")
+            critic = self.store.list_critic_reviews(str(finding["finding_id"]))
+            self.assertTrue(critic)
+            self.assertEqual(critic[-1]["outcome"], "NO_OBJECTION")
+        hypotheses = self.store.list_hypotheses(engagement_id)
+        quality_ids = {
+            item["hypothesis_id"]
+            for item in self.store.list_hypothesis_quality(engagement_id)
+        }
+        for hypothesis in hypotheses:
+            self.assertEqual(hypothesis["engagement_id"], engagement_id)
+            feature = self.store.get_feature(str(hypothesis["feature_id"]))
+            investigation = self.store.get_feature_investigation(
+                str(hypothesis["investigation_id"])
+            )
+            self.assertIsNotNone(feature)
+            self.assertIsNotNone(investigation)
+            self.assertEqual(feature["engagement_id"], engagement_id)
+            self.assertEqual(investigation["engagement_id"], engagement_id)
+            self.assertIn(hypothesis["hypothesis_id"], quality_ids)
+            for evidence_id in json.loads(str(hypothesis["evidence_ids_json"])):
+                self.assertIn(evidence_id, evidence_ids)
+        for attempt in self.store.list_test_attempts(engagement_id):
+            plan = self.store.get_test_plan(str(attempt["test_plan_id"]))
+            self.assertIsNotNone(plan)
+            self.assertEqual(plan["engagement_id"], engagement_id)
+            self.assertEqual(plan["hypothesis_id"], attempt["hypothesis_id"])
+            self.assertTrue(attempt["result"] in {"SUPPORTED", "NOT_SUPPORTED", "INCONCLUSIVE", "BLOCKED"})
+        for investigation in self.store.list_feature_investigations(engagement_id):
+            if investigation["review_outcome"]:
+                records = self.store.list_feature_review_records(
+                    str(investigation["investigation_id"])
+                )
+                self.assertTrue(records)
+                self.assertEqual(
+                    records[-1]["outcome"], investigation["review_outcome"]
+                )
+                self.assertEqual(
+                    records[-1]["rationale"], investigation["review_rationale"]
+                )
+        for action in self.store.list_adaptive_actions(engagement_id):
+            self.assertEqual(action["engagement_id"], engagement_id)
+            self.assertIn(
+                action["status"],
+                {"PROPOSED", "APPLIED", "REJECTED", "BLOCKED", "EXPIRED"},
+            )
+        for lineage in self.store.list_hypothesis_lineage(engagement_id):
+            self.assertEqual(lineage["engagement_id"], engagement_id)
+            self.assertIsNotNone(
+                self.store.get_hypothesis(str(lineage["source_hypothesis_id"]))
+            )
+            self.assertIsNotNone(
+                self.store.get_hypothesis(str(lineage["target_hypothesis_id"]))
+            )
+
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "dashboard",
+                    "summary",
+                    engagement_id,
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        cli_summary = json.loads(stream.getvalue())
+        self.assertEqual(cli_summary["counts"], dashboard["counts"])
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                ["reports", "list", engagement_id, "--data-dir", str(self.root)]
+            )
+        self.assertEqual(code, 0)
+        cli_reports = json.loads(stream.getvalue())
+        self.assertEqual(
+            {item["report_id"] for item in cli_reports},
+            {
+                item["report_id"]
+                for item in self.store.list_reports(engagement_id)
+            },
+        )
+        center = WebControlCenter(self.system, self.store)
+        rendered = center._render(dashboard, "integrity-session", "csrf-token")
+        self.assertIn("Investigation tree", rendered)
+        self.assertIn("Finding report readiness", rendered)
+        self.assertIn("Reports", rendered)
+        for report in self.store.list_reports(engagement_id):
+            self.assertIn(str(report["title"]), rendered)
+        self.assertNotIn("ZETSENC", rendered)
+
     def test_full_demo_is_driven_by_tasks_dependencies_and_events(self) -> None:
         summary = self.system["orchestrator"].run_mock_engagement(
             self.engagement.engagement_id
@@ -604,6 +931,172 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("RECON_COMPLETED", event_types)
         self.assertIn("CONTROL_PLANE_COMPLETED", event_types)
         self.assertIn("ENGAGEMENT_AWAITING_RESEARCHER", event_types)
+
+    def test_recon_and_orchestrator_rerun_are_idempotent_after_resume(self) -> None:
+        first = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(first.awaiting_researcher)
+        counts = {
+            "assets": len(self.store.list_assets(self.engagement.engagement_id)),
+            "applications": len(
+                self.store.list_applications(self.engagement.engagement_id)
+            ),
+            "features": len(self.store.list_features(self.engagement.engagement_id)),
+            "investigations": len(
+                self.store.list_feature_investigations(self.engagement.engagement_id)
+            ),
+            "hypotheses": len(
+                self.store.list_hypotheses(self.engagement.engagement_id)
+            ),
+            "attempts": len(
+                self.store.list_test_attempts(self.engagement.engagement_id)
+            ),
+            "findings": len(
+                self.store.list_findings(self.engagement.engagement_id)
+            ),
+            "reports": len(self.store.list_reports(self.engagement.engagement_id)),
+            "tasks": len(self.store.list_agent_tasks(self.engagement.engagement_id)),
+        }
+        self.store.resume_engagement(
+            self.engagement.engagement_id, reason="idempotent rerun fixture"
+        )
+        second = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(second.awaiting_researcher)
+        self.assertEqual(
+            counts["assets"],
+            len(self.store.list_assets(self.engagement.engagement_id)),
+        )
+        self.assertEqual(
+            counts["applications"],
+            len(self.store.list_applications(self.engagement.engagement_id)),
+        )
+        self.assertEqual(
+            counts["features"],
+            len(self.store.list_features(self.engagement.engagement_id)),
+        )
+        self.assertEqual(
+            counts["investigations"],
+            len(self.store.list_feature_investigations(self.engagement.engagement_id)),
+        )
+        self.assertEqual(
+            counts["attempts"],
+            len(self.store.list_test_attempts(self.engagement.engagement_id)),
+        )
+        self.assertEqual(
+            counts["findings"],
+            len(self.store.list_findings(self.engagement.engagement_id)),
+        )
+        self.assertEqual(
+            counts["reports"],
+            len(self.store.list_reports(self.engagement.engagement_id)),
+        )
+        tasks = self.store.list_agent_tasks(self.engagement.engagement_id)
+        self.assertGreaterEqual(len(tasks), counts["tasks"])
+        self.assertTrue(all(task["state"] == "COMPLETED" for task in tasks))
+        feature_stage_tasks = [
+            task
+            for task in tasks
+            if task["task_type"]
+            in {
+                "control_investigate",
+                "control_hypothesize",
+                "control_plan",
+                "control_attempt",
+                "control_execute",
+                "control_verify",
+                "control_critic",
+                "control_qualify",
+                "control_report",
+                "control_learn",
+                "control_review",
+            }
+        ]
+        stage_keys = [
+            (
+                task["task_type"],
+                json.loads(str(task["input_json"])).get("feature_id"),
+            )
+            for task in feature_stage_tasks
+        ]
+        self.assertEqual(len(stage_keys), len(set(stage_keys)))
+        self.assertGreaterEqual(
+            len(self.store.list_hypotheses(self.engagement.engagement_id)),
+            counts["hypotheses"],
+        )
+
+    def test_transient_workflow_failure_retries_without_duplicate_artifacts(self) -> None:
+        from unittest.mock import patch
+
+        from research_core.agent_runtime import TaskRepairService
+
+        original_verify = self.system["verification"].verify
+        calls = {"count": 0}
+
+        def flaky_verify(*args, **kwargs):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise OSError("synthetic transient verification outage")
+            return original_verify(*args, **kwargs)
+
+        with patch.object(
+            self.system["verification"], "verify", side_effect=flaky_verify
+        ):
+            first = self.system["orchestrator"].run_mock_engagement(
+                self.engagement.engagement_id
+            )
+        self.assertFalse(first.awaiting_researcher)
+        tasks = self.store.list_agent_tasks(self.engagement.engagement_id)
+        verify_tasks = [
+            item for item in tasks if item["task_type"] == "control_verify"
+        ]
+        failed_verify = [
+            item for item in verify_tasks if item["state"] == "FAILED"
+        ]
+        self.assertTrue(failed_verify)
+        repair = TaskRepairService(self.store)
+        verify_id = str(failed_verify[0]["task_id"])
+        self.assertEqual(repair.classify(verify_id), "TRANSIENT_FAILURE")
+        retried = repair.retry(verify_id, max_attempts=3)
+        self.assertEqual(retried["state"], "READY")
+        findings_before = len(
+            self.store.list_findings(self.engagement.engagement_id)
+        )
+        second = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(second.awaiting_researcher)
+        tasks = self.store.list_agent_tasks(self.engagement.engagement_id)
+        self.assertTrue(
+            all(item["state"] == "COMPLETED" for item in tasks)
+        )
+        verify_task = next(
+            item for item in tasks if item["task_id"] == verify_id
+        )
+        self.assertEqual(verify_task["state"], "COMPLETED")
+        self.assertGreaterEqual(
+            len(self.store.list_task_attempts(verify_id)), 2
+        )
+        findings = self.store.list_findings(self.engagement.engagement_id)
+        self.assertEqual(len(findings), findings_before)
+        reports = self.store.list_reports(self.engagement.engagement_id)
+        per_finding = {}
+        for report in reports:
+            key = str(report["finding_id"])
+            per_finding[key] = per_finding.get(key, 0) + 1
+        self.assertEqual(set(per_finding), {str(item["finding_id"]) for item in findings})
+        self.assertTrue(all(value == 1 for value in per_finding.values()))
+        for finding in findings:
+            self.assertEqual(
+                finding["qualification"],
+                "REPORTABLE",
+            )
+            verifications = self.store.list_verifications(
+                str(finding["finding_id"])
+            )
+            self.assertEqual(verifications[-1]["outcome"], "VERIFIED")
 
     def test_feature_stage_failure_blocks_downstream_tasks(self) -> None:
         from unittest.mock import patch

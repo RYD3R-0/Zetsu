@@ -339,6 +339,13 @@ A researcher can:
 - Report comparison includes inline word-level insert/delete highlighting in
   addition to line statistics and unified diff, and preflight comparisons use
   the same inline diff.
+- Research lifecycle integrity validation covers Store/Dashboard/Browser/CLI
+  counts, report/finding/verification/Critic consistency, Test Plan/Attempt and
+  Finding cross-reference integrity, and Feature Review record consistency.
+- Recon/orchestrator reruns reuse Applications/Features; duplicate report
+  revisions and learning feedback are idempotent; finalize retries are
+  idempotent; transient workflow failures can be repaired without duplicate
+  findings or reports.
 - Structured hypothesis-evolution advisor generates split child suggestions and
   merge recommendations with claim scope, preconditions, security assumptions,
   function-class/endpoint basis, claim/Evidence mapping, contradictions,
