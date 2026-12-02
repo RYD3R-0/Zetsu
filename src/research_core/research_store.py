@@ -1444,6 +1444,7 @@ class ResearchStoreMixin:
         success_criteria: str,
         failure_criteria: str,
         evidence_requirements: str,
+        coverage: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         test_plan_id = _id()
         with self._connect(immediate=True) as connection:
@@ -1460,8 +1461,8 @@ class ResearchStoreMixin:
                 INSERT INTO test_plans
                     (test_plan_id, engagement_id, hypothesis_id, objective,
                      baseline, variations_json, success_criteria, failure_criteria,
-                     evidence_requirements, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     evidence_requirements, coverage_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     test_plan_id,
@@ -1473,6 +1474,7 @@ class ResearchStoreMixin:
                     success_criteria,
                     failure_criteria,
                     evidence_requirements,
+                    _dump(coverage or {}),
                     _now(),
                 ),
             )

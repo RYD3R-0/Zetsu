@@ -11,6 +11,9 @@ from typing import Protocol
 
 from research_core.claim_integrity import (
     access_control_claim_scope,
+    build_claim_scope,
+    business_logic_claim_scope,
+    file_handling_claim_scope,
     validate_claim_scope,
 )
 from research_core.entities import HypothesisGenerationMode
@@ -134,6 +137,7 @@ class MethodologyResearchService:
         investigation_id: str | None,
         hypothesis_id: str | None,
         vulnerability_class: str | None,
+        research_question: str | None = None,
     ) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
         if engagement is None:
@@ -204,6 +208,8 @@ class MethodologyResearchService:
         ]
         safe_context = {
             "engagement_id": engagement_id,
+            "research_question": research_question
+            or "Identify contextual methodology gaps for this investigation",
             "investigation_id": (
                 str(investigation["investigation_id"])
                 if investigation is not None
@@ -250,12 +256,14 @@ class MethodologyResearchService:
         investigation_id: str | None = None,
         hypothesis_id: str | None = None,
         vulnerability_class: str | None = None,
+        research_question: str | None = None,
     ) -> dict[str, object]:
         context = self._context(
             engagement_id,
             investigation_id=investigation_id,
             hypothesis_id=hypothesis_id,
             vulnerability_class=vulnerability_class,
+            research_question=research_question,
         )
         findings = self.provider.research(context)
         records = []
@@ -362,13 +370,30 @@ class MethodologyResearchService:
                 ]
                 if endpoints:
                     endpoint = endpoints[0]
-                    scope = access_control_claim_scope(
-                        feature_name=str(feature["name"]),
-                        path_template=str(endpoint["path_template"]),
-                        method=str(endpoint["methods"][0]),
-                        vulnerability_class=str(finding["vulnerability_class"]),
-                        source="methodology-research",
-                    )
+                    vulnerability_class = str(finding["vulnerability_class"])
+                    common = {
+                        "feature_name": str(feature["name"]),
+                        "path_template": str(endpoint["path_template"]),
+                        "method": str(endpoint["methods"][0]),
+                        "source": "methodology-research",
+                    }
+                    if vulnerability_class == "BUSINESS_LOGIC":
+                        scope = business_logic_claim_scope(
+                            **common,
+                            workflow_name=str(feature["name"]),
+                            transition_name=str(finding["potential_test_path"])[:120],
+                        )
+                    elif vulnerability_class == "FILE_HANDLING":
+                        scope = file_handling_claim_scope(
+                            **common,
+                            file_resource=str(endpoint["path_template"]),
+                            processing_stage="retrieval",
+                        )
+                    else:
+                        scope = access_control_claim_scope(
+                            **common,
+                            vulnerability_class=vulnerability_class,
+                        )
                     scope["coverage"]["endpoints"] = [
                         {
                             "path_template": str(item["path_template"]),

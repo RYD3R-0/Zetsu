@@ -281,6 +281,7 @@ CREATE TABLE IF NOT EXISTS test_plans (
     success_criteria TEXT NOT NULL,
     failure_criteria TEXT NOT NULL,
     evidence_requirements TEXT NOT NULL,
+    coverage_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );
 

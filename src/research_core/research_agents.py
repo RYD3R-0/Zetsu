@@ -38,12 +38,14 @@ class MethodologyResearchAgent:
         vulnerability_class: str | None = None,
         investigation_id: str | None = None,
         hypothesis_id: str | None = None,
+        research_question: str | None = None,
     ) -> dict[str, object]:
         return self.service.research(
             engagement_id,
             investigation_id=investigation_id,
             hypothesis_id=hypothesis_id,
             vulnerability_class=vulnerability_class,
+            research_question=research_question,
         )
 
     def propose(
@@ -53,12 +55,14 @@ class MethodologyResearchAgent:
         vulnerability_class: str,
         investigation_id: str | None = None,
         hypothesis_id: str | None = None,
+        research_question: str | None = None,
     ) -> dict[str, object]:
         research = self.service.research(
             engagement_id,
             investigation_id=investigation_id,
             hypothesis_id=hypothesis_id,
             vulnerability_class=vulnerability_class,
+            research_question=research_question,
         )
         synthesis = " ".join(
             str(item["methodology"]) for item in research["findings"]

@@ -26,6 +26,8 @@ from research_core.domain import (
     OperationIntent,
     PolicyDecision,
     PolicyOutcome,
+    ScopeStatus,
+    TestingEligibility,
 )
 from research_core.policy import RequestPolicyGateway
 from research_core.store import EvidenceStore, Store
@@ -101,6 +103,98 @@ class MockAccessControlRuntime(MockRuntime):
         )
 
 
+class MockBusinessLogicRuntime(MockRuntime):
+    """Deterministic workflow transition fixture; no live state changes."""
+
+    def __init__(self, *, secure: bool = False):
+        super().__init__()
+        self.secure = secure
+        self.calls = 0
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
+        self.calls += 1
+        alternate = intent.variation == "alternate-account"
+        if alternate:
+            applied = not self.secure
+            state_owner = "account-a" if self.secure else intent.account_context
+        else:
+            applied = True
+            state_owner = intent.account_context
+        body = {
+            "fixture": "mock-business-logic",
+            "workflow": "checkout",
+            "transition_name": "place-order",
+            "state_before": "cart",
+            "state_after": "ordered" if applied else "cart",
+            "transition_applied": applied,
+            "state_owner": state_owner,
+            "simulated_state_change": True,
+        }
+        return RuntimeExchange(
+            request={
+                "method": intent.method.upper(),
+                "url": intent.url,
+                "account_context": intent.account_context,
+                "variation": intent.variation,
+            },
+            response={
+                "status": 200,
+                "headers": {"content-type": "application/json"},
+                "body": json.dumps(body, sort_keys=True),
+            },
+        )
+
+
+class MockFileHandlingRuntime(MockRuntime):
+    """Deterministic upload/retrieval fixture; no filesystem processing."""
+
+    def __init__(self, *, secure: bool = False):
+        super().__init__()
+        self.secure = secure
+        self.calls = 0
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
+        self.calls += 1
+        alternate = intent.variation == "alternate-account"
+        owner = "account-a"
+        if intent.method.upper() == "POST":
+            body = {
+                "fixture": "mock-file-handling",
+                "processing_stage": "upload",
+                "upload_authorized": not (alternate and self.secure),
+                "file_owner": owner,
+                "file_id": "file-1",
+                "cross_user_access": False,
+            }
+            status = 403 if alternate and self.secure else 200
+        else:
+            cross_user = alternate and not self.secure
+            body = {
+                "fixture": "mock-file-handling",
+                "processing_stage": "retrieval",
+                "file_owner": owner,
+                "file_id": "file-1",
+                "cross_user_access": cross_user,
+                "content_type": "application/octet-stream",
+            }
+            status = 403 if alternate and self.secure else 200
+        return RuntimeExchange(
+            request={
+                "method": intent.method.upper(),
+                "url": intent.url,
+                "account_context": intent.account_context,
+                "variation": intent.variation,
+            },
+            response={
+                "status": status,
+                "headers": {"content-type": "application/json"},
+                "body": json.dumps(body, sort_keys=True),
+            },
+        )
+
+
 class MockBrowserRuntime:
     """Deterministic simulated navigation; never launches a browser."""
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
@@ -156,11 +250,13 @@ class ExecutionEngine:
         authority: ExecutionAuthority | None = None,
         egress_broker: LocalEgressBroker | None = None,
         broker_required: bool = True,
+        runtimes: dict[str, ExecutionRuntime] | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
         self.gateway = gateway
         self.runtime = runtime
+        self.runtimes = dict(runtimes or {})
         self.authority = authority or ExecutionAuthority(store)
         self.egress_broker = egress_broker or LocalEgressBroker(store)
         self.broker_required = broker_required
@@ -170,8 +266,27 @@ class ExecutionEngine:
         intent: OperationIntent,
         *,
         approval_id: str | None = None,
+        runtime_key: str | None = None,
     ) -> ExecutionResult:
         operation_id = str(uuid.uuid4())
+        if runtime_key is not None and not self.runtimes:
+            runtime_key = None
+        if runtime_key is not None and runtime_key not in self.runtimes:
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.BLOCKED_BY_POLICY,
+                policy_decision=PolicyDecision(
+                    outcome=PolicyOutcome.DENY,
+                    reason="Requested class runtime is not registered",
+                    scope_status=ScopeStatus.OUT_OF_SCOPE,
+                    testing_eligibility=TestingEligibility.NOT_ELIGIBLE_FOR_ACTIVE_TESTING,
+                    policy_version=0,
+                    policy_snapshot_id=None,
+                ),
+                evidence_id=None,
+                evidence_sha256=None,
+                message="Requested class runtime is not registered",
+            )
         decision = self.gateway.authorize(intent, operation_id=operation_id)
         fingerprint = operation_fingerprint(intent)
 
@@ -238,7 +353,11 @@ class ExecutionEngine:
                 )
 
         return self._execute_allowed(
-            operation_id, intent, decision, approval_id=approval_id
+            operation_id,
+            intent,
+            decision,
+            approval_id=approval_id,
+            runtime_key=runtime_key,
         )
 
     def _execute_allowed(
@@ -248,6 +367,7 @@ class ExecutionEngine:
         decision,
         *,
         approval_id: str | None = None,
+        runtime_key: str | None = None,
     ) -> ExecutionResult:
         # Intent is durable before a runtime capability is requested.
         self.store.record_execution(
@@ -373,12 +493,14 @@ class ExecutionEngine:
                 message=str(exc),
             )
 
+        runtime = self.runtimes.get(runtime_key, self.runtime)
         self.store.transition_execution(
             operation_id,
             expected_status=ExecutionStatus.PREPARED,
             new_status=ExecutionStatus.STARTED,
             details={
-                "runtime": type(self.runtime).__name__,
+                "runtime": type(runtime).__name__,
+                "runtime_key": runtime_key or "default",
                 "capability_id": capability.capability_id,
                 "egress_permit_id": egress_permit.permit_id,
                 "broker_permit_id": broker_permit_id,
@@ -388,7 +510,7 @@ class ExecutionEngine:
         runtime_status = ExecutionStatus.COMPLETED
         try:
             with dispatch_grant(capability.capability_id):
-                exchange = self.runtime.execute(intent)
+                exchange = runtime.execute(intent)
             raw = json.dumps(
                 {
                     "operation_id": operation_id,
@@ -400,7 +522,14 @@ class ExecutionEngine:
             ).encode("utf-8")
             is_mock_runtime = isinstance(
                 self.runtime,
-                (MockRuntime, MockBrowserRuntime, MockToolRuntime, MockScriptRuntime),
+                (
+                    MockRuntime,
+                    MockBusinessLogicRuntime,
+                    MockFileHandlingRuntime,
+                    MockBrowserRuntime,
+                    MockToolRuntime,
+                    MockScriptRuntime,
+                ),
             )
             evidence_type = "MOCK_HTTP_EXCHANGE" if is_mock_runtime else "RUNTIME_EXCHANGE"
             message = (
@@ -435,7 +564,8 @@ class ExecutionEngine:
                     "operation_id": operation_id,
                     "policy_version": decision.policy_version,
                     "policy_outcome": decision.outcome.value,
-                    "runtime": type(self.runtime).__name__,
+                    "runtime": type(runtime).__name__,
+                    "runtime_key": runtime_key or "default",
                     "capability_id": capability.capability_id,
                 },
             )

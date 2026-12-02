@@ -32,13 +32,13 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **202** |
-| Passed | **202** |
+| Total automated tests (after Fix & Harden Iteration 4) | **205** |
+| Passed | **205** |
 | Failed | **0** |
-| New integration/adversarial tests | **91** |
+| New integration/adversarial tests | **94** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **16** |
+| Confirmed defects found | **18** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -118,7 +118,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All sixteen confirmed defects are recorded in
+All eighteen confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -169,6 +169,10 @@ All sixteen confirmed defects are recorded in
    and File Handling claim builders; endpoint-specific hypotheses; explicit
    verification guarantees/hypothesis versions; per-Engagement Evidence
    freshness; RA19 blind-spot findings; and RA20 advisory synthesis were added.
+8. **Class-executable hunting:** Business/File mock runtimes, validated runtime
+   selection, class-specific Test Plans, adaptive plan selection, compound
+   decomposition, and trigger/budget-gated RA18 research were added. DEF-017 and
+   DEF-018 were fixed with regressions.
 
 ## 6. Integration and contract findings
 
@@ -247,7 +251,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 202 automated tests pass, including 91 integration/adversarial, multiprocess,
+scenarios. All 205 automated tests pass, including 94 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

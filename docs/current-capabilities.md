@@ -371,6 +371,18 @@ A researcher can:
   observations, unresolved cases, and deterministic limitations. Endpoint-specific
   hypothesis generation derives precise claims from observed Feature Model
   endpoints and keeps missing-context claims incomplete.
+- Dedicated mock Business Logic and File Handling runtimes produce class-specific
+  Evidence through the Execution Engine. The Orchestrator selects the runtime
+  from the validated claim scope, rejects unknown runtime keys, and derives
+  class findings and verification conditions from the actual Evidence.
+- Class-specific Test Plan templates bind class, claim dimensions, endpoints,
+  resources, baseline/alternate operations, success/failure criteria, and
+  Evidence requirements. Adaptive plan selection prioritizes precise,
+  executable, unattempted claims.
+- Compound hypotheses can be decomposed into independently scoped children with
+  lineage; child conclusions do not automatically conclude the parent.
+- RA18 methodology research is trigger- and budget-gated rather than invoked for
+  every investigation. RA19 blind-spot and RA20 synthesis remain advisory.
 - RA19 blind-spot research records contextual, synthetic-fixture-attributed
   opportunities. RA20 cross-agent synthesis correlates contradictions,
   duplicates, related leads, cross-feature relationships, chains, missing tests,

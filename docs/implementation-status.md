@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **202 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **205 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -275,8 +275,15 @@ Test modules:
 - Class-specific claim builders cover Broken Access Control, Business Logic, and
   File Handling. Endpoint-specific hypotheses bind observed endpoints, methods,
   identities, resources, and preconditions; missing context remains incomplete.
-- RA19 blind-spot research and RA20 synthesis are contextual, advisory,
-  provenance-preserving, and non-mutating.
+- Business Logic and File Handling have dedicated mock runtimes and class-specific
+  Evidence producers. The Orchestrator selects runtimes from validated scope and
+  fails closed on unknown runtime keys.
+- Class-specific Test Plan templates persist claim coverage and drive adaptive
+  plan selection.
+- Compound hypotheses decompose into independently scoped children with lineage;
+  child conclusions do not imply parent conclusions.
+- RA18 is trigger/budget-gated. RA19 blind-spot research and RA20 synthesis are
+  contextual, advisory, provenance-preserving, and non-mutating.
 - Verification guarantees/provenance and hypothesis versions are persisted;
   stale/forged verification cannot gate a conclusion.
 - Engagement-level Evidence freshness policy is persisted and audited.

@@ -108,3 +108,13 @@ controls are not an OS boundary.
 | SHE05–SHE07 | Lifecycle/conclusion separation, baseline-first strategy, evidence-based evolution | v0.7 §35.7–35.9 | `claim_integrity.py`, `hunting.py` | PARTIALLY_IMPLEMENTED | `test_hypothesis_conclusion_integrity_scenarios`, `test_class_specific_claim_builders_and_evidence_conditions`; deterministic class-specific conditions only |
 | VE01/VE06 | Independent verification and outcome classification | v0.8 §38 | `verification.py`, `claim_integrity.py` | PARTIALLY_IMPLEMENTED | `test_hypothesis_conclusion_integrity_scenarios`; deterministic local guarantee, no genuine independent reasoning |
 | RR/Research freshness | Stale Evidence handling | v0.8 §44 and SHE06 | `store.py`, `claim_integrity.py` | PARTIALLY_IMPLEMENTED | `test_engagement_evidence_freshness_policy_controls_conclusion`; per-Engagement days and audit event, no retention automation |
+
+## Class-executable hunting traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| EE02/EE04/EE06/EE13 | Specialized runtimes, plan/attempt/operation separation, baseline-first, Evidence capture | v0.8 §37 | `execution.py` class runtimes; `orchestrator.py` claim probe | PARTIALLY_IMPLEMENTED | `test_orchestrator_uses_class_specific_runtimes_end_to_end`; GET/read-only mock simulations, no live state changes |
+| SHE06 | Class-specific Test Strategy Planning | v0.7 §35.8 | `hunting.py` plan templates, `test_plans.coverage_json` | PARTIALLY_IMPLEMENTED | `test_class_specific_test_plans_bind_claim_dimensions`; deterministic mock plans only |
+| SHE07 | Evidence-based decomposition/lineage | v0.7 §35.9 | `HypothesisEngine.decompose_compound_hypothesis` | PARTIALLY_IMPLEMENTED | `test_compound_hypothesis_decomposition_preserves_parent_and_child_scope`; aggregate parent conclusion policy remains open |
+| RA18 | Contextual methodology research | v0.7 RA18 | `methodology_research.py`, Orchestrator triggers | PARTIALLY_IMPLEMENTED | `test_orchestrator_uses_class_specific_runtimes_end_to_end`; local synthetic provider, external research disabled |
+| RA19/RA20 | Blind-spot and cross-agent synthesis | v0.7 RA19–RA20 | `research_synthesis.py` | PARTIALLY_IMPLEMENTED | `test_blind_spot_and_cross_agent_synthesis_are_advisory`; contextual local fixtures, advisory only |

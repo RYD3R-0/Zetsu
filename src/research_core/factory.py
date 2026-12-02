@@ -20,7 +20,12 @@ from research_core.evidence_lifecycle import EvidenceLifecycle
 from research_core.evidence_manifest import EvidenceManifest
 from research_core.evidence_viewer import EvidenceViewer
 from research_core.events import EventDispatcher
-from research_core.execution import ExecutionEngine, MockAccessControlRuntime
+from research_core.execution import (
+    ExecutionEngine,
+    MockAccessControlRuntime,
+    MockBusinessLogicRuntime,
+    MockFileHandlingRuntime,
+)
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.hypothesis_evolution import HypothesisEvolutionAdvisor
@@ -78,6 +83,11 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         evidence_store,
         gateway,
         MockAccessControlRuntime(),
+        runtimes={
+            "access_control": MockAccessControlRuntime(),
+            "business_logic": MockBusinessLogicRuntime(),
+            "file_handling": MockFileHandlingRuntime(),
+        },
     )
     hunting = HuntingEngine(store, evidence_store)
     hypothesis = HypothesisEngine(store, evidence_store)

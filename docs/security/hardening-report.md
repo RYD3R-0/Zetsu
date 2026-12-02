@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 202 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 205 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -442,9 +442,29 @@ stage; this is the remaining control-plane granularity limitation.
 - External research remains disabled; external methodology providers are
   rejected.
 
+## WP-11 — Class-executable hunting and adaptive research orchestration
+
+- Added `MockBusinessLogicRuntime` and `MockFileHandlingRuntime`; the Execution
+  Engine selects registered class runtimes and rejects unknown runtime keys.
+- Orchestrator class probes derive runtime and endpoint from the validated
+  claim scope, not an agent-supplied label.
+- Class-specific Evidence conditions are evaluated before completing attempts;
+  positive Evidence creates class-specific findings through the normal Evidence
+  and verification path.
+- Added class-specific Test Plan templates and persisted plan coverage.
+- Added compound hypothesis decomposition with parent/child scopes and lineage;
+  child conclusions do not conclude the parent.
+- RA18 is now trigger/budgeted rather than invoked for every investigation:
+  business/file or high-endpoint-complexity features, no existing research,
+  and an Engagement research budget.
+- RA19 and RA20 remain contextual, advisory, synthetic-source-attributed, and
+  non-mutating; synthesis cannot resolve contradictions.
+- DEF-017 (endpoint placeholder substitution) and DEF-018 (class-runtime
+  fallback/eligibility) were fixed with regressions.
+
 ## Test evidence
 
-- Full suite: **202 tests, all passing** (91 integration/adversarial/hardening
+- Full suite: **205 tests, all passing** (94 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
@@ -478,6 +498,11 @@ stage; this is the remaining control-plane granularity limitation.
   - `test_class_specific_claim_builders_and_evidence_conditions`
   - `test_blind_spot_and_cross_agent_synthesis_are_advisory`
   - `test_engagement_evidence_freshness_policy_controls_conclusion`
+  - `test_orchestrator_uses_class_specific_runtimes_end_to_end`
+  - `test_class_specific_test_plans_bind_claim_dimensions`
+  - `test_compound_hypothesis_decomposition_preserves_parent_and_child_scope`
+  - `test_orchestrator_uses_class_specific_runtimes_end_to_end`
+  - `test_class_specific_test_plans_bind_claim_dimensions`
 - Static Mock-Only check: no external HTTP/DNS/aiohttp clients. The only
   non-loopback network primitive is the local `AF_UNIX` broker IPC in
   `broker_process.py`; the browser control center binds only to loopback and

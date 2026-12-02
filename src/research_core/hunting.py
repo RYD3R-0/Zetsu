@@ -159,6 +159,9 @@ class HypothesisEngine:
                 for method in endpoint.get("methods", [])
                 if str(method).strip()
             ]
+            methods = [
+                method for method in methods if method in {"GET", "HEAD"}
+            ]
             if not path or not methods:
                 continue
             function_class = str(endpoint.get("function_class") or "").upper()
@@ -518,16 +521,86 @@ class HypothesisEngine:
                 path = str(endpoint.get("path_template", ""))
                 if path and path not in endpoint_paths:
                     endpoint_paths.append(path)
+        scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        scope_endpoints = [
+            item
+            for item in scope.get("coverage", {}).get("endpoints", [])
+            if isinstance(item, dict) and item.get("path_template")
+        ]
+        if scope_endpoints:
+            endpoint_paths = [
+                str(item["path_template"]) for item in scope_endpoints
+            ]
         if not endpoint_paths:
             endpoint_paths = ["/"]
-        baseline = (
-            "Exercise the fixture as the owning authorized mock account and record "
-            "the response for comparison."
-        )
-        variations = [
-            f"Baseline ownership request for {path}" for path in endpoint_paths[:3]
-        ] or ["Baseline authorized feature request"]
-        variations.append("Repeat with a controlled alternate mock account/role context.")
+        vulnerability_class = str(scope.get("vulnerability_class", "BROKEN_ACCESS_CONTROL"))
+        if vulnerability_class == "BUSINESS_LOGIC":
+            baseline = (
+                "Exercise a valid baseline workflow transition as the owning "
+                "mock account and record state before and after the transition."
+            )
+            variations = [
+                f"Valid baseline transition for {path}" for path in endpoint_paths[:2]
+            ] + [
+                "Repeat the transition with an alternate account/context.",
+                "Attempt an invalid ordering or replay of the same transition.",
+            ]
+            success_criteria = (
+                "An invalid or cross-context workflow transition is accepted with "
+                "claim-relevant state observations and baseline/alternate Evidence."
+            )
+            failure_criteria = (
+                "The invalid transition is rejected, state is unchanged, or baseline "
+                "and alternate Evidence do not cover the same workflow state."
+            )
+            evidence_requirements = (
+                "Baseline and alternate workflow requests, state before/after, "
+                "transition identity, owner context, and independent verification."
+            )
+        elif vulnerability_class == "FILE_HANDLING":
+            baseline = (
+                "Upload or retrieve the stored-file fixture as the owning mock "
+                "account and record file identity and ownership."
+            )
+            variations = [
+                f"Baseline file operation for {path}" for path in endpoint_paths[:2]
+            ] + [
+                "Retrieve the same stored-file identity as an alternate account.",
+                "Exercise the relevant processing/validation stage.",
+            ]
+            success_criteria = (
+                "A cross-user file access or ownership mismatch is observed with "
+                "claim-relevant file identity and processing observations."
+            )
+            failure_criteria = (
+                "The alternate context is denied, file identity is inconsistent, or "
+                "required upload/processing Evidence is missing."
+            )
+            evidence_requirements = (
+                "Baseline/alternate file operations, file owner, file identity, "
+                "processing stage, access result, and independent verification."
+            )
+        else:
+            baseline = (
+                "Exercise the fixture as the owning authorized mock account and record "
+                "the response for comparison."
+            )
+            variations = [
+                f"Baseline ownership request for {path}" for path in endpoint_paths[:3]
+            ] or ["Baseline authorized feature request"]
+            variations.append("Repeat with a controlled alternate mock account/role context.")
+            success_criteria = (
+                "A reproducible, Evidence-backed authorization difference is observed, "
+                "with baseline and variation responses available for independent verification."
+            )
+            failure_criteria = (
+                "Equivalent authorized behavior, a non-security explanation, or missing "
+                "baseline/Evidence makes the hypothesis unsupported."
+            )
+            evidence_requirements = (
+                "Baseline and variation mock exchanges, account/role/tenant contexts, "
+                "response digests, and Verification/Critic review."
+            )
         quality = next(
             (
                 item
@@ -558,19 +631,15 @@ class HypothesisEngine:
                 "before any variation is executed."
             ),
             variations=variations,
-            success_criteria=(
-                "A reproducible, Evidence-backed authorization difference is observed, "
-                "with baseline and variation responses available for independent verification."
-            ),
-            failure_criteria=(
-                "Equivalent authorized behavior, a non-security explanation, or missing "
-                "baseline/Evidence makes the hypothesis unsupported."
-            ),
-            evidence_requirements=(
-                "Baseline and variation mock exchanges, account/role/tenant contexts, "
-                "response digests, and Verification/Critic review. Preconditions: "
-                + preconditions
-            ),
+            success_criteria=success_criteria,
+            failure_criteria=failure_criteria,
+            evidence_requirements=evidence_requirements + " Preconditions: " + preconditions,
+            coverage={
+                "vulnerability_class": vulnerability_class,
+                "required_dimensions": scope.get("required_dimensions", []),
+                "endpoints": scope_endpoints or [{"path_template": path} for path in endpoint_paths],
+                "resource_ids": scope.get("coverage", {}).get("resource_ids", []),
+            },
         )
         self.store.update_hypothesis(
             hypothesis_id,
@@ -578,6 +647,138 @@ class HypothesisEngine:
             rationale="A structured mock Test Plan was created.",
         )
         return plan
+
+    def decompose_compound_hypothesis(
+        self,
+        hypothesis_id: str,
+        *,
+        rationale: str,
+    ) -> list[dict[str, object]]:
+        """Decompose a compound scope into independently scoped child claims."""
+        parent = self.store.get_hypothesis(hypothesis_id)
+        if parent is None:
+            raise KeyError("Hypothesis does not exist")
+        if not rationale.strip():
+            raise ValueError("Decomposition requires a rationale")
+        scope = json.loads(str(parent.get("claim_scope_json") or "{}"))
+        endpoints = [
+            endpoint
+            for endpoint in scope.get("coverage", {}).get("endpoints", [])
+            if isinstance(endpoint, dict) and endpoint.get("path_template")
+        ]
+        if len(endpoints) < 2 and not scope.get("compound"):
+            raise ValueError("Hypothesis does not have a decomposable compound scope")
+        feature = self.store.get_feature(str(parent["feature_id"]))
+        if feature is None:
+            raise ValueError("Hypothesis feature is missing")
+        dimensions = scope.get("dimensions", {})
+        owner = str(dimensions.get("owner_context", "account-a"))
+        principal = str(dimensions.get("principal_context", "account-b"))
+        resource_ids = scope.get("coverage", {}).get("resource_ids", [])
+        resource_id = resource_ids[0] if resource_ids else None
+        vulnerability_class = str(
+            scope.get("vulnerability_class", "BROKEN_ACCESS_CONTROL")
+        )
+        evidence_ids = json.loads(str(parent["evidence_ids_json"]))
+        existing = {
+            str(item["claim"]) for item in self.store.list_hypotheses(
+                str(parent["engagement_id"])
+            )
+        }
+        created = []
+        for endpoint in endpoints:
+            path = str(endpoint["path_template"])
+            for method in endpoint.get("methods", []):
+                method = str(method).upper()
+                kwargs = {
+                    "feature_name": str(feature["name"]),
+                    "path_template": path,
+                    "method": method,
+                    "owner_context": owner,
+                    "principal_context": principal,
+                    "resource_id": resource_id,
+                    "source": "decomposed-child",
+                }
+                if vulnerability_class == "BUSINESS_LOGIC":
+                    kwargs["workflow_name"] = str(
+                        dimensions.get("workflow_name", feature["name"])
+                    )
+                    kwargs["transition_name"] = str(
+                        dimensions.get("transition_name", method)
+                    )
+                    claim = (
+                        f"{method} {path} in {feature['name']} must reject invalid "
+                        "workflow transitions or cross-context state changes."
+                    )
+                elif vulnerability_class == "FILE_HANDLING":
+                    kwargs["file_resource"] = str(
+                        dimensions.get("file_resource", path)
+                    )
+                    kwargs["processing_stage"] = str(
+                        dimensions.get("processing_stage", "retrieval")
+                    )
+                    claim = (
+                        f"{method} {path} in {feature['name']} must keep stored file "
+                        "objects scoped to their owning context."
+                    )
+                else:
+                    claim = (
+                        f"{method} {path} in {feature['name']} must enforce the object "
+                        "authorization boundary."
+                    )
+                if claim in existing:
+                    continue
+                child_scope = build_claim_scope(vulnerability_class, **kwargs)
+                child = self.store.create_hypothesis(
+                    str(parent["engagement_id"]),
+                    investigation_id=str(parent["investigation_id"]),
+                    title=f"{parent['title']} — {path} [{method}]",
+                    claim=claim,
+                    mode=str(parent["mode"]),
+                    confidence=str(parent["confidence"]),
+                    evidence_ids=evidence_ids,
+                    rationale=(
+                        f"Decomposed from {hypothesis_id}: {rationale}"
+                    ),
+                    claim_scope=child_scope,
+                )
+                self.store.add_hypothesis_lineage(
+                    str(parent["engagement_id"]),
+                    source_hypothesis_id=hypothesis_id,
+                    target_hypothesis_id=str(child["hypothesis_id"]),
+                    relationship="SPLIT_FROM",
+                    rationale=rationale,
+                )
+                self._record_quality(
+                    child,
+                    confidence=str(child["confidence"]),
+                    mode=str(child["mode"]),
+                )
+                created.append(child)
+                existing.add(claim)
+        if created:
+            updated_scope = {
+                **scope,
+                "decomposition": {
+                    "children": [
+                        str(item["hypothesis_id"]) for item in created
+                    ],
+                    "unresolved_dimensions": [
+                        str(item)
+                        for item in dimensions
+                        if item not in {"feature", "owner_context", "principal_context"}
+                    ],
+                },
+            }
+            self.store.update_hypothesis(
+                hypothesis_id,
+                claim_scope=updated_scope,
+                rationale=(
+                    f"Compound claim decomposed into {len(created)} child claims: "
+                    f"{rationale}"
+                ),
+            )
+        return created
 
     def split_hypothesis(
         self,

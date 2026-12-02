@@ -184,7 +184,8 @@ def business_logic_claim_scope(
         "dimensions": {
             "feature": feature_name,
             "endpoint": {"path_template": path_template, "methods": [method.upper()]},
-            "operation": "WRITE",
+            "operation": "READ_ONLY",
+            "simulated_state_change": True,
             "workflow_name": workflow_name,
             "transition_name": transition_name,
             "principal_context": principal_context,
@@ -648,6 +649,31 @@ def _conditions_match(
                 if _condition_value(payload, path) != value:
                     return False
     return True
+
+
+def classify_evidence_against_scope(
+    scope: dict,
+    mapping: dict[str, object],
+) -> dict[str, object]:
+    conditions = (
+        scope.get("conclusion_conditions", {})
+        if isinstance(scope, dict)
+        else {}
+    )
+    positive = conditions.get("CONFIRMED") if isinstance(conditions, dict) else None
+    negative = conditions.get("DISPROVEN") if isinstance(conditions, dict) else None
+    return {
+        "positive_ready": bool(
+            isinstance(positive, dict)
+            and mapping.get("coverage_complete")
+            and _conditions_match(mapping, positive)
+        ),
+        "negative_ready": bool(
+            isinstance(negative, dict)
+            and mapping.get("coverage_complete")
+            and _conditions_match(mapping, negative)
+        ),
+    }
 
 
 def evaluate_attempt_adequacy(

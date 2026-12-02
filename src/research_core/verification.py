@@ -199,6 +199,52 @@ class VerificationEngine:
         return {**verification, "checks": checks}
 
 
+    def verify_claim_evidence(
+        self,
+        finding_id: str,
+        *,
+        scope: dict,
+        evidence_ids: list[str],
+        rationale: str,
+    ) -> dict[str, object]:
+        from research_core.claim_integrity import (
+            classify_evidence_against_scope,
+            map_attempt_evidence,
+        )
+
+        finding = self.store.get_finding(finding_id)
+        if finding is None:
+            raise KeyError("Finding does not exist")
+        mapping = map_attempt_evidence(
+            self.store,
+            self.evidence_store,
+            engagement_id=str(finding["engagement_id"]),
+            scope=scope,
+            attempt={
+                "test_attempt_id": finding.get("test_attempt_id"),
+                "evidence_ids_json": __import__("json").dumps(evidence_ids),
+            },
+        )
+        classification = classify_evidence_against_scope(scope, mapping)
+        positive = bool(classification["positive_ready"])
+        verification = self.verify(
+            finding_id,
+            evidence_ids=evidence_ids,
+            reproducible=positive,
+            impact_demonstrated=positive,
+            alternative_explanations_resolved=positive,
+            rationale=rationale,
+        )
+        return {
+            **verification,
+            "checks": {
+                "claim_positive_conditions": positive,
+                "coverage_complete": bool(mapping["coverage_complete"]),
+                "invalid_evidence": int(mapping["invalid_count"]),
+            },
+        }
+
+
 class ChainVerificationService:
     """Verifies an ordered composite chain against Evidence for each step."""
 

@@ -118,14 +118,59 @@ class MockOrchestrator:
             )
             research_hypotheses = []
             if self.methodology_agent is not None:
-                self.methodology_agent.research(
-                    engagement_id,
-                    investigation_id=str(investigation_id),
-                    vulnerability_class="BROKEN_ACCESS_CONTROL",
-                )
-                research_hypotheses = self.methodology_agent.propose_hypotheses(
+                feature = self.store.get_feature(str(payload["feature_id"]))
+                vulnerability_class = "BROKEN_ACCESS_CONTROL"
+                classes = set()
+                endpoints_count = 0
+                if feature is not None:
+                    try:
+                        feature_payload = json.loads(
+                            self.evidence_store.read_verified(
+                                str(feature["evidence_id"])
+                            )
+                        )
+                        classes = {
+                            str(endpoint.get("function_class", "")).upper()
+                            for endpoint in feature_payload.get("endpoints", [])
+                            if isinstance(endpoint, dict)
+                        }
+                        endpoints_count = len(
+                            feature_payload.get("endpoints", [])
+                        )
+                        if "FILE_HANDLING" in classes:
+                            vulnerability_class = "FILE_HANDLING"
+                        elif "BUSINESS_LOGIC" in classes:
+                            vulnerability_class = "BUSINESS_LOGIC"
+                    except (KeyError, ValueError, json.JSONDecodeError):
+                        pass
+                existing_research = self.store.list_methodology_research_findings(
                     engagement_id, investigation_id=str(investigation_id)
                 )
+                engagement_research = self.store.list_methodology_research_findings(
+                    engagement_id
+                )
+                trigger = bool(
+                    classes & {"BUSINESS_LOGIC", "FILE_HANDLING"}
+                    or endpoints_count >= 3
+                )
+                if (
+                    feature is not None
+                    and trigger
+                    and not existing_research
+                    and len(engagement_research) < 12
+                ):
+                    self.methodology_agent.research(
+                        engagement_id,
+                        investigation_id=str(investigation_id),
+                        vulnerability_class=vulnerability_class,
+                        research_question=(
+                            f"Which methodology gaps affect {feature['name']} "
+                            f"for {vulnerability_class}?"
+                        ),
+                    )
+                    research_hypotheses = self.methodology_agent.propose_hypotheses(
+                        engagement_id, investigation_id=str(investigation_id)
+                    )
             self.store.publish_event(
                 engagement_id,
                 event_type="FEATURE_HYPOTHESES_GENERATED",
@@ -151,7 +196,22 @@ class MockOrchestrator:
                 return {"plan_id": None, "hypothesis_id": None}
             from research_core.claim_integrity import validate_claim_scope
 
-            precise_ids = []
+            plans = {
+                str(plan["hypothesis_id"])
+                for plan in self.store.list_test_plans(engagement_id)
+            }
+            attempts_by_hypothesis: dict[str, list[dict]] = {}
+            for attempt in self.store.list_test_attempts(engagement_id):
+                attempts_by_hypothesis.setdefault(
+                    str(attempt["hypothesis_id"]), []
+                ).append(attempt)
+            supported_classes = {
+                "BROKEN_ACCESS_CONTROL",
+                "ACCESS_CONTROL",
+                "BUSINESS_LOGIC",
+                "FILE_HANDLING",
+            }
+            scored = []
             for candidate_id in hypothesis_ids:
                 candidate = self.store.get_hypothesis(str(candidate_id))
                 if candidate is None:
@@ -159,9 +219,21 @@ class MockOrchestrator:
                 scope = json.loads(
                     str(candidate.get("claim_scope_json") or "{}")
                 )
-                if validate_claim_scope(scope)["precise"]:
-                    precise_ids.append(str(candidate_id))
-            hypothesis_id = (precise_ids or hypothesis_ids)[0]
+                validation = validate_claim_scope(scope)
+                score = 0
+                if validation["precise"]:
+                    score += 30
+                if str(scope.get("vulnerability_class")) in supported_classes:
+                    score += 10
+                if not attempts_by_hypothesis.get(str(candidate_id)):
+                    score += 15
+                if str(candidate_id) not in plans:
+                    score += 10
+                if candidate["conclusion"] == "UNRESOLVED":
+                    score += 5
+                scored.append((score, str(candidate_id)))
+            scored.sort(key=lambda pair: (-pair[0], pair[1]))
+            hypothesis_id = scored[0][1] if scored else str(hypothesis_ids[0])
             plan = self.hypothesis_engine.create_test_plan(
                 engagement_id, hypothesis_id
             )
@@ -197,7 +269,7 @@ class MockOrchestrator:
             feature = self.store.get_feature(str(payload["feature_id"]))
             if not attempt.get("attempt_id") or feature is None or not hypothesis_id:
                 return {"finding_id": None, "evidence_ids": [], "executed": False}
-            finding = self._execute_access_control_probe(
+            finding = self._execute_claim_probe(
                 engagement_id,
                 feature,
                 self.store.get_application(str(feature["application_id"])),
@@ -218,12 +290,21 @@ class MockOrchestrator:
             execution = output_of(payload["execute_task_id"])
             if not execution.get("finding_id"):
                 return {"verified": False}
-            verification = self.verification_engine.verify_with_evidence(
+            finding = self.store.get_finding(str(execution["finding_id"]))
+            scope = json.loads(
+                str(
+                    self.store.get_hypothesis(
+                        str(finding["hypothesis_id"])
+                    )["claim_scope_json"]
+                )
+            )
+            verification = self.verification_engine.verify_claim_evidence(
                 str(execution["finding_id"]),
+                scope=scope,
                 evidence_ids=[str(item) for item in execution["evidence_ids"]],
                 rationale=(
-                    "Independent review of the deterministic baseline and alternate "
-                    "mock responses found a reproducible owner mismatch."
+                    "Independent deterministic review of class-specific baseline and "
+                    "alternate mock Evidence."
                 ),
             )
             if verification["outcome"] == "VERIFIED":
@@ -606,7 +687,7 @@ class MockOrchestrator:
             ),
         )
 
-    def _execute_access_control_probe(
+    def _execute_claim_probe(
         self,
         engagement_id: str,
         feature: dict[str, object],
@@ -617,26 +698,56 @@ class MockOrchestrator:
         baseline_session_id: str,
         alternate_session_id: str,
     ) -> dict[str, object] | None:
-        feature_evidence = json.loads(
-            self.evidence_store.read_verified(str(feature["evidence_id"]))
+        import json as _json
+
+        from research_core.claim_integrity import (
+            classify_evidence_against_scope,
+            map_attempt_evidence,
+            validate_claim_scope,
         )
-        endpoints = feature_evidence.get("endpoints", [])
-        selected = next(
-            (
-                endpoint
-                for endpoint in endpoints
-                if "GET" in endpoint.get("methods", [])
-            ),
-            None,
-        )
-        if selected is None:
+
+        scope = _json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        validation = validate_claim_scope(scope)
+        if not validation["precise"]:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="INCONCLUSIVE",
-                rationale="No authorized mock GET endpoint was available for the test.",
+                rationale=(
+                    "Claim scope is not precise enough for class-specific execution: "
+                    + "; ".join(validation["reasons"])
+                ),
             )
             return None
+        vulnerability_class = str(scope.get("vulnerability_class", ""))
+        runtime_keys = {
+            "BROKEN_ACCESS_CONTROL": "access_control",
+            "ACCESS_CONTROL": "access_control",
+            "BUSINESS_LOGIC": "business_logic",
+            "FILE_HANDLING": "file_handling",
+        }
+        runtime_key = runtime_keys.get(vulnerability_class)
+        if runtime_key is None:
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="INVALID_TEST",
+                rationale="No approved class runtime exists for the claim class.",
+            )
+            return None
+        coverage = scope.get("coverage", {}) if isinstance(scope, dict) else {}
+        endpoints = coverage.get("endpoints", []) if isinstance(coverage, dict) else []
+        if not isinstance(endpoints, list) or len(endpoints) != 1:
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="INCONCLUSIVE",
+                rationale="Claim scope does not identify one executable endpoint.",
+            )
+            return None
+        endpoint = endpoints[0]
+        method = str(endpoint.get("methods", ["GET"])[0]).upper()
+        path = str(endpoint.get("path_template", ""))
+        import re as _re
 
+        path = _re.sub(r"\{[^}]+\}", "1", path)
         asset = self.store.get_asset(str(application["asset_id"]))
         if asset is None:
             self.hypothesis_engine.record_attempt_result(
@@ -646,102 +757,96 @@ class MockOrchestrator:
             )
             return None
         origin = str(asset["origin"])
-        path = str(selected["path_template"]).replace("{account_id}", "1").replace(
-            "{file_id}", "1"
-        ).replace("{org_id}", "1").replace("{key_id}", "1").replace(
-            "{tenant_id}", "1"
-        )
         url = origin + path
         baseline = self.execution_engine.execute(
             OperationIntent(
                 engagement_id,
-                "GET",
+                method,
                 url,
                 OperationClass.READ_ONLY,
-                "Baseline authorized mock ownership request.",
+                "Baseline class-specific mock ownership request.",
                 account_context="account-a",
                 variation="baseline",
                 session_id=baseline_session_id,
-            )
+            ),
+            runtime_key=runtime_key,
         )
         alternate = self.execution_engine.execute(
             OperationIntent(
                 engagement_id,
-                "GET",
+                method,
                 url,
                 OperationClass.READ_ONLY,
-                "Controlled alternate-account mock comparison.",
+                "Controlled class-specific alternate-account mock comparison.",
                 account_context="account-b",
                 variation="alternate-account",
                 session_id=alternate_session_id,
-            )
+            ),
+            runtime_key=runtime_key,
         )
         if not baseline.evidence_id or not alternate.evidence_id:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="INCONCLUSIVE",
-                rationale="Baseline or alternate mock Evidence was unavailable.",
+                rationale="Baseline or alternate class Evidence was unavailable.",
             )
             return None
-        baseline_payload = json.loads(
-            self.evidence_store.read_verified(baseline.evidence_id)
+        evidence_ids = [baseline.evidence_id, alternate.evidence_id]
+        mapping = map_attempt_evidence(
+            self.store,
+            self.evidence_store,
+            engagement_id=engagement_id,
+            scope=scope,
+            attempt={
+                "test_attempt_id": str(attempt["test_attempt_id"]),
+                "evidence_ids_json": _json.dumps(evidence_ids),
+            },
         )
-        alternate_payload = json.loads(
-            self.evidence_store.read_verified(alternate.evidence_id)
-        )
-        baseline_body = json.loads(baseline_payload["response"]["body"])
-        alternate_body = json.loads(alternate_payload["response"]["body"])
-        if not (
-            baseline_body.get("simulated_boundary_failure") is False
-            and alternate_body.get("simulated_boundary_failure") is True
-            and alternate_body.get("record_owner") != baseline_body.get("record_owner")
-        ):
+        classification = classify_evidence_against_scope(scope, mapping)
+        if classification["positive_ready"]:
+            self.hypothesis_engine.record_attempt_result(
+                str(attempt["test_attempt_id"]),
+                result="SUPPORTED",
+                evidence_ids=evidence_ids,
+                rationale="Class-specific baseline and alternate Evidence matched.",
+            )
+            finding = self.store.create_finding(
+                engagement_id,
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                test_attempt_id=str(attempt["test_attempt_id"]),
+                title=f"Simulated {vulnerability_class.lower()} in {feature['name']}",
+                vulnerability_class=vulnerability_class,
+                impact=(
+                    "The deterministic mock class fixture demonstrated a simulated "
+                    "boundary failure only; it is not a live-target finding."
+                ),
+            )
+            return {
+                "finding_id": str(finding["finding_id"]),
+                "evidence_ids": evidence_ids,
+            }
+        if classification["negative_ready"]:
             self.hypothesis_engine.record_attempt_result(
                 str(attempt["test_attempt_id"]),
                 result="NOT_SUPPORTED",
-                evidence_ids=[baseline.evidence_id, alternate.evidence_id],
-                rationale=(
-                    "The deterministic alternate-account mock comparison did not "
-                    "reproduce the hypothesized boundary difference."
-                ),
+                evidence_ids=evidence_ids,
+                rationale="Class-specific baseline and alternate Evidence were secure.",
             )
             ConclusionVerificationService(
                 self.store, self.evidence_store
             ).verify(str(hypothesis["hypothesis_id"]))
             self.hypothesis_engine.evaluate_conclusion(
                 str(hypothesis["hypothesis_id"]),
-                rationale=(
-                    "Negative mock comparison evaluated against the precise "
-                    "hypothesis scope and mapped Evidence."
-                ),
+                rationale="Class-specific negative Evidence evaluated for the tested scope.",
             )
             return None
-
         self.hypothesis_engine.record_attempt_result(
             str(attempt["test_attempt_id"]),
-            result="SUPPORTED",
-            evidence_ids=[baseline.evidence_id, alternate.evidence_id],
-            rationale=(
-                "The deterministic alternate-account mock comparison reproduced "
-                "the hypothesized boundary difference."
-            ),
+            result="INCONCLUSIVE",
+            evidence_ids=evidence_ids,
+            rationale="Class-specific Evidence did not satisfy either conclusion condition.",
         )
-        finding = self.store.create_finding(
-            engagement_id,
-            hypothesis_id=str(hypothesis["hypothesis_id"]),
-            test_attempt_id=str(attempt["test_attempt_id"]),
-            title=f"Simulated cross-account access in {feature['name']}",
-            vulnerability_class="BROKEN_ACCESS_CONTROL",
-            impact=(
-                "The deterministic mock alternate-account variation returned another "
-                "account's record. This demonstrates a simulated authorization boundary "
-                "failure only; it is not a live-target finding."
-            ),
-        )
-        return {
-            "finding_id": str(finding["finding_id"]),
-            "evidence_ids": [baseline.evidence_id, alternate.evidence_id],
-        }
+        return None
 
     def _ensure_session(
         self, engagement_id: str, label: str, role: str, tenant: str

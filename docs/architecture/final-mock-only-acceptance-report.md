@@ -20,7 +20,7 @@ The accepted baseline was subsequently extended locally:
 - Retry classification no longer auto-retries ambiguous `RuntimeError`; policy
   failures are classified first.
 
-Current suite after expansion: **202 tests, all passing** (91 integration,
+Current suite after expansion: **205 tests, all passing** (94 integration,
 adversarial, multiprocessing, recovery, dashboard, quality, Evidence-viewing,
 learning-recommendation, and vulnerability-class tests).
 
@@ -158,7 +158,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 8. Security, reliability, and adversarial test outcomes
 
-- 202 tests pass, including 91 integration/adversarial/multiprocess/recovery/
+- 205 tests pass, including 94 integration/adversarial/multiprocess/recovery/
   hardening tests.
 - Direct runtime/sandbox bypass attempts rejected.
 - Broker forged/tampered/replayed/expired/wrong-intent permits rejected.
@@ -184,7 +184,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 10. Test and coverage evidence
 
-- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **202 passed**.
+- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **205 passed**.
 - Compilation and `git diff --check` pass.
 - Static Mock-Only check: no `AF_INET`, HTTP client, DNS resolver, `httpx`,
   `aiohttp`, or `urllib.request`; only local `AF_UNIX` broker IPC.

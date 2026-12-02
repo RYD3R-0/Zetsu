@@ -922,6 +922,186 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(len(history), 1)
 
+    def test_class_specific_test_plans_bind_claim_dimensions(self) -> None:
+        from research_core.claim_integrity import (
+            business_logic_claim_scope,
+            file_handling_claim_scope,
+        )
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "Checkout workflow"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        business_scope = business_logic_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/cart",
+            method="GET",
+            workflow_name="checkout",
+            transition_name="place-order",
+            source="test",
+        )
+        business = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Business plan fixture",
+            claim="GET /api/cart must reject invalid workflow transitions.",
+            mode="LOGIC",
+            confidence="MEDIUM",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Business plan fixture.",
+            claim_scope=business_scope,
+        )
+        business_plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(business["hypothesis_id"])
+        )
+        coverage = json.loads(str(business_plan["coverage_json"]))
+        self.assertEqual(coverage["vulnerability_class"], "BUSINESS_LOGIC")
+        self.assertIn("workflow_name", coverage["required_dimensions"])
+        self.assertIn("workflow", str(business_plan["baseline"]).lower())
+        self.assertTrue(
+            any("transition" in item.lower() for item in json.loads(
+                str(business_plan["variations_json"])
+            ))
+        )
+        file_scope = file_handling_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/files/{file_id}",
+            method="GET",
+            file_resource="file",
+            resource_id="1",
+            source="test",
+        )
+        file_hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="File plan fixture",
+            claim="GET /api/files/{file_id} must reject cross-user access.",
+            mode="LOGIC",
+            confidence="MEDIUM",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="File plan fixture.",
+            claim_scope=file_scope,
+        )
+        file_plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id,
+            str(file_hypothesis["hypothesis_id"]),
+        )
+        file_coverage = json.loads(str(file_plan["coverage_json"]))
+        self.assertEqual(file_coverage["vulnerability_class"], "FILE_HANDLING")
+        self.assertIn("file", str(file_plan["baseline"]).lower())
+        self.assertTrue(
+            any("file" in item.lower() for item in json.loads(
+                str(file_plan["variations_json"])
+            ))
+        )
+
+    def test_orchestrator_uses_class_specific_runtimes_end_to_end(self) -> None:
+        summary = self.system["orchestrator"].run_mock_engagement(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(summary.awaiting_researcher)
+        findings = self.store.list_findings(self.engagement.engagement_id)
+        classes = {str(item["vulnerability_class"]) for item in findings}
+        self.assertIn("BROKEN_ACCESS_CONTROL", classes)
+        self.assertIn("BUSINESS_LOGIC", classes)
+        self.assertIn("FILE_HANDLING", classes)
+        for finding in findings:
+            verification = self.store.list_verifications(
+                str(finding["finding_id"])
+            )
+            self.assertTrue(verification)
+            self.assertEqual(verification[-1]["outcome"], "VERIFIED")
+            self.assertEqual(
+                verification[-1]["guarantee"], "DETERMINISTIC_VALIDATION"
+            )
+            evidence_ids = json.loads(
+                str(verification[-1]["evidence_ids_json"])
+            )
+            self.assertTrue(evidence_ids)
+            for evidence_id in evidence_ids:
+                record = self.store.get_evidence(str(evidence_id))
+                self.assertEqual(
+                    record["engagement_id"], self.engagement.engagement_id
+                )
+                payload = json.loads(
+                    self.system["evidence"].read_verified(str(evidence_id))
+                )
+                self.assertEqual(payload["operation_id"], json.loads(
+                    str(record["metadata_json"])
+                )["operation_id"])
+        confirmed = [
+            item
+            for item in self.store.list_hypotheses(
+                self.engagement.engagement_id
+            )
+            if item["conclusion"] == "CONFIRMED"
+        ]
+        self.assertTrue(
+            any(
+                str(item["hypothesis_id"])
+                == str(finding["hypothesis_id"])
+                for finding in findings
+                for item in confirmed
+                if finding["hypothesis_id"] is not None
+            )
+        )
+        for finding in findings:
+            report = next(
+                (
+                    item
+                    for item in self.store.list_reports(
+                        self.engagement.engagement_id
+                    )
+                    if item["finding_id"] == finding["finding_id"]
+                ),
+                None,
+            )
+            if report is not None:
+                self.assertEqual(report["lifecycle"], "READY")
+        research_findings = self.store.list_methodology_research_findings(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(research_findings)
+        feature_names = {
+            str(item["feature_id"]): str(item["name"])
+            for item in self.store.list_features(self.engagement.engagement_id)
+        }
+        researched_features = {
+            feature_names.get(str(item["feature_id"]), "")
+            for item in research_findings
+        }
+        self.assertIn("File attachments", researched_features)
+        self.assertIn("Checkout workflow", researched_features)
+        self.assertNotIn("Account profile", researched_features)
+        self.assertLessEqual(len(research_findings), 12)
+        self.assertTrue(
+            self.store.list_blind_spot_findings(self.engagement.engagement_id)
+        )
+        self.assertTrue(
+            self.store.list_synthesis_reports(self.engagement.engagement_id)
+        )
+        mismatch = self.system["execution"].execute(
+            self._intent(), runtime_key="unregistered-class-runtime"
+        )
+        self.assertEqual(mismatch.status, ExecutionStatus.BLOCKED_BY_POLICY)
+        self.assertIsNone(mismatch.evidence_id)
+        # No live network or browser runtime was involved.
+        event_types = {
+            item["event_type"]
+            for item in self.store.list_system_events(
+                self.engagement.engagement_id
+            )
+        }
+        self.assertIn("CONTROL_PLANE_COMPLETED", event_types)
+
     def test_full_lifecycle_store_dashboard_browser_cli_consistency(self) -> None:
         from contextlib import redirect_stdout
         from io import StringIO
@@ -5304,6 +5484,95 @@ class FullMockIntegrationTests(unittest.TestCase):
         generic_scope = json.loads(str(generic["claim_scope_json"]))
         self.assertFalse(validate_claim_scope(generic_scope)["precise"])
 
+    def test_compound_hypothesis_decomposition_preserves_parent_and_child_scope(self) -> None:
+        from research_core.claim_integrity import (
+            access_control_claim_scope,
+            validate_claim_scope,
+        )
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/accounts/{account_id}",
+            method="GET",
+            resource_id="1",
+        )
+        scope["coverage"]["endpoints"] = [
+            {"path_template": "/api/accounts/{account_id}", "methods": ["GET"]},
+            {"path_template": "/api/profile", "methods": ["GET"]},
+        ]
+        scope["compound"] = True
+        parent = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Compound decomposition fixture",
+            claim="Account and profile authorization must remain scoped.",
+            mode="LOGIC",
+            confidence="MEDIUM",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Compound decomposition fixture.",
+            claim_scope=scope,
+        )
+        parent_version = int(parent["version"])
+        children = self.system["hypothesis"].decompose_compound_hypothesis(
+            str(parent["hypothesis_id"]),
+            rationale="Independent endpoint boundaries justify decomposition.",
+        )
+        self.assertEqual(len(children), 2)
+        for child in children:
+            child_scope = json.loads(str(child["claim_scope_json"]))
+            self.assertTrue(
+                validate_claim_scope(child_scope)["precise"], child_scope
+            )
+            self.assertEqual(len(child_scope["coverage"]["endpoints"]), 1)
+            lineage = self.store.list_hypothesis_lineage(
+                self.engagement.engagement_id
+            )
+            self.assertTrue(
+                any(
+                    item["source_hypothesis_id"] == parent["hypothesis_id"]
+                    and item["target_hypothesis_id"] == child["hypothesis_id"]
+                    and item["relationship"] == "SPLIT_FROM"
+                    for item in lineage
+                )
+            )
+        parent_after = self.store.get_hypothesis(str(parent["hypothesis_id"]))
+        self.assertGreater(int(parent_after["version"]), parent_version)
+        parent_scope = json.loads(str(parent_after["claim_scope_json"]))
+        self.assertEqual(
+            len(parent_scope["decomposition"]["children"]), 2
+        )
+        self.assertEqual(parent_after["conclusion"], "UNRESOLVED")
+        self.store.conclude_hypothesis(
+            str(children[0]["hypothesis_id"]),
+            conclusion="CONFIRMED",
+            rationale="Child-only conclusion fixture.",
+        )
+        self.assertEqual(
+            self.store.get_hypothesis(str(parent["hypothesis_id"]))[
+                "conclusion"
+            ],
+            "UNRESOLVED",
+        )
+        self.store.conclude_hypothesis(
+            str(children[1]["hypothesis_id"]),
+            conclusion="DISPROVEN",
+            rationale="Contradictory child fixture.",
+        )
+        reopened = self.system["hypothesis"].reopen(
+            str(children[1]["hypothesis_id"]),
+            new_evidence_ids=[str(feature["evidence_id"])],
+            rationale="Child reopen fixture.",
+        )
+        self.assertEqual(reopened["conclusion"], "UNRESOLVED")
+
     def test_class_specific_claim_builders_and_evidence_conditions(self) -> None:
         from research_core.claim_integrity import (
             business_logic_claim_scope,
@@ -5402,7 +5671,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             method="POST",
             body_baseline={"transition_applied": True, "state_owner": "account-a"},
             body_alternate={"transition_applied": True, "state_owner": "account-b"},
-            operation_class="WRITE",
+            operation_class="READ_ONLY",
         )
         self.system["hypothesis"].record_attempt_result(
             str(business_attempt["test_attempt_id"]),
@@ -5448,7 +5717,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             method="POST",
             body_baseline={"transition_applied": True, "state_owner": "account-a"},
             body_alternate={"transition_applied": False},
-            operation_class="WRITE",
+            operation_class="READ_ONLY",
         )
         self.system["hypothesis"].record_attempt_result(
             str(business_negative_attempt["test_attempt_id"]),

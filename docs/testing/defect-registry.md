@@ -349,6 +349,48 @@
 - **Regression test:** `test_hypothesis_conclusion_integrity_scenarios`
   (concurrent evaluation section).
 
+## ZETSU-DEF-017 — Class workflow placeholder substitution missed order identifiers
+
+- **Severity:** Medium
+- **Requirement area:** Class-specific runtime selection and endpoint coverage
+  (EE04, business-logic workflow execution).
+- **Affected component:** `src/research_core/orchestrator.py`.
+- **Discovery:** End-to-end orchestration test that selected
+  `/api/orders/{order_id}` for a business-logic claim.
+- **Reproduction:** The adaptive Test Plan selected the real business endpoint,
+  but only known placeholders were replaced. `{order_id}` remained in the mock
+  URL, so the class Evidence could not satisfy the endpoint conditions.
+- **Expected:** Every quoted placeholder in a validated claim endpoint is bound
+  to a concrete synthetic resource before execution.
+- **Actual:** Unrecognized placeholders survived and produced inconclusive
+  Evidence for the correct class runtime.
+- **Fix:** Replaced the fixed placeholder list with generic placeholder
+  substitution on the validated scope endpoint.
+- **Regression test:**
+  `test_orchestrator_uses_class_specific_runtimes_end_to_end`.
+
+## ZETSU-DEF-018 — Manual class-runtime engines failed on missing runtime registry
+
+- **Severity:** Medium
+- **Requirement area:** Extensible class runtimes and backward-compatible
+  execution wiring (EE01–EE04).
+- **Affected component:** `src/research_core/execution.py`.
+- **Discovery:** Full-suite regression after adding class runtime selection.
+- **Reproduction:** A manually assembled `ExecutionEngine` without a class
+  runtime registry received a class runtime key; the mismatch branch used an
+  incorrect testing-eligibility enum and raised instead of failing closed.
+- **Expected:** Engines without a registry retain the default runtime for
+  backward compatibility; registered engines reject unknown runtime keys
+  cleanly.
+- **Actual:** `TestingEligibility.NOT_ELIGIBLE` raised an `AttributeError`
+  during class runtime selection.
+- **Fix:** Corrected the eligibility enum and added explicit fallback to the
+  default runtime when no runtime registry is configured. Registered engines
+  still reject unknown keys.
+- **Regression test:**
+  `test_orchestrator_uses_class_specific_runtimes_end_to_end` and the full
+  pipeline regression suite.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new
