@@ -306,6 +306,14 @@ A researcher can:
 - Interactive console supports actual `revise`, `split`, `merge`, `approve`,
   `reject-approval`, `resolve`, and `record-feedback` actions through the
   authenticated durable session.
+- Loopback-only browser control center (`web serve`) renders the investigation,
+  hypotheses, approvals, objections, adaptive actions, reports/profiles, and
+  learning knowledge, with authenticated approve/reject/resolve/feedback/report
+  revision/adaptive revision actions. Raw Evidence is not rendered.
+- Structured hypothesis-evolution advisor generates split child suggestions and
+  merge recommendations with claim/Evidence mapping, preconditions, confidence,
+  contradictions, semantic compatibility, evidence-quality checks, and lineage
+  expectations.
 - Configurable learning freshness/feedback policy thresholds drive recommendation
   freshness and calibration.
 - View a dashboard summary and issue basic local commands.

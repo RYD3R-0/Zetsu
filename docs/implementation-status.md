@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **178 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **180 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -235,6 +235,8 @@ Test modules:
   inspection and actions.
 - Threshold proposals for evidence-backed split/merge candidates integrated into
   control-plane adaptive reassessment.
+- Structured hypothesis-evolution suggestions and a loopback-only interactive
+  browser control center with authenticated actions and report/learning views.
 
 ## Partially implemented
 

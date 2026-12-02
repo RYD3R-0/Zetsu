@@ -22,6 +22,7 @@ from research_core.events import EventDispatcher
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
+from research_core.hypothesis_evolution import HypothesisEvolutionAdvisor
 from research_core.identity import ApprovalIdentityService, LocalIdentityAuthority
 from research_core.intervention import ResearcherInterventionService
 from research_core.learning import LearningAdvisor, LearningSystem, ReportOutcomeIntelligence
@@ -207,6 +208,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "evidence_hypothesis": EvidenceDrivenHypothesisService(
             store, hypothesis, evidence_store, identity_authority
         ),
+        "hypothesis_evolution": HypothesisEvolutionAdvisor(store, evidence_store),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
         "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),

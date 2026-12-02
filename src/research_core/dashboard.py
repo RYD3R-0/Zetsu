@@ -175,6 +175,7 @@ class DashboardService:
                     "report_id": item["report_id"],
                     "title": item["title"],
                     "lifecycle": item["lifecycle"],
+                    "profile": item.get("profile", "default"),
                     "revision_count": len(
                         self.store.list_report_revisions(
                             str(item["report_id"])

@@ -372,6 +372,14 @@ def main(argv: list[str] | None = None) -> int:
     intervention_feedback.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(intervention_feedback)
 
+    web_parser = subparsers.add_parser(
+        "web", help="loopback-only interactive researcher control center"
+    )
+    web_commands = web_parser.add_subparsers(dest="web_action", required=True)
+    web_serve = web_commands.add_parser("serve")
+    web_serve.add_argument("--port", type=int, default=8765)
+    _add_data_dir(web_serve)
+
     console_parser = subparsers.add_parser(
         "console", help="interactive researcher command console"
     )
@@ -422,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_intervention_command(store, args)
     if args.command == "console":
         return _run_console_command(store, args)
+    if args.command == "web":
+        return _run_web_command(store, args)
     return 2
 
 
@@ -733,6 +743,23 @@ def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.coverage import CoverageService
 
     _print_json(CoverageService(store).report(args.engagement_id))
+    return 0
+
+
+def _run_web_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.web_ui import WebControlCenter
+
+    system = build_mock_system(store, args.data_dir)
+    server = WebControlCenter(system, store).create_server(port=args.port)
+    host, port = server.server_address
+    print(f"Zetsu loopback control center: http://{host}:{port}/")
+    print("Press Ctrl-C to stop. No external listener is opened.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
     return 0
 
 

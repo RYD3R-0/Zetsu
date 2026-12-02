@@ -2050,6 +2050,133 @@ class FullMockIntegrationTests(unittest.TestCase):
             )
         )
 
+    def test_loopback_browser_control_center_login_and_approval_action(self) -> None:
+        import http.client
+        import threading
+        from urllib.parse import urlencode
+
+        from research_core.web_ui import WebControlCenter
+
+        pending = self.system["execution"].execute(
+            self._intent(
+                method="POST",
+                operation_class=OperationClass.STATE_CHANGING,
+                url="https://app.example.test/api/accounts/1",
+            )
+        )
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        approval_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        token = self.system["identity_authority"].issue(
+            principal_id="browser-researcher",
+            role="APPROVER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        session = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        center = WebControlCenter(self.system, self.store)
+        with self.assertRaises(ValueError):
+            center.create_server(host="0.0.0.0", port=0)
+        server = center.create_server(port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("GET", "/api/state")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 401)
+            response.read()
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            body = urlencode(
+                {
+                    "session_id": session["session_id"],
+                    "token": token,
+                }
+            )
+            connection.request(
+                "POST",
+                "/login",
+                body=body,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 303)
+            cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+            response.read()
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("GET", "/", headers={"Cookie": cookie})
+            response = connection.getresponse()
+            html_body = response.read().decode()
+            self.assertEqual(response.status, 200)
+            self.assertIn("loopback Mock-Only control center", html_body)
+            self.assertNotIn("ZETSENC", html_body)
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            body = urlencode({"action": "approve", "approval_id": approval_id})
+            connection.request(
+                "POST",
+                "/action",
+                body=body,
+                headers={
+                    "Cookie": cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 303)
+            response.read()
+            connection.close()
+            self.assertEqual(
+                self.store.get_approval(approval_id)["state"], "APPROVED"
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+    def test_hypothesis_evolution_suggestions_include_claim_and_evidence_mapping(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "File attachments"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypotheses = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        advisor = self.system["hypothesis_evolution"]
+        split = advisor.split_suggestions(str(hypotheses[0]["hypothesis_id"]))
+        self.assertTrue(split["eligible"])
+        self.assertGreaterEqual(len(split["children"]), 2)
+        for child in split["children"]:
+            self.assertTrue(child["claim"])
+            self.assertTrue(child["evidence_ids"])
+            self.assertTrue(child["preconditions"])
+            self.assertTrue(child["lineage_expected"].startswith("SPLIT_FROM:"))
+        merge = advisor.merge_suggestion(
+            [str(hypotheses[0]["hypothesis_id"]), str(hypotheses[1]["hypothesis_id"])]
+        )
+        self.assertTrue(merge["eligible"])
+        self.assertGreaterEqual(merge["semantic_compatibility"], 0.0)
+        self.assertTrue(merge["shared_evidence_ids"])
+        self.assertIn("MERGED_INTO", merge["lineage_expected"])
+        self.assertTrue(merge["merged_claim_suggestion"])
+
     def test_evidence_threshold_proposals_for_split_and_merge(self) -> None:
         from research_core.entities import ReconDepth
 
