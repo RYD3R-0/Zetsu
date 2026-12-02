@@ -250,6 +250,7 @@ CREATE TABLE IF NOT EXISTS reports (
     lifecycle TEXT NOT NULL,
     title TEXT NOT NULL,
     body_markdown TEXT NOT NULL,
+    profile TEXT NOT NULL DEFAULT 'default',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );

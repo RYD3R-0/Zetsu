@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **170 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **171 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -222,6 +222,8 @@ Test modules:
   close support.
 - Feature Review model/Evidence contradiction checks and CLI report-revision
   inspection.
+- Local report profiles with section validation and CLI authenticated
+  intervention actions.
 
 ## Partially implemented
 

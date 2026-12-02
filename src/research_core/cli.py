@@ -290,6 +290,52 @@ def main(argv: list[str] | None = None) -> int:
     session_close.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(session_close)
 
+    intervention_parser = subparsers.add_parser(
+        "intervention", help="authenticated researcher intervention actions"
+    )
+    intervention_commands = intervention_parser.add_subparsers(
+        dest="intervention_action", required=True
+    )
+    intervention_list = intervention_commands.add_parser("list")
+    intervention_list.add_argument("engagement_id")
+    intervention_list.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_list)
+    intervention_revise = intervention_commands.add_parser("revise")
+    intervention_revise.add_argument("engagement_id")
+    intervention_revise.add_argument("action_id")
+    intervention_revise.add_argument("claim")
+    intervention_revise.add_argument("--confidence", default="MEDIUM")
+    intervention_revise.add_argument("--rationale", required=True)
+    intervention_revise.add_argument("--evidence-id", action="append", default=[])
+    intervention_revise.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_revise)
+    intervention_reject = intervention_commands.add_parser("reject")
+    intervention_reject.add_argument("engagement_id")
+    intervention_reject.add_argument("action_id")
+    intervention_reject.add_argument("--reason", required=True)
+    intervention_reject.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_reject)
+    intervention_reopen = intervention_commands.add_parser("reopen")
+    intervention_reopen.add_argument("engagement_id")
+    intervention_reopen.add_argument("hypothesis_id")
+    intervention_reopen.add_argument("--evidence-id", action="append", required=True)
+    intervention_reopen.add_argument("--rationale", required=True)
+    intervention_reopen.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_reopen)
+    intervention_resolve = intervention_commands.add_parser("resolve-objection")
+    intervention_resolve.add_argument("engagement_id")
+    intervention_resolve.add_argument("objection_id")
+    intervention_resolve.add_argument("--resolution", required=True)
+    intervention_resolve.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_resolve)
+    intervention_feedback = intervention_commands.add_parser("feedback")
+    intervention_feedback.add_argument("engagement_id")
+    intervention_feedback.add_argument("knowledge_id")
+    intervention_feedback.add_argument("--decision", required=True)
+    intervention_feedback.add_argument("--reason", required=True)
+    intervention_feedback.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_feedback)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -329,6 +375,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_evidence_command(store, args)
     if args.command == "session":
         return _run_session_command(store, args)
+    if args.command == "intervention":
+        return _run_intervention_command(store, args)
     return 2
 
 
@@ -608,6 +656,72 @@ def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.coverage import CoverageService
 
     _print_json(CoverageService(store).report(args.engagement_id))
+    return 0
+
+
+def _run_intervention_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    service = system["intervention"]
+    token = args.token_file.read_text(encoding="utf-8").strip()
+    action = args.intervention_action
+    if action == "list":
+        # Snapshot listing is read-only but still requires a valid identity.
+        service._authorize(token, args.engagement_id)
+        _print_json(service.snapshot(args.engagement_id))
+        return 0
+    if action == "revise":
+        _print_json(
+            service.revise_from_action(
+                args.engagement_id,
+                args.action_id,
+                token=token,
+                claim=args.claim,
+                confidence=args.confidence,
+                rationale=args.rationale,
+                evidence_ids=args.evidence_id or None,
+            )
+        )
+        return 0
+    if action == "reject":
+        _print_json(
+            service.reject_action(
+                args.engagement_id,
+                args.action_id,
+                token=token,
+                reason=args.reason,
+            )
+        )
+        return 0
+    if action == "reopen":
+        _print_json(
+            service.reopen_hypothesis(
+                args.engagement_id,
+                args.hypothesis_id,
+                token=token,
+                new_evidence_ids=args.evidence_id,
+                rationale=args.rationale,
+            )
+        )
+        return 0
+    if action == "resolve-objection":
+        _print_json(
+            service.resolve_objection(
+                args.engagement_id,
+                args.objection_id,
+                token=token,
+                resolution=args.resolution,
+            )
+        )
+        return 0
+    _print_json(
+        service.record_learning_feedback(
+            args.engagement_id,
+            token=token,
+            knowledge_id=args.knowledge_id,
+            decision=args.decision,
+            reason=args.reason,
+        )
+    )
     return 0
 
 

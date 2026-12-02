@@ -282,6 +282,10 @@ A researcher can:
   reconstructed Evidence, flagging contradictions and uncovered assumptions.
 - Report revision history is visible through dashboard metadata and the CLI
   (`reports revisions <report_id>`).
+- Local report profiles (`default`, `concise`, `detailed`) validate required
+  sections before drafting and are persisted on the report.
+- Authenticated intervention actions are available through CLI `intervention`
+  (`list`, `revise`, `reject`, `reopen`, `resolve-objection`, `feedback`).
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

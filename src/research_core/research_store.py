@@ -1591,6 +1591,7 @@ class ResearchStoreMixin:
         finding_id: str,
         title: str,
         body_markdown: str,
+        profile: str = "default",
     ) -> dict[str, Any]:
         report_id = _id()
         now = _now()
@@ -1605,8 +1606,8 @@ class ResearchStoreMixin:
                 """
                 INSERT INTO reports
                     (report_id, engagement_id, finding_id, lifecycle, title,
-                     body_markdown, created_at, updated_at)
-                VALUES (?, ?, ?, 'DRAFT', ?, ?, ?, ?)
+                     body_markdown, profile, created_at, updated_at)
+                VALUES (?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?)
                 """,
                 (
                     report_id,
@@ -1614,6 +1615,7 @@ class ResearchStoreMixin:
                     finding_id,
                     title,
                     body_markdown,
+                    profile,
                     now,
                     now,
                 ),

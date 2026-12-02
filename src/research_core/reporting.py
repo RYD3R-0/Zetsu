@@ -61,7 +61,9 @@ class ReportWriter:
             "checks": checks,
         }
 
-    def draft(self, finding_id: str) -> dict[str, object]:
+    def draft(
+        self, finding_id: str, *, profile: str = "default"
+    ) -> dict[str, object]:
         finding = self.store.get_finding(finding_id)
         if finding is None:
             raise KeyError("Finding does not exist")
@@ -76,7 +78,15 @@ class ReportWriter:
 
         verifications = self.store.list_verifications(finding_id)
         evidence_ids = verifications[-1]["evidence_ids_json"]
+        from research_core.report_profiles import validate_body
+
         body = self._render(finding, verifications[-1], evidence_ids)
+        profile_check = validate_body(body, profile)
+        if not profile_check["complete"]:
+            raise PermissionError(
+                "Report profile is incomplete: "
+                + ", ".join(profile_check["missing"])
+            )
         if self.library is not None:
             brief = self.library.brief(
                 vulnerability_class=str(finding["vulnerability_class"]),
@@ -105,6 +115,7 @@ class ReportWriter:
             finding_id=finding_id,
             title=f"{finding['vulnerability_class']} in mock target",
             body_markdown=body,
+            profile=profile,
         )
 
     def revise(

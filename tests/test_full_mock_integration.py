@@ -2159,6 +2159,31 @@ class FullMockIntegrationTests(unittest.TestCase):
                 token=wrong_role,
                 reason="Should fail.",
             )
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        token_path = self.root / "intervention.token"
+        token_path.write_text(token, encoding="utf-8")
+        token_path.chmod(0o600)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "intervention",
+                    "list",
+                    self.engagement.engagement_id,
+                    "--token-file",
+                    str(token_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        snapshot = json.loads(stream.getvalue())
+        self.assertIn("adaptive_actions", snapshot)
+        self.assertIn("open_objections", snapshot)
 
     def test_approval_center_context_and_identity_bound_decision(self) -> None:
         intent = self._intent(
@@ -2204,6 +2229,27 @@ class FullMockIntegrationTests(unittest.TestCase):
         history = center.history(self.engagement.engagement_id)
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0]["state"], "APPROVED")
+
+    def test_local_report_profiles_validate_and_persist(self) -> None:
+        from research_core.report_profiles import validate_body
+
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        concise = self.system["reporting"].draft(
+            str(finding["finding_id"]), profile="concise"
+        )
+        self.assertEqual(concise["profile"], "concise")
+        detailed = self.system["reporting"].draft(
+            str(finding["finding_id"]), profile="detailed"
+        )
+        self.assertEqual(detailed["profile"], "detailed")
+        self.assertTrue(
+            validate_body(str(detailed["body_markdown"]), "detailed")["complete"]
+        )
+        with self.assertRaises(ValueError):
+            self.system["reporting"].draft(
+                str(finding["finding_id"]), profile="unknown-profile"
+            )
 
     def test_report_revision_history_preserves_versions(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
