@@ -24,6 +24,18 @@ Newly implemented surfaces reviewed:
 Confirmed defect: **DEF-006** — unescaped report-reference Markdown/HTML could
 inject active content into a drafted report. Fixed and regression-tested.
 
+Additional expansion security checks:
+
+- Protected Evidence viewer enforces principal `EVIDENCE_READ` and Engagement
+  access, redacts bearer tokens/URL tokens/cookies/emails, paginates, escapes
+  HTML, audits denied reads, and requires `EVIDENCE_EXPORT` for redacted export.
+- Redacted export files are `0600`; raw Evidence is never exported.
+- Learning Advisor excludes other-Engagement Target Memory; only reviewed global
+  `PATTERN` knowledge is eligible globally.
+- Vulnerability-class hypotheses are generated from local fixture function
+  classes only; no external input or model call.
+- Report completeness and reference ingestion remain local-file only.
+
 No new bypass of Broker, policy, egress, sandbox, Evidence, or recovery controls
 was found. At-least-once event semantics, same-UID limits, kernel isolation, and
 AArch64 seccomp limitations remain unchanged.
@@ -60,7 +72,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 154 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 157 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -315,7 +327,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **154 tests, all passing** (43 integration/adversarial/hardening
+- Full suite: **157 tests, all passing** (46 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

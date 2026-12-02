@@ -188,7 +188,12 @@ class MockPipelineTests(unittest.TestCase):
         generated = self.hypotheses.generate_for_investigation(
             self.engagement.engagement_id, investigation["investigation_id"]
         )
-        self.assertEqual(len(generated), 4)
+        self.assertGreaterEqual(len(generated), 4)
+        self.assertTrue(
+            {"LOGIC", "EVIDENCE", "PATTERN", "RELATIONSHIP"}.issubset(
+                {str(item["mode"]) for item in generated}
+            )
+        )
         plan = self.hypotheses.create_test_plan(
             self.engagement.engagement_id, generated[0]["hypothesis_id"]
         )

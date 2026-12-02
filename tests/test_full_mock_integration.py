@@ -1907,6 +1907,159 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(item["preconditions"])
             self.assertIn(":", item["dedup_group"])
 
+    def test_vulnerability_class_driven_hypotheses_are_contextual(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "File attachments"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        generated = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        class_hypotheses = [
+            item
+            for item in generated
+            if "Vulnerability-class candidate" in str(item["claim"])
+        ]
+        self.assertTrue(class_hypotheses)
+        combined = " ".join(str(item["claim"]) for item in class_hypotheses)
+        self.assertIn("file_handling", combined)
+        self.assertIn("Expected secure behavior", combined)
+        quality = self.store.list_hypothesis_quality(
+            self.engagement.engagement_id
+        )
+        class_ids = {str(item["hypothesis_id"]) for item in class_hypotheses}
+        self.assertTrue(
+            class_ids.issubset({str(item["hypothesis_id"]) for item in quality})
+        )
+
+    def test_learning_advisor_explains_target_and_global_recommendations(self) -> None:
+        target = self.system["learning"].record(
+            layer="TARGET",
+            title="Tenant boundary observation",
+            body="Compare tenant identifiers across account records.",
+            provenance="test:learning-target",
+            applicability="Engagement only",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        global_pattern = self.system["learning"].record(
+            layer="PATTERN",
+            title="Reusable tenant boundary pattern",
+            body="Tenant identifiers require explicit ownership checks.",
+            provenance="reviewed:global-pattern",
+            applicability="Global pattern with review",
+            confidence="MEDIUM",
+        )
+        other = self.store.create_engagement(
+            "learning-other",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test", source_reference="fixture"
+                )
+            ],
+        )
+        self.system["learning"].record(
+            layer="TARGET",
+            title="Other tenant observation",
+            body="Target-specific other-engagement fact.",
+            provenance="test:learning-other",
+            applicability="Other Engagement only",
+            confidence="HIGH",
+            engagement_id=other.engagement_id,
+        )
+        report = self.system["learning_advisor"].recommend(
+            self.engagement.engagement_id, "tenant identifiers records", limit=5
+        )
+        ids = {item["knowledge_id"] for item in report["recommendations"]}
+        self.assertIn(target["knowledge_id"], ids)
+        self.assertIn(global_pattern["knowledge_id"], ids)
+        self.assertEqual(len(ids), 2)
+        explanation = self.system["learning_advisor"].explain(
+            str(target["knowledge_id"])
+        )
+        self.assertEqual(explanation["scope"], "TARGET")
+        self.assertEqual(explanation["provenance"], "test:learning-target")
+        self.assertIn("matched", " ".join(
+            item["reason"] for item in report["recommendations"]
+        ))
+
+    def test_protected_evidence_viewer_redacts_and_exports_safely(self) -> None:
+        evidence_id, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_SENSITIVE_FIXTURE",
+            raw_bytes=(
+                b"GET /reset?token=SUPERSECRETTOKEN123456 HTTP/1.1\n"
+                b"Authorization: Bearer abcdefghijklmnopqrstuvwxyz\n"
+                b"user@example.test <script>alert(1)</script>\n"
+            ),
+            metadata={"fixture": True},
+        )
+        viewer = self.system["evidence_viewer"]
+        view = viewer.view(
+            principal_id="local-researcher",
+            evidence_id=evidence_id,
+            purpose="integration-view",
+            max_bytes=40,
+        )
+        self.assertTrue(view["redacted"])
+        self.assertTrue(view["truncated"])
+        self.assertEqual(view["total_bytes"], len(
+            self.system["evidence"].read_verified(evidence_id)
+        ))
+        page = viewer.view(
+            principal_id="local-researcher",
+            evidence_id=evidence_id,
+            purpose="integration-view",
+            offset=40,
+            max_bytes=4096,
+        )
+        combined = str(view["content"]) + str(page["content"])
+        self.assertNotIn("SUPERSECRETTOKEN123456", combined)
+        self.assertNotIn("abcdefghijklmnopqrstuvwxyz", combined)
+        self.assertNotIn("user@example.test", combined)
+        rendered = viewer.render_html(view)
+        self.assertNotIn("<script>", rendered)
+        self.assertNotIn("SUPERSECRETTOKEN123456", rendered)
+
+        self.system["principals"].register(
+            "limited-viewer",
+            kind="AGENT",
+            roles={"HYPOTHESIS"},
+            engagement_ids={self.engagement.engagement_id},
+        )
+        with self.assertRaises(PermissionError):
+            viewer.view(
+                principal_id="limited-viewer",
+                evidence_id=evidence_id,
+                purpose="unauthorized-view",
+            )
+        with self.assertRaises(PermissionError):
+            viewer.export_redacted(
+                principal_id="limited-viewer",
+                engagement_id=self.engagement.engagement_id,
+                output_path=self.root / "limited-export.json",
+            )
+        exported = viewer.export_redacted(
+            principal_id="local-researcher",
+            engagement_id=self.engagement.engagement_id,
+            output_path=self.root / "redacted-export.json",
+        )
+        self.assertTrue(exported["redacted"])
+        content = (self.root / "redacted-export.json").read_text(encoding="utf-8")
+        self.assertNotIn("SUPERSECRETTOKEN123456", content)
+        self.assertEqual(
+            (self.root / "redacted-export.json").stat().st_mode & 0o777, 0o600
+        )
+
     def test_dashboard_json_and_html_expose_workflow_without_raw_evidence(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
         html_path = self.system["dashboard"].export_html(

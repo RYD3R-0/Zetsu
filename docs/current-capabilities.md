@@ -230,6 +230,13 @@ A researcher can:
   requirements.
 - Ingest supplied local report references, reject duplicates, assess report
   completeness, and escape untrusted reference text before report insertion.
+- View protected Evidence through principal-authorized, redacted, paginated
+  windows with HTML-safe rendering; export redacted Evidence only with explicit
+  export permission and audit.
+- Receive explainable local learning recommendations with matched terms,
+  provenance, confidence, target/global scope, and outcome-derived advice.
+- Generate contextual vulnerability-class-driven hypotheses from feature
+  endpoint function classes, with expected secure behavior and quality metadata.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

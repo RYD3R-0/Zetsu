@@ -129,6 +129,115 @@ class LearningSystem:
         )
 
 
+class LearningAdvisor:
+    """Explainable local recommendations over the four memory layers."""
+
+    def __init__(
+        self,
+        store: Store,
+        learning: "LearningSystem",
+        outcomes: "ReportOutcomeIntelligence",
+    ):
+        self.store = store
+        self.learning = learning
+        self.outcomes = outcomes
+
+    @staticmethod
+    def _tokens(text: str) -> set[str]:
+        import re
+
+        return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+    def recommend(
+        self,
+        engagement_id: str,
+        query: str,
+        *,
+        limit: int = 5,
+    ) -> dict[str, object]:
+        if limit <= 0:
+            raise ValueError("Recommendation limit must be positive")
+        if not query.strip():
+            raise ValueError("Recommendation query is required")
+        query_tokens = self._tokens(query)
+        candidates = self.store.list_knowledge_items(engagement_id)
+        candidates += self.store.list_global_knowledge()
+        scored = []
+        for item in candidates:
+            document_tokens = self._tokens(
+                f"{item['title']} {item['body']} {item['applicability']}"
+            )
+            overlap = query_tokens & document_tokens
+            if not overlap and str(item["layer"]) not in {"LESSONS", "PATTERN"}:
+                continue
+            confidence_weight = {"HIGH": 1.0, "MEDIUM": 0.7, "LOW": 0.4}.get(
+                str(item["confidence"]), 0.4
+            )
+            score = confidence_weight * 0.5 + (
+                len(overlap) / len(query_tokens) if query_tokens else 0.0
+            ) * 0.5
+            scope = "TARGET" if item["engagement_id"] is not None else "GLOBAL"
+            if scope == "GLOBAL" and item["layer"] != "PATTERN":
+                continue
+            scored.append(
+                (
+                    round(score, 4),
+                    {
+                        "knowledge_id": item["knowledge_id"],
+                        "title": item["title"],
+                        "layer": item["layer"],
+                        "scope": scope,
+                        "confidence": item["confidence"],
+                        "provenance": item["provenance"],
+                        "applicability": item["applicability"],
+                        "matched_terms": sorted(overlap),
+                        "reason": (
+                            f"{scope} {item['layer']} knowledge matched "
+                            f"{len(overlap)} query term(s) with "
+                            f"{item['confidence']} confidence."
+                        ),
+                    },
+                )
+            )
+        scored.sort(key=lambda pair: (-pair[0], str(pair[1]["knowledge_id"])))
+        pattern = self.outcomes.analyze_patterns(engagement_id)
+        advice = []
+        for category, count in pattern["category_counts"].items():
+            advice.append(
+                {
+                    "category": category,
+                    "count": count,
+                    "reason": (
+                        f"Observed {count} local outcome(s) in {category}; "
+                        "review methodology adjustments before the next test."
+                    ),
+                }
+            )
+        return {
+            "engagement_id": engagement_id,
+            "query": query,
+            "recommendations": [item for _, item in scored[:limit]],
+            "outcome_advice": advice,
+            "note": "Local deterministic recommendations; no external model call.",
+        }
+
+    def explain(self, knowledge_id: str) -> dict[str, object]:
+        item = self.store.get_knowledge_item(knowledge_id)
+        if item is None:
+            raise KeyError("Knowledge item does not exist")
+        return {
+            "knowledge_id": knowledge_id,
+            "layer": item["layer"],
+            "scope": "TARGET" if item["engagement_id"] is not None else "GLOBAL",
+            "title": item["title"],
+            "confidence": item["confidence"],
+            "provenance": item["provenance"],
+            "applicability": item["applicability"],
+            "created_at": item["created_at"],
+            "note": "Recommendation provenance is the recorded source, not inferred authority.",
+        }
+
+
 class ReportOutcomeIntelligence:
     _CATEGORY_KEYWORDS = (
         ("DUPLICATE", ("duplicate", "already reported")),

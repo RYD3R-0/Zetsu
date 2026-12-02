@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **154 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **157 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -191,6 +191,12 @@ Test modules:
   notifications, bulk export); baseline-first Test Plan depth; local report
   reference ingestion, duplicate suppression, completeness scoring, and escaped
   reference rendering.
+- Protected Evidence viewer with principal authorization, redaction, pagination,
+  HTML-safe rendering, redacted export permission, and access audit.
+- Explainable Learning Advisor with target/global scope reasons, matched terms,
+  provenance, and outcome advice.
+- Vulnerability-class-driven hypothesis candidates derived from endpoint function
+  classes, with expected secure behavior and quality records.
 
 ## Partially implemented
 

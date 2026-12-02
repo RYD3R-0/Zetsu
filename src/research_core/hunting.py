@@ -111,6 +111,10 @@ class HypothesisEngine:
                 "Relationship-driven candidate requiring a concrete linked resource.",
             ),
         ]
+        class_candidates = self._vulnerability_class_candidates(
+            feature_name, feature
+        )
+        candidates.extend(class_candidates)
         existing = {
             str(item["claim"])
             for item in self.store.list_hypotheses(engagement_id)
@@ -135,6 +139,93 @@ class HypothesisEngine:
             created.append(hypothesis)
             existing.add(claim)
         return created
+
+    def _vulnerability_class_candidates(
+        self, feature_name: str, feature: dict[str, object]
+    ) -> list[tuple[object, str, str, str, str]]:
+        try:
+            evidence = json.loads(
+                self.evidence_store.read_verified(
+                    str(feature["evidence_id"]),
+                    accessor="hypothesis-engine",
+                    purpose="vulnerability-class-selection",
+                )
+            )
+        except (KeyError, ValueError, json.JSONDecodeError):
+            return []
+        classes = {
+            str(endpoint.get("function_class", ""))
+            for endpoint in evidence.get("endpoints", [])
+            if endpoint.get("function_class")
+        }
+        candidates: list[tuple[object, str, str, str, str]] = []
+        mapping = {
+            "FILE_HANDLING": (
+                f"File handling authorization boundary in {feature_name}",
+                "Uploaded and retrieved files are bound to the owning account and "
+                "content type is validated before processing.",
+            ),
+            "ORGANIZATIONS": (
+                f"Role and tenant administration boundary in {feature_name}",
+                "Only authorized organization administrators can change membership "
+                "or roles, and role changes cannot cross tenant boundaries.",
+            ),
+            "BUSINESS_LOGIC": (
+                f"Business workflow state integrity in {feature_name}",
+                "Order and cart transitions enforce the approved workflow and cannot "
+                "be replayed or reordered to gain value.",
+            ),
+            "GRAPHQL": (
+                f"GraphQL resolver authorization in {feature_name}",
+                "Every resolver enforces the same object/tenant authorization as REST.",
+            ),
+            "SEARCH": (
+                f"Search filter and cursor authorization in {feature_name}",
+                "Search results and pagination cursors remain scoped to the caller's "
+                "authorized records.",
+            ),
+            "REALTIME": (
+                f"Realtime subscription authorization in {feature_name}",
+                "WebSocket/SSE subscriptions are scoped to the authenticated account "
+                "and tenant.",
+            ),
+            "DATA_EXPORT": (
+                f"Export ownership and token handling in {feature_name}",
+                "Export jobs and download tokens are scoped to the requesting tenant "
+                "and are single-use.",
+            ),
+            "API_KEYS": (
+                f"API key tenant boundary in {feature_name}",
+                "A key can manage only its own tenant and revocation is immediate.",
+            ),
+            "BILLING": (
+                f"Billing tenant isolation in {feature_name}",
+                "Billing records are visible only within the authenticated tenant.",
+            ),
+            "ACCOUNT_MANAGEMENT": (
+                f"Account record ownership in {feature_name}",
+                "Account records and profile updates are bound to the owning identity.",
+            ),
+        }
+        for function_class, (title, expected) in mapping.items():
+            if function_class not in classes:
+                continue
+            claim = (
+                f"Vulnerability-class candidate for {feature_name}: "
+                f"{function_class.lower()} authorization may be bypassed. "
+                f"Expected secure behavior: {expected}"
+            )
+            candidates.append(
+                (
+                    HypothesisGenerationMode.PATTERN,
+                    title,
+                    claim,
+                    "MEDIUM",
+                    "Vulnerability-class-driven candidate selected from the feature's "
+                    "endpoint function classes; requires authorized validation.",
+                )
+            )
+        return candidates
 
     def generate_composite_hypotheses(
         self,

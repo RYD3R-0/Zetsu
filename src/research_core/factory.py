@@ -14,12 +14,13 @@ from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyMan
 from research_core.evidence_backup import EvidenceBackup
 from research_core.evidence_lifecycle import EvidenceLifecycle
 from research_core.evidence_manifest import EvidenceManifest
+from research_core.evidence_viewer import EvidenceViewer
 from research_core.events import EventDispatcher
 from research_core.execution import ExecutionEngine, MockAccessControlRuntime
 from research_core.feature_review import FeatureReviewer
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.identity import ApprovalIdentityService, LocalIdentityAuthority
-from research_core.learning import LearningSystem, ReportOutcomeIntelligence
+from research_core.learning import LearningAdvisor, LearningSystem, ReportOutcomeIntelligence
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
@@ -59,7 +60,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     principals.register(
         "local-researcher",
         kind="RESEARCHER",
-        roles={"EVIDENCE_READ"},
+        roles={"EVIDENCE_READ", "EVIDENCE_EXPORT"},
     )
     evidence_access = EvidenceAccessController(store, evidence_store, principals)
     identity_authority = LocalIdentityAuthority(Path(data_dir) / "keys")
@@ -180,12 +181,18 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
             sandbox_broker, kind="mock.access_control"
         ),
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
+        "learning_advisor": LearningAdvisor(
+            store, learning, ReportOutcomeIntelligence(store, learning)
+        ),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
         "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),
         "evidence_backup": EvidenceBackup(store, evidence_store),
         "principals": principals,
         "evidence_access": evidence_access,
+        "evidence_viewer": EvidenceViewer(
+            store, evidence_store, evidence_access, principals
+        ),
         "identity_authority": identity_authority,
         "approval_identity": approval_identity,
         "events_dispatcher": EventDispatcher(store),
