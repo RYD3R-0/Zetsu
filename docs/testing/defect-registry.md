@@ -418,6 +418,88 @@
 - **Fix:** Renamed the registry handler and dispatch target.
 - **Regression test:** Full CLI regression suite.
 
+## ZETSU-DEF-021 — Playbook selection omitted class-specific execution capabilities
+
+- **Severity:** Medium
+- **Requirement area:** Approved Playbook guidance in structured Test Plans.
+- **Affected component:** `src/research_core/orchestrator.py`.
+- **Discovery:** Phase 0.1 focused integration test; approved Playbooks produced
+  no `playbook_guidance`.
+- **Reproduction:** Approve `PB-AZ-01-IDOR`, run the Orchestrator, and inspect
+  generated Test Plans. Selection excluded the Playbook with
+  `missing_capability: two_account_contexts`.
+- **Expected:** The Orchestrator supplies the capabilities actually available to
+  each class runtime so approved guidance reaches the Test Plan.
+- **Actual:** Every selection passed only `read_only_execution`, so approved
+  Playbooks requiring class fixtures were excluded.
+- **Fix:** Supply class-specific technology/capability context for access
+  control, business logic, and file handling.
+- **Regression test:**
+  `test_approved_guidance_and_verified_coverage_are_traceable`.
+
+## ZETSU-DEF-022 — Manual coverage update could claim tested states without Evidence
+
+- **Severity:** High
+- **Requirement area:** Evidence-driven coverage and validated state transitions.
+- **Affected component:** `src/research_core/coverage.py`.
+- **Discovery:** Phase 0.1 audit of coverage transition authority.
+- **Reproduction:** Call `CoverageRegistry.update_capability` (also exposed by
+  CLI) to move `positive_verification_supported` from `MOCK_TESTED` to
+  `INTEGRATION_TESTED` without Evidence.
+- **Expected:** Tested states require an Evidence-linked update with independent
+  conclusion verification and integrity-checked Evidence.
+- **Actual:** The public update method allowed manual tested-state promotion.
+- **Fix:** Public updates reject `MOCK_TESTED`/`INTEGRATION_TESTED`; only the
+  internal Evidence-backed path may apply them.
+- **Regression test:**
+  `test_approved_guidance_and_verified_coverage_are_traceable`.
+
+## ZETSU-DEF-023 — Playbook selection used an OR-match across taxonomy dimensions
+
+- **Severity:** Medium
+- **Requirement area:** Trusted Playbook selection and advisory correctness.
+- **Affected component:** `src/research_core/playbooks.py`.
+- **Discovery:** Phase 0.1 adversarial selection test.
+- **Reproduction:** Supply class `AZ-01` with a surface belonging to another
+  Playbook. Selection could match the other Playbook on surface alone.
+- **Expected:** Supplied vulnerability-class IDs and attack-surface IDs each
+  constrain selection independently.
+- **Actual:** `class_match or surface_match` allowed wrong-class guidance.
+- **Fix:** Require class match when class IDs are supplied and surface match when
+  surface IDs are supplied; validate taxonomy dimensions and report unknown IDs.
+- **Regression test:**
+  `test_selection_respects_taxonomy_dimensions_and_capabilities`.
+
+## ZETSU-DEF-024 — Rejected ResearchProposal completed its ResearchNeed
+
+- **Severity:** Medium
+- **Requirement area:** ResearchNeed lifecycle and budget policy.
+- **Affected component:** `src/research_core/research_workflow.py`.
+- **Discovery:** Phase 0.1 adversarial ResearchProposal test.
+- **Reproduction:** Record a proposal with status `REJECTED`; the ResearchNeed
+  was set to `COMPLETED`.
+- **Expected:** Rejected/superseded proposals leave the need open; proposal
+  creation consumes the bounded budget.
+- **Actual:** Every proposal marked the need `COMPLETED`, suppressing further
+  research.
+- **Fix:** Status-aware need transitions and proposal-budget enforcement.
+- **Regression test:** `test_research_proposal_source_and_status_guards`.
+
+## ZETSU-DEF-025 — Engagement overlay accepted a tampered Playbook version
+
+- **Severity:** Medium
+- **Requirement area:** Playbook integrity and overlay trust.
+- **Affected component:** `src/research_core/playbooks.py`.
+- **Discovery:** Phase 0.1 integrity audit.
+- **Reproduction:** Tamper a Playbook version, then create an Engagement overlay
+  against that version.
+- **Expected:** Overlays are built only on integrity-valid global versions.
+- **Actual:** Overlay creation checked version existence only.
+- **Fix:** Reject overlay creation when the base version fails content-hash
+  integrity verification.
+- **Regression test:**
+  `test_playbook_integrity_lifecycle_and_trusted_selection`.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

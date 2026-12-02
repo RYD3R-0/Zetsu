@@ -201,6 +201,20 @@ class KnowledgeWorkflowTests(unittest.TestCase):
                 for item in selection_events
             )
         )
+        stored_guidance = [
+            option
+            for event in selection_events
+            for option in event["selected"]
+            if option.get("guidance")
+        ]
+        self.assertTrue(stored_guidance)
+        self.assertTrue(
+            all(
+                option["advisory_only"] is True
+                and option["execution_authorized"] is False
+                for option in stored_guidance
+            )
+        )
         for subclass_id in ("AZ-01", "BL-01", "SRF-05"):
             vector = self.coverage.get_vector(subclass_id)
             self.assertIsNotNone(vector)

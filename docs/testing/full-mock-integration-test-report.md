@@ -1,7 +1,7 @@
 # Full Mock Integration & Testing Report
 
-Date: 2026-12-01
-Commit under test: `a410719` plus the testing/defect fixes in this changeset.
+Date: 2026-12-02
+Commit under test: `98df385` plus the documentation updates in this changeset.
 Scope: the complete Mock-Only Zetsu system, all approved architecture decisions,
 and the assembled subsystem graph.
 
@@ -32,13 +32,15 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **216** |
-| Passed | **216** |
+| Total automated tests (after Fix & Harden Iteration 4) | **221** |
+| Passed | **221** |
 | Failed | **0** |
-| New integration/adversarial tests | **94** |
+| `tests/test_full_mock_integration.py` integration/adversarial tests | **94** |
+| Phase 0 governance tests (`tests/test_phase0.py`) | **11** |
+| Phase 0.1 knowledge-workflow tests (`tests/test_knowledge_workflow.py`) | **5** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **20** |
+| Confirmed defects found | **25** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -118,7 +120,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All twenty confirmed defects are recorded in
+All twenty-five confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -174,10 +176,15 @@ All twenty confirmed defects are recorded in
    decomposition, and trigger/budget-gated RA18 research were added. DEF-017 and
    DEF-018 were fixed with regressions.
 
-8. **Phase 0 governance:** `tests/test_phase0.py` adds 11 tests covering
+9. **Phase 0 governance:** `tests/test_phase0.py` adds 11 tests covering
    multidimensional taxonomy, API-as-surface migration, subclass coverage,
    Playbook integrity/lifecycle/selection/overlays, and ResearchNeed/Proposal
    advisory boundaries.
+10. **Phase 0.1 knowledge-to-testing:** approved Playbook guidance is embedded
+    in Test Plans as advisory metadata; coverage tested states require
+    independently verified, integrity-checked Evidence; coverage links are
+    Engagement-scoped; and conflicting ResearchNeeds require overlapping claim
+    scopes. DEF-021 through DEF-025 were fixed with regressions.
 
 ## 6. Integration and contract findings
 
@@ -238,6 +245,25 @@ not for live/external intent.
 - Per-consumer event dispatch lock: `src/research_core/events.py`.
 - Regression coverage: `tests/test_full_mock_integration.py`.
 
+## 9.5 Phase 0 and Phase 0.1 knowledge-workflow validation
+
+`tests/test_phase0.py` validates the multidimensional taxonomy, API-as-surface
+migration, subclass coverage vectors, Playbook lifecycle/integrity/selection,
+Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
+
+`tests/test_knowledge_workflow.py` validates:
+
+- approved Playbook guidance embedded in Test Plans as advisory, non-executable
+  structured guidance with exact version/hash provenance;
+- class/surface dimension matching and missing-capability exclusion;
+- Evidence-driven coverage updates with independent conclusion verification,
+  Evidence ownership/integrity checks, Engagement-scoped links, and audit events;
+- rejection of manual tested-state promotion, tampered Evidence, and mismatched
+  verification outcomes;
+- conflicting ResearchNeed detection only for overlapping claim scopes;
+- ResearchProposal source-status, sanitization, rejection, and budget guards;
+- rejection of untrusted Test Plan guidance and global Playbook contamination.
+
 ## 10. Remaining limitations and environment restrictions
 
 - Kernel network-namespace isolation (`unshare(CLONE_NEWNET)`) returns `EPERM`;
@@ -256,8 +282,9 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 216 automated tests pass, including 94 integration/adversarial, multiprocess,
-control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
+scenarios. All 221 automated tests pass, including 94 Full Mock Integration tests,
+11 Phase 0 governance tests, and 5 Phase 0.1 knowledge-workflow tests. Twenty-five
+confirmed local defects were found and fixed with regression coverage.
 
 This is **not complete architecture validation**: environment-blocked live
 capabilities, external providers, kernel isolation, and several full-intent

@@ -57,7 +57,7 @@ approved architecture.
    qualify, report, learn) as dependency-linked tasks; a finalize task depends on
    each Feature's terminal tasks. Task inputs are resolved from predecessor
    outputs; retry/repair automation remains minimal.
-3. **Test evidence:** 216 tests pass, including 94 Full Mock Integration,
+3. **Test evidence:** 221 tests pass, including 94 Full Mock Integration,
    adversarial, multi-process, and hardening tests. Coverage includes the mock pipeline, policy/scope,
    program headers, egress denial, encrypted Evidence, principal access,
    retention lifecycle, crawling, traffic parsing/templates, dependency and
@@ -65,10 +65,10 @@ approved architecture.
    tiered analysis, sandbox dispatch, scheduling windows, events, model
    telemetry/fallback, review provenance, report library, and CLI. Only the two
    environment-blocked decisions and the deferred design lack behavioral tests.
-   Full Mock Integration & Testing found and fixed two high-severity local
-   defects (egress permit intent binding and concurrent event dispatch); details
-   are in `docs/testing/full-mock-integration-test-report.md` and
-   `docs/testing/defect-registry.md`.
+   Twenty-five confirmed local defects were found and fixed, including Phase 0
+   compatibility issues and Phase 0.1 Playbook/coverage/research authority gaps;
+   details are in `docs/testing/full-mock-integration-test-report.md`,
+   `docs/testing/defect-registry.md`, and `docs/security/hardening-report.md`.
 
 ## Subsystem findings
 

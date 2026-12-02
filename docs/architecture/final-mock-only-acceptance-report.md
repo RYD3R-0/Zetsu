@@ -20,9 +20,11 @@ The accepted baseline was subsequently extended locally:
 - Retry classification no longer auto-retries ambiguous `RuntimeError`; policy
   failures are classified first.
 
-Current suite after expansion: **216 tests, all passing** (94 integration,
-adversarial, multiprocessing, recovery, dashboard, quality, Evidence-viewing,
-learning-recommendation, and vulnerability-class tests).
+Current suite after expansion: **221 tests, all passing** (94 Full Mock
+Integration tests plus 11 Phase 0 governance and 5 Phase 0.1 knowledge-workflow
+tests covering taxonomy, Playbooks, coverage, research, adversarial
+multiprocessing, recovery, dashboard, quality, Evidence-viewing,
+learning-recommendation, and vulnerability-class behavior).
 
 Later expansion added: protected/redacted Evidence viewing and export; explainable
 Learning Advisor recommendations with target/global isolation; vulnerability-class
@@ -158,7 +160,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 8. Security, reliability, and adversarial test outcomes
 
-- 216 tests pass, including 94 integration/adversarial/multiprocess/recovery/
+- 221 tests pass, including 94 integration/adversarial/multiprocess/recovery/
   hardening tests.
 - Direct runtime/sandbox bypass attempts rejected.
 - Broker forged/tampered/replayed/expired/wrong-intent permits rejected.
@@ -184,7 +186,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 10. Test and coverage evidence
 
-- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **216 passed**.
+- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **221 passed**.
 - Compilation and `git diff --check` pass.
 - Static Mock-Only check: no `AF_INET`, HTTP client, DNS resolver, `httpx`,
   `aiohttp`, or `urllib.request`; only local `AF_UNIX` broker IPC.

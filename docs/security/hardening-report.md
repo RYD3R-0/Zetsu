@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 216 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 221 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -479,11 +479,34 @@ stage; this is the remaining control-plane granularity limitation.
   fetched or reviewed.
 - DEF-019 and DEF-020 were fixed with full-suite regressions.
 
+## WP-13 — Guided Test Plans, evidence-backed coverage, and research narrowing
+
+- Approved Playbook guidance is embedded in Test Plans as structured
+  `playbook_guidance` with exact version/hash provenance and explicit
+  `advisory_only: true` / `execution_authorized: false` markers.
+- Test Plan creation rejects guidance that claims execution authority, is not
+  advisory, or omits a trusted content hash.
+- Playbook selection now treats vulnerability class and attack surface as
+  independent constraints; wrong-class surface matches are excluded.
+- Coverage transitions to `MOCK_TESTED`/`INTEGRATION_TESTED` require an
+  Evidence-backed path with independent conclusion verification, matching
+  attempt/scope/version provenance, Evidence ownership, and artifact integrity.
+- Manual tested-state promotion is rejected. Coverage Evidence links are
+  Engagement-scoped and do not expose another Engagement's provenance.
+- Conflicting ResearchNeeds require overlapping structured claim scopes rather
+  than merely different conclusions on one Feature.
+- Rejected/superseded ResearchProposals no longer complete a need; proposal
+  budgets are enforced. Reviewed/verified source statuses require recorded
+  external access, which remains disabled under Mock-Only.
+- Global Playbooks reject Engagement-specific identifier and credential fields;
+  overlays reject tampered base versions.
+- DEF-021 through DEF-025 were fixed with focused regressions.
+
 ## Test evidence
 
-- Full suite: **216 tests, all passing** (94 integration/adversarial/hardening
-  tests, including spawned-process lease, task-claim, and checkpoint-restore
-  tests).
+- Full suite: **221 tests, all passing** (94 Full Mock Integration tests, 11
+  Phase 0 governance tests, and 5 Phase 0.1 knowledge-workflow tests, including
+  spawned-process lease, task-claim, and checkpoint-restore coverage).
 - New hardening tests in `tests/test_full_mock_integration.py`:
   - `test_local_broker_process_signed_permits_and_ipc_hardening`
   - `test_cross_instance_event_and_task_leases`

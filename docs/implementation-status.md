@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **216 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **221 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -158,16 +158,19 @@ Last updated after the full mock-only implementation milestone.
   `network_request_sent: false`.
 
 Test modules:
-
+- `tests/test_phase0.py`: 11 Phase 0 taxonomy, coverage, Playbook, overlay,
+  ResearchNeed/Proposal, and control-center governance tests.
+- `tests/test_knowledge_workflow.py`: 5 Phase 0.1 guided-Test-Plan,
+  evidence-backed coverage, claim-scope conflict, and proposal-budget tests.
 - `tests/test_foundation.py`: policy, lifecycle, Evidence, capability,
   migration, and CLI security behavior.
 - `tests/test_mock_pipeline.py`: onboarding, Recon, hypotheses, full pipeline,
   approvals, and stale capability.
 - `tests/test_operations.py`: scheduler, recovery, agents/models, dashboard,
   outcomes, mock runtime families, hypothesis reopening, and full CLI demo.
-- `tests/test_full_mock_integration.py`: 30 end-to-end, adversarial,
-  failure-injection, multiprocessing, hardening, and concurrency tests; three
-  confirmed defects fixed with regression coverage. See
+- `tests/test_full_mock_integration.py`: 94 end-to-end, adversarial,
+  failure-injection, multiprocessing, hardening, and concurrency tests; all
+  confirmed defects retain regression coverage. See
   `docs/testing/full-mock-integration-test-report.md` and
   `docs/security/hardening-report.md`.
 - Fix & Harden additions: mandatory broker-signed authorization for every
@@ -296,6 +299,18 @@ Test modules:
   attack surfaces with underlying vulnerability classes preserved.
 - RA18 now requires concrete ResearchNeeds instead of generic category/endpoint
   heuristics.
+- Approved Playbook versions supply structured, advisory `playbook_guidance` to
+  generated Test Plans with exact version/content-hash provenance. Guidance
+  cannot authorize execution or replace Policy, Execution, or Evidence controls.
+- Coverage tested states are Evidence-backed. Manual promotion to `MOCK_TESTED`
+  or `INTEGRATION_TESTED` is rejected; verified conclusions update coverage only
+  after current-scope/attempt verification and Evidence-integrity checks.
+- Coverage Evidence links are Engagement-scoped; global coverage state does not
+  expose another Engagement's link metadata.
+- Conflicting conclusions create ResearchNeeds only when structured claim scopes
+  overlap. Rejected proposals leave needs open, and proposal budgets are bounded.
+- Global Playbooks reject Engagement-specific identifier/credential fields;
+  overlays require an integrity-valid base version.
 
 ## Partially implemented
 

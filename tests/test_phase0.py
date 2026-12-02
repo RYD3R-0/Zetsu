@@ -360,6 +360,17 @@ class Phase0Tests(unittest.TestCase):
             playbook_id,
             [item["playbook_id"] for item in self.playbooks.trusted_versions()],
         )
+        with self.assertRaises(ValueError):
+            self.playbooks.create_overlay(
+                self.engagement.engagement_id,
+                playbook_id=playbook_id,
+                base_version=1,
+                applicability={},
+                observations=[],
+                restrictions=[],
+                investigation_refs=[],
+                created_by="researcher",
+            )
 
     def test_overlays_are_engagement_isolated_and_global_immutable(self) -> None:
         global_version = self.playbooks.latest_version("PB-AZ-01-IDOR")

@@ -416,6 +416,14 @@ A researcher can:
 - Initial Playbook candidates are DRAFT only and cannot be selected until a
   human APPROVER promotes them. Reference URLs are recorded but no external
   source content was fetched or reviewed.
+- Approved Playbooks can supply structured, advisory `playbook_guidance` to
+  generated Test Plans with exact version/content-hash provenance. Guidance
+  never authorizes execution or replaces Policy, Execution, or Evidence checks.
+- Coverage tested states are Evidence-backed: `MOCK_TESTED` and
+  `INTEGRATION_TESTED` require independent conclusion verification and
+  integrity-checked Evidence. Coverage Evidence links are Engagement-scoped.
+- Conflicting ResearchNeeds require overlapping structured claim scopes.
+  Rejected proposals leave needs open, and proposal budgets are enforced.
 
 ## 3. End-to-End Workflows
 

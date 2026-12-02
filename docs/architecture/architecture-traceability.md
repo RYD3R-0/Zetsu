@@ -127,3 +127,13 @@ controls are not an OS boundary.
 | HE/SHE | Structured hypothesis/testing knowledge | v0.7 §§34–35 | `playbooks.py` claim/applicability fields | PARTIALLY_IMPLEMENTED | Playbooks are advisory, not Evidence or execution authority |
 | DA/OR/UI | Shared data/registry/control-center integration | v0.8 §§40,43,46 | taxonomy/coverage/playbook/research services, dashboard | PARTIALLY_IMPLEMENTED | `test_control_center_exposes_phase0_human_workflows`; initial candidates remain DRAFT |
 | GI07/GI09 | No blind learning; traceable decisions | v0.8 §50 | immutable versions, review records, content hashes | PARTIALLY_IMPLEMENTED | `test_playbook_integrity_lifecycle_and_trusted_selection`; hashes are integrity, not truth |
+
+## Phase 0.1 knowledge-to-testing traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA17/RA18/RA20, HE/SHE | Approved Playbook guidance in Test Plans | v0.7 §§34–35; v0.8 OR/DA | `playbooks.py`, `hunting.py`, `orchestrator.py` | PARTIALLY_IMPLEMENTED | `test_approved_guidance_and_verified_coverage_are_traceable`; guidance is advisory only and does not execute |
+| GI07/GI09/GI11 | Traceable, non-blind coverage transitions | v0.8 §50–51 | `coverage.py`, `coverage_evidence.py` | PARTIALLY_IMPLEMENTED | `test_approved_guidance_and_verified_coverage_are_traceable`; aggregate completion scoring deferred |
+| OR05/OR06 | Concrete, bounded research escalation | v0.8 OR/§52 | `research_workflow.py` | PARTIALLY_IMPLEMENTED | `test_conflicting_conclusions_require_overlapping_claim_scopes`, `test_research_proposal_source_and_status_guards`; external research disabled |
+| DA06/GI08 | Engagement isolation for overlays/Evidence links | v0.8 DA/GI | `playbooks.py`, `coverage.py`, `dashboard.py` | PARTIALLY_IMPLEMENTED | `test_overlays_are_engagement_isolated_and_global_immutable`, `test_approved_guidance_and_verified_coverage_are_traceable` |
+| EE11/EE12 | No execution authority from knowledge artifacts | v0.8 EE/§52 | `hunting.py`, `playbooks.py` | IMPLEMENTED (Mock-Only) | `test_test_plan_rejects_untrusted_playbook_guidance`; live state-changing execution remains blocked |
