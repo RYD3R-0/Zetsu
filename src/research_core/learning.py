@@ -1,7 +1,30 @@
 """Evidence-based learning and report outcome intelligence (local only)."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from research_core.store import Store
+
+
+@dataclass(frozen=True)
+class LearningPolicy:
+    fresh_days: int = 7
+    stale_days: int = 30
+    accepted_boost: float = 0.05
+    max_accepted_boost: float = 0.2
+    rejected_penalty: float = 0.1
+    max_rejected_penalty: float = 0.3
+
+    def __post_init__(self) -> None:
+        if self.fresh_days < 0 or self.stale_days < self.fresh_days:
+            raise ValueError("Invalid learning freshness thresholds")
+        if min(
+            self.accepted_boost,
+            self.max_accepted_boost,
+            self.rejected_penalty,
+            self.max_rejected_penalty,
+        ) < 0:
+            raise ValueError("Learning feedback weights must be non-negative")
 
 
 class LearningSystem:
@@ -137,10 +160,12 @@ class LearningAdvisor:
         store: Store,
         learning: "LearningSystem",
         outcomes: "ReportOutcomeIntelligence",
+        policy: LearningPolicy | None = None,
     ):
         self.store = store
         self.learning = learning
         self.outcomes = outcomes
+        self.policy = policy or LearningPolicy()
 
     @staticmethod
     def _tokens(text: str) -> set[str]:
@@ -178,7 +203,13 @@ class LearningAdvisor:
             )
             accepted = sum(1 for entry in feedback if entry["decision"] == "ACCEPTED")
             rejected = sum(1 for entry in feedback if entry["decision"] == "REJECTED")
-            feedback_delta = min(0.2, accepted * 0.05) - min(0.3, rejected * 0.1)
+            feedback_delta = min(
+                self.policy.max_accepted_boost,
+                accepted * self.policy.accepted_boost,
+            ) - min(
+                self.policy.max_rejected_penalty,
+                rejected * self.policy.rejected_penalty,
+            )
             calibrated = max(0.0, min(1.0, confidence_weight + feedback_delta))
             created = __import__("datetime").datetime.fromisoformat(
                 str(item["created_at"])
@@ -193,7 +224,13 @@ class LearningAdvisor:
                 )
                 - created
             ).days
-            freshness = "FRESH" if age_days <= 7 else "STALE" if age_days <= 30 else "HISTORICAL"
+            freshness = (
+                "FRESH"
+                if age_days <= self.policy.fresh_days
+                else "STALE"
+                if age_days <= self.policy.stale_days
+                else "HISTORICAL"
+            )
             score = calibrated * 0.5 + (
                 len(overlap) / len(query_tokens) if query_tokens else 0.0
             ) * 0.5

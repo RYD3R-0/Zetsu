@@ -14,6 +14,7 @@ from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
 from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
 from research_core.evidence_backup import EvidenceBackup
+from research_core.evidence_hypothesis import EvidenceDrivenHypothesisService
 from research_core.evidence_lifecycle import EvidenceLifecycle
 from research_core.evidence_manifest import EvidenceManifest
 from research_core.evidence_viewer import EvidenceViewer
@@ -203,6 +204,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "learning_advisor": learning_advisor,
         "intervention": intervention,
+        "evidence_hypothesis": EvidenceDrivenHypothesisService(
+            store, hypothesis, evidence_store
+        ),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),
         "evidence_lifecycle": EvidenceLifecycle(store, evidence_store),

@@ -1995,6 +1995,109 @@ class FullMockIntegrationTests(unittest.TestCase):
             1,
         )
 
+    def test_learning_policy_controls_freshness_thresholds(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        from research_core.learning import LearningAdvisor, LearningPolicy, LearningSystem
+        from research_core.learning import ReportOutcomeIntelligence
+
+        item = self.system["learning"].record(
+            layer="TARGET",
+            title="Old tenant observation",
+            body="Tenant authorization observation for policy testing.",
+            provenance="test:policy",
+            applicability="Engagement only",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        old = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+        with self.store._connect() as connection:
+            connection.execute(
+                "UPDATE knowledge_items SET created_at = ? WHERE knowledge_id = ?",
+                (old, item["knowledge_id"]),
+            )
+        advisor = LearningAdvisor(
+            self.store,
+            LearningSystem(self.store),
+            ReportOutcomeIntelligence(self.store, LearningSystem(self.store)),
+            policy=LearningPolicy(fresh_days=1, stale_days=5),
+        )
+        report = advisor.recommend(
+            self.engagement.engagement_id, "tenant authorization observation"
+        )
+        recommendation = next(
+            entry
+            for entry in report["recommendations"]
+            if entry["knowledge_id"] == item["knowledge_id"]
+        )
+        self.assertEqual(recommendation["freshness"], "HISTORICAL")
+
+    def test_evidence_gated_hypothesis_revision_split_and_merge(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        parent = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        ev1, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_REVISION_EVIDENCE",
+            raw_bytes=b'{"fixture":"revision-one"}',
+            metadata={"fixture": True},
+        )
+        ev2, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_SPLIT_EVIDENCE",
+            raw_bytes=b'{"fixture":"revision-two"}',
+            metadata={"fixture": True},
+        )
+        service = self.system["evidence_hypothesis"]
+        blocked = service.evaluate(
+            str(parent["hypothesis_id"]), evidence_ids=[]
+        )
+        self.assertFalse(blocked["eligible"])
+        revised = service.apply_revision(
+            str(parent["hypothesis_id"]),
+            evidence_ids=[ev1],
+            claim="Narrowed claim supported by new local Evidence.",
+            confidence="MEDIUM",
+            rationale="New local Evidence narrowed the claim.",
+        )
+        self.assertGreaterEqual(revised["version"], 2)
+        split = service.apply_split(
+            str(parent["hypothesis_id"]),
+            evidence_ids=[ev2],
+            children=[
+                {"title": "Gated child one", "claim": "Child one claim."},
+                {"title": "Gated child two", "claim": "Child two claim."},
+            ],
+            rationale="Evidence justifies splitting the broad claim.",
+        )
+        self.assertEqual(len(split["children"]), 2)
+        merged = service.apply_merge(
+            [str(item["hypothesis_id"]) for item in split["children"]],
+            evidence_ids=[ev2],
+            title="Merged gated hypothesis",
+            claim="Merged claim with preserved provenance.",
+            confidence="MEDIUM",
+            rationale="Shared Evidence and investigation basis justify the merge.",
+        )
+        self.assertIn("hypothesis_id", merged)
+        with self.assertRaises(ValueError):
+            service.apply_revision(
+                str(split["children"][0]["hypothesis_id"]),
+                evidence_ids=[],
+                claim="Unsupported revision.",
+                confidence="HIGH",
+                rationale="No new Evidence.",
+            )
+
     def test_feature_review_detects_model_evidence_contradiction(self) -> None:
         from research_core.entities import ReconDepth
 
