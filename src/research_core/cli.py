@@ -176,6 +176,11 @@ def main(argv: list[str] | None = None) -> int:
     reports_revisions = reports_commands.add_parser("revisions")
     reports_revisions.add_argument("report_id")
     _add_data_dir(reports_revisions)
+    reports_show = reports_commands.add_parser("show")
+    reports_show.add_argument("report_id")
+    _add_data_dir(reports_show)
+    reports_profiles = reports_commands.add_parser("profiles")
+    _add_data_dir(reports_profiles)
 
     recovery_parser = subparsers.add_parser(
         "recovery", help="mark interrupted mock operations for review"
@@ -244,6 +249,16 @@ def main(argv: list[str] | None = None) -> int:
     knowledge_search.add_argument("query")
     knowledge_search.add_argument("--layer")
     _add_data_dir(knowledge_search)
+    knowledge_explain = knowledge_commands.add_parser("explain")
+    knowledge_explain.add_argument("knowledge_id")
+    _add_data_dir(knowledge_explain)
+    knowledge_feedback = knowledge_commands.add_parser("feedback")
+    knowledge_feedback.add_argument("engagement_id")
+    knowledge_feedback.add_argument("knowledge_id")
+    knowledge_feedback.add_argument("--decision", required=True)
+    knowledge_feedback.add_argument("--reason", required=True)
+    knowledge_feedback.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(knowledge_feedback)
 
     evidence_parser = subparsers.add_parser(
         "evidence", help="inspect or export redacted local Evidence"
@@ -604,6 +619,38 @@ def _run_approvals_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
+    if args.reports_action == "profiles":
+        from research_core.report_profiles import PROFILES
+
+        _print_json(
+            [
+                {
+                    "name": profile.name,
+                    "required_sections": list(profile.required_sections),
+                    "title_prefix": profile.title_prefix,
+                }
+                for profile in PROFILES.values()
+            ]
+        )
+        return 0
+    if args.reports_action == "show":
+        report = store.get_report(args.report_id)
+        if report is None:
+            _print_json({"error": "Report does not exist"})
+            return 2
+        _print_json(
+            {
+                "report_id": report["report_id"],
+                "title": report["title"],
+                "lifecycle": report["lifecycle"],
+                "profile": report.get("profile", "default"),
+                "revision_count": len(
+                    store.list_report_revisions(str(report["report_id"]))
+                ),
+                "body_markdown": report["body_markdown"],
+            }
+        )
+        return 0
     if args.reports_action == "revisions":
         _print_json(store.list_report_revisions(args.report_id))
         return 0
@@ -852,6 +899,37 @@ def _run_evidence_command(store: Store, args: argparse.Namespace) -> int:
 def _run_knowledge_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.learning import LearningSystem
 
+    if args.knowledge_action == "explain":
+        item = store.get_knowledge_item(args.knowledge_id)
+        if item is None:
+            _print_json({"error": "Knowledge item does not exist"})
+            return 2
+        _print_json(
+            {
+                "knowledge_id": item["knowledge_id"],
+                "layer": item["layer"],
+                "title": item["title"],
+                "confidence": item["confidence"],
+                "provenance": item["provenance"],
+                "applicability": item["applicability"],
+                "scope": "TARGET" if item["engagement_id"] else "GLOBAL",
+                "feedback": store.list_knowledge_feedback(args.knowledge_id),
+            }
+        )
+        return 0
+    if args.knowledge_action == "feedback":
+        system = build_mock_system(store, args.data_dir)
+        token = args.token_file.read_text(encoding="utf-8").strip()
+        _print_json(
+            system["intervention"].record_learning_feedback(
+                args.engagement_id,
+                token=token,
+                knowledge_id=args.knowledge_id,
+                decision=args.decision,
+                reason=args.reason,
+            )
+        )
+        return 0
     _print_json(
         LearningSystem(store).retrieve(
             args.engagement_id,

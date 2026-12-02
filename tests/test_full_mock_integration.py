@@ -2572,6 +2572,32 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertEqual(code, 0)
         cli_revisions = json.loads(stream.getvalue())
         self.assertEqual([item["version"] for item in cli_revisions], [1, 2])
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "reports",
+                    "show",
+                    str(report["report_id"]),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        shown = json.loads(stream.getvalue())
+        self.assertEqual(shown["revision_count"], 2)
+        self.assertIn("profile", shown)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                ["reports", "profiles", "--data-dir", str(self.root)]
+            )
+        self.assertEqual(code, 0)
+        profiles = json.loads(stream.getvalue())
+        self.assertEqual(
+            {item["name"] for item in profiles},
+            {"default", "concise", "detailed"},
+        )
 
     def test_cli_evidence_view_and_redacted_export(self) -> None:
         from contextlib import redirect_stdout
@@ -2690,6 +2716,55 @@ class FullMockIntegrationTests(unittest.TestCase):
                 decision="ACCEPTED",
                 reason="Cross-Engagement feedback must fail.",
             )
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "knowledge",
+                    "explain",
+                    str(item["knowledge_id"]),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        explained = json.loads(stream.getvalue())
+        self.assertEqual(explained["scope"], "TARGET")
+        self.assertEqual(len(explained["feedback"]), 2)
+        token = self.system["identity_authority"].issue(
+            principal_id="feedback-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        token_path = self.root / "feedback.token"
+        token_path.write_text(token, encoding="utf-8")
+        token_path.chmod(0o600)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "knowledge",
+                    "feedback",
+                    self.engagement.engagement_id,
+                    str(item["knowledge_id"]),
+                    "--decision",
+                    "ACCEPTED",
+                    "--reason",
+                    "CLI feedback.",
+                    "--token-file",
+                    str(token_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        feedback = json.loads(stream.getvalue())
+        self.assertEqual(feedback["decision"], "ACCEPTED")
 
     def test_adaptive_reassessment_and_exploration_allocation(self) -> None:
         from research_core.adaptive import AdaptiveInvestigationService

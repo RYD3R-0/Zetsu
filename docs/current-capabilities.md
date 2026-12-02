@@ -298,6 +298,9 @@ A researcher can:
 - Adaptive revision proposals carry machine-readable unreferenced Evidence IDs;
   CLI `intervention split`/`merge` applies evidence-gated mutations with signed
   researcher identity.
+- CLI `reports show`/`profiles` exposes report profile and revision state;
+  `knowledge explain`/`feedback` exposes provenance, feedback history, and
+  authenticated recommendation feedback.
 - Configurable learning freshness/feedback policy thresholds drive recommendation
   freshness and calibration.
 - View a dashboard summary and issue basic local commands.

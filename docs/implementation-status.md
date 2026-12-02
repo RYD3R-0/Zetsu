@@ -230,8 +230,8 @@ Test modules:
   Evidence freshness and integrity, suppress duplicate operation receipts, and
   block SUPPORTED attempts.
 - Evidence-aware adaptive proposals with payload Evidence IDs, proposal expiry,
-  an interactive authenticated researcher console, and CLI split/merge
-  intervention actions.
+  an interactive authenticated researcher console, CLI split/merge intervention,
+  and CLI report-profile/knowledge-feedback inspection and actions.
 
 ## Partially implemented
 
