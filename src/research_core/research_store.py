@@ -1342,11 +1342,14 @@ class ResearchStoreMixin:
         rationale: str,
         verifier_kind: str,
         provider: str,
+        guarantee: str = "DETERMINISTIC_VALIDATION",
+        hypothesis_version: int | None = None,
     ) -> dict[str, Any]:
         verification_id = _id()
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                "SELECT engagement_id, version FROM hypotheses "
+                "WHERE hypothesis_id = ?",
                 (hypothesis_id,),
             ).fetchone()
             if row is None or row["engagement_id"] != engagement_id:
@@ -1358,8 +1361,9 @@ class ResearchStoreMixin:
                 INSERT INTO hypothesis_conclusion_verifications
                     (verification_id, hypothesis_id, engagement_id,
                      attempt_ids_json, scope_json, evidence_mapping_json,
-                     outcome, rationale, verifier_kind, provider, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     outcome, rationale, verifier_kind, provider, guarantee,
+                     hypothesis_version, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     verification_id,
@@ -1372,6 +1376,12 @@ class ResearchStoreMixin:
                     rationale,
                     verifier_kind,
                     provider,
+                    guarantee,
+                    (
+                        int(hypothesis_version)
+                        if hypothesis_version is not None
+                        else int(row["version"])
+                    ),
                     _now(),
                 ),
             )
@@ -1910,6 +1920,9 @@ class ResearchStoreMixin:
         outcome: str,
         rationale: str,
         evidence_ids: list[str],
+        verifier_kind: str = "DETERMINISTIC_ENGINE",
+        provider: str = "local-verification-engine",
+        guarantee: str = "DETERMINISTIC_VALIDATION",
     ) -> dict[str, Any]:
         verification_id = _id()
         with self._connect(immediate=True) as connection:
@@ -1935,8 +1948,9 @@ class ResearchStoreMixin:
                 """
                 INSERT INTO verifications
                     (verification_id, finding_id, outcome, rationale,
-                     evidence_ids_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                     evidence_ids_json, verifier_kind, provider, guarantee,
+                     created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     verification_id,
@@ -1944,6 +1958,9 @@ class ResearchStoreMixin:
                     outcome,
                     rationale,
                     _dump(evidence_ids),
+                    verifier_kind,
+                    provider,
+                    guarantee,
                     _now(),
                 ),
             )
@@ -1955,6 +1972,8 @@ class ResearchStoreMixin:
                     "verification_id": verification_id,
                     "finding_id": finding_id,
                     "outcome": outcome,
+                    "guarantee": guarantee,
+                    "provider": provider,
                 },
             )
         return self.get_verification(verification_id)  # type: ignore[return-value]
@@ -3392,6 +3411,146 @@ class ResearchStoreMixin:
                 "SELECT * FROM test_plan_refinements WHERE test_plan_id = ? "
                 "ORDER BY created_at, refinement_id",
                 (test_plan_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_blind_spot_finding(
+        self,
+        engagement_id: str,
+        *,
+        feature_id: str | None,
+        opportunity: str,
+        supporting_facts: list[str],
+        assumptions: list[str],
+        overlooked_reason: str,
+        proposed_test_direction: str,
+        expected_observations: list[str],
+        sources: list[dict[str, Any]],
+        source_quality: str,
+        uncertainty: str,
+        limitations: str,
+        provider: str,
+        external_access: bool,
+    ) -> dict[str, Any]:
+        finding_id = _id()
+        with self._connect(immediate=True) as connection:
+            if connection.execute(
+                "SELECT 1 FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone() is None:
+                raise ValueError("Blind-spot Engagement does not exist")
+            if feature_id is not None:
+                feature = connection.execute(
+                    "SELECT engagement_id FROM features WHERE feature_id = ?",
+                    (feature_id,),
+                ).fetchone()
+                if feature is None or feature["engagement_id"] != engagement_id:
+                    raise ValueError(
+                        "Blind-spot feature must belong to the Engagement"
+                    )
+            connection.execute(
+                """
+                INSERT INTO blind_spot_findings
+                    (finding_id, engagement_id, feature_id, opportunity,
+                     supporting_facts_json, assumptions_json, overlooked_reason,
+                     proposed_test_direction, expected_observations_json,
+                     sources_json, source_quality, uncertainty, limitations,
+                     provider, external_access, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    finding_id,
+                    engagement_id,
+                    feature_id,
+                    opportunity,
+                    _dump(supporting_facts),
+                    _dump(assumptions),
+                    overlooked_reason,
+                    proposed_test_direction,
+                    _dump(expected_observations),
+                    _dump(sources),
+                    source_quality,
+                    uncertainty,
+                    limitations,
+                    provider,
+                    1 if external_access else 0,
+                    _now(),
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "BLIND_SPOT_FINDING_RECORDED",
+                {
+                    "finding_id": finding_id,
+                    "feature_id": feature_id,
+                    "external_access": bool(external_access),
+                },
+            )
+        return self.get_blind_spot_finding(finding_id)  # type: ignore[return-value]
+
+    def get_blind_spot_finding(self, finding_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM blind_spot_findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_blind_spot_findings(
+        self, engagement_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM blind_spot_findings WHERE engagement_id = ? "
+                "ORDER BY created_at, finding_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_synthesis_report(
+        self,
+        engagement_id: str,
+        *,
+        report: dict[str, Any],
+    ) -> dict[str, Any]:
+        report_id = _id()
+        with self._connect(immediate=True) as connection:
+            if connection.execute(
+                "SELECT 1 FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone() is None:
+                raise ValueError("Synthesis Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO synthesis_reports
+                    (report_id, engagement_id, report_json, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (report_id, engagement_id, _dump(report), _now()),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "SYNTHESIS_REPORT_RECORDED",
+                {"report_id": report_id},
+            )
+        return self.get_synthesis_report(report_id)  # type: ignore[return-value]
+
+    def get_synthesis_report(self, report_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM synthesis_reports WHERE report_id = ?",
+                (report_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_synthesis_reports(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM synthesis_reports WHERE engagement_id = ? "
+                "ORDER BY created_at, report_id",
+                (engagement_id,),
             ).fetchall()
         return [dict(row) for row in rows]
 

@@ -366,6 +366,18 @@ A researcher can:
   provider is an explicit local synthetic fixture with `external_access: false`;
   findings feed hypotheses and Test Plan refinements but never satisfy Evidence,
   approve execution, or establish conclusions.
+- Class-specific claim builders cover Broken Access Control, Business Logic, and
+  File Handling with explicit dimensions, preconditions, positive/negative
+  observations, unresolved cases, and deterministic limitations. Endpoint-specific
+  hypothesis generation derives precise claims from observed Feature Model
+  endpoints and keeps missing-context claims incomplete.
+- RA19 blind-spot research records contextual, synthetic-fixture-attributed
+  opportunities. RA20 cross-agent synthesis correlates contradictions,
+  duplicates, related leads, cross-feature relationships, chains, missing tests,
+  and research references while remaining advisory and non-mutating.
+- Verification records carry explicit verifier kind, provider, guarantee, and
+  hypothesis version; unsupported or stale provenance cannot gate a conclusion.
+  Evidence freshness is configurable per Engagement and audited.
 - Concurrent attempt completion and finding creation are idempotent for
   identical inputs and reject conflicting replay; multiprocess approval
   consumption remains single-effect.

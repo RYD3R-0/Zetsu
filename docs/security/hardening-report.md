@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 198 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 202 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -420,9 +420,31 @@ stage; this is the remaining control-plane granularity limitation.
 - Real Internet research remains blocked by the Mock-Only boundary and requires
   an approved research-provider path before activation.
 
+## WP-10 — Class-specific claims, verification guarantees, and research synthesis
+
+- Added class-specific claim builders for Broken Access Control, Business Logic,
+  and File Handling with explicit dimensions, coverage, preconditions,
+  positive/negative conditions, limitations, and unresolved cases.
+- Endpoint-specific hypothesis generation now emits precise claims from observed
+  Feature Model endpoints and skips missing path/method context.
+- Verification records persist `verifier_kind`, `provider`, and
+  `guarantee`; conclusion verification requires supported provenance and the
+  current hypothesis version.
+- Conclusion verification now rechecks finding-verification Evidence ownership,
+  integrity, provider/guarantee, and subset provenance before using a finding as
+  positive support.
+- Evidence freshness is configurable per Engagement with an audited policy
+  change event. Stale Evidence cannot satisfy a conclusion.
+- RA19 blind-spot findings are contextual, synthetic-fixture-attributed, and
+  advisory. RA20 synthesis correlates contradictions, duplicates, related leads,
+  cross-feature relationships, chains, missing tests, and research references
+  without mutating hypotheses or applying majority voting.
+- External research remains disabled; external methodology providers are
+  rejected.
+
 ## Test evidence
 
-- Full suite: **198 tests, all passing** (87 integration/adversarial/hardening
+- Full suite: **202 tests, all passing** (91 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
@@ -452,6 +474,10 @@ stage; this is the remaining control-plane granularity limitation.
   - `test_concurrent_checkpoint_restores_preserve_missing_record_reporting`
   - `test_hypothesis_conclusion_integrity_scenarios`
   - `test_methodology_research_is_contextual_source_attributed_and_advisory`
+  - `test_endpoint_specific_hypotheses_are_structured_and_bounded`
+  - `test_class_specific_claim_builders_and_evidence_conditions`
+  - `test_blind_spot_and_cross_agent_synthesis_are_advisory`
+  - `test_engagement_evidence_freshness_policy_controls_conclusion`
 - Static Mock-Only check: no external HTTP/DNS/aiohttp clients. The only
   non-loopback network primitive is the local `AF_UNIX` broker IPC in
   `broker_process.py`; the browser control center binds only to loopback and

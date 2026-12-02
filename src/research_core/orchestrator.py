@@ -149,7 +149,19 @@ class MockOrchestrator:
             )
             if not hypothesis_ids:
                 return {"plan_id": None, "hypothesis_id": None}
-            hypothesis_id = str(hypothesis_ids[0])
+            from research_core.claim_integrity import validate_claim_scope
+
+            precise_ids = []
+            for candidate_id in hypothesis_ids:
+                candidate = self.store.get_hypothesis(str(candidate_id))
+                if candidate is None:
+                    continue
+                scope = json.loads(
+                    str(candidate.get("claim_scope_json") or "{}")
+                )
+                if validate_claim_scope(scope)["precise"]:
+                    precise_ids.append(str(candidate_id))
+            hypothesis_id = (precise_ids or hypothesis_ids)[0]
             plan = self.hypothesis_engine.create_test_plan(
                 engagement_id, hypothesis_id
             )
@@ -376,7 +388,16 @@ class MockOrchestrator:
             }
 
         def finalize_handler(payload):
+            from research_core.research_synthesis import (
+                BlindSpotResearchService,
+                CrossAgentSynthesisService,
+            )
+
             composite = self.hypothesis_engine.generate_composite_hypotheses(
+                engagement_id
+            )
+            BlindSpotResearchService(self.store).review(engagement_id)
+            synthesis = CrossAgentSynthesisService(self.store).synthesize(
                 engagement_id
             )
             self.store.await_researcher(
@@ -390,7 +411,10 @@ class MockOrchestrator:
                 aggregate_id=engagement_id,
                 payload={"reason": "Mock-only orchestration pass completed"},
             )
-            return {"composite_hypotheses": len(composite)}
+            return {
+                "composite_hypotheses": len(composite),
+                "synthesis_report_id": synthesis["report_id"],
+            }
 
         for task_type, handler in {
             "control_recon": recon_handler,

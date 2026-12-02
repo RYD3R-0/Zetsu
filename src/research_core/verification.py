@@ -51,6 +51,9 @@ class VerificationEngine:
             outcome=outcome.value,
             rationale=rationale,
             evidence_ids=evidence_ids,
+            verifier_kind="DETERMINISTIC_ENGINE",
+            provider="local-verification-engine",
+            guarantee="DETERMINISTIC_VALIDATION",
         )
         if outcome is VerificationOutcome.VERIFIED:
             self.store.set_finding_qualification(
@@ -248,6 +251,9 @@ class ChainVerificationService:
             outcome=outcome,
             rationale=rationale,
             evidence_ids=sorted(set(all_evidence)),
+            verifier_kind="DETERMINISTIC_CHAIN_ENGINE",
+            provider="local-chain-verification-engine",
+            guarantee="DETERMINISTIC_VALIDATION",
         )
         if outcome == "VERIFIED":
             self.store.set_finding_qualification(finding_id, "CONFIRMED")

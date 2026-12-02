@@ -747,6 +747,23 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
                 )
             )
         finding_readiness = "".join(finding_readiness_rows)
+        blind_spot_rows = "".join(
+            "<tr><td>{opportunity}</td><td>{feature}</td><td>{quality}</td>"
+            "<td>{external}</td></tr>".format(
+                opportunity=html.escape(str(item["opportunity"])),
+                feature=html.escape(str(item.get("feature_id") or "")),
+                quality=html.escape(str(item["source_quality"])),
+                external=html.escape(str(bool(item["external_access"]))),
+            )
+            for item in summary.get("blind_spot_findings", [])
+        )
+        synthesis_rows = "".join(
+            "<tr><td>{report_id}</td><td>{created}</td></tr>".format(
+                report_id=html.escape(str(item["report_id"])),
+                created=html.escape(str(item["created_at"])),
+            )
+            for item in summary.get("synthesis_reports", [])
+        )
         tree_parts = []
         for investigation in summary.get("investigation_details", []):
             related = [
@@ -787,6 +804,9 @@ No live target is contacted. Raw Evidence is not displayed.
 <h2>Investigation tree</h2>{tree_html}
 <h2>Investigations</h2><table><tr><th>Feature</th><th>State</th><th>Review</th>
 <th>Hypotheses</th><th>Open proposals</th><th>Review rationale</th></tr>{investigations}</table>
+<h2>Blind-spot opportunities</h2><table><tr><th>Opportunity</th><th>Feature</th>
+<th>Source quality</th><th>External access</th></tr>{blind_spot_rows}</table>
+<h2>Synthesis reports</h2><table><tr><th>Report</th><th>Created</th></tr>{synthesis_rows}</table>
 <h2>Hypotheses</h2><table><tr><th>Title</th><th>Claim</th><th>Mode</th>
 <th>Confidence</th><th>Lifecycle</th><th>Conclusion</th><th>Version</th></tr>{hypotheses}</table>
 <h2>Hypothesis lineage</h2><table><tr><th>Source</th><th>Target</th>

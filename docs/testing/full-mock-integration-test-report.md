@@ -32,10 +32,10 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **198** |
-| Passed | **198** |
+| Total automated tests (after Fix & Harden Iteration 4) | **202** |
+| Passed | **202** |
 | Failed | **0** |
-| New integration/adversarial tests | **87** |
+| New integration/adversarial tests | **91** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
 | Confirmed defects found | **16** |
@@ -165,6 +165,10 @@ All sixteen confirmed defects are recorded in
    scopes, claim-to-Evidence mapping, recorded deterministic conclusion
    verification, and an advisory source-attributed local methodology provider
    were added. Actual Internet research remains disabled under Mock-Only.
+7. **Class-specific and synthesis expansion:** Access Control, Business Logic,
+   and File Handling claim builders; endpoint-specific hypotheses; explicit
+   verification guarantees/hypothesis versions; per-Engagement Evidence
+   freshness; RA19 blind-spot findings; and RA20 advisory synthesis were added.
 
 ## 6. Integration and contract findings
 
@@ -243,7 +247,7 @@ not for live/external intent.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 198 automated tests pass, including 87 integration/adversarial, multiprocess,
+scenarios. All 202 automated tests pass, including 91 integration/adversarial, multiprocess,
 control-plane, restore, and hardening tests. Two real defects were found and fixed with regression tests.
 
 This is **not complete architecture validation**: environment-blocked live

@@ -74,6 +74,9 @@ class DashboardService:
                 "state": engagement.state.value,
                 "policy_version": engagement.policy_version,
                 "policy_approved": engagement.policy_approved,
+                "evidence_freshness_days": self.store.get_evidence_freshness_days(
+                    engagement_id
+                ),
             },
             "program": program,
             "counts": {
@@ -376,6 +379,23 @@ class DashboardService:
                     "recommended_resolution": item["recommended_resolution"],
                 }
                 for item in open_objections
+            ],
+            "blind_spot_findings": [
+                {
+                    "finding_id": item["finding_id"],
+                    "feature_id": item["feature_id"],
+                    "opportunity": item["opportunity"],
+                    "source_quality": item["source_quality"],
+                    "external_access": bool(item["external_access"]),
+                }
+                for item in self.store.list_blind_spot_findings(engagement_id)
+            ],
+            "synthesis_reports": [
+                {
+                    "report_id": item["report_id"],
+                    "created_at": item["created_at"],
+                }
+                for item in self.store.list_synthesis_reports(engagement_id)
             ],
             "test_plan_refinements": [
                 {

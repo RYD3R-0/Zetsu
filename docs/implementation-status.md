@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **198 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **202 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -272,6 +272,14 @@ Test modules:
 - Methodology Research Agent is contextual, source-attributed, advisory, and
   provider-based. Only a local synthetic provider is enabled; external research
   access remains disabled.
+- Class-specific claim builders cover Broken Access Control, Business Logic, and
+  File Handling. Endpoint-specific hypotheses bind observed endpoints, methods,
+  identities, resources, and preconditions; missing context remains incomplete.
+- RA19 blind-spot research and RA20 synthesis are contextual, advisory,
+  provenance-preserving, and non-mutating.
+- Verification guarantees/provenance and hypothesis versions are persisted;
+  stale/forged verification cannot gate a conclusion.
+- Engagement-level Evidence freshness policy is persisted and audited.
 
 ## Partially implemented
 

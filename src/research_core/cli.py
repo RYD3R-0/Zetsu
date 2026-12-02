@@ -289,6 +289,31 @@ def main(argv: list[str] | None = None) -> int:
     methodology_refine.add_argument("--hypothesis", required=True)
     _add_data_dir(methodology_refine)
 
+    blindspot_parser = subparsers.add_parser(
+        "blindspot", help="advisory overlooked-opportunity review"
+    )
+    blindspot_commands = blindspot_parser.add_subparsers(
+        dest="blindspot_action", required=True
+    )
+    blindspot_review = blindspot_commands.add_parser("review")
+    blindspot_review.add_argument("engagement_id")
+    _add_data_dir(blindspot_review)
+    blindspot_hypotheses = blindspot_commands.add_parser("hypotheses")
+    blindspot_hypotheses.add_argument("engagement_id")
+    _add_data_dir(blindspot_hypotheses)
+    synthesis_parser = subparsers.add_parser(
+        "synthesis", help="advisory cross-agent synthesis and correlation"
+    )
+    synthesis_commands = synthesis_parser.add_subparsers(
+        dest="synthesis_action", required=True
+    )
+    synthesis_run = synthesis_commands.add_parser("run")
+    synthesis_run.add_argument("engagement_id")
+    _add_data_dir(synthesis_run)
+    synthesis_list = synthesis_commands.add_parser("list")
+    synthesis_list.add_argument("engagement_id")
+    _add_data_dir(synthesis_list)
+
     evidence_parser = subparsers.add_parser(
         "evidence", help="inspect or export redacted local Evidence"
     )
@@ -455,6 +480,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_evidence_command(store, args)
     if args.command == "methodology":
         return _run_methodology_command(store, args)
+    if args.command == "blindspot":
+        return _run_blindspot_command(store, args)
+    if args.command == "synthesis":
+        return _run_synthesis_command(store, args)
     if args.command == "session":
         return _run_session_command(store, args)
     if args.command == "intervention":
@@ -955,6 +984,37 @@ def _run_evidence_command(store: Store, args: argparse.Namespace) -> int:
             offset=args.offset,
             max_bytes=args.max_bytes,
         )
+    )
+    return 0
+
+
+def _run_blindspot_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.blindspot_action == "review":
+        _print_json(system["blind_spot_agent"].review(args.engagement_id))
+        return 0
+    from research_core.research_synthesis import BlindSpotResearchService
+
+    _print_json(
+        BlindSpotResearchService(store).propose_hypotheses(args.engagement_id)
+    )
+    return 0
+
+
+def _run_synthesis_command(store: Store, args: argparse.Namespace) -> int:
+    if args.synthesis_action == "run":
+        system = build_mock_system(store, args.data_dir)
+        _print_json(system["synthesis"].synthesize(args.engagement_id))
+        return 0
+    _print_json(
+        [
+            {
+                "report_id": item["report_id"],
+                "created_at": item["created_at"],
+                "report": json.loads(str(item["report_json"])),
+            }
+            for item in store.list_synthesis_reports(args.engagement_id)
+        ]
     )
     return 0
 

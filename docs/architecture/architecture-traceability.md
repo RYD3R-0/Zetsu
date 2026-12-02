@@ -98,3 +98,13 @@ controls are not an OS boundary.
 | RA20 | Agent Independence and Cross-Agent Synthesis | v0.7 §v0.3 RA20 | Hypothesis/evolution services, local review adapters | PARTIALLY_IMPLEMENTED | Agent contexts are task-isolated; no full cross-agent synthesis/correlation service |
 | SHE05–SHE07 | Separate lifecycle/conclusion, baseline-first test strategy, evidence-based evolution | v0.7 §35.7–35.9 | `claim_integrity.py`, `hunting.py`, `research_store.py` | PARTIALLY_IMPLEMENTED | `test_hypothesis_conclusion_integrity_scenarios`; structured scopes and claim-relevant Evidence are enforced, but independent review is deterministic/local and negative adequacy conditions are limited to implemented vulnerability fixtures |
 | RWA03–RWA04 | Public report reference research and report intelligence library | v0.8 §49 | `report_library.py`, `reporting.py` | PARTIALLY_IMPLEMENTED | Local supplied references only; no public report research or external source-quality acquisition |
+
+## Class-specific claim, verification, and synthesis traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA19 | Blind-Spot / Overlooked-Opportunity Research | v0.7 §v0.3 RA19 | `research_synthesis.py` (`BlindSpotResearchService`), `research_agents.py` | PARTIALLY_IMPLEMENTED | `test_blind_spot_and_cross_agent_synthesis_are_advisory`; contextual local synthetic opportunities, no external community research |
+| RA20 | Cross-Agent Synthesis and Correlation | v0.7 §v0.3 RA20 | `research_synthesis.py` (`CrossAgentSynthesisService`) | PARTIALLY_IMPLEMENTED | `test_blind_spot_and_cross_agent_synthesis_are_advisory`; advisory correlation of contradictions/duplicates/lineage/missing tests, no majority resolution or lifecycle mutation |
+| SHE05–SHE07 | Lifecycle/conclusion separation, baseline-first strategy, evidence-based evolution | v0.7 §35.7–35.9 | `claim_integrity.py`, `hunting.py` | PARTIALLY_IMPLEMENTED | `test_hypothesis_conclusion_integrity_scenarios`, `test_class_specific_claim_builders_and_evidence_conditions`; deterministic class-specific conditions only |
+| VE01/VE06 | Independent verification and outcome classification | v0.8 §38 | `verification.py`, `claim_integrity.py` | PARTIALLY_IMPLEMENTED | `test_hypothesis_conclusion_integrity_scenarios`; deterministic local guarantee, no genuine independent reasoning |
+| RR/Research freshness | Stale Evidence handling | v0.8 §44 and SHE06 | `store.py`, `claim_integrity.py` | PARTIALLY_IMPLEMENTED | `test_engagement_evidence_freshness_policy_controls_conclusion`; per-Engagement days and audit event, no retention automation |

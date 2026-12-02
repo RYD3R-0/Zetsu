@@ -139,6 +139,7 @@ def _record_evidence_exchange(
     *,
     request,
     response,
+    operation_class="READ_ONLY",
 ):
     import uuid
 
@@ -164,7 +165,7 @@ def _record_evidence_exchange(
             "engagement_id": engagement_id,
             "method": request["method"],
             "url": request["url"],
-            "operation_class": "READ_ONLY",
+            "operation_class": operation_class,
             "purpose": "conclusion evidence fixture",
         },
         status=ExecutionStatus.PREPARED,
@@ -4706,6 +4707,38 @@ class FullMockIntegrationTests(unittest.TestCase):
             version,
         )
 
+        invalid_finding_verification = make_hypothesis(
+            "GET /api/accounts/{account_id} must reject alternate-account access."
+        )
+        invalid_attempt = make_attempt(invalid_finding_verification)
+        invalid_evidence = exchange()
+        complete(invalid_attempt, "SUPPORTED", invalid_evidence)
+        invalid_finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=str(invalid_finding_verification["hypothesis_id"]),
+            test_attempt_id=str(invalid_attempt["test_attempt_id"]),
+            title="Invalid finding verification",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="Verification provenance fixture.",
+        )
+        self.store.create_verification(
+            str(invalid_finding["finding_id"]),
+            outcome="VERIFIED",
+            rationale="Unapproved verification provenance.",
+            evidence_ids=invalid_evidence,
+            verifier_kind="FORGED_VERIFIER",
+            provider="unapproved-verifier",
+            guarantee="UNVERIFIED",
+        )
+        self.assertEqual(
+            verify(invalid_finding_verification)["outcome"],
+            "ADEQUATE_POSITIVE_UNVERIFIED",
+        )
+        self.assertEqual(
+            evaluate(invalid_finding_verification)["conclusion"],
+            "UNRESOLVED",
+        )
+
         # Correct claim-relevant negative Evidence establishes DISPROVEN.
         negative = make_hypothesis(
             "GET /api/accounts/{account_id} must reject alternate-account access."
@@ -4713,6 +4746,13 @@ class FullMockIntegrationTests(unittest.TestCase):
         complete(make_attempt(negative), "NOT_SUPPORTED", exchange(positive=False))
         self.assertEqual(verify(negative)["outcome"], "VERIFIED_NEGATIVE")
         self.assertEqual(evaluate(negative)["conclusion"], "DISPROVEN")
+        reopened = self.system["hypothesis"].reopen(
+            str(negative["hypothesis_id"]),
+            new_evidence_ids=[exchange(positive=False)[0]],
+            rationale="Reopen after new Evidence fixture.",
+        )
+        self.assertEqual(reopened["conclusion"], "UNRESOLVED")
+        self.assertEqual(evaluate(negative)["conclusion"], "UNRESOLVED")
 
         # Irrelevant Evidence with enough IDs does not establish a conclusion.
         irrelevant = make_hypothesis(
@@ -5112,6 +5152,508 @@ class FullMockIntegrationTests(unittest.TestCase):
                 result="SUPPORTED",
                 evidence_ids=[str(finding["finding_id"])],
             )
+
+    def test_blind_spot_and_cross_agent_synthesis_are_advisory(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypotheses = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        blind_spot = self.system["blind_spot_agent"].review(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(blind_spot["gaps"])
+        self.assertFalse(blind_spot["external_access"])
+        stored = self.store.list_blind_spot_findings(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(stored)
+        self.assertTrue(
+            all(item["source_quality"] == "SYNTHETIC_FIXTURE" for item in stored)
+        )
+        self.assertIn(
+            "BLIND_SPOT_FINDING_RECORDED",
+            [
+                event["event_type"]
+                for event in self.store.list_events(
+                    self.engagement.engagement_id
+                )
+            ],
+        )
+        first = hypotheses[0]
+        second = hypotheses[1]
+        self.store.update_hypothesis(
+            str(first["hypothesis_id"]),
+            conclusion="CONFIRMED",
+            lifecycle="CONCLUDED",
+            rationale="Synthetic synthesis conflict fixture.",
+        )
+        self.store.update_hypothesis(
+            str(second["hypothesis_id"]),
+            conclusion="DISPROVEN",
+            lifecycle="CONCLUDED",
+            rationale="Synthetic synthesis conflict fixture.",
+        )
+        versions_before = {
+            str(item["hypothesis_id"]): int(item["version"])
+            for item in self.store.list_hypotheses(self.engagement.engagement_id)
+        }
+        synthesis = self.system["synthesis"].synthesize(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(synthesis["advisory_only"])
+        self.assertTrue(synthesis["contradictions"])
+        self.assertTrue(synthesis["blind_spot_reference_ids"])
+        self.assertTrue(
+            all(
+                item["hypothesis_id"] in versions_before
+                for item in synthesis["related_leads"] + synthesis["missing_tests"]
+            )
+        )
+        self.assertEqual(
+            self.store.get_hypothesis(str(first["hypothesis_id"]))[
+                "conclusion"
+            ],
+            "CONFIRMED",
+        )
+        self.assertEqual(
+            self.store.get_hypothesis(str(second["hypothesis_id"]))[
+                "conclusion"
+            ],
+            "DISPROVEN",
+        )
+        self.assertEqual(
+            versions_before,
+            {
+                str(item["hypothesis_id"]): int(item["version"])
+                for item in self.store.list_hypotheses(
+                    self.engagement.engagement_id
+                )
+            },
+        )
+        self.assertEqual(
+            len(self.store.list_synthesis_reports(self.engagement.engagement_id)),
+            1,
+        )
+
+    def test_endpoint_specific_hypotheses_are_structured_and_bounded(self) -> None:
+        from research_core.claim_integrity import validate_claim_scope
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        generated = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        endpoint_claims = [
+            item
+            for item in generated
+            if item["title"].startswith(
+                (
+                    "Endpoint authorization boundary:",
+                    "Business workflow transition boundary:",
+                    "File ownership boundary:",
+                )
+            )
+        ]
+        self.assertTrue(endpoint_claims)
+        evidence = json.loads(
+            self.system["evidence"].read_verified(str(feature["evidence_id"]))
+        )
+        endpoint_keys = {
+            (str(endpoint.get("path_template")), str(method).upper())
+            for endpoint in evidence.get("endpoints", [])
+            for method in endpoint.get("methods", [])
+        }
+        for item in endpoint_claims:
+            scope = json.loads(str(item["claim_scope_json"]))
+            validation = validate_claim_scope(scope)
+            self.assertTrue(validation["precise"], validation)
+            endpoint = scope["coverage"]["endpoints"][0]
+            self.assertIn(
+                (endpoint["path_template"], endpoint["methods"][0]),
+                endpoint_keys,
+            )
+            self.assertIn(endpoint["path_template"], item["claim"])
+            self.assertEqual(item["conclusion"], "UNRESOLVED")
+        # A generated generic claim without endpoint/coverage context remains
+        # incomplete and cannot become conclusive.
+        generic = next(
+            item
+            for item in generated
+            if not item["title"].startswith(
+                (
+                    "Endpoint authorization boundary:",
+                    "Business workflow transition boundary:",
+                    "File ownership boundary:",
+                )
+            )
+        )
+        generic_scope = json.loads(str(generic["claim_scope_json"]))
+        self.assertFalse(validate_claim_scope(generic_scope)["precise"])
+
+    def test_class_specific_claim_builders_and_evidence_conditions(self) -> None:
+        from research_core.claim_integrity import (
+            business_logic_claim_scope,
+            file_handling_claim_scope,
+        )
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        counter = {"value": 0}
+
+        def make(claim: str, scope: dict) -> dict:
+            counter["value"] += 1
+            return self.store.create_hypothesis(
+                self.engagement.engagement_id,
+                investigation_id=str(investigation["investigation_id"]),
+                title=f"Class fixture {counter['value']}",
+                claim=claim,
+                mode="LOGIC",
+                confidence="MEDIUM",
+                evidence_ids=[str(feature["evidence_id"])],
+                rationale="Class claim fixture.",
+                claim_scope=scope,
+            )
+
+        def attempt(hypothesis: dict) -> dict:
+            plan = self.system["hypothesis"].create_test_plan(
+                self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+            )
+            return self.store.create_test_attempt(
+                self.engagement.engagement_id,
+                test_plan_id=str(plan["test_plan_id"]),
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                account_context="account-a",
+            )
+
+        def roundtrip(
+            *,
+            path,
+            method,
+            owner="account-a",
+            principal="account-b",
+            body_baseline,
+            body_alternate,
+            operation_class="READ_ONLY",
+            alternate_status=200,
+        ):
+            baseline = _record_evidence_exchange(
+                self.store,
+                self.system["evidence"],
+                self.engagement.engagement_id,
+                request={
+                    "method": method,
+                    "url": f"https://app.example.test{path}",
+                    "account_context": owner,
+                    "variation": "baseline",
+                },
+                response={"status": 200, "body": json.dumps(body_baseline)},
+                operation_class=operation_class,
+            )[0]
+            alternate = _record_evidence_exchange(
+                self.store,
+                self.system["evidence"],
+                self.engagement.engagement_id,
+                request={
+                    "method": method,
+                    "url": f"https://app.example.test{path}",
+                    "account_context": principal,
+                    "variation": "alternate-account",
+                },
+                response={
+                    "status": alternate_status,
+                    "body": json.dumps(body_alternate),
+                },
+                operation_class=operation_class,
+            )[0]
+            return [baseline, alternate]
+
+        business_scope = business_logic_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/orders/checkout",
+            method="POST",
+            workflow_name="checkout",
+            transition_name="place-order",
+            source="test",
+        )
+        business_positive = make("Business positive fixture.", business_scope)
+        business_attempt = attempt(business_positive)
+        business_evidence = roundtrip(
+            path="/api/orders/checkout",
+            method="POST",
+            body_baseline={"transition_applied": True, "state_owner": "account-a"},
+            body_alternate={"transition_applied": True, "state_owner": "account-b"},
+            operation_class="WRITE",
+        )
+        self.system["hypothesis"].record_attempt_result(
+            str(business_attempt["test_attempt_id"]),
+            result="SUPPORTED",
+            evidence_ids=business_evidence,
+            rationale="Business positive fixture.",
+        )
+        business_verification = self.system["conclusion_verifier"].verify(
+            str(business_positive["hypothesis_id"])
+        )
+        self.assertEqual(business_verification["outcome"], "ADEQUATE_POSITIVE_UNVERIFIED")
+        business_finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=str(business_positive["hypothesis_id"]),
+            test_attempt_id=str(business_attempt["test_attempt_id"]),
+            title="Business positive finding",
+            vulnerability_class="BUSINESS_LOGIC",
+            impact="Business positive fixture.",
+        )
+        self.store.create_verification(
+            str(business_finding["finding_id"]),
+            outcome="VERIFIED",
+            rationale="Verified business fixture.",
+            evidence_ids=business_evidence,
+        )
+        self.assertEqual(
+            self.system["conclusion_verifier"].verify(
+                str(business_positive["hypothesis_id"])
+            )["outcome"],
+            "VERIFIED_POSITIVE",
+        )
+        self.assertEqual(
+            self.system["hypothesis"].evaluate_conclusion(
+                str(business_positive["hypothesis_id"])
+            )["conclusion"],
+            "CONFIRMED",
+        )
+
+        business_negative = make("Business negative fixture.", business_scope)
+        business_negative_attempt = attempt(business_negative)
+        business_negative_evidence = roundtrip(
+            path="/api/orders/checkout",
+            method="POST",
+            body_baseline={"transition_applied": True, "state_owner": "account-a"},
+            body_alternate={"transition_applied": False},
+            operation_class="WRITE",
+        )
+        self.system["hypothesis"].record_attempt_result(
+            str(business_negative_attempt["test_attempt_id"]),
+            result="NOT_SUPPORTED",
+            evidence_ids=business_negative_evidence,
+            rationale="Business negative fixture.",
+        )
+        self.assertEqual(
+            self.system["conclusion_verifier"].verify(
+                str(business_negative["hypothesis_id"])
+            )["outcome"],
+            "VERIFIED_NEGATIVE",
+        )
+        self.assertEqual(
+            self.system["hypothesis"].evaluate_conclusion(
+                str(business_negative["hypothesis_id"])
+            )["conclusion"],
+            "DISPROVEN",
+        )
+
+        file_scope = file_handling_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/files/{file_id}",
+            method="GET",
+            file_resource="file",
+            resource_id="1",
+            source="test",
+        )
+        file_negative = make("File negative fixture.", file_scope)
+        file_attempt = attempt(file_negative)
+        file_evidence = roundtrip(
+            path="/api/files/1",
+            method="GET",
+            body_baseline={"file_owner": "account-a", "cross_user_access": False},
+            body_alternate={
+                "file_owner": "account-a",
+                "cross_user_access": False,
+            },
+            operation_class="READ_ONLY",
+            alternate_status=403,
+        )
+        self.system["hypothesis"].record_attempt_result(
+            str(file_attempt["test_attempt_id"]),
+            result="NOT_SUPPORTED",
+            evidence_ids=file_evidence,
+            rationale="File negative fixture.",
+        )
+        self.assertEqual(
+            self.system["conclusion_verifier"].verify(
+                str(file_negative["hypothesis_id"])
+            )["outcome"],
+            "VERIFIED_NEGATIVE",
+        )
+        self.assertEqual(
+            self.system["hypothesis"].evaluate_conclusion(
+                str(file_negative["hypothesis_id"])
+            )["conclusion"],
+            "DISPROVEN",
+        )
+
+    def test_engagement_evidence_freshness_policy_controls_conclusion(self) -> None:
+        from unittest.mock import patch
+
+        from research_core.claim_integrity import access_control_claim_scope
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/accounts/{account_id}",
+            method="GET",
+            resource_id="1",
+            owner_tenant="tenant-a",
+            principal_tenant="tenant-b",
+            source="freshness-test",
+        )
+        hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Freshness fixture",
+            claim="GET /api/accounts/{account_id} must reject alternate access.",
+            mode="LOGIC",
+            confidence="MEDIUM",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Freshness fixture.",
+            claim_scope=scope,
+        )
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+        )
+        baseline = _record_evidence_exchange(
+            self.store,
+            self.system["evidence"],
+            self.engagement.engagement_id,
+            request={
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "account_context": "account-a",
+                "tenant": "tenant-a",
+                "variation": "baseline",
+            },
+            response={
+                "status": 200,
+                "body": json.dumps(
+                    {
+                        "simulated_boundary_failure": False,
+                        "record_owner": "account-a",
+                    }
+                ),
+            },
+        )[0]
+        alternate = _record_evidence_exchange(
+            self.store,
+            self.system["evidence"],
+            self.engagement.engagement_id,
+            request={
+                "method": "GET",
+                "url": "https://app.example.test/api/accounts/1",
+                "account_context": "account-b",
+                "tenant": "tenant-b",
+                "variation": "alternate-account",
+            },
+            response={
+                "status": 200,
+                "body": json.dumps(
+                    {
+                        "simulated_boundary_failure": False,
+                        "record_owner": "account-a",
+                    }
+                ),
+            },
+        )[0]
+        self.system["hypothesis"].record_attempt_result(
+            str(attempt["test_attempt_id"]),
+            result="NOT_SUPPORTED",
+            evidence_ids=[baseline, alternate],
+            rationale="Freshness negative fixture.",
+        )
+        self.assertEqual(
+            self.store.get_evidence_freshness_days(self.engagement.engagement_id),
+            30,
+        )
+        self.store.set_evidence_freshness_days(
+            self.engagement.engagement_id,
+            days=1,
+            reason="Tight freshness fixture.",
+        )
+        self.assertEqual(
+            self.store.get_evidence_freshness_days(self.engagement.engagement_id),
+            1,
+        )
+        with self.assertRaises(ValueError):
+            self.store.set_evidence_freshness_days(
+                self.engagement.engagement_id, days=0, reason="invalid"
+            )
+        with patch(
+            "research_core.claim_integrity._evidence_age_days", return_value=2
+        ):
+            stale = self.system["conclusion_verifier"].verify(
+                str(hypothesis["hypothesis_id"])
+            )
+            self.assertEqual(stale["outcome"], "INADEQUATE")
+            self.assertEqual(
+                self.system["hypothesis"].evaluate_conclusion(
+                    str(hypothesis["hypothesis_id"])
+                )["conclusion"],
+                "UNRESOLVED",
+            )
+        self.store.set_evidence_freshness_days(
+            self.engagement.engagement_id,
+            days=10,
+            reason="Relaxed freshness fixture.",
+        )
+        with patch(
+            "research_core.claim_integrity._evidence_age_days", return_value=2
+        ):
+            fresh = self.system["conclusion_verifier"].verify(
+                str(hypothesis["hypothesis_id"])
+            )
+            self.assertEqual(fresh["outcome"], "VERIFIED_NEGATIVE")
+            self.assertEqual(
+                self.system["hypothesis"].evaluate_conclusion(
+                    str(hypothesis["hypothesis_id"])
+                )["conclusion"],
+                "DISPROVEN",
+            )
+        events = [
+            item["event_type"]
+            for item in self.store.list_events(self.engagement.engagement_id)
+        ]
+        self.assertGreaterEqual(
+            events.count("EVIDENCE_FRESHNESS_POLICY_CHANGED"), 2
+        )
 
     def test_feature_review_detects_model_evidence_contradiction(self) -> None:
         from research_core.entities import ReconDepth

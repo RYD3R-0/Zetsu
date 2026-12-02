@@ -32,6 +32,7 @@ from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.providers import ModelGateway
 from research_core.research_agents import BlindSpotResearchAgent, MethodologyResearchAgent
+from research_core.research_synthesis import CrossAgentSynthesisService
 from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
 from research_core.recon_planner import ReconPlanner
@@ -99,6 +100,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         store, evidence_store, model_gateway, learning
     )
     blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
+    synthesis_service = CrossAgentSynthesisService(store)
     report_library = ReportIntelligence(store)
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
     reporting = ReportWriter(store, evidence_store, report_library)
@@ -237,6 +239,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "methodology_agent": methodology_agent,
         "conclusion_verifier": conclusion_verifier,
         "blind_spot_agent": blind_spot_agent,
+        "synthesis": synthesis_service,
         "review_agent": review_agent,
         "report_library": report_library,
         "traffic_analysis": TrafficAnalysis(store),

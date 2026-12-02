@@ -117,6 +117,8 @@ CREATE TABLE IF NOT EXISTS hypothesis_conclusion_verifications (
     rationale TEXT NOT NULL,
     verifier_kind TEXT NOT NULL,
     provider TEXT NOT NULL,
+    guarantee TEXT NOT NULL DEFAULT 'DETERMINISTIC_VALIDATION',
+    hypothesis_version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -140,6 +142,32 @@ CREATE TABLE IF NOT EXISTS methodology_research_findings (
     limitations TEXT NOT NULL,
     provider TEXT NOT NULL,
     external_access INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS blind_spot_findings (
+    finding_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    feature_id TEXT,
+    opportunity TEXT NOT NULL,
+    supporting_facts_json TEXT NOT NULL,
+    assumptions_json TEXT NOT NULL,
+    overlooked_reason TEXT NOT NULL,
+    proposed_test_direction TEXT NOT NULL,
+    expected_observations_json TEXT NOT NULL,
+    sources_json TEXT NOT NULL,
+    source_quality TEXT NOT NULL,
+    uncertainty TEXT NOT NULL,
+    limitations TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_access INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS synthesis_reports (
+    report_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    report_json TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
 
@@ -314,6 +342,9 @@ CREATE TABLE IF NOT EXISTS verifications (
     outcome TEXT NOT NULL,
     rationale TEXT NOT NULL,
     evidence_ids_json TEXT NOT NULL,
+    verifier_kind TEXT NOT NULL DEFAULT 'DETERMINISTIC_ENGINE',
+    provider TEXT NOT NULL DEFAULT 'local-verification-engine',
+    guarantee TEXT NOT NULL DEFAULT 'DETERMINISTIC_VALIDATION',
     created_at TEXT NOT NULL
 );
 

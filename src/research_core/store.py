@@ -90,6 +90,17 @@ class Store(ResearchStoreMixin):
         }
         if "decided_by" not in approval_columns:
             connection.execute("ALTER TABLE approvals ADD COLUMN decided_by TEXT")
+        engagement_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(engagements)"
+            ).fetchall()
+        }
+        if "evidence_freshness_days" not in engagement_columns:
+            connection.execute(
+                "ALTER TABLE engagements ADD COLUMN evidence_freshness_days "
+                "INTEGER NOT NULL DEFAULT 30"
+            )
         investigation_columns = {
             row["name"]
             for row in connection.execute(
@@ -144,6 +155,36 @@ class Store(ResearchStoreMixin):
                 "ALTER TABLE hypothesis_versions ADD COLUMN claim_scope_json "
                 "TEXT NOT NULL DEFAULT '{}'"
             )
+        verification_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(verifications)"
+            ).fetchall()
+        }
+        for column, definition in (
+            ("verifier_kind", "TEXT NOT NULL DEFAULT 'DETERMINISTIC_ENGINE'"),
+            ("provider", "TEXT NOT NULL DEFAULT 'local-verification-engine'"),
+            ("guarantee", "TEXT NOT NULL DEFAULT 'DETERMINISTIC_VALIDATION'"),
+        ):
+            if column not in verification_columns:
+                connection.execute(
+                    f"ALTER TABLE verifications ADD COLUMN {column} {definition}"
+                )
+        conclusion_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(hypothesis_conclusion_verifications)"
+            ).fetchall()
+        }
+        for column, definition in (
+            ("guarantee", "TEXT NOT NULL DEFAULT 'DETERMINISTIC_VALIDATION'"),
+            ("hypothesis_version", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if column not in conclusion_columns:
+                connection.execute(
+                    "ALTER TABLE hypothesis_conclusion_verifications "
+                    f"ADD COLUMN {column} {definition}"
+                )
         scope_columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()
@@ -642,6 +683,54 @@ class Store(ResearchStoreMixin):
             policy_version=row["policy_version"],
             policy_approved=bool(row["policy_approved"]),
         )
+
+    def get_evidence_freshness_days(self, engagement_id: str) -> int:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT evidence_freshness_days FROM engagements "
+                "WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError("Engagement does not exist")
+        return int(row["evidence_freshness_days"])
+
+    def set_evidence_freshness_days(
+        self,
+        engagement_id: str,
+        *,
+        days: int,
+        reason: str,
+    ) -> int:
+        if not 1 <= days <= 3650:
+            raise ValueError("Evidence freshness days must be between 1 and 3650")
+        if not reason.strip():
+            raise ValueError("Evidence freshness policy change requires a reason")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT evidence_freshness_days FROM engagements "
+                "WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Engagement does not exist")
+            previous = int(row["evidence_freshness_days"])
+            connection.execute(
+                "UPDATE engagements SET evidence_freshness_days = ? "
+                "WHERE engagement_id = ?",
+                (days, engagement_id),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "EVIDENCE_FRESHNESS_POLICY_CHANGED",
+                {
+                    "previous_days": previous,
+                    "new_days": days,
+                    "reason": reason.strip(),
+                },
+            )
+        return days
 
     def active_engagement_count(self) -> int:
         with self._connect() as connection:
@@ -1329,6 +1418,7 @@ CREATE TABLE IF NOT EXISTS engagements (
     lifecycle_state TEXT NOT NULL,
     policy_version INTEGER NOT NULL,
     policy_approved INTEGER NOT NULL CHECK (policy_approved IN (0, 1)),
+    evidence_freshness_days INTEGER NOT NULL DEFAULT 30,
     created_at TEXT NOT NULL
 );
 

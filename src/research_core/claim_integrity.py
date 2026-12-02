@@ -164,6 +164,234 @@ def _path_captures(template: str, actual: str) -> list[str]:
     return list(match.groups()) if match else []
 
 
+def business_logic_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str,
+    workflow_name: str,
+    transition_name: str,
+    owner_context: str = "account-a",
+    principal_context: str = "account-b",
+    owner_tenant: str | None = None,
+    principal_tenant: str | None = None,
+    resource_id: str | None = None,
+    source: str = "generated",
+) -> dict[str, object]:
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": "BUSINESS_LOGIC",
+        "dimensions": {
+            "feature": feature_name,
+            "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+            "operation": "WRITE",
+            "workflow_name": workflow_name,
+            "transition_name": transition_name,
+            "principal_context": principal_context,
+            "owner_context": owner_context,
+            **({"owner_tenant": owner_tenant} if owner_tenant is not None else {}),
+            **({"principal_tenant": principal_tenant} if principal_tenant is not None else {}),
+            "resource": resource_id or "workflow state identifier",
+            "preconditions": [
+                "authorized owner workflow context",
+                "authorized alternate workflow context",
+                "valid baseline state before transition",
+            ],
+            "expected_observation": (
+                "Invalid or cross-context workflow transitions are rejected"
+            ),
+        },
+        "required_dimensions": [
+            "feature",
+            "endpoint",
+            "operation",
+            "workflow_name",
+            "transition_name",
+            "principal_context",
+            "owner_context",
+            "expected_observation",
+            *(["owner_tenant"] if owner_tenant is not None else []),
+            *(["principal_tenant"] if principal_tenant is not None else []),
+        ],
+        "coverage": {
+            "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],
+            "resource_ids": [resource_id] if resource_id is not None else [],
+        },
+        "compound": False,
+        "conclusion_conditions": {
+            "CONFIRMED": {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.transition_applied": True,
+                    "response.body.state_owner": owner_context,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.transition_applied": True,
+                    "response.body.state_owner": principal_context,
+                },
+            },
+            "DISPROVEN": {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.transition_applied": True,
+                    "response.body.state_owner": owner_context,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.transition_applied": False,
+                },
+            },
+        },
+        "source": source,
+        "expected_secure_behavior": "The workflow rejects invalid transition ordering and cross-context state changes.",
+        "candidate_insecure_behavior": "An invalid or cross-context transition is accepted and changes state.",
+        "known_limitations": (
+            "Deterministic rules evaluate only declared transition and state fields; "
+            "semantic workflow equivalence requires future independent review."
+        ),
+        "unresolved_cases": [
+            "missing baseline state",
+            "missing workflow state after transition",
+            "ambiguous transition ordering",
+            "partial workflow coverage",
+        ],
+    }
+
+
+def file_handling_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str,
+    file_resource: str,
+    processing_stage: str = "retrieval",
+    owner_context: str = "account-a",
+    principal_context: str = "account-b",
+    owner_tenant: str | None = None,
+    principal_tenant: str | None = None,
+    resource_id: str | None = None,
+    source: str = "generated",
+) -> dict[str, object]:
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": "FILE_HANDLING",
+        "dimensions": {
+            "feature": feature_name,
+            "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+            "operation": "READ_ONLY",
+            "file_resource": file_resource,
+            "processing_stage": processing_stage,
+            "principal_context": principal_context,
+            "owner_context": owner_context,
+            **({"owner_tenant": owner_tenant} if owner_tenant is not None else {}),
+            **({"principal_tenant": principal_tenant} if principal_tenant is not None else {}),
+            "resource": resource_id or "file object identifier",
+            "preconditions": [
+                "authorized file owner context",
+                "authorized alternate file context",
+                "upload or stored-file object exists",
+            ],
+            "expected_observation": "Stored files remain bound to the owning context",
+        },
+        "required_dimensions": [
+            "feature",
+            "endpoint",
+            "operation",
+            "file_resource",
+            "processing_stage",
+            "principal_context",
+            "owner_context",
+            "expected_observation",
+            *(["owner_tenant"] if owner_tenant is not None else []),
+            *(["principal_tenant"] if principal_tenant is not None else []),
+        ],
+        "coverage": {
+            "endpoints": [{"path_template": path_template, "methods": [method.upper()]}],
+            "resource_ids": [resource_id] if resource_id is not None else [],
+        },
+        "compound": False,
+        "conclusion_conditions": {
+            "CONFIRMED": {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.file_owner": owner_context,
+                    "response.body.cross_user_access": False,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 200,
+                    "response.body.file_owner": owner_context,
+                    "response.body.cross_user_access": True,
+                },
+            },
+            "DISPROVEN": {
+                "baseline": {
+                    "request.method": method.upper(),
+                    "request.variation": "baseline",
+                    "request.account_context": owner_context,
+                    "response.status": 200,
+                    "response.body.file_owner": owner_context,
+                    "response.body.cross_user_access": False,
+                },
+                "alternate": {
+                    "request.method": method.upper(),
+                    "request.variation": "alternate-account",
+                    "request.account_context": principal_context,
+                    "response.status": 403,
+                    "response.body.cross_user_access": False,
+                },
+            },
+        },
+        "source": source,
+        "expected_secure_behavior": "Stored file retrieval and processing remain bound to the owning account and tenant.",
+        "candidate_insecure_behavior": "An alternate account retrieves or processes another owner's stored file.",
+        "known_limitations": (
+            "Deterministic rules evaluate declared file ownership and retrieval fields; "
+            "malware, parser, and content-semantic validation require separate review."
+        ),
+        "unresolved_cases": [
+            "missing stored-file identity",
+            "missing processing-stage observation",
+            "partial upload/retrieval coverage",
+            "content-only vulnerability claims",
+        ],
+    }
+
+
+def build_claim_scope(vulnerability_class: str, **kwargs) -> dict[str, object]:
+    builders = {
+        "BROKEN_ACCESS_CONTROL": access_control_claim_scope,
+        "ACCESS_CONTROL": access_control_claim_scope,
+        "BUSINESS_LOGIC": business_logic_claim_scope,
+        "FILE_HANDLING": file_handling_claim_scope,
+    }
+    try:
+        builder = builders[vulnerability_class]
+    except KeyError as exc:
+        raise ValueError(
+            f"No deterministic claim builder is approved for {vulnerability_class}"
+        ) from exc
+    return builder(**kwargs)
+
+
 def validate_claim_scope(scope: dict | None) -> dict[str, object]:
     """Validate structural precision and conclusion conditions."""
     if not isinstance(scope, dict) or not scope:
@@ -212,7 +440,10 @@ def validate_claim_scope(scope: dict | None) -> dict[str, object]:
     if not isinstance(methods, list) or len(methods) != 1:
         reasons.append("Coverage endpoint must specify exactly one HTTP method")
     resource_ids = coverage.get("resource_ids", []) if isinstance(coverage, dict) else []
-    if not isinstance(resource_ids, list) or len(resource_ids) != 1:
+    requires_resource = "{" in str(endpoint.get("path_template", ""))
+    if requires_resource and (
+        not isinstance(resource_ids, list) or len(resource_ids) != 1
+    ):
         reasons.append("Coverage must bind exactly one resource identifier")
     conditions = scope.get("conclusion_conditions")
     if not isinstance(conditions, dict) or not conditions:
@@ -486,7 +717,7 @@ class ConclusionVerificationService:
         store: Store,
         evidence_store: EvidenceStore,
         *,
-        max_evidence_age_days: int = _DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+        max_evidence_age_days: int | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -504,6 +735,11 @@ class ConclusionVerificationService:
             for item in self.store.list_test_attempts(engagement_id)
             if str(item["hypothesis_id"]) == hypothesis_id
         ]
+        max_age_days = (
+            self.max_evidence_age_days
+            if self.max_evidence_age_days is not None
+            else self.store.get_evidence_freshness_days(engagement_id)
+        )
         attempt_results = []
         positive = []
         negative = []
@@ -514,7 +750,7 @@ class ConclusionVerificationService:
                 engagement_id=engagement_id,
                 scope=scope,
                 attempt=attempt,
-                max_age_days=self.max_evidence_age_days,
+                max_age_days=max_age_days,
             )
             attempt_results.append(evaluated)
             if evaluated["adequate_positive"]:
@@ -526,13 +762,65 @@ class ConclusionVerificationService:
             for item in self.store.list_findings(engagement_id)
             if str(item["hypothesis_id"]) == hypothesis_id
         ]
-        verified_finding = False
-        for finding in findings:
-            verifications = self.store.list_verifications(
-                str(finding["finding_id"])
+        positive_verified = []
+        for attempt_id in positive:
+            attempt_evidence = next(
+                (
+                    set(json.loads(str(item["evidence_ids_json"])))
+                    for item in attempts
+                    if str(item["test_attempt_id"]) == attempt_id
+                ),
+                set(),
             )
-            if verifications and verifications[-1]["outcome"] == "VERIFIED":
-                verified_finding = True
+            linked = [
+                finding
+                for finding in findings
+                if str(finding["test_attempt_id"]) == attempt_id
+            ]
+            for finding in linked:
+                verifications = self.store.list_verifications(
+                    str(finding["finding_id"])
+                )
+                if not verifications:
+                    continue
+                latest = verifications[-1]
+                if (
+                    latest["outcome"] != "VERIFIED"
+                    or latest.get("guarantee") != "DETERMINISTIC_VALIDATION"
+                    or latest.get("provider") != "local-verification-engine"
+                    or latest.get("verifier_kind")
+                    != "DETERMINISTIC_ENGINE"
+                ):
+                    continue
+                verification_evidence = set(
+                    json.loads(str(latest["evidence_ids_json"]))
+                )
+                if not verification_evidence or not verification_evidence.issubset(
+                    attempt_evidence
+                ):
+                    continue
+                valid = True
+                for evidence_id in verification_evidence:
+                    record = self.store.get_evidence(str(evidence_id))
+                    if (
+                        record is None
+                        or record["engagement_id"] != engagement_id
+                    ):
+                        valid = False
+                        break
+                    try:
+                        self.evidence_store.read_verified(
+                            str(evidence_id),
+                            accessor="conclusion-verifier",
+                            purpose="finding-verification-provenance",
+                        )
+                    except (KeyError, ValueError, FileNotFoundError):
+                        valid = False
+                        break
+                if valid:
+                    positive_verified.append(attempt_id)
+                    break
+        verified_finding = bool(positive_verified)
         blocking_results = [
             str(item.get("result") or "")
             for item in attempts
@@ -548,7 +836,7 @@ class ConclusionVerificationService:
         elif positive and negative:
             outcome = "CONFLICT"
             rationale = "Adequate positive and negative attempt evidence conflicts"
-        elif positive and verified_finding:
+        elif positive_verified and verified_finding:
             outcome = "VERIFIED_POSITIVE"
             rationale = (
                 "Claim-specific positive Evidence and an independent finding "
@@ -556,7 +844,10 @@ class ConclusionVerificationService:
             )
         elif positive:
             outcome = "ADEQUATE_POSITIVE_UNVERIFIED"
-            rationale = "Positive claim Evidence exists but finding verification is missing"
+            rationale = (
+                "Positive claim Evidence exists but independent finding "
+                "verification provenance is missing or invalid"
+            )
         elif negative and not any(
             item.get("attempt_result") == "SUPPORTED" for item in attempt_results
         ):
@@ -590,6 +881,8 @@ class ConclusionVerificationService:
             rationale=rationale,
             verifier_kind=VERIFIER_KIND,
             provider=VERIFIER_PROVIDER,
+            guarantee="DETERMINISTIC_VALIDATION",
+            hypothesis_version=int(hypothesis["version"]),
         )
         return {
             "verification_id": record["verification_id"],
@@ -603,6 +896,8 @@ class ConclusionVerificationService:
             "independent_reasoning": False,
             "verifier_kind": VERIFIER_KIND,
             "provider": VERIFIER_PROVIDER,
+            "guarantee": "DETERMINISTIC_VALIDATION",
+            "hypothesis_version": int(hypothesis["version"]),
             "note": (
                 "Deterministic mock review adapter; structural independence and "
                 "provenance are enforced, but no external independent model reasons."

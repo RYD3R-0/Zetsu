@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import json
 
-from research_core.claim_integrity import access_control_claim_scope
+from research_core.claim_integrity import (
+    access_control_claim_scope,
+    build_claim_scope,
+)
 from research_core.domain import EngagementState
 from research_core.entities import (
     FeatureState,
@@ -129,6 +132,96 @@ class HypothesisEngine:
             scope["source"] = "generated-compound-feature-scope"
         return scope
 
+    def _endpoint_specific_candidates(
+        self,
+        feature: dict[str, object],
+        evidence: dict[str, object],
+        investigation: dict[str, object],
+    ) -> list[dict[str, object]]:
+        model = json.loads(str(investigation.get("feature_model_json") or "{}"))
+        roles = [
+            str(role)
+            for role in (
+                model.get("roles", [])
+                if isinstance(model, dict)
+                else []
+            )
+        ]
+        owner = roles[0] if roles else "account-a"
+        principal = roles[1] if len(roles) > 1 else "account-b"
+        candidates: list[dict[str, object]] = []
+        for endpoint in evidence.get("endpoints", []):
+            if not isinstance(endpoint, dict):
+                continue
+            path = str(endpoint.get("path_template") or "").strip()
+            methods = [
+                str(method).upper()
+                for method in endpoint.get("methods", [])
+                if str(method).strip()
+            ]
+            if not path or not methods:
+                continue
+            function_class = str(endpoint.get("function_class") or "").upper()
+            if function_class == "BUSINESS_LOGIC":
+                vulnerability_class = "BUSINESS_LOGIC"
+            elif function_class == "FILE_HANDLING":
+                vulnerability_class = "FILE_HANDLING"
+            else:
+                vulnerability_class = "BROKEN_ACCESS_CONTROL"
+            resource_id = "1" if "{" in path else None
+            for method in methods:
+                kwargs = {
+                    "feature_name": str(feature["name"]),
+                    "path_template": path,
+                    "method": method,
+                    "owner_context": owner,
+                    "principal_context": principal,
+                    "resource_id": resource_id,
+                    "source": "generated-endpoint-scope",
+                }
+                if vulnerability_class == "BUSINESS_LOGIC":
+                    kwargs["workflow_name"] = str(feature["name"])
+                    kwargs["transition_name"] = f"{method} workflow transition"
+                    claim = (
+                        f"{method} {path} in {feature['name']} must reject invalid "
+                        f"workflow transitions and cross-context state changes "
+                        f"between {owner} and {principal}."
+                    )
+                    title = f"Business workflow transition boundary: {path}"
+                elif vulnerability_class == "FILE_HANDLING":
+                    kwargs["file_resource"] = path
+                    kwargs["processing_stage"] = "retrieval"
+                    claim = (
+                        f"{method} {path} in {feature['name']} must keep stored file "
+                        f"objects scoped to {owner} and block cross-user retrieval by "
+                        f"{principal}."
+                    )
+                    title = f"File ownership boundary: {path}"
+                else:
+                    claim = (
+                        f"{method} {path} in {feature['name']} must enforce the "
+                        f"object authorization boundary between {owner} and "
+                        f"{principal}."
+                    )
+                    title = f"Endpoint authorization boundary: {path}"
+                candidates.append(
+                    {
+                        "mode": HypothesisGenerationMode.EVIDENCE,
+                        "title": title,
+                        "claim": claim,
+                        "confidence": "MEDIUM",
+                        "rationale": (
+                            "Endpoint-specific candidate derived from observed Feature "
+                            f"Model endpoint and class {function_class or 'generic'}; "
+                            "missing context prevents conclusive status."
+                        ),
+                        "claim_scope": build_claim_scope(
+                            vulnerability_class, **kwargs
+                        ),
+                    }
+                )
+        return candidates
+
     def generate_for_investigation(
         self,
         engagement_id: str,
@@ -204,6 +297,30 @@ class HypothesisEngine:
             )
             self._record_quality(
                 hypothesis, confidence=confidence, mode=mode.value
+            )
+            created.append(hypothesis)
+            existing.add(claim)
+        for candidate in self._endpoint_specific_candidates(
+            feature, feature_payload, investigation
+        ):
+            claim = str(candidate["claim"])
+            if claim in existing:
+                continue
+            hypothesis = self.store.create_hypothesis(
+                engagement_id,
+                investigation_id=investigation_id,
+                title=str(candidate["title"]),
+                claim=claim,
+                mode=str(candidate["mode"].value),
+                confidence=str(candidate["confidence"]),
+                evidence_ids=evidence_ids,
+                rationale=str(candidate["rationale"]),
+                claim_scope=candidate["claim_scope"],
+            )
+            self._record_quality(
+                hypothesis,
+                confidence=str(candidate["confidence"]),
+                mode=str(candidate["mode"].value),
             )
             created.append(hypothesis)
             existing.add(claim)
@@ -667,11 +784,15 @@ class HypothesisEngine:
         elif (
             verification["verifier_kind"] != "DETERMINISTIC_CLAIM_REVIEW"
             or verification["provider"] != "local-claim-fixture"
+            or verification.get("guarantee") != "DETERMINISTIC_VALIDATION"
+            or int(verification.get("hypothesis_version", -1))
+            != int(hypothesis["version"])
             or json.loads(str(verification["scope_json"])) != scope
         ):
             conclusion = HypothesisConclusion.UNRESOLVED.value
             reason = (
-                "Conclusion verification provenance or tested scope does not match"
+                "Conclusion verification provenance, guarantee, version, or "
+                "tested scope does not match"
             )
         elif verification["outcome"] == "VERIFIED_POSITIVE":
             conclusion = HypothesisConclusion.CONFIRMED.value
