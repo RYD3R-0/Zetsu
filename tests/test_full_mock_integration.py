@@ -1907,6 +1907,99 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(item["preconditions"])
             self.assertIn(":", item["dedup_group"])
 
+    def test_deep_verification_checks_baseline_and_alternate_evidence(self) -> None:
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        verification = self.store.list_verifications(str(finding["finding_id"]))[-1]
+        evidence_ids = json.loads(str(verification["evidence_ids_json"]))
+        deep = self.system["verification"].verify_with_evidence(
+            str(finding["finding_id"]),
+            evidence_ids=evidence_ids,
+            rationale="Deep baseline/alternate integration check.",
+        )
+        self.assertEqual(deep["outcome"], "VERIFIED")
+        self.assertTrue(deep["checks"]["baseline_present"])
+        self.assertTrue(deep["checks"]["alternate_present"])
+        self.assertTrue(deep["checks"]["accounts_distinct"])
+        self.assertTrue(deep["checks"]["owner_mismatch"])
+
+        incomplete = self.system["verification"].verify_with_evidence(
+            str(finding["finding_id"]),
+            evidence_ids=[evidence_ids[0]],
+            rationale="Incomplete evidence should not verify.",
+        )
+        self.assertNotEqual(incomplete["outcome"], "VERIFIED")
+        self.assertFalse(incomplete["checks"]["alternate_present"])
+
+    def test_hypothesis_split_merge_revision_and_lineage(self) -> None:
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        parent = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        children = self.system["hypothesis"].split_hypothesis(
+            str(parent["hypothesis_id"]),
+            children=[
+                {
+                    "title": "Split child one",
+                    "claim": "Child one tests account ownership on the read path.",
+                },
+                {
+                    "title": "Split child two",
+                    "claim": "Child two tests tenant ownership on the update path.",
+                },
+            ],
+            rationale="The parent claim combined two independently testable paths.",
+        )
+        self.assertEqual(len(children), 2)
+        self.assertIsNotNone(
+            self.store.get_hypothesis(str(parent["hypothesis_id"]))
+        )
+        lineage = self.store.list_hypothesis_lineage(self.engagement.engagement_id)
+        self.assertEqual(
+            sum(1 for item in lineage if item["relationship"] == "SPLIT_FROM"), 2
+        )
+        revised = self.system["hypothesis"].revise_hypothesis(
+            str(children[0]["hypothesis_id"]),
+            claim="Child one tests account ownership on a paginated read path.",
+            confidence="HIGH",
+            rationale="New endpoint detail narrowed the read path.",
+        )
+        self.assertEqual(revised["version"], 2)
+        versions = self.store.list_hypothesis_versions(
+            str(children[0]["hypothesis_id"])
+        )
+        self.assertGreaterEqual(len(versions), 2)
+        merged = self.system["hypothesis"].merge_hypotheses(
+            [str(item["hypothesis_id"]) for item in children],
+            title="Merged ownership hypothesis",
+            claim="Account and tenant ownership must both hold across read and update.",
+            confidence="MEDIUM",
+            rationale="Both children share the same authorization assumption and Evidence.",
+        )
+        self.assertNotEqual(merged["hypothesis_id"], parent["hypothesis_id"])
+        merged_lineage = [
+            item
+            for item in self.store.list_hypothesis_lineage(
+                self.engagement.engagement_id
+            )
+            if item["relationship"] == "MERGED_INTO"
+        ]
+        self.assertEqual(len(merged_lineage), 2)
+        self.assertTrue(
+            all(
+                item["target_hypothesis_id"] == merged["hypothesis_id"]
+                for item in merged_lineage
+            )
+        )
+
     def test_vulnerability_class_driven_hypotheses_are_contextual(self) -> None:
         from research_core.entities import ReconDepth
 

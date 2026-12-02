@@ -393,6 +393,123 @@ class HypothesisEngine:
         )
         return plan
 
+    def split_hypothesis(
+        self,
+        hypothesis_id: str,
+        *,
+        children: list[dict[str, str]],
+        rationale: str,
+    ) -> list[dict[str, object]]:
+        parent = self.store.get_hypothesis(hypothesis_id)
+        if parent is None:
+            raise KeyError("Hypothesis does not exist")
+        if not children:
+            raise ValueError("A split requires at least one child hypothesis")
+        if not rationale.strip():
+            raise ValueError("A split requires a rationale")
+        evidence_ids = json.loads(str(parent["evidence_ids_json"]))
+        created: list[dict[str, object]] = []
+        for child in children:
+            claim = str(child.get("claim", "")).strip()
+            title = str(child.get("title", "")).strip()
+            if not claim or not title:
+                raise ValueError("Each split child requires a title and claim")
+            hypothesis = self.store.create_hypothesis(
+                str(parent["engagement_id"]),
+                investigation_id=str(parent["investigation_id"]),
+                title=title,
+                claim=claim,
+                mode=str(parent["mode"]),
+                confidence=str(child.get("confidence", parent["confidence"])),
+                evidence_ids=evidence_ids,
+                rationale=f"Split from {hypothesis_id}: {rationale}",
+            )
+            self.store.add_hypothesis_lineage(
+                str(parent["engagement_id"]),
+                source_hypothesis_id=hypothesis_id,
+                target_hypothesis_id=str(hypothesis["hypothesis_id"]),
+                relationship="SPLIT_FROM",
+                rationale=rationale,
+            )
+            self._record_quality(
+                hypothesis,
+                confidence=str(hypothesis["confidence"]),
+                mode=str(hypothesis["mode"]),
+            )
+            created.append(hypothesis)
+        return created
+
+    def merge_hypotheses(
+        self,
+        hypothesis_ids: list[str],
+        *,
+        title: str,
+        claim: str,
+        confidence: str,
+        rationale: str,
+    ) -> dict[str, object]:
+        if len(hypothesis_ids) < 2:
+            raise ValueError("A merge requires at least two hypotheses")
+        if not title.strip() or not claim.strip() or not rationale.strip():
+            raise ValueError("A merge requires title, claim, and rationale")
+        hypotheses = [self.store.get_hypothesis(item) for item in hypothesis_ids]
+        if any(item is None for item in hypotheses):
+            raise KeyError("A merge hypothesis does not exist")
+        engagement_id = str(hypotheses[0]["engagement_id"])
+        if any(item["engagement_id"] != engagement_id for item in hypotheses):
+            raise ValueError("Merged hypotheses must share an Engagement")
+        investigations = {str(item["investigation_id"]) for item in hypotheses}
+        if len(investigations) != 1:
+            raise ValueError("Merged hypotheses must share an investigation context")
+        evidence: list[str] = []
+        for item in hypotheses:
+            for evidence_id in json.loads(str(item["evidence_ids_json"])):
+                if evidence_id not in evidence:
+                    evidence.append(evidence_id)
+        merged = self.store.create_hypothesis(
+            engagement_id,
+            investigation_id=str(hypotheses[0]["investigation_id"]),
+            title=title,
+            claim=claim,
+            mode=str(hypotheses[0]["mode"]),
+            confidence=confidence,
+            evidence_ids=evidence,
+            rationale=rationale,
+        )
+        for source in hypotheses:
+            self.store.add_hypothesis_lineage(
+                engagement_id,
+                source_hypothesis_id=str(source["hypothesis_id"]),
+                target_hypothesis_id=str(merged["hypothesis_id"]),
+                relationship="MERGED_INTO",
+                rationale=rationale,
+            )
+        self._record_quality(merged, confidence=confidence, mode=str(merged["mode"]))
+        return merged
+
+    def revise_hypothesis(
+        self,
+        hypothesis_id: str,
+        *,
+        claim: str,
+        confidence: str,
+        rationale: str,
+        evidence_ids: list[str] | None = None,
+    ) -> dict[str, object]:
+        if not claim.strip() or not rationale.strip():
+            raise ValueError("Revision requires a claim and rationale")
+        revised = self.store.update_hypothesis(
+            hypothesis_id,
+            claim=claim,
+            confidence=confidence,
+            evidence_ids=evidence_ids,
+            rationale=rationale,
+        )
+        self._record_quality(
+            revised, confidence=confidence, mode=str(revised["mode"])
+        )
+        return revised
+
     def record_attempt_result(
         self,
         attempt_id: str,

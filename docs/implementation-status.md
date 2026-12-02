@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **157 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **159 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -197,6 +197,11 @@ Test modules:
   provenance, and outcome advice.
 - Vulnerability-class-driven hypothesis candidates derived from endpoint function
   classes, with expected secure behavior and quality records.
+- Hypothesis split, justified merge, evidence-backed revision, version history,
+  and durable lineage provenance.
+- Deep verification of baseline/alternate Evidence: account separation, status,
+  boundary behavior, owner mismatch, and deterministic-fixture checks integrated
+  into the control-plane verification stage.
 
 ## Partially implemented
 

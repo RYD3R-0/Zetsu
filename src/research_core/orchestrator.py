@@ -176,18 +176,18 @@ class MockOrchestrator:
             execution = output_of(payload["execute_task_id"])
             if not execution.get("finding_id"):
                 return {"verified": False}
-            self.verification_engine.verify(
+            verification = self.verification_engine.verify_with_evidence(
                 str(execution["finding_id"]),
                 evidence_ids=[str(item) for item in execution["evidence_ids"]],
-                reproducible=True,
-                impact_demonstrated=True,
-                alternative_explanations_resolved=True,
                 rationale=(
                     "Independent review of the deterministic baseline and alternate "
                     "mock responses found a reproducible owner mismatch."
                 ),
             )
-            return {"verified": True}
+            return {
+                "verified": verification["outcome"] == "VERIFIED",
+                "checks": verification["checks"],
+            }
 
         def review_handler(payload):
             investigation_id = output_of(payload["investigate_task_id"]).get(

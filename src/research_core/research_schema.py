@@ -90,6 +90,16 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     PRIMARY KEY (hypothesis_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS hypothesis_lineage (
+    lineage_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    source_hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    target_hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    relationship TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS test_plans (
     test_plan_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

@@ -525,6 +525,59 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def add_hypothesis_lineage(
+        self,
+        engagement_id: str,
+        *,
+        source_hypothesis_id: str,
+        target_hypothesis_id: str,
+        relationship: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        if not rationale.strip():
+            raise ValueError("Hypothesis lineage requires a rationale")
+        lineage_id = _id()
+        with self._connect() as connection:
+            for hypothesis_id in (source_hypothesis_id, target_hypothesis_id):
+                row = connection.execute(
+                    "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                    (hypothesis_id,),
+                ).fetchone()
+                if row is None or row["engagement_id"] != engagement_id:
+                    raise ValueError("Lineage hypotheses must belong to the Engagement")
+            connection.execute(
+                """
+                INSERT INTO hypothesis_lineage
+                    (lineage_id, engagement_id, source_hypothesis_id,
+                     target_hypothesis_id, relationship, rationale, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    lineage_id,
+                    engagement_id,
+                    source_hypothesis_id,
+                    target_hypothesis_id,
+                    relationship,
+                    rationale,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypothesis_lineage WHERE lineage_id = ?",
+                (lineage_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_hypothesis_lineage(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM hypothesis_lineage WHERE engagement_id = ? "
+                "ORDER BY created_at, lineage_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def update_hypothesis(
         self,
         hypothesis_id: str,

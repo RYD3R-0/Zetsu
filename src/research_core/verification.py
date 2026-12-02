@@ -86,6 +86,116 @@ class VerificationEngine:
         return verification
 
 
+    def verify_with_evidence(
+        self,
+        finding_id: str,
+        *,
+        evidence_ids: list[str],
+        rationale: str,
+    ) -> dict[str, object]:
+        finding = self.store.get_finding(finding_id)
+        if finding is None:
+            raise KeyError("Finding does not exist")
+        baseline = None
+        alternate = None
+        for evidence_id in evidence_ids:
+            record = self.store.get_evidence(evidence_id)
+            if record is None or record["engagement_id"] != finding["engagement_id"]:
+                continue
+            try:
+                payload = __import__("json").loads(
+                    self.evidence_store.read_verified(
+                        evidence_id,
+                        accessor="verification-engine",
+                        purpose="deep-evidence-verification",
+                    )
+                )
+            except Exception:
+                continue
+            request = payload.get("request", {})
+            response = payload.get("response", {})
+            if not isinstance(request, dict) or not isinstance(response, dict):
+                continue
+            variation = str(request.get("variation", "baseline"))
+            if variation == "alternate-account":
+                alternate = (request, response)
+            elif variation == "baseline":
+                baseline = (request, response)
+
+        checks = {
+            "baseline_present": baseline is not None,
+            "alternate_present": alternate is not None,
+            "accounts_distinct": False,
+            "baseline_status_ok": False,
+            "alternate_status_ok": False,
+            "baseline_boundary_ok": False,
+            "alternate_boundary_failure": False,
+            "owner_mismatch": False,
+            "deterministic_fixture": False,
+        }
+        if baseline is not None and alternate is not None:
+            baseline_request, baseline_response = baseline
+            alternate_request, alternate_response = alternate
+            checks["accounts_distinct"] = (
+                str(baseline_request.get("account_context"))
+                != str(alternate_request.get("account_context"))
+            )
+            checks["baseline_status_ok"] = int(baseline_response.get("status", 0)) == 200
+            checks["alternate_status_ok"] = int(alternate_response.get("status", 0)) == 200
+            try:
+                baseline_body = __import__("json").loads(
+                    str(baseline_response.get("body", "{}"))
+                )
+                alternate_body = __import__("json").loads(
+                    str(alternate_response.get("body", "{}"))
+                )
+            except Exception:
+                baseline_body = {}
+                alternate_body = {}
+            checks["baseline_boundary_ok"] = (
+                baseline_body.get("simulated_boundary_failure") is False
+            )
+            checks["alternate_boundary_failure"] = (
+                alternate_body.get("simulated_boundary_failure") is True
+            )
+            checks["owner_mismatch"] = (
+                baseline_body.get("record_owner")
+                != alternate_body.get("record_owner")
+            )
+            checks["deterministic_fixture"] = bool(
+                baseline_body.get("fixture") and alternate_body.get("fixture")
+            )
+        reproducible = bool(
+            checks["baseline_present"]
+            and checks["alternate_present"]
+            and checks["accounts_distinct"]
+            and checks["baseline_status_ok"]
+            and checks["alternate_status_ok"]
+        )
+        impact = bool(
+            checks["baseline_boundary_ok"]
+            and checks["alternate_boundary_failure"]
+            and checks["owner_mismatch"]
+        )
+        alternatives = bool(checks["deterministic_fixture"])
+        verification = self.verify(
+            finding_id,
+            evidence_ids=evidence_ids,
+            reproducible=reproducible,
+            impact_demonstrated=impact,
+            alternative_explanations_resolved=alternatives,
+            rationale=(
+                rationale
+                + " Deep evidence checks: "
+                + ", ".join(
+                    f"{name}={'pass' if value else 'fail'}"
+                    for name, value in checks.items()
+                )
+            ),
+        )
+        return {**verification, "checks": checks}
+
+
 class ChainVerificationService:
     """Verifies an ordered composite chain against Evidence for each step."""
 

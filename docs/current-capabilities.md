@@ -237,6 +237,12 @@ A researcher can:
   provenance, confidence, target/global scope, and outcome-derived advice.
 - Generate contextual vulnerability-class-driven hypotheses from feature
   endpoint function classes, with expected secure behavior and quality metadata.
+- Split broad hypotheses into independently testable children, merge related
+  hypotheses with preserved provenance, revise claims with version history, and
+  inspect durable lineage relationships.
+- Perform deep verification that independently parses baseline and alternate
+  Evidence, checks account separation, status, boundary behavior, owner mismatch,
+  and fixture determinism before confirming a finding.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
