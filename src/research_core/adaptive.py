@@ -1,6 +1,8 @@
 """Adaptive investigation reassessment and explainable exploration allocation."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from research_core.entities import HypothesisLifecycle
 from research_core.store import Store
 
@@ -159,6 +161,9 @@ class AdaptiveInvestigationService:
         attempts = self.store.list_test_attempts(engagement_id)
         contradictions = self.store.list_contradictions(engagement_id)
         planned = {str(item["hypothesis_id"]) for item in plans}
+        evidence_ids = {
+            str(item["evidence_id"]) for item in self.store.list_evidence(engagement_id)
+        }
         attempt_by_hypothesis: dict[str, list[dict[str, object]]] = {}
         for attempt in attempts:
             attempt_by_hypothesis.setdefault(str(attempt["hypothesis_id"]), []).append(attempt)
@@ -186,13 +191,25 @@ class AdaptiveInvestigationService:
                 "NOT_SUPPORTED",
                 "BLOCKED",
             }:
+                referenced = set(
+                    __import__("json").loads(str(hypothesis["evidence_ids_json"]))
+                )
+                unreferenced = sorted(evidence_ids - referenced)
+                rationale = (
+                    f"Latest attempt result is {latest.get('result')}; "
+                    "reassess the claim, preconditions, or baseline before retesting."
+                )
+                if unreferenced:
+                    rationale += (
+                        f" {len(unreferenced)} unreferenced Evidence record(s) "
+                        "are available for evidence-driven reassessment."
+                    )
                 actions.append(
                     self._action(
                         engagement_id,
                         "REVISE_OR_REOPEN",
                         hypothesis_id,
-                        f"Latest attempt result is {latest.get('result')}; "
-                        "reassess the claim, preconditions, or baseline before retesting.",
+                        rationale,
                     )
                 )
         for investigation in investigations:
@@ -225,6 +242,27 @@ class AdaptiveInvestigationService:
                 "authorize execution, or close investigations automatically."
             ),
         }
+
+    def expire_proposals(
+        self, engagement_id: str, *, older_than_hours: float = 24.0
+    ) -> dict[str, object]:
+        if older_than_hours < 0:
+            raise ValueError("Expiry threshold must not be negative")
+        now = datetime.now(timezone.utc)
+        expired: list[str] = []
+        for action in self.store.list_adaptive_actions(engagement_id):
+            if action["status"] != "PROPOSED":
+                continue
+            created = datetime.fromisoformat(str(action["created_at"]))
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            age_hours = (now - created).total_seconds() / 3600
+            if age_hours >= older_than_hours:
+                self.store.set_adaptive_action_status(
+                    str(action["action_id"]), status="EXPIRED"
+                )
+                expired.append(str(action["action_id"]))
+        return {"engagement_id": engagement_id, "expired": expired, "count": len(expired)}
 
     def _action(
         self,

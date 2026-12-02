@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **174 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **176 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -229,6 +229,8 @@ Test modules:
 - Evidence-hypothesis mutations now require signed researcher identity, enforce
   Evidence freshness and integrity, suppress duplicate operation receipts, and
   block SUPPORTED attempts.
+- Evidence-aware adaptive proposals, proposal expiry, and an interactive
+  authenticated researcher console.
 
 ## Partially implemented
 

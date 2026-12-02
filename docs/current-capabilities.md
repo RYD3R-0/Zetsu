@@ -290,6 +290,11 @@ A researcher can:
   integrity-verified, fresh Evidence, blocks when a supported attempt exists,
   requires signed researcher identity, suppresses duplicate operation receipts,
   and audits applied operations.
+- Adaptive reassessment proposes revision when an inconclusive attempt has
+  unreferenced Evidence; proposals can expire, be rejected, or remain pending.
+- Interactive `console` runs authenticated researcher commands over a durable
+  session (`status`, `pause`, `resume`, approvals/objections/adaptive/feedback/
+  recovery views, history, help, quit).
 - Configurable learning freshness/feedback policy thresholds drive recommendation
   freshness and calibration.
 - View a dashboard summary and issue basic local commands.

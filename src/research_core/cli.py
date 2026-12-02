@@ -336,6 +336,13 @@ def main(argv: list[str] | None = None) -> int:
     intervention_feedback.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(intervention_feedback)
 
+    console_parser = subparsers.add_parser(
+        "console", help="interactive researcher command console"
+    )
+    console_parser.add_argument("session_id")
+    console_parser.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(console_parser)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -377,6 +384,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_session_command(store, args)
     if args.command == "intervention":
         return _run_intervention_command(store, args)
+    if args.command == "console":
+        return _run_console_command(store, args)
     return 2
 
 
@@ -657,6 +666,18 @@ def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
 
     _print_json(CoverageService(store).report(args.engagement_id))
     return 0
+
+
+def _run_console_command(store: Store, args: argparse.Namespace) -> int:
+    import sys
+
+    from research_core.console import ResearcherConsole
+
+    system = build_mock_system(store, args.data_dir)
+    token = args.token_file.read_text(encoding="utf-8").strip()
+    return ResearcherConsole(
+        system["researcher_sessions"], args.session_id, token
+    ).run(sys.stdin, sys.stdout)
 
 
 def _run_intervention_command(store: Store, args: argparse.Namespace) -> int:

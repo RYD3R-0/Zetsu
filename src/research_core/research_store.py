@@ -811,7 +811,7 @@ class ResearchStoreMixin:
     def set_adaptive_action_status(
         self, action_id: str, *, status: str
     ) -> dict[str, Any]:
-        if status not in {"PROPOSED", "APPLIED", "REJECTED", "BLOCKED"}:
+        if status not in {"PROPOSED", "APPLIED", "REJECTED", "BLOCKED", "EXPIRED"}:
             raise ValueError("Unsupported adaptive action status")
         with self._connect(immediate=True) as connection:
             row = connection.execute(

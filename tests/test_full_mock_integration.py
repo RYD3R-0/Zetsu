@@ -1995,6 +1995,60 @@ class FullMockIntegrationTests(unittest.TestCase):
             1,
         )
 
+    def test_adaptive_reassessment_uses_unreferenced_evidence_and_expiry(self) -> None:
+        from research_core.adaptive import AdaptiveInvestigationService
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="Adaptive evidence fixture.",
+        )
+        self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "INCONCLUSIVE")
+        self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_ADAPTIVE_EVIDENCE",
+            raw_bytes=b'{"fixture":"adaptive-evidence"}',
+            metadata={"fixture": True},
+        )
+        adaptive = AdaptiveInvestigationService(self.store, self.system["hypothesis"])
+        result = adaptive.reassess(self.engagement.engagement_id)
+        action = next(
+            item
+            for item in result["actions"]
+            if item["action_type"] == "REVISE_OR_REOPEN"
+            and item["hypothesis_id"] == hypothesis["hypothesis_id"]
+        )
+        self.assertIn("unreferenced Evidence", action["rationale"])
+        expired = adaptive.expire_proposals(
+            self.engagement.engagement_id, older_than_hours=0
+        )
+        self.assertGreaterEqual(expired["count"], 1)
+        self.assertTrue(
+            all(
+                item["status"] == "EXPIRED"
+                for item in self.store.list_adaptive_actions(
+                    self.engagement.engagement_id
+                )
+                if item["action_id"] in expired["expired"]
+            )
+        )
+
     def test_learning_policy_controls_freshness_thresholds(self) -> None:
         from datetime import datetime, timedelta, timezone
 
@@ -2214,6 +2268,40 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertFalse(review["checks"]["no_endpoint_contradictions"])
         self.assertTrue(
             any("model endpoint absent" in gap for gap in review["gaps"])
+        )
+
+    def test_interactive_researcher_console_uses_authenticated_session(self) -> None:
+        from io import StringIO
+
+        from research_core.console import ResearcherConsole
+
+        token = self.system["identity_authority"].issue(
+            principal_id="console-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        started = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        console = ResearcherConsole(
+            self.system["researcher_sessions"],
+            str(started["session_id"]),
+            token,
+        )
+        output = StringIO()
+        code = console.run(
+            StringIO("help\nstatus\napprovals\nhistory\nquit\n"), output
+        )
+        self.assertEqual(code, 0)
+        text = output.getvalue()
+        self.assertIn("Zetsu local researcher console", text)
+        self.assertIn("researcher>", text)
+        self.assertIn("command_id", text)
+        self.assertIn("Session console closed", text)
+        commands = self.store.list_researcher_commands(str(started["session_id"]))
+        self.assertEqual(
+            [item["status"] for item in commands],
+            ["COMPLETED", "COMPLETED"],
         )
 
     def test_durable_researcher_session_dedup_and_resume(self) -> None:
