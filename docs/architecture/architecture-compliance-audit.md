@@ -57,7 +57,7 @@ approved architecture.
    qualify, report, learn) as dependency-linked tasks; a finalize task depends on
    each Feature's terminal tasks. Task inputs are resolved from predecessor
    outputs; retry/repair automation remains minimal.
-3. **Test evidence:** 166 tests pass, including 55 Full Mock Integration,
+3. **Test evidence:** 167 tests pass, including 56 Full Mock Integration,
    adversarial, multi-process, and hardening tests. Coverage includes the mock pipeline, policy/scope,
    program headers, egress denial, encrypted Evidence, principal access,
    retention lifecycle, crawling, traffic parsing/templates, dependency and

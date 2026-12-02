@@ -271,6 +271,9 @@ A researcher can:
   learning feedback, and failed/blocked/running tasks in the local HTML/JSON
   dashboard, with commands `approvals`, `objections`, `adaptive`, `feedback`, and
   `recovery`.
+- View redacted Evidence from the CLI (`evidence view`) and export a redacted
+  Evidence package (`evidence export`); cross-Engagement Evidence IDs are
+  rejected, exports are `0600`, and raw Evidence is not exposed.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

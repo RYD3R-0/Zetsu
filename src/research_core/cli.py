@@ -242,6 +242,26 @@ def main(argv: list[str] | None = None) -> int:
     knowledge_search.add_argument("--layer")
     _add_data_dir(knowledge_search)
 
+    evidence_parser = subparsers.add_parser(
+        "evidence", help="inspect or export redacted local Evidence"
+    )
+    evidence_commands = evidence_parser.add_subparsers(
+        dest="evidence_action", required=True
+    )
+    evidence_view = evidence_commands.add_parser("view")
+    evidence_view.add_argument("engagement_id")
+    evidence_view.add_argument("evidence_id")
+    evidence_view.add_argument("--principal", default="local-researcher")
+    evidence_view.add_argument("--purpose", default="cli-evidence-view")
+    evidence_view.add_argument("--offset", type=int, default=0)
+    evidence_view.add_argument("--max-bytes", type=int, default=4096)
+    _add_data_dir(evidence_view)
+    evidence_export = evidence_commands.add_parser("export")
+    evidence_export.add_argument("engagement_id")
+    evidence_export.add_argument("--output", required=True, type=Path)
+    evidence_export.add_argument("--principal", default="local-researcher")
+    _add_data_dir(evidence_export)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -277,6 +297,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_coverage_command(store, args)
     if args.command == "knowledge":
         return _run_knowledge_command(store, args)
+    if args.command == "evidence":
+        return _run_evidence_command(store, args)
     return 2
 
 
@@ -550,6 +572,34 @@ def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.coverage import CoverageService
 
     _print_json(CoverageService(store).report(args.engagement_id))
+    return 0
+
+
+def _run_evidence_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    viewer = system["evidence_viewer"]
+    if args.evidence_action == "export":
+        _print_json(
+            viewer.export_redacted(
+                principal_id=args.principal,
+                engagement_id=args.engagement_id,
+                output_path=args.output,
+            )
+        )
+        return 0
+    record = store.get_evidence(args.evidence_id)
+    if record is None or record["engagement_id"] != args.engagement_id:
+        _print_json({"error": "Evidence does not belong to this Engagement"})
+        return 2
+    _print_json(
+        viewer.view(
+            principal_id=args.principal,
+            evidence_id=args.evidence_id,
+            purpose=args.purpose,
+            offset=args.offset,
+            max_bytes=args.max_bytes,
+        )
+    )
     return 0
 
 

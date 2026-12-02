@@ -2066,6 +2066,70 @@ class FullMockIntegrationTests(unittest.TestCase):
                 reason=" ",
             )
 
+    def test_cli_evidence_view_and_redacted_export(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        result = self.system["execution"].execute(self._intent())
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "evidence",
+                    "view",
+                    self.engagement.engagement_id,
+                    result.evidence_id,
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        payload = json.loads(stream.getvalue())
+        self.assertTrue(payload["redacted"])
+        self.assertIn("mock-access-control", payload["content"])
+        self.assertEqual(payload["sha256"], result.evidence_sha256)
+        export_path = self.root / "cli-redacted-export.json"
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "evidence",
+                    "export",
+                    self.engagement.engagement_id,
+                    "--output",
+                    str(export_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertTrue(export_path.exists())
+        self.assertEqual(export_path.stat().st_mode & 0o777, 0o600)
+        other = self.store.create_engagement(
+            "cli-other",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test", source_reference="fixture"
+                )
+            ],
+        )
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "evidence",
+                    "view",
+                    other.engagement_id,
+                    result.evidence_id,
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("does not belong", stream.getvalue())
+
     def test_learning_feedback_calibrates_recommendations(self) -> None:
         item = self.system["learning"].record(
             layer="TARGET",
