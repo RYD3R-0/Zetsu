@@ -287,8 +287,9 @@ A researcher can:
 - Authenticated intervention actions are available through CLI `intervention`
   (`list`, `revise`, `reject`, `reopen`, `resolve-objection`, `feedback`).
 - Evidence-gated hypothesis revision/split/merge validates new, Engagement-owned,
-  integrity-verified Evidence, blocks when a supported attempt exists, and audits
-  applied operations.
+  integrity-verified, fresh Evidence, blocks when a supported attempt exists,
+  requires signed researcher identity, suppresses duplicate operation receipts,
+  and audits applied operations.
 - Configurable learning freshness/feedback policy thresholds drive recommendation
   freshness and calibration.
 - View a dashboard summary and issue basic local commands.

@@ -525,6 +525,79 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def claim_hypothesis_operation(
+        self,
+        engagement_id: str,
+        *,
+        hypothesis_id: str,
+        operation_type: str,
+        fingerprint: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            existing = connection.execute(
+                "SELECT * FROM hypothesis_operation_receipts "
+                "WHERE engagement_id = ? AND operation_type = ? AND fingerprint = ?",
+                (engagement_id, operation_type, fingerprint),
+            ).fetchone()
+            if existing is not None:
+                result = dict(existing)
+                result["newly_claimed"] = False
+                return result
+            receipt_id = _id()
+            connection.execute(
+                """
+                INSERT INTO hypothesis_operation_receipts
+                    (receipt_id, engagement_id, hypothesis_id, operation_type,
+                     fingerprint, status, result_json, created_at)
+                VALUES (?, ?, ?, ?, ?, 'RUNNING', '{}', ?)
+                """,
+                (
+                    receipt_id,
+                    engagement_id,
+                    hypothesis_id,
+                    operation_type,
+                    fingerprint,
+                    _now(),
+                ),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypothesis_operation_receipts WHERE receipt_id = ?",
+                (receipt_id,),
+            ).fetchone()
+        result = dict(row)  # type: ignore[arg-type]
+        result["newly_claimed"] = True
+        return result
+
+    def finish_hypothesis_operation(
+        self, receipt_id: str, *, status: str, result: dict[str, Any]
+    ) -> dict[str, Any]:
+        if status not in {"COMPLETED", "FAILED", "INTERRUPTED"}:
+            raise ValueError("Unsupported hypothesis operation status")
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE hypothesis_operation_receipts SET status = ?, result_json = ?, "
+                "finished_at = ? WHERE receipt_id = ?",
+                (status, _dump(result), _now(), receipt_id),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM hypothesis_operation_receipts WHERE receipt_id = ?",
+                (receipt_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_hypothesis_operation_receipts(
+        self, engagement_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM hypothesis_operation_receipts WHERE engagement_id = ? "
+                "ORDER BY created_at, receipt_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def create_researcher_session(
         self,
         engagement_id: str,

@@ -90,6 +90,19 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     PRIMARY KEY (hypothesis_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS hypothesis_operation_receipts (
+    receipt_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    hypothesis_id TEXT NOT NULL REFERENCES hypotheses(hypothesis_id),
+    operation_type TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    status TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    finished_at TEXT,
+    UNIQUE(engagement_id, operation_type, fingerprint)
+);
+
 CREATE TABLE IF NOT EXISTS researcher_sessions (
     session_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

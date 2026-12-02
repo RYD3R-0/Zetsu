@@ -205,7 +205,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "learning_advisor": learning_advisor,
         "intervention": intervention,
         "evidence_hypothesis": EvidenceDrivenHypothesisService(
-            store, hypothesis, evidence_store
+            store, hypothesis, evidence_store, identity_authority
         ),
         "readiness": ReconReadiness(store),
         "evidence_manifest": EvidenceManifest(store),

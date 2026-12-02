@@ -1,8 +1,11 @@
 """Evidence-gated hypothesis revision, split, and merge."""
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import datetime, timezone
 
+from research_core.identity import IdentityDenied, LocalIdentityAuthority
 from research_core.store import EvidenceStore, Store
 
 
@@ -12,10 +15,59 @@ class EvidenceDrivenHypothesisService:
         store: Store,
         hypothesis_engine: object,
         evidence_store: EvidenceStore,
+        identity_authority: LocalIdentityAuthority | None = None,
+        max_evidence_age_days: int = 30,
     ):
         self.store = store
         self.hypothesis_engine = hypothesis_engine
         self.evidence_store = evidence_store
+        self.identity_authority = identity_authority
+        self.max_evidence_age_days = max_evidence_age_days
+
+    def _authorize(self, token: str, engagement_id: str) -> str:
+        if self.identity_authority is None:
+            raise IdentityDenied("Evidence-driven mutations require identity authority")
+        claims = self.identity_authority.verify(token)
+        if claims.role not in {"RESEARCHER", "APPROVER"}:
+            raise IdentityDenied("Identity lacks researcher privileges")
+        if claims.engagement_id is not None and claims.engagement_id != engagement_id:
+            raise IdentityDenied("Identity is bound to another Engagement")
+        return claims.principal_id
+
+    @staticmethod
+    def _fingerprint(*parts: object) -> str:
+        raw = json.dumps(parts, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
+    def _claim(
+        self,
+        engagement_id: str,
+        *,
+        hypothesis_id: str,
+        operation_type: str,
+        fingerprint: str,
+    ) -> tuple[dict[str, object] | None, str]:
+        receipt = self.store.claim_hypothesis_operation(
+            engagement_id,
+            hypothesis_id=hypothesis_id,
+            operation_type=operation_type,
+            fingerprint=fingerprint,
+        )
+        if receipt.get("newly_claimed"):
+            return None, str(receipt["receipt_id"])
+        if receipt["status"] == "COMPLETED":
+            result = json.loads(str(receipt["result_json"]))
+            return {**result, "duplicate": True, "receipt_id": receipt["receipt_id"]}, str(receipt["receipt_id"])
+        if receipt["status"] == "RUNNING":
+            self.store.finish_hypothesis_operation(
+                str(receipt["receipt_id"]),
+                status="INTERRUPTED",
+                result={"reason": "duplicate encountered while running"},
+            )
+            raise ValueError("Operation was interrupted; review before retrying")
+        if receipt["status"] != "RUNNING":
+            raise ValueError("Operation previously failed or was interrupted; review required")
+        return None, str(receipt["receipt_id"])
 
     def evaluate(
         self, hypothesis_id: str, *, evidence_ids: list[str]
@@ -30,6 +82,7 @@ class EvidenceDrivenHypothesisService:
             "evidence_supplied": bool(evidence_ids),
             "new_evidence_present": bool(new_evidence),
             "evidence_owned_and_verified": False,
+            "evidence_fresh": True,
             "no_confirmed_supported_attempt": True,
         }
         for evidence_id in evidence_ids:
@@ -54,6 +107,14 @@ class EvidenceDrivenHypothesisService:
                     "eligible": False,
                     "reason": "Evidence integrity verification failed",
                 }
+            captured = datetime.fromisoformat(str(record["captured_at"]))
+            if captured.tzinfo is None:
+                captured = captured.replace(tzinfo=timezone.utc)
+            age_days = (
+                datetime.now(timezone.utc) - captured
+            ).days
+            if age_days > self.max_evidence_age_days:
+                checks["evidence_fresh"] = False
         checks["evidence_owned_and_verified"] = True
         attempts = [
             item
@@ -79,57 +140,109 @@ class EvidenceDrivenHypothesisService:
         self,
         hypothesis_id: str,
         *,
+        token: str,
         evidence_ids: list[str],
         claim: str,
         confidence: str,
         rationale: str,
     ) -> dict[str, object]:
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None:
+            raise KeyError("Hypothesis does not exist")
+        engagement_id = str(hypothesis["engagement_id"])
+        principal = self._authorize(token, engagement_id)
+        fingerprint = self._fingerprint(
+            "REVISION", hypothesis_id, sorted(evidence_ids), claim, confidence
+        )
+        duplicate, receipt_id = self._claim(
+            engagement_id,
+            hypothesis_id=hypothesis_id,
+            operation_type="REVISION",
+            fingerprint=fingerprint,
+        )
+        if duplicate is not None:
+            return duplicate
         evaluation = self.evaluate(hypothesis_id, evidence_ids=evidence_ids)
         if not evaluation["eligible"]:
+            self.store.finish_hypothesis_operation(
+                receipt_id, status="FAILED", result={"reason": evaluation["reason"]}
+            )
             raise ValueError(str(evaluation["reason"]))
-        revised = self.hypothesis_engine.revise_hypothesis(
-            hypothesis_id,
-            claim=claim,
-            confidence=confidence,
-            rationale=rationale,
-            evidence_ids=evidence_ids,
+        try:
+            revised = self.hypothesis_engine.revise_hypothesis(
+                hypothesis_id,
+                claim=claim,
+                confidence=confidence,
+                rationale=f"{rationale} (researcher {principal})",
+                evidence_ids=evidence_ids,
+            )
+        except Exception:
+            self.store.finish_hypothesis_operation(
+                self.store.list_hypothesis_operation_receipts(engagement_id)[-1]["receipt_id"],
+                status="FAILED",
+                result={"reason": "revision failed"},
+            )
+            raise
+        result = {**revised, "evaluation": evaluation, "applied_by": principal}
+        self.store.finish_hypothesis_operation(
+            receipt_id, status="COMPLETED", result=result
         )
-        self._audit(
-            str(revised["engagement_id"]),
-            "EVIDENCE_REVISION",
-            hypothesis_id,
-            rationale,
-        )
-        return {**revised, "evaluation": evaluation}
+        self._audit(engagement_id, "EVIDENCE_REVISION", hypothesis_id, rationale)
+        return result
 
     def apply_split(
         self,
         hypothesis_id: str,
         *,
+        token: str,
         evidence_ids: list[str],
         children: list[dict[str, str]],
         rationale: str,
     ) -> dict[str, object]:
         if len(children) < 2:
             raise ValueError("Evidence-gated split requires at least two children")
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None:
+            raise KeyError("Hypothesis does not exist")
+        engagement_id = str(hypothesis["engagement_id"])
+        principal = self._authorize(token, engagement_id)
+        fingerprint = self._fingerprint(
+            "SPLIT", hypothesis_id, sorted(evidence_ids), children
+        )
+        duplicate, receipt_id = self._claim(
+            engagement_id,
+            hypothesis_id=hypothesis_id,
+            operation_type="SPLIT",
+            fingerprint=fingerprint,
+        )
+        if duplicate is not None:
+            return duplicate
         evaluation = self.evaluate(hypothesis_id, evidence_ids=evidence_ids)
         if not evaluation["eligible"]:
+            self.store.finish_hypothesis_operation(
+                receipt_id, status="FAILED", result={"reason": evaluation["reason"]}
+            )
             raise ValueError(str(evaluation["reason"]))
         created = self.hypothesis_engine.split_hypothesis(
-            hypothesis_id, children=children, rationale=rationale
+            hypothesis_id, children=children, rationale=f"{rationale} (researcher {principal})"
         )
-        self._audit(
-            str(self.store.get_hypothesis(hypothesis_id)["engagement_id"]),
-            "EVIDENCE_SPLIT",
-            hypothesis_id,
-            rationale,
+        result = {
+            "parent_id": hypothesis_id,
+            "children": created,
+            "evaluation": evaluation,
+            "applied_by": principal,
+        }
+        self.store.finish_hypothesis_operation(
+            receipt_id, status="COMPLETED", result=result
         )
-        return {"parent_id": hypothesis_id, "children": created, "evaluation": evaluation}
+        self._audit(engagement_id, "EVIDENCE_SPLIT", hypothesis_id, rationale)
+        return result
 
     def apply_merge(
         self,
         hypothesis_ids: list[str],
         *,
+        token: str,
         evidence_ids: list[str],
         title: str,
         claim: str,
@@ -141,10 +254,12 @@ class EvidenceDrivenHypothesisService:
         first = self.store.get_hypothesis(hypothesis_ids[0])
         if first is None:
             raise KeyError("Hypothesis does not exist")
+        engagement_id = str(first["engagement_id"])
+        principal = self._authorize(token, engagement_id)
         existing = set()
         for hypothesis_id in hypothesis_ids:
             hypothesis = self.store.get_hypothesis(hypothesis_id)
-            if hypothesis is None or hypothesis["engagement_id"] != first["engagement_id"]:
+            if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
                 raise ValueError("Merged hypotheses must share an Engagement")
             existing.update(json.loads(str(hypothesis["evidence_ids_json"])))
         evaluation = self.evaluate(hypothesis_ids[0], evidence_ids=evidence_ids)
@@ -153,32 +268,45 @@ class EvidenceDrivenHypothesisService:
         for hypothesis_id in hypothesis_ids:
             attempts = [
                 item
-                for item in self.store.list_test_attempts(str(first["engagement_id"]))
+                for item in self.store.list_test_attempts(engagement_id)
                 if item["hypothesis_id"] == hypothesis_id
             ]
             if attempts and attempts[-1].get("result") == "SUPPORTED":
                 raise ValueError("A supported hypothesis cannot be auto-merged")
+        fingerprint = self._fingerprint(
+            "MERGE", sorted(hypothesis_ids), sorted(evidence_ids), title, claim, confidence
+        )
+        duplicate, receipt_id = self._claim(
+            engagement_id,
+            hypothesis_id=hypothesis_ids[0],
+            operation_type="MERGE",
+            fingerprint=fingerprint,
+        )
+        if duplicate is not None:
+            return duplicate
         merged = self.hypothesis_engine.merge_hypotheses(
             hypothesis_ids,
             title=title,
             claim=claim,
             confidence=confidence,
-            rationale=rationale,
+            rationale=f"{rationale} (researcher {principal})",
         )
-        self._audit(
-            str(first["engagement_id"]),
-            "EVIDENCE_MERGE",
-            str(merged["hypothesis_id"]),
-            rationale,
-        )
-        return {
+        result = {
             **merged,
             "evaluation": {
                 **evaluation,
                 "evidence_ids": evidence_ids,
                 "existing": sorted(existing),
             },
+            "applied_by": principal,
         }
+        self.store.finish_hypothesis_operation(
+            receipt_id, status="COMPLETED", result=result
+        )
+        self._audit(
+            engagement_id, "EVIDENCE_MERGE", str(merged["hypothesis_id"]), rationale
+        )
+        return result
 
     def _audit(
         self, engagement_id: str, action_type: str, reference_id: str, rationale: str

@@ -47,6 +47,10 @@ Additional expansion security checks:
 - Knowledge feedback is Engagement-bound for target knowledge, preserves full
   history, and only adjusts recommendation confidence rather than rewriting the
   knowledge claim.
+- Evidence-driven hypothesis mutations require signed researcher identity and
+  Engagement binding, reject stale/unverified/foreign Evidence, block SUPPORTED
+  attempts, and use durable operation receipts to suppress duplicate effects and
+  mark interrupted operations for review.
 
 No new bypass of Broker, policy, egress, sandbox, Evidence, or recovery controls
 was found. At-least-once event semantics, same-UID limits, kernel isolation, and
@@ -84,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 173 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 174 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -339,7 +343,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **173 tests, all passing** (62 integration/adversarial/hardening
+- Full suite: **174 tests, all passing** (63 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:

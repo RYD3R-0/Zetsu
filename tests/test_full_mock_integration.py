@@ -2058,20 +2058,41 @@ class FullMockIntegrationTests(unittest.TestCase):
             metadata={"fixture": True},
         )
         service = self.system["evidence_hypothesis"]
+        token = self.system["identity_authority"].issue(
+            principal_id="evidence-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
         blocked = service.evaluate(
             str(parent["hypothesis_id"]), evidence_ids=[]
         )
         self.assertFalse(blocked["eligible"])
         revised = service.apply_revision(
             str(parent["hypothesis_id"]),
+            token=token,
             evidence_ids=[ev1],
             claim="Narrowed claim supported by new local Evidence.",
             confidence="MEDIUM",
             rationale="New local Evidence narrowed the claim.",
         )
         self.assertGreaterEqual(revised["version"], 2)
+        duplicate = service.apply_revision(
+            str(parent["hypothesis_id"]),
+            token=token,
+            evidence_ids=[ev1],
+            claim="Narrowed claim supported by new local Evidence.",
+            confidence="MEDIUM",
+            rationale="New local Evidence narrowed the claim.",
+        )
+        self.assertTrue(duplicate["duplicate"])
+        receipts = self.store.list_hypothesis_operation_receipts(
+            self.engagement.engagement_id
+        )
+        self.assertEqual(len(receipts), 1)
+        self.assertEqual(receipts[0]["status"], "COMPLETED")
         split = service.apply_split(
             str(parent["hypothesis_id"]),
+            token=token,
             evidence_ids=[ev2],
             children=[
                 {"title": "Gated child one", "claim": "Child one claim."},
@@ -2082,6 +2103,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertEqual(len(split["children"]), 2)
         merged = service.apply_merge(
             [str(item["hypothesis_id"]) for item in split["children"]],
+            token=token,
             evidence_ids=[ev2],
             title="Merged gated hypothesis",
             claim="Merged claim with preserved provenance.",
@@ -2092,10 +2114,78 @@ class FullMockIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.apply_revision(
                 str(split["children"][0]["hypothesis_id"]),
+                token=token,
                 evidence_ids=[],
                 claim="Unsupported revision.",
                 confidence="HIGH",
                 rationale="No new Evidence.",
+            )
+
+    def test_evidence_hypothesis_authorization_freshness_and_supported_gate(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypothesis = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )[0]
+        service = self.system["evidence_hypothesis"]
+        fresh, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_GATE_EVIDENCE",
+            raw_bytes=b'{"fixture":"gate-one"}',
+            metadata={"fixture": True},
+        )
+        wrong_role = self.system["identity_authority"].issue(
+            principal_id="agent", role="AGENT"
+        )
+        with self.assertRaisesRegex(Exception, "privileges"):
+            service.apply_revision(
+                str(hypothesis["hypothesis_id"]),
+                token=wrong_role,
+                evidence_ids=[fresh],
+                claim="Unauthorized revision.",
+                confidence="LOW",
+                rationale="Must be rejected.",
+            )
+        service.max_evidence_age_days = -1
+        stale_eval = service.evaluate(
+            str(hypothesis["hypothesis_id"]), evidence_ids=[fresh]
+        )
+        self.assertFalse(stale_eval["eligible"])
+        self.assertFalse(stale_eval["checks"]["evidence_fresh"])
+        service.max_evidence_age_days = 30
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="Supported gate fixture.",
+        )
+        self.store.complete_test_attempt(str(attempt["test_attempt_id"]), "SUPPORTED")
+        token = self.system["identity_authority"].issue(
+            principal_id="gate-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        with self.assertRaises(ValueError):
+            service.apply_revision(
+                str(hypothesis["hypothesis_id"]),
+                token=token,
+                evidence_ids=[fresh],
+                claim="Revision after supported finding.",
+                confidence="HIGH",
+                rationale="Supported findings must block mutation.",
             )
 
     def test_feature_review_detects_model_evidence_contradiction(self) -> None:
