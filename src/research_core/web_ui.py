@@ -793,7 +793,12 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
                         f"{key}={value}"
                         for key, value in item["vector"].items()
                     )
-                ),
+                )
+                + "<details><summary>Coverage provenance</summary><pre>"
+                + html.escape(
+                    json.dumps(item.get("provenance", {}), indent=2, default=str)
+                )
+                + "</pre></details>",
             )
             for item in summary.get("coverage_vectors", [])[:60]
         )
@@ -828,7 +833,19 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
                 title=html.escape(str(item["title"])),
                 status=html.escape(str(item["status"])),
                 version=html.escape(str(item["version"])),
-                integrity=html.escape(str(item["integrity_ok"])),
+                integrity=html.escape(str(item["integrity_ok"]))
+                + "<details><summary>Sources and provenance</summary><pre>"
+                + html.escape(
+                    json.dumps(
+                        {
+                            "sources": item.get("sources", []),
+                            "provenance": item.get("provenance", {}),
+                        },
+                        indent=2,
+                        default=str,
+                    )
+                )
+                + "</pre></details>",
                 hidden=hidden,
             )
             for item in summary.get("playbooks", [])
