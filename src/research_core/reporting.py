@@ -55,11 +55,146 @@ class ReportWriter:
                     evidence_ok = False
         checks["evidence_available"] = evidence_ok
         checks["all_passed"] = all(checks.values())
+        explanations = {
+            "finding_exists": "The finding record exists.",
+            "qualified_reportable": (
+                "The finding must be qualified REPORTABLE before drafting."
+            ),
+            "verified": "The latest verification outcome must be VERIFIED.",
+            "no_material_objection": (
+                "The latest Critic review must not be a material objection."
+            ),
+            "no_open_objections": (
+                "No structured Critic objection may remain open."
+            ),
+            "evidence_available": (
+                "Every verification Evidence ID must still resolve and pass "
+                "integrity verification."
+            ),
+        }
         return {
             "finding_id": finding_id,
             "ready": checks["all_passed"],
             "checks": checks,
+            "failed_checks": [
+                name
+                for name, passed in checks.items()
+                if not passed and name != "all_passed"
+            ],
+            "explanations": {
+                name: explanations.get(name, name) for name in checks
+            },
         }
+
+    def status(self, report_id: str) -> dict[str, object]:
+        report = self.store.get_report(report_id)
+        if report is None:
+            raise KeyError("Report does not exist")
+        from research_core.report_profiles import validate_body
+
+        readiness = self.readiness(str(report["finding_id"]))
+        validation = validate_body(
+            str(report["body_markdown"]), str(report.get("profile", "default"))
+        )
+        revisions = self.store.list_report_revisions(report_id)
+        return {
+            "report_id": report_id,
+            "engagement_id": report["engagement_id"],
+            "finding_id": report["finding_id"],
+            "title": report["title"],
+            "lifecycle": report["lifecycle"],
+            "profile": report.get("profile", "default"),
+            "readiness": readiness,
+            "profile_validation": validation,
+            "revisions": [
+                {
+                    "version": item["version"],
+                    "reason": item["reason"],
+                    "created_at": item["created_at"],
+                    "byte_length": len(str(item["body_markdown"]).encode("utf-8")),
+                }
+                for item in revisions
+            ],
+            "immutable": report["lifecycle"] == "SUBMITTED",
+        }
+
+    def compare(
+        self,
+        report_id: str,
+        *,
+        from_version: int | None = None,
+        to_version: int | None = None,
+    ) -> dict[str, object]:
+        report = self.store.get_report(report_id)
+        if report is None:
+            raise KeyError("Report does not exist")
+        revisions = self.store.list_report_revisions(report_id)
+        bodies = {int(item["version"]): str(item["body_markdown"]) for item in revisions}
+        available = sorted(bodies)
+        if not available:
+            raise ValueError("Report has no revision history")
+        left_version = from_version or (
+            available[-2] if len(available) >= 2 else available[0]
+        )
+        right_version = to_version or available[-1]
+        if left_version not in bodies or right_version not in bodies:
+            raise ValueError("Requested report revision does not exist")
+        left = bodies[left_version]
+        right = bodies[right_version]
+        left_sections = self._sections(left)
+        right_sections = self._sections(right)
+        ordered = list(dict.fromkeys(list(left_sections) + list(right_sections)))
+        sections = []
+        for heading in ordered:
+            before = left_sections.get(heading)
+            after = right_sections.get(heading)
+            if before == after:
+                change = "UNCHANGED"
+            elif before is None:
+                change = "ADDED"
+            elif after is None:
+                change = "REMOVED"
+            else:
+                change = "CHANGED"
+            sections.append(
+                {
+                    "heading": heading,
+                    "change": change,
+                    "from": before,
+                    "to": after,
+                }
+            )
+        import difflib
+
+        diff = list(
+            difflib.unified_diff(
+                left.splitlines(),
+                right.splitlines(),
+                fromfile=f"version {left_version}",
+                tofile=f"version {right_version}",
+                lineterm="",
+            )
+        )
+        return {
+            "report_id": report_id,
+            "from_version": left_version,
+            "to_version": right_version,
+            "sections": sections,
+            "diff": diff,
+            "changed_sections": [
+                item["heading"] for item in sections if item["change"] != "UNCHANGED"
+            ],
+        }
+
+    @staticmethod
+    def _sections(body: str) -> dict[str, str]:
+        sections: dict[str, list[str]] = {}
+        current = "(preamble)"
+        for line in body.splitlines():
+            if line.startswith("## "):
+                current = line[3:].strip()
+            sections.setdefault(current, []).append(line)
+        return {heading: "\n".join(lines).strip() for heading, lines in sections.items()}
 
     def draft(
         self, finding_id: str, *, profile: str = "default"

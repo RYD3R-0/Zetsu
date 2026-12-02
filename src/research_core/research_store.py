@@ -412,12 +412,14 @@ class ResearchStoreMixin:
             connection.execute(
                 """
                 UPDATE feature_investigations
-                SET state = ?, review_outcome = ?, updated_at = ?
+                SET state = ?, review_outcome = ?, review_rationale = ?,
+                    updated_at = ?
                 WHERE investigation_id = ?
                 """,
                 (
                     "READY_TO_CLOSE" if outcome == "READY_TO_CLOSE" else "INVESTIGATING",
                     outcome,
+                    rationale,
                     _now(),
                     investigation_id,
                 ),

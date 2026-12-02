@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 181 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 184 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -341,9 +341,33 @@ stage; this is the remaining control-plane granularity limitation.
   retention deletion, and checkpoint tampering.
 - Live UI/SSO, external providers, and external MCP remain out of scope.
 
+## WP-07 — Loopback browser control-center security review
+
+- Binding is restricted to `127.0.0.1`, `localhost`, and `::1`; non-loopback
+  binding raises before a listener is created.
+- `Host` and `Origin` headers are checked against the loopback listener address.
+- Browser login requires a durable researcher session ID plus a valid identity
+  token. Login rotates the browser cookie and revokes older cookies for the same
+  durable session (fixation prevention). The raw identity token is never rendered
+  and request logging is suppressed.
+- Browser cookies are `HttpOnly`, `SameSite=Strict`, path-scoped, `Max-Age`
+  8 hours, with server-side expiry. Logout revokes the browser session; closing
+  the durable session blocks further reads/writes.
+- Every state-changing POST requires a per-browser-session CSRF token and fails
+  with 403 when missing or wrong. Stale browser sessions and closed durable
+  sessions fail with 401.
+- Report, hypothesis, and investigation pages verify Engagement ownership before
+  rendering; report revision verifies Engagement ownership before delegation.
+- Duplicate merge submissions return the completed operation result without
+  creating another hypothesis. Concurrent approval submissions produce one
+  success and one safe rejection. Interrupted mutation receipts are marked
+  `INTERRUPTED` and require review.
+- Browser proposal views expose Evidence IDs and metadata only; raw Evidence is
+  not rendered. Raw proposal metadata excludes Evidence content.
+
 ## Test evidence
 
-- Full suite: **181 tests, all passing** (70 integration/adversarial/hardening
+- Full suite: **184 tests, all passing** (73 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
@@ -353,6 +377,12 @@ stage; this is the remaining control-plane granularity limitation.
   - `test_evidence_key_rotation_and_encrypted_backup_restore`
   - `test_retention_deletion_requires_marking_and_confirmation`
   - extended `test_checkpoint_recovery_and_idempotency_limits`
-- Static Mock-Only check: no HTTP/DNS/aiohttp clients. The only `socket` import is
-  the local `AF_UNIX` broker IPC in `broker_process.py`; no `AF_INET` listener
-  exists.
+  - `test_loopback_browser_control_center_login_and_approval_action`
+  - `test_browser_security_session_lifecycle_and_concurrent_actions`
+  - `test_browser_merge_duplicate_interrupted_and_cross_engagement_isolation`
+  - `test_browser_report_readiness_comparison_and_learning_explanation`
+  - `test_browser_split_action_uses_evidence_gated_service`
+- Static Mock-Only check: no external HTTP/DNS/aiohttp clients. The only
+  non-loopback network primitive is the local `AF_UNIX` broker IPC in
+  `broker_process.py`; the browser control center binds only to loopback and
+  rejects non-loopback hosts.

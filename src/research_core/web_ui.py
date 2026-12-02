@@ -7,11 +7,12 @@ import secrets
 import time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlparse
 
 from research_core.store import Store
 
 _SESSION_TTL = 8 * 60 * 60
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 class WebControlCenter:
@@ -21,7 +22,7 @@ class WebControlCenter:
         self.sessions: dict[str, dict[str, object]] = {}
 
     def create_server(self, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
-        if host not in {"127.0.0.1", "localhost", "::1"}:
+        if host not in _LOOPBACK_HOSTS:
             raise ValueError("The researcher control center is loopback-only")
         center = self
 
@@ -35,12 +36,37 @@ class WebControlCenter:
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(encoded)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Pragma", "no-cache")
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
                 for key, value in (extra or {}).items():
                     self.send_header(key, value)
                 self.end_headers()
                 self.wfile.write(encoded)
+
+            def _host_ok(self):
+                host_header = self.headers.get("Host")
+                if host_header is None:
+                    return True
+                host, port = self.server.server_address
+                accepted = {
+                    f"127.0.0.1:{port}",
+                    f"localhost:{port}",
+                    f"[::1]:{port}",
+                }
+                return host_header.lower() in accepted
+
+            def _origin_ok(self):
+                origin = self.headers.get("Origin")
+                if origin is None:
+                    return True
+                host, port = self.server.server_address
+                return origin in {
+                    f"http://127.0.0.1:{port}",
+                    f"http://localhost:{port}",
+                    f"http://[::1]:{port}",
+                }
 
             def _browser_session(self):
                 header = self.headers.get("Cookie", "")
@@ -58,20 +84,27 @@ class WebControlCenter:
                 if time.time() - float(session["issued"]) > _SESSION_TTL:
                     center.sessions.pop(cookie_value, None)
                     return cookie_value, None
+                record = center.store.get_researcher_session(
+                    str(session["session_id"])
+                )
+                if record is None or record["state"] != "ACTIVE":
+                    center.sessions.pop(cookie_value, None)
+                    return cookie_value, None
                 return cookie_value, session
 
-            def _origin_ok(self):
-                origin = self.headers.get("Origin")
-                if origin is None:
-                    return True
-                host, port = self.server.server_address
-                return origin in {
-                    f"http://127.0.0.1:{port}",
-                    f"http://localhost:{port}",
-                }
+            @staticmethod
+            def _clear_cookie():
+                return "zetsu_browser=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"
 
             def do_GET(self):
-                path = self.path.split("?", 1)[0]
+                if not self._host_ok():
+                    self._send(403, "Host rejected")
+                    return
+                parsed = urlparse(self.path)
+                path = parsed.path
+                query = {
+                    key: values[-1] for key, values in parse_qs(parsed.query).items()
+                }
                 cookie_value, session = self._browser_session()
                 if path == "/logout":
                     if cookie_value:
@@ -81,39 +114,96 @@ class WebControlCenter:
                         "",
                         extra={
                             "Location": "/",
-                            "Set-Cookie": "zetsu_browser=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/",
+                            "Set-Cookie": self._clear_cookie(),
                         },
                     )
                     return
                 if path == "/api/state":
                     if session is None:
-                        self._send(401, '{"error":"authentication required"}', "application/json")
+                        self._send(
+                            401,
+                            '{"error":"authentication required"}',
+                            "application/json",
+                        )
                         return
-                    record = center.store.get_researcher_session(str(session["session_id"]))
-                    if record is None:
-                        self._send(401, '{"error":"session unavailable"}', "application/json")
+                    record = center.store.get_researcher_session(
+                        str(session["session_id"])
+                    )
+                    if record is None or record["state"] != "ACTIVE":
+                        self._send(
+                            401, '{"error":"session unavailable"}', "application/json"
+                        )
                         return
-                    summary = center.system["dashboard"].summary(str(record["engagement_id"]))
-                    self._send(200, json.dumps(summary, default=str), "application/json")
+                    summary = center.system["dashboard"].summary(
+                        str(record["engagement_id"])
+                    )
+                    self._send(
+                        200, json.dumps(summary, default=str), "application/json"
+                    )
                     return
                 if session is None:
                     self._send(200, center._login_page())
                     return
-                record = center.store.get_researcher_session(str(session["session_id"]))
-                if record is None:
+                record = center.store.get_researcher_session(
+                    str(session["session_id"])
+                )
+                if record is None or record["state"] != "ACTIVE":
                     self._send(401, "Session unavailable")
                     return
-                summary = center.system["dashboard"].summary(str(record["engagement_id"]))
+                engagement_id = str(record["engagement_id"])
+                csrf = str(session["csrf"])
+                if path == "/report":
+                    try:
+                        body = center._report_page(
+                            engagement_id,
+                            query.get("report_id", ""),
+                            query.get("from", ""),
+                            query.get("to", ""),
+                            csrf,
+                        )
+                    except (KeyError, ValueError, PermissionError) as exc:
+                        self._send(404, html.escape(f"Report unavailable: {exc}"))
+                        return
+                    self._send(200, body)
+                    return
+                if path == "/hypothesis":
+                    try:
+                        body = center._hypothesis_page(
+                            engagement_id, query.get("hypothesis_id", ""), csrf
+                        )
+                    except (KeyError, ValueError, PermissionError) as exc:
+                        self._send(404, html.escape(f"Hypothesis unavailable: {exc}"))
+                        return
+                    self._send(200, body)
+                    return
+                if path == "/investigation":
+                    try:
+                        body = center._investigation_page(
+                            engagement_id,
+                            query.get("investigation_id", ""),
+                            csrf,
+                        )
+                    except (KeyError, ValueError, PermissionError) as exc:
+                        self._send(
+                            404, html.escape(f"Investigation unavailable: {exc}")
+                        )
+                        return
+                    self._send(200, body)
+                    return
+                summary = center.system["dashboard"].summary(engagement_id)
                 self._send(
                     200,
                     center._render(
                         summary,
                         str(session["session_id"]),
-                        str(session["csrf"]),
+                        csrf,
                     ),
                 )
 
             def do_POST(self):
+                if not self._host_ok():
+                    self._send(403, "Host rejected")
+                    return
                 if not self._origin_ok():
                     self._send(403, "Origin rejected")
                     return
@@ -128,9 +218,15 @@ class WebControlCenter:
                     except Exception:
                         self._send(403, "Login rejected")
                         return
+                    durable_session = form.get("session_id", "")
+                    # Prevent browser-session fixation by revoking every older
+                    # cookie issued for the same durable researcher session.
+                    for old_cookie, existing in list(center.sessions.items()):
+                        if existing.get("session_id") == durable_session:
+                            center.sessions.pop(old_cookie, None)
                     cookie_value = secrets.token_urlsafe(32)
                     center.sessions[cookie_value] = {
-                        "session_id": form.get("session_id", ""),
+                        "session_id": durable_session,
                         "token": form.get("token", ""),
                         "csrf": secrets.token_urlsafe(24),
                         "issued": time.time(),
@@ -155,17 +251,39 @@ class WebControlCenter:
                 if form.get("csrf") != session["csrf"]:
                     self._send(403, "CSRF validation failed")
                     return
-                record = center.store.get_researcher_session(str(session["session_id"]))
-                if record is None:
+                record = center.store.get_researcher_session(
+                    str(session["session_id"])
+                )
+                if record is None or record["state"] != "ACTIVE":
                     self._send(401, "Session unavailable")
                     return
-                try:
-                    center._dispatch(
-                        str(record["engagement_id"]),
-                        str(session["session_id"]),
-                        str(session["token"]),
-                        form,
+                engagement_id = str(record["engagement_id"])
+                token = str(session["token"])
+                if form.get("action") == "close-session":
+                    try:
+                        center.system["researcher_sessions"].close(
+                            str(session["session_id"]), token=token
+                        )
+                    except Exception as exc:
+                        self._send(
+                            400,
+                            html.escape(
+                                f"Action rejected: {type(exc).__name__}: {exc}"
+                            ),
+                        )
+                        return
+                    center.sessions.pop(cookie_value, None)
+                    self._send(
+                        303,
+                        "",
+                        extra={
+                            "Location": "/",
+                            "Set-Cookie": self._clear_cookie(),
+                        },
                     )
+                    return
+                try:
+                    center._dispatch(engagement_id, str(session["session_id"]), token, form)
                 except Exception as exc:
                     self._send(
                         400,
@@ -222,8 +340,14 @@ class WebControlCenter:
             )
             return
         if action == "revise-report":
+            report_id = form.get("report_id", "")
+            report = self.store.get_report(report_id)
+            if report is None or report["engagement_id"] != engagement_id:
+                raise PermissionError("Report is not in this Engagement")
+            if report["lifecycle"] == "SUBMITTED":
+                raise ValueError("A submitted report cannot be revised")
             self.system["reporting"].revise(
-                form.get("report_id", ""),
+                report_id,
                 body_markdown=form.get("body", ""),
                 reason=form.get("reason", ""),
                 profile=form.get("profile") or None,
@@ -296,6 +420,16 @@ class WebControlCenter:
             return
         raise ValueError("Unsupported browser action")
 
+    # Rendering -----------------------------------------------------------------
+    @staticmethod
+    def _layout(title: str, body: str) -> str:
+        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>{html.escape(title)}</title><style>body{{font-family:system-ui;margin:2rem}}
+table{{border-collapse:collapse}}th,td{{border:1px solid #bbb;padding:.3rem .5rem;
+text-align:left;vertical-align:top}}pre{{background:#f6f6f6;padding:.5rem;
+overflow:auto}}details{{margin:.3rem 0}}.banner{{background:#fff3cd;
+padding:.6rem;border:1px solid #d4a72c}}</style></head><body>{body}</body></html>"""
+
     def _render(self, summary: dict, session_id: str, csrf: str) -> str:
         hidden = f'<input type="hidden" name="csrf" value="{html.escape(csrf)}">'
         counts = "".join(
@@ -303,21 +437,31 @@ class WebControlCenter:
             for key, value in summary["counts"].items()
         )
         investigations = "".join(
-            "<tr><td>{feature}</td><td>{state}</td><td>{review}</td></tr>".format(
+            "<tr><td><a href=\"/investigation?investigation_id={iid}\">{feature}</a></td>"
+            "<td>{state}</td><td>{review}</td>"
+            "<td>{hypotheses}</td><td>{proposals}</td><td>{rationale}</td></tr>".format(
+                iid=html.escape(str(item["investigation_id"])),
                 feature=html.escape(str(item.get("feature_name") or item["feature_id"])),
                 state=html.escape(str(item["state"])),
                 review=html.escape(str(item.get("review_outcome") or "")),
+                hypotheses=html.escape(str(item.get("hypothesis_count", 0))),
+                proposals=html.escape(str(item.get("open_proposals", 0))),
+                rationale=html.escape(str(item.get("review_rationale") or "")),
             )
             for item in summary.get("investigation_details", [])
         )
         hypotheses = "".join(
-            "<tr><td>{title}</td><td>{mode}</td><td>{confidence}</td>"
-            "<td>{lifecycle}</td><td>{conclusion}</td></tr>".format(
+            "<tr><td><a href=\"/hypothesis?hypothesis_id={id}\">{title}</a></td>"
+            "<td>{claim}</td><td>{mode}</td><td>{confidence}</td>"
+            "<td>{lifecycle}</td><td>{conclusion}</td><td>{version}</td></tr>".format(
+                id=html.escape(str(item["hypothesis_id"])),
                 title=html.escape(str(item["title"])),
+                claim=html.escape(str(item["claim"])),
                 mode=html.escape(str(item["mode"])),
                 confidence=html.escape(str(item["confidence"])),
                 lifecycle=html.escape(str(item["lifecycle"])),
                 conclusion=html.escape(str(item["conclusion"])),
+                version=html.escape(str(item["version"])),
             )
             for item in summary["hypothesis_details"]
         )
@@ -390,6 +534,7 @@ class WebControlCenter:
                     + '<input type="hidden" name="action" value="merge-action">'
                     + '<input name="merge_title" placeholder="Merged title">'
                     + '<input name="merge_claim" placeholder="Merged claim">'
+                    + '<input name="merge_confidence" value="MEDIUM" size="8">'
                     + '<input name="rationale" placeholder="Rationale"><button>Merge</button></form>'
                 )
             else:
@@ -401,15 +546,20 @@ class WebControlCenter:
                     + '<input name="rationale" placeholder="Rationale"><button>Revise</button></form>'
                 )
             actions.append(
-                "<tr><td>{type}</td><td>{rationale}</td><td>{form}</td></tr>".format(
+                "<tr><td>{type}</td><td>{status}</td><td>{rationale}</td>"
+                "<td>{details}</td><td>{form}</td></tr>".format(
                     type=html.escape(str(item["action_type"])),
+                    status=html.escape(str(item.get("status", "PROPOSED"))),
                     rationale=html.escape(str(item["rationale"])),
+                    details=self._proposal_details(item.get("payload") or {}),
                     form=form,
                 )
             )
         actions_html = "".join(actions)
         reports = "".join(
-            """<tr><td>{title}</td><td>{lifecycle}</td><td>{profile}</td><td>{revisions}</td><td>
+            """<tr><td><a href="/report?report_id={id}">{title}</a></td>
+<td>{lifecycle}</td><td>{profile}</td><td>{revisions}</td>
+<td>{ready}</td><td>{missing}</td><td>{immutable}</td><td>
 <form method="post" action="/action">{hidden}<input type="hidden" name="action" value="revise-report">
 <input type="hidden" name="report_id" value="{id}">
 <select name="profile"><option>default</option><option>concise</option><option>detailed</option></select>
@@ -420,13 +570,25 @@ class WebControlCenter:
                 lifecycle=html.escape(str(item["lifecycle"])),
                 profile=html.escape(str(item.get("profile", "default"))),
                 revisions=html.escape(str(item.get("revision_count", 1))),
+                ready=html.escape(
+                    str((item.get("readiness") or {}).get("ready", "unknown"))
+                ),
+                missing=html.escape(
+                    ", ".join(
+                        (item.get("profile_validation") or {}).get("missing", [])
+                    )
+                ),
+                immutable=html.escape(str(item.get("immutable", False))),
                 id=html.escape(str(item["report_id"])),
                 hidden=hidden,
             )
             for item in summary["report_details"]
         )
         knowledge = "".join(
-            """<tr><td>{title}</td><td>{layer}</td><td>{confidence}</td><td>
+            """<tr><td>{title}</td><td>{layer}</td><td>{confidence}</td>
+<td>{calibrated}</td><td>{freshness}</td><td>{feedback_counts}</td>
+<td>{reason}<details><summary>Provenance and feedback history</summary>
+<pre>{explanation}</pre></details></td><td>
 <form method="post" action="/action">{hidden}<input type="hidden" name="action" value="feedback">
 <input type="hidden" name="knowledge_id" value="{id}">
 <select name="decision"><option>ACCEPTED</option><option>REJECTED</option></select>
@@ -435,16 +597,47 @@ class WebControlCenter:
                 title=html.escape(str(item["title"])),
                 layer=html.escape(str(item["layer"])),
                 confidence=html.escape(str(item["confidence"])),
+                calibrated=html.escape(
+                    str(item.get("calibrated_confidence", item["confidence"]))
+                ),
+                freshness=html.escape(str(item.get("freshness", "UNKNOWN"))),
+                feedback_counts=html.escape(
+                    f"{item.get('accepted_feedback', 0)} accepted / "
+                    f"{item.get('rejected_feedback', 0)} rejected"
+                ),
+                reason=html.escape(str(item.get("reason", ""))),
+                explanation=html.escape(
+                    json.dumps(
+                        {
+                            key: item.get(key)
+                            for key in (
+                                "provenance",
+                                "applicability",
+                                "created_at",
+                                "calibrated_confidence",
+                                "confidence_delta",
+                                "freshness",
+                                "age_days",
+                                "feedback_history",
+                                "policy",
+                            )
+                        },
+                        indent=2,
+                        default=str,
+                    )
+                ),
                 id=html.escape(str(item["knowledge_id"])),
                 hidden=hidden,
             )
             for item in summary["knowledge_details"]
         )
         feedback_rows = "".join(
-            "<tr><td>{decision}</td><td>{knowledge}</td><td>{reason}</td></tr>".format(
+            "<tr><td>{decision}</td><td>{knowledge}</td><td>{reason}</td>"
+            "<td>{created}</td></tr>".format(
                 decision=html.escape(str(item["decision"])),
-                knowledge=html.escape(str(item["knowledge_id"])[:8]),
+                knowledge=html.escape(str(item["knowledge_id"]),),
                 reason=html.escape(str(item["reason"])),
+                created=html.escape(str(item.get("created_at", ""))),
             )
             for item in summary["learning_feedback"]
         )
@@ -460,35 +653,82 @@ class WebControlCenter:
             recommendation = self.system["learning_advisor"].recommend(
                 str(summary["engagement"]["engagement_id"]),
                 "authorization tenant evidence",
-                limit=3,
+                limit=5,
             )
             recommendation_html = "".join(
-                "<li><strong>{title}</strong> — {reason}</li>".format(
+                "<li><strong>{title}</strong> ({scope}/{layer}, calibrated "
+                "{calibrated}, {freshness}) — {reason}</li>".format(
                     title=html.escape(str(item["title"])),
+                    scope=html.escape(str(item["scope"])),
+                    layer=html.escape(str(item["layer"])),
+                    calibrated=html.escape(str(item["calibrated_confidence"])),
+                    freshness=html.escape(str(item["freshness"])),
                     reason=html.escape(str(item["reason"])),
                 )
                 for item in recommendation["recommendations"]
             ) or "<li>No recommendations.</li>"
         except Exception:
             recommendation_html = "<li>Recommendations unavailable.</li>"
-        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Zetsu control center</title><style>body{{font-family:system-ui;margin:2rem}}
-table{{border-collapse:collapse}}th,td{{border:1px solid #bbb;padding:.3rem .5rem;
-text-align:left;vertical-align:top}}</style></head><body>
+        tree_parts = []
+        for investigation in summary.get("investigation_details", []):
+            related = [
+                item
+                for item in summary["hypothesis_details"]
+                if item["investigation_id"] == investigation["investigation_id"]
+            ]
+            nested = "".join(
+                "<li><a href=\"/hypothesis?hypothesis_id={id}\">{title}</a> "
+                "({lifecycle}, v{version})</li>".format(
+                    id=html.escape(str(item["hypothesis_id"])),
+                    title=html.escape(str(item["title"])),
+                    lifecycle=html.escape(str(item["lifecycle"])),
+                    version=html.escape(str(item["version"])),
+                )
+                for item in related
+            )
+            tree_parts.append(
+                "<details open><summary><a href=\"/investigation?investigation_id={iid}\">"
+                "{feature}</a> — {state}, review {review}</summary><ul>{nested}</ul>"
+                "</details>".format(
+                    iid=html.escape(str(investigation["investigation_id"])),
+                    feature=html.escape(
+                        str(investigation.get("feature_name") or investigation["feature_id"])
+                    ),
+                    state=html.escape(str(investigation["state"])),
+                    review=html.escape(str(investigation.get("review_outcome") or "none")),
+                    nested=nested or "<li>No hypotheses.</li>",
+                )
+            )
+        tree_html = "".join(tree_parts) or "<p>No investigations.</p>"
+        body = f"""
 <h1>Zetsu — loopback Mock-Only control center</h1>
-<p>Session {html.escape(session_id)} — authenticated local actions only.
+<p class="banner">Session {html.escape(session_id)} — authenticated local actions only.
+No live target is contacted. Raw Evidence is not displayed.
 <a href="/logout">Log out</a></p>
 <table>{counts}</table>
-<h2>Investigations</h2><table><tr><th>Feature</th><th>State</th><th>Review</th></tr>{investigations}</table>
-<h2>Hypotheses</h2><table><tr><th>Title</th><th>Mode</th><th>Confidence</th><th>Lifecycle</th><th>Conclusion</th></tr>{hypotheses}</table>
-<h2>Hypothesis lineage</h2><table><tr><th>Source</th><th>Target</th><th>Relationship</th><th>Rationale</th></tr>{lineage}</table>
-<h2>Evidence references</h2><table><tr><th>ID</th><th>Type</th><th>SHA-256</th><th>Bytes</th></tr>{evidence}</table>
-<h2>Approvals</h2><table><tr><th>Approval</th><th>Policy</th><th>Expires</th><th>Action</th></tr>{approvals}</table>
-<h2>Critic objections</h2><table><tr><th>Category</th><th>Claim</th><th>Reason</th><th>Action</th></tr>{objections}</table>
-<h2>Adaptive actions</h2><table><tr><th>Type</th><th>Rationale</th><th>Action</th></tr>{actions_html}</table>
-<h2>Reports</h2><table><tr><th>Title</th><th>Lifecycle</th><th>Profile</th><th>Revisions</th><th>Revise</th></tr>{reports}</table>
-<h2>Learning knowledge</h2><table><tr><th>Title</th><th>Layer</th><th>Confidence</th><th>Feedback</th></tr>{knowledge}</table>
-<h2>Learning feedback</h2><table><tr><th>Decision</th><th>Knowledge</th><th>Reason</th></tr>{feedback_rows}</table>
+<h2>Investigation tree</h2>{tree_html}
+<h2>Investigations</h2><table><tr><th>Feature</th><th>State</th><th>Review</th>
+<th>Hypotheses</th><th>Open proposals</th><th>Review rationale</th></tr>{investigations}</table>
+<h2>Hypotheses</h2><table><tr><th>Title</th><th>Claim</th><th>Mode</th>
+<th>Confidence</th><th>Lifecycle</th><th>Conclusion</th><th>Version</th></tr>{hypotheses}</table>
+<h2>Hypothesis lineage</h2><table><tr><th>Source</th><th>Target</th>
+<th>Relationship</th><th>Rationale</th></tr>{lineage}</table>
+<h2>Evidence references</h2><table><tr><th>ID</th><th>Type</th><th>SHA-256</th>
+<th>Bytes</th></tr>{evidence}</table>
+<h2>Approvals</h2><table><tr><th>Approval</th><th>Policy</th><th>Expires</th>
+<th>Action</th></tr>{approvals}</table>
+<h2>Critic objections</h2><table><tr><th>Category</th><th>Claim</th>
+<th>Reason</th><th>Action</th></tr>{objections}</table>
+<h2>Adaptive actions</h2><table><tr><th>Type</th><th>Status</th><th>Rationale</th>
+<th>Proposal detail</th><th>Action</th></tr>{actions_html}</table>
+<h2>Reports</h2><table><tr><th>Title</th><th>Lifecycle</th><th>Profile</th>
+<th>Revisions</th><th>Ready</th><th>Missing sections</th><th>Immutable</th>
+<th>Revise</th></tr>{reports}</table>
+<h2>Learning knowledge</h2><table><tr><th>Title</th><th>Layer</th>
+<th>Confidence</th><th>Calibrated</th><th>Freshness</th><th>Feedback</th>
+<th>Explanation</th><th>Feedback action</th></tr>{knowledge}</table>
+<h2>Learning feedback</h2><table><tr><th>Decision</th><th>Knowledge</th>
+<th>Reason / researcher trace</th><th>Created</th></tr>{feedback_rows}</table>
 <h2>Learning recommendations</h2><ul>{recommendation_html}</ul>
 <h2>Recovery</h2><table><tr><th>Task</th><th>State</th></tr>{recovery}</table>
 <form method="post" action="/action">{hidden}<input type="hidden" name="action" value="command">
@@ -497,4 +737,402 @@ text-align:left;vertical-align:top}}</style></head><body>
 <input type="hidden" name="command" value="pause"><button>Pause</button></form>
 <form method="post" action="/action">{hidden}<input type="hidden" name="action" value="command">
 <input type="hidden" name="command" value="resume"><button>Resume</button></form>
-</body></html>"""
+<form method="post" action="/action">{hidden}<input type="hidden" name="action" value="close-session">
+<button>Close durable session</button></form>
+"""
+        return self._layout("Zetsu control center", body)
+
+    def _investigation_page(
+        self, engagement_id: str, investigation_id: str, csrf: str
+    ) -> str:
+        investigation = self.store.get_feature_investigation(investigation_id)
+        if (
+            investigation is None
+            or investigation["engagement_id"] != engagement_id
+        ):
+            raise PermissionError("Investigation is not in this Engagement")
+        feature = self.store.get_feature(str(investigation["feature_id"]))
+        model = json.loads(str(investigation["feature_model_json"]))
+        hypotheses = [
+            item
+            for item in self.store.list_hypotheses(engagement_id)
+            if item["investigation_id"] == investigation_id
+        ]
+        hypothesis_rows = "".join(
+            "<tr><td><a href=\"/hypothesis?hypothesis_id={id}\">{title}</a></td>"
+            "<td>{claim}</td><td>{lifecycle}</td><td>{confidence}</td></tr>".format(
+                id=html.escape(str(item["hypothesis_id"])),
+                title=html.escape(str(item["title"])),
+                claim=html.escape(str(item["claim"])),
+                lifecycle=html.escape(str(item["lifecycle"])),
+                confidence=html.escape(str(item["confidence"])),
+            )
+            for item in hypotheses
+        )
+        hypothesis_ids = {str(item["hypothesis_id"]) for item in hypotheses}
+        proposals = "".join(
+            "<tr><td>{type}</td><td>{status}</td><td>{rationale}</td>"
+            "<td>{details}</td></tr>".format(
+                type=html.escape(str(item["action_type"])),
+                status=html.escape(str(item["status"])),
+                rationale=html.escape(str(item["rationale"])),
+                details=self._proposal_details(
+                    json.loads(str(item.get("payload_json") or "{}"))
+                ),
+            )
+            for item in self.store.list_adaptive_actions(engagement_id)
+            if str(item["hypothesis_id"]) in hypothesis_ids
+            or hypothesis_ids
+            & set(
+                json.loads(str(item.get("payload_json") or "{}")).get(
+                    "hypothesis_ids", []
+                )
+            )
+        )
+        lineage = "".join(
+            "<tr><td>{source}</td><td>{target}</td><td>{relationship}</td>"
+            "<td>{rationale}</td></tr>".format(
+                source=html.escape(str(item["source_hypothesis_id"])[:8]),
+                target=html.escape(str(item["target_hypothesis_id"])[:8]),
+                relationship=html.escape(str(item["relationship"])),
+                rationale=html.escape(str(item["rationale"])),
+            )
+            for item in self.store.list_hypothesis_lineage(engagement_id)
+            if str(item["source_hypothesis_id"]) in hypothesis_ids
+            or str(item["target_hypothesis_id"]) in hypothesis_ids
+        )
+        body = f"""
+<h1>Investigation detail</h1>
+<p><a href="/">Back to control center</a></p>
+<table>
+<tr><th>Feature</th><td>{html.escape(str((feature or {}).get('name', '')))}</td></tr>
+<tr><th>State</th><td>{html.escape(str(investigation['state']))}</td></tr>
+<tr><th>Review outcome</th><td>{html.escape(str(investigation.get('review_outcome') or ''))}</td></tr>
+<tr><th>Review rationale / gaps</th><td>{html.escape(str(investigation.get('review_rationale') or ''))}</td></tr>
+</table>
+<h2>Feature model</h2><pre>{html.escape(json.dumps(model, indent=2, default=str))}</pre>
+<h2>Hypotheses</h2><table><tr><th>Title</th><th>Claim</th><th>Lifecycle</th>
+<th>Confidence</th></tr>{hypothesis_rows}</table>
+<h2>Proposals and actions</h2><table><tr><th>Type</th><th>Status</th>
+<th>Rationale</th><th>Proposal detail</th></tr>{proposals}</table>
+<h2>Lineage</h2><table><tr><th>Source</th><th>Target</th><th>Relationship</th>
+<th>Rationale</th></tr>{lineage}</table>
+"""
+        return self._layout(
+            f"Investigation {(feature or {}).get('name', investigation_id)}", body
+        )
+
+    def _report_page(
+        self,
+        engagement_id: str,
+        report_id: str,
+        from_version: str,
+        to_version: str,
+        csrf: str,
+    ) -> str:
+        report = self.store.get_report(report_id)
+        if report is None or report["engagement_id"] != engagement_id:
+            raise PermissionError("Report is not in this Engagement")
+        reporting = self.system["reporting"]
+        status = reporting.status(report_id)
+        comparison = None
+        if len(status["revisions"]) >= 2:
+            comparison = reporting.compare(
+                report_id,
+                from_version=int(from_version) if from_version else None,
+                to_version=int(to_version) if to_version else None,
+            )
+        hidden = f'<input type="hidden" name="csrf" value="{html.escape(csrf)}">'
+        readiness = "".join(
+            "<tr><td>{name}</td><td>{passed}</td><td>{why}</td></tr>".format(
+                name=html.escape(name),
+                passed=html.escape(str(value)),
+                why=html.escape(str(status["readiness"]["explanations"].get(name, ""))),
+            )
+            for name, value in status["readiness"]["checks"].items()
+        )
+        validation = "".join(
+            "<tr><td>{name}</td><td>{passed}</td></tr>".format(
+                name=html.escape(name), passed=html.escape(str(value))
+            )
+            for name, value in status["profile_validation"]["checks"].items()
+        )
+        revisions = "".join(
+            "<tr><td>{version}</td><td>{reason}</td><td>{created}</td>"
+            "<td>{size}</td></tr>".format(
+                version=html.escape(str(item["version"])),
+                reason=html.escape(str(item["reason"])),
+                created=html.escape(str(item["created_at"])),
+                size=html.escape(str(item["byte_length"])),
+            )
+            for item in status["revisions"]
+        )
+        sections = ""
+        diff = ""
+        if comparison is not None:
+            sections = "".join(
+                "<tr><td>{heading}</td><td>{change}</td><td><pre>{before}</pre></td>"
+                "<td><pre>{after}</pre></td></tr>".format(
+                    heading=html.escape(str(item["heading"])),
+                    change=html.escape(str(item["change"])),
+                    before=html.escape(str(item["from"] or "")),
+                    after=html.escape(str(item["to"] or "")),
+                )
+                for item in comparison["sections"]
+            )
+            diff = html.escape("\n".join(comparison["diff"]))
+        revise_form = ""
+        if not status["immutable"]:
+            revise_form = f"""
+<h2>Revise report</h2>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="revise-report">
+<input type="hidden" name="report_id" value="{html.escape(report_id)}">
+<select name="profile"><option>default</option><option>concise</option>
+<option>detailed</option></select><br>
+<textarea name="body" rows="12" cols="90"></textarea><br>
+<input name="reason" placeholder="Revision reason"><button>Revise</button></form>"""
+        else:
+            revise_form = (
+                "<p class=\"banner\">Submitted reports are immutable; revision is "
+                "not available.</p>"
+            )
+        body = f"""
+<h1>Report review</h1>
+<p><a href="/">Back to control center</a></p>
+<table>
+<tr><th>Title</th><td>{html.escape(str(status['title']))}</td></tr>
+<tr><th>Lifecycle</th><td>{html.escape(str(status['lifecycle']))}</td></tr>
+<tr><th>Profile</th><td>{html.escape(str(status['profile']))}</td></tr>
+<tr><th>Readiness</th><td>{html.escape(str(status['readiness']['ready']))}</td></tr>
+</table>
+<h2>Readiness checks</h2>
+<table><tr><th>Check</th><th>Passed</th><th>Explanation</th></tr>{readiness}</table>
+<h2>Profile validation</h2>
+<table><tr><th>Section</th><th>Present</th></tr>{validation}</table>
+<p>Missing sections: {html.escape(", ".join(status['profile_validation']['missing'])) or "none"}</p>
+<h2>Revisions</h2>
+<table><tr><th>Version</th><th>Reason</th><th>Created</th><th>Bytes</th></tr>
+{revisions}</table>
+<h2>Revision comparison</h2>
+<form method="get" action="/report">
+<input type="hidden" name="report_id" value="{html.escape(report_id)}">
+From <input name="from" size="4"> To <input name="to" size="4">
+<button>Compare</button></form>
+<table><tr><th>Section</th><th>Change</th><th>Before</th><th>After</th></tr>
+{sections}</table>
+<details><summary>Unified diff</summary><pre>{diff}</pre></details>
+{revise_form}
+"""
+        return self._layout(f"Report {status['title']}", body)
+
+    def _hypothesis_page(
+        self, engagement_id: str, hypothesis_id: str, csrf: str
+    ) -> str:
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+            raise PermissionError("Hypothesis is not in this Engagement")
+        investigation = self.store.get_feature_investigation(
+            str(hypothesis["investigation_id"])
+        )
+        feature = self.store.get_feature(str(hypothesis["feature_id"]))
+        versions = self.store.list_hypothesis_versions(hypothesis_id)
+        version_rows = "".join(
+            "<tr><td>{version}</td><td>{claim}</td><td>{lifecycle}</td>"
+            "<td>{conclusion}</td><td>{rationale}</td><td>{when}</td></tr>".format(
+                version=html.escape(str(item["version"])),
+                claim=html.escape(str(item["claim"])),
+                lifecycle=html.escape(str(item["lifecycle"])),
+                conclusion=html.escape(str(item["conclusion"])),
+                rationale=html.escape(str(item["rationale"])),
+                when=html.escape(str(item["recorded_at"])),
+            )
+            for item in versions
+        )
+        evidence_ids = json.loads(str(hypothesis["evidence_ids_json"]))
+        evidence_rows = ""
+        for evidence_id in evidence_ids:
+            record = self.store.get_evidence(evidence_id)
+            evidence_rows += (
+                "<tr><td>{id}</td><td>{type}</td><td>{sha}</td><td>{bytes}</td>"
+                "<td>{captured}</td></tr>".format(
+                    id=html.escape(evidence_id),
+                    type=html.escape(str((record or {}).get("evidence_type", "MISSING"))),
+                    sha=html.escape(str((record or {}).get("sha256", ""))[:16]),
+                    bytes=html.escape(str((record or {}).get("byte_length", ""))),
+                    captured=html.escape(str((record or {}).get("captured_at", ""))),
+                )
+            )
+        actions = "".join(
+            "<tr><td>{type}</td><td>{status}</td><td>{rationale}</td>"
+            "<td>{details}</td></tr>".format(
+                type=html.escape(str(item["action_type"])),
+                status=html.escape(str(item["status"])),
+                rationale=html.escape(str(item["rationale"])),
+                details=self._proposal_details(
+                    json.loads(str(item.get("payload_json") or "{}"))
+                ),
+            )
+            for item in self.store.list_adaptive_actions(engagement_id)
+            if str(item["hypothesis_id"]) == hypothesis_id
+            or hypothesis_id
+            in json.loads(str(item.get("payload_json") or "{}")).get(
+                "hypothesis_ids", []
+            )
+        )
+        findings = [
+            item
+            for item in self.store.list_findings(engagement_id)
+            if item["hypothesis_id"] == hypothesis_id
+        ]
+        objections = "".join(
+            "<tr><td>{finding}</td><td>{category}</td><td>{claim}</td>"
+            "<td>{reason}</td><td>{status}</td></tr>".format(
+                finding=html.escape(str(item["finding_id"])[:8]),
+                category=html.escape(str(item["category"])),
+                claim=html.escape(str(item["claim"])),
+                reason=html.escape(str(item["reason"])),
+                status=html.escape(str(item["status"])),
+            )
+            for finding in findings
+            for item in self.store.list_critic_objections(
+                str(finding["finding_id"])
+            )
+        )
+        lineage = "".join(
+            "<tr><td>{source}</td><td>{target}</td><td>{relationship}</td>"
+            "<td>{rationale}</td></tr>".format(
+                source=html.escape(str(item["source_hypothesis_id"])[:8]),
+                target=html.escape(str(item["target_hypothesis_id"])[:8]),
+                relationship=html.escape(str(item["relationship"])),
+                rationale=html.escape(str(item["rationale"])),
+            )
+            for item in self.store.list_hypothesis_lineage(engagement_id)
+            if hypothesis_id
+            in {
+                str(item["source_hypothesis_id"]),
+                str(item["target_hypothesis_id"]),
+            }
+        )
+        quality_items = [
+            item
+            for item in self.store.list_hypothesis_quality(engagement_id)
+            if item["hypothesis_id"] == hypothesis_id
+        ]
+        quality = quality_items[0] if quality_items else {}
+        body = f"""
+<h1>Hypothesis detail</h1>
+<p><a href="/">Back to control center</a></p>
+<table>
+<tr><th>Title</th><td>{html.escape(str(hypothesis['title']))}</td></tr>
+<tr><th>Claim</th><td>{html.escape(str(hypothesis['claim']))}</td></tr>
+<tr><th>Feature</th><td>{html.escape(str((feature or {}).get('name', '')))}</td></tr>
+<tr><th>Investigation</th><td>{html.escape(str(hypothesis['investigation_id']))}</td></tr>
+<tr><th>Lifecycle</th><td>{html.escape(str(hypothesis['lifecycle']))}</td></tr>
+<tr><th>Version</th><td>{html.escape(str(hypothesis['version']))}</td></tr>
+<tr><th>Confidence</th><td>{html.escape(str(hypothesis['confidence']))}</td></tr>
+<tr><th>Preconditions</th><td>{html.escape(str(quality.get('preconditions', '')))}</td></tr>
+<tr><th>Expected secure behavior</th><td>{html.escape(str(quality.get('expected_secure_behavior', '')))}</td></tr>
+<tr><th>Feature review outcome</th><td>{html.escape(str((investigation or {}).get('review_outcome', '')))}</td></tr>
+<tr><th>Feature review rationale / gaps</th><td>{html.escape(str((investigation or {}).get('review_rationale', '')))}</td></tr>
+</table>
+<h2>Version history</h2><table><tr><th>Version</th><th>Claim</th><th>Lifecycle</th>
+<th>Conclusion</th><th>Rationale</th><th>Recorded</th></tr>{version_rows}</table>
+<h2>Evidence mapping</h2><table><tr><th>Evidence ID</th><th>Type</th>
+<th>SHA-256</th><th>Bytes</th><th>Captured</th></tr>{evidence_rows}</table>
+<h2>Adaptive proposals and actions</h2><table><tr><th>Type</th><th>Status</th>
+<th>Rationale</th><th>Proposal detail</th></tr>{actions}</table>
+<h2>Critic objections for linked findings</h2><table><tr><th>Finding</th>
+<th>Category</th><th>Claim</th><th>Reason</th><th>Status</th></tr>{objections}</table>
+<h2>Lineage involving this hypothesis</h2><table><tr><th>Source</th><th>Target</th>
+<th>Relationship</th><th>Rationale</th></tr>{lineage}</table>
+"""
+        return self._layout(f"Hypothesis {hypothesis['title']}", body)
+
+    @staticmethod
+    def _proposal_details(payload: dict) -> str:
+        if not payload:
+            return ""
+        parts = []
+        if payload.get("quality_score") is not None:
+            parts.append(
+                "<div>quality score: {score}; semantic: {semantic}; independence: "
+                "{independence}</div>".format(
+                    score=html.escape(str(payload.get("quality_score"))),
+                    semantic=html.escape(str(payload.get("semantic_compatibility"))),
+                    independence=html.escape(
+                        str(payload.get("evidence_independence"))
+                    ),
+                )
+            )
+        if payload.get("quality_flags"):
+            parts.append(
+                "<div>quality flags: {flags}</div>".format(
+                    flags=html.escape(", ".join(map(str, payload["quality_flags"])))
+                )
+            )
+        if payload.get("contradictions"):
+            parts.append(
+                "<div>contradictions: {items}</div>".format(
+                    items=html.escape(", ".join(map(str, payload["contradictions"])))
+                )
+            )
+        if payload.get("preserved_assumptions"):
+            parts.append(
+                "<div>preserved assumptions: {items}</div>".format(
+                    items=html.escape(
+                        "; ".join(map(str, payload["preserved_assumptions"]))
+                    )
+                )
+            )
+        children = payload.get("children") or []
+        if children:
+            rows = "".join(
+                "<tr><td>{title}</td><td>{claim}</td><td>{evidence}</td>"
+                "<td>{defensible}</td><td>{lineage}</td></tr>".format(
+                    title=html.escape(str(child.get("title", ""))),
+                    claim=html.escape(str(child.get("claim", ""))),
+                    evidence=html.escape(
+                        ", ".join(
+                            str(item) for item in child.get("evidence_ids", [])
+                        )
+                    ),
+                    defensible=html.escape(str(child.get("defensible", ""))),
+                    lineage=html.escape(str(child.get("lineage_expected", ""))),
+                )
+                for child in children
+            )
+            parts.append(
+                "<table><tr><th>Child title</th><th>Claim</th><th>Evidence IDs</th>"
+                "<th>Directly defensible</th><th>Expected lineage</th></tr>"
+                + rows
+                + "</table>"
+            )
+        if payload.get("lineage_changes"):
+            parts.append(
+                "<div>expected lineage: {items}</div>".format(
+                    items=html.escape(
+                        json.dumps(payload["lineage_changes"], default=str)
+                    )
+                )
+            )
+        if payload.get("review_note"):
+            parts.append(
+                "<div>review note: {note}</div>".format(
+                    note=html.escape(str(payload["review_note"]))
+                )
+            )
+        summary_payload = {
+            key: value
+            for key, value in payload.items()
+            if key not in {"children", "contradictions", "preserved_assumptions"}
+        }
+        parts.append(
+            "<details><summary>Raw proposal metadata (Evidence IDs only)</summary>"
+            "<pre>{payload}</pre></details>".format(
+                payload=html.escape(
+                    json.dumps(summary_payload, indent=2, default=str)
+                )
+            )
+        )
+        return "".join(parts)

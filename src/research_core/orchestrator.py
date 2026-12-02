@@ -319,6 +319,9 @@ class MockOrchestrator:
                     "allocation": len(reassessment["allocation"]),
                     "safe_applied": applied["applied_count"],
                     "evidence_proposals": len(evidence_proposals["actions"]),
+                    "evidence_proposal_types": evidence_proposals.get(
+                        "action_types", {}
+                    ),
                 },
             )
             return {
@@ -326,6 +329,9 @@ class MockOrchestrator:
                 "allocation": len(reassessment["allocation"]),
                 "safe_applied": applied["applied_count"],
                 "evidence_proposals": len(evidence_proposals["actions"]),
+                "evidence_proposal_types": evidence_proposals.get(
+                    "action_types", {}
+                ),
             }
 
         def finalize_handler(payload):

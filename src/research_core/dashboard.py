@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,8 +12,15 @@ from research_core.store import Store
 
 
 class DashboardService:
-    def __init__(self, store: Store):
+    def __init__(
+        self,
+        store: Store,
+        reporting: object | None = None,
+        learning_advisor: object | None = None,
+    ):
         self.store = store
+        self.reporting = reporting
+        self.learning_advisor = learning_advisor
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -111,6 +119,30 @@ class DashboardService:
                     ).get("name", ""),
                     "state": item["state"],
                     "review_outcome": item.get("review_outcome"),
+                    "review_rationale": item.get("review_rationale"),
+                    "hypothesis_count": sum(
+                        1
+                        for hypothesis in hypotheses
+                        if hypothesis["investigation_id"] == item["investigation_id"]
+                    ),
+                    "open_proposals": sum(
+                        1
+                        for action in adaptive_actions
+                        if action["action_type"]
+                        in {"SPLIT_PROPOSAL", "MERGE_PROPOSAL"}
+                        and any(
+                            hypothesis["investigation_id"]
+                            == item["investigation_id"]
+                            and hypothesis["hypothesis_id"]
+                            in (
+                                str(action["hypothesis_id"]),
+                                *json.loads(
+                                    str(action.get("payload_json") or "{}")
+                                ).get("hypothesis_ids", []),
+                            )
+                            for hypothesis in hypotheses
+                        )
+                    ),
                 }
                 for item in investigations
             ],
@@ -139,12 +171,32 @@ class DashboardService:
                 {
                     "hypothesis_id": item["hypothesis_id"],
                     "title": item["title"],
+                    "claim": item["claim"],
                     "mode": item["mode"],
                     "confidence": item["confidence"],
                     "lifecycle": item["lifecycle"],
                     "conclusion": item["conclusion"],
+                    "version": item["version"],
+                    "feature_id": item["feature_id"],
+                    "investigation_id": item["investigation_id"],
+                    "evidence_ids": json.loads(str(item["evidence_ids_json"])),
                 }
                 for item in hypotheses
+            ],
+            "hypothesis_versions": [
+                {
+                    "hypothesis_id": item["hypothesis_id"],
+                    "version": item["version"],
+                    "claim": item["claim"],
+                    "lifecycle": item["lifecycle"],
+                    "conclusion": item["conclusion"],
+                    "rationale": item["rationale"],
+                    "recorded_at": item["recorded_at"],
+                }
+                for hypothesis in hypotheses
+                for item in self.store.list_hypothesis_versions(
+                    str(hypothesis["hypothesis_id"])
+                )
             ],
             "test_plan_details": [
                 {
@@ -185,6 +237,7 @@ class DashboardService:
             "finding_details": [
                 {
                     "finding_id": item["finding_id"],
+                    "hypothesis_id": item["hypothesis_id"],
                     "title": item["title"],
                     "vulnerability_class": item["vulnerability_class"],
                     "qualification": item["qualification"],
@@ -193,15 +246,30 @@ class DashboardService:
             ],
             "report_details": [
                 {
-                    "report_id": item["report_id"],
-                    "finding_id": item["finding_id"],
-                    "title": item["title"],
-                    "lifecycle": item["lifecycle"],
-                    "profile": item.get("profile", "default"),
-                    "revision_count": len(
-                        self.store.list_report_revisions(
-                            str(item["report_id"])
-                        )
+                    **{
+                        "report_id": item["report_id"],
+                        "finding_id": item["finding_id"],
+                        "title": item["title"],
+                        "lifecycle": item["lifecycle"],
+                        "profile": item.get("profile", "default"),
+                        "revision_count": len(
+                            self.store.list_report_revisions(
+                                str(item["report_id"])
+                            )
+                        ),
+                        "immutable": item["lifecycle"] == "SUBMITTED",
+                    },
+                    **(
+                        {
+                            "readiness": self.reporting.status(
+                                str(item["report_id"])
+                            )["readiness"],
+                            "profile_validation": self.reporting.status(
+                                str(item["report_id"])
+                            )["profile_validation"],
+                        }
+                        if self.reporting is not None
+                        else {}
                     ),
                 }
                 for item in reports
@@ -212,6 +280,11 @@ class DashboardService:
                     "layer": item["layer"],
                     "title": item["title"],
                     "confidence": item["confidence"],
+                    **(
+                        self.learning_advisor.explain(str(item["knowledge_id"]))
+                        if self.learning_advisor is not None
+                        else {}
+                    ),
                 }
                 for item in knowledge[-20:]
             ],
@@ -220,7 +293,10 @@ class DashboardService:
                     "action_id": item["action_id"],
                     "action_type": item["action_type"],
                     "reference_id": item["reference_id"],
+                    "hypothesis_id": item["hypothesis_id"],
+                    "status": item["status"],
                     "rationale": item["rationale"],
+                    "payload": json.loads(str(item.get("payload_json") or "{}")),
                 }
                 for item in adaptive_actions
             ],

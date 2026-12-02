@@ -303,19 +303,71 @@ class LearningAdvisor:
     def feedback_history(self, knowledge_id: str) -> list[dict[str, object]]:
         return self.store.list_knowledge_feedback(knowledge_id)
 
+    def _freshness(self, created_at: str) -> tuple[str, int]:
+        import datetime
+
+        created = datetime.datetime.fromisoformat(str(created_at))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=datetime.timezone.utc)
+        age_days = (datetime.datetime.now(datetime.timezone.utc) - created).days
+        freshness = (
+            "FRESH"
+            if age_days <= self.policy.fresh_days
+            else "STALE"
+            if age_days <= self.policy.stale_days
+            else "HISTORICAL"
+        )
+        return freshness, age_days
+
     def explain(self, knowledge_id: str) -> dict[str, object]:
         item = self.store.get_knowledge_item(knowledge_id)
         if item is None:
             raise KeyError("Knowledge item does not exist")
+        feedback = self.store.list_knowledge_feedback(knowledge_id)
+        accepted = sum(1 for entry in feedback if entry["decision"] == "ACCEPTED")
+        rejected = sum(1 for entry in feedback if entry["decision"] == "REJECTED")
+        base = {"HIGH": 1.0, "MEDIUM": 0.7, "LOW": 0.4}.get(
+            str(item["confidence"]), 0.4
+        )
+        delta = min(
+            self.policy.max_accepted_boost,
+            accepted * self.policy.accepted_boost,
+        ) - min(
+            self.policy.max_rejected_penalty,
+            rejected * self.policy.rejected_penalty,
+        )
+        calibrated = max(0.0, min(1.0, base + delta))
+        freshness, age_days = self._freshness(str(item["created_at"]))
         return {
             "knowledge_id": knowledge_id,
             "layer": item["layer"],
             "scope": "TARGET" if item["engagement_id"] is not None else "GLOBAL",
             "title": item["title"],
             "confidence": item["confidence"],
+            "calibrated_confidence": round(calibrated, 4),
+            "confidence_delta": round(delta, 4),
             "provenance": item["provenance"],
             "applicability": item["applicability"],
             "created_at": item["created_at"],
+            "freshness": freshness,
+            "age_days": age_days,
+            "accepted_feedback": accepted,
+            "rejected_feedback": rejected,
+            "feedback_history": feedback,
+            "policy": {
+                "fresh_days": self.policy.fresh_days,
+                "stale_days": self.policy.stale_days,
+                "accepted_boost": self.policy.accepted_boost,
+                "rejected_penalty": self.policy.rejected_penalty,
+                "max_accepted_boost": self.policy.max_accepted_boost,
+                "max_rejected_penalty": self.policy.max_rejected_penalty,
+            },
+            "reason": (
+                f"{item['layer']} knowledge with {item['confidence']} confidence "
+                f"calibrated to {calibrated:.2f} using {accepted} accepted and "
+                f"{rejected} rejected feedback decisions; freshness {freshness} "
+                f"({age_days} days old)."
+            ),
             "note": "Recommendation provenance is the recorded source, not inferred authority.",
         }
 

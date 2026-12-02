@@ -150,11 +150,42 @@ class FeatureReviewer:
                 },
                 task_type="hypothesis",
             )
+        evolution_proposals = []
+        hypothesis_ids = {
+            str(item["hypothesis_id"])
+            for item in self.store.list_hypotheses(str(investigation["engagement_id"]))
+            if str(item["investigation_id"]) == investigation_id
+        }
+        for action in self.store.list_adaptive_actions(
+            str(investigation["engagement_id"])
+        ):
+            if (
+                action["action_type"] not in {"SPLIT_PROPOSAL", "MERGE_PROPOSAL"}
+                or action["status"] != "PROPOSED"
+            ):
+                continue
+            payload = json.loads(str(action.get("payload_json") or "{}"))
+            referenced = {
+                str(item) for item in payload.get("hypothesis_ids", [])
+            }
+            referenced.add(str(action["hypothesis_id"]))
+            if not (referenced & hypothesis_ids):
+                continue
+            evolution_proposals.append(
+                {
+                    "action_id": action["action_id"],
+                    "action_type": action["action_type"],
+                    "rationale": action["rationale"],
+                    "quality_score": payload.get("quality_score"),
+                    "quality_flags": payload.get("quality_flags", []),
+                }
+            )
         return {
             "investigation_id": investigation_id,
             "outcome": outcome.value,
             "rationale": rationale,
             "checks": checks,
             "gaps": gaps,
+            "evolution_proposals": evolution_proposals,
             "state": updated["state"],
         }

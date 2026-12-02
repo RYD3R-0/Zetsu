@@ -306,20 +306,32 @@ A researcher can:
 - Interactive console supports actual `revise`, `split`, `merge`, `approve`,
   `reject-approval`, `resolve`, and `record-feedback` actions through the
   authenticated durable session.
-- Loopback-only browser control center (`web serve`) renders the investigation,
-  hypothesis lineage, Evidence metadata, approvals, objections, adaptive actions,
-  reports/profiles, learning knowledge, and recovery. Authenticated CSRF-protected
-  actions include approve/reject, resolve objection, feedback, report revision
-  with profile selection, adaptive revision, evidence-gated split/merge, and
-  session commands. Cookies are HttpOnly/SameSite=Strict with TTL; logout revokes
-  the browser session. Raw Evidence is not rendered.
+- Loopback-only browser control center (`web serve`) renders an investigation
+  tree, investigation/Feature Model pages, hypothesis version history and
+  lineage, Evidence metadata mappings, approvals, objections, adaptive actions,
+  reports/profiles, learning knowledge, and recovery. Authenticated
+  CSRF-protected actions include approve/reject, resolve objection, feedback,
+  report revision with profile selection, adaptive revision, evidence-gated
+  split/merge, session commands, and durable-session close. Cookies are
+  HttpOnly/SameSite=Strict with TTL; logout and close revoke the browser session;
+  Host/Origin checks reject non-loopback requests. Raw Evidence is not rendered.
+- Browser report review includes readiness checks with explanations, profile
+  section validation and missing-section detail, versioned revision history,
+  side-by-side section comparison, unified diff, and revision rationale.
+  Submitted reports remain immutable.
+- Browser hypothesis and investigation pages expose claim/Evidence mapping,
+  version history, Feature Review outcome/rationale, adaptive proposal payloads,
+  expected lineage changes, and linked Critic objections without raw Evidence.
 - Structured hypothesis-evolution advisor generates split child suggestions and
-  merge recommendations with claim/Evidence mapping, preconditions, confidence,
-  contradictions, semantic compatibility, evidence-quality checks, and lineage
-  expectations. Split/merge proposals flow into adaptive actions and the browser
-  UI; mutation remains researcher-authorized.
-- Configurable learning freshness/feedback policy thresholds drive recommendation
-  freshness and calibration.
+  merge recommendations with claim scope, preconditions, security assumptions,
+  function-class/endpoint basis, claim/Evidence mapping, contradictions,
+  Evidence quality and independence, semantic components, confidence, and
+  expected lineage changes. Split/merge proposals flow into adaptive actions,
+  Feature Review output, and the browser UI; mutation remains
+  researcher-authorized.
+- Learning explanations expose provenance, scope, freshness, calibrated
+  confidence, policy thresholds, and feedback history. Configurable
+  freshness/feedback policy thresholds drive recommendation recalibration.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

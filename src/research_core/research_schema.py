@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS feature_investigations (
     feature_model_json TEXT NOT NULL,
     version INTEGER NOT NULL,
     review_outcome TEXT,
+    review_rationale TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );

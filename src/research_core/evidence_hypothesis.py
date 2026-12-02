@@ -82,20 +82,38 @@ class EvidenceDrivenHypothesisService:
         latest: dict[str, dict[str, object]] = {}
         for attempt in attempts:
             latest[str(attempt["hypothesis_id"])] = attempt
+        supported = {
+            str(attempt["hypothesis_id"])
+            for attempt in attempts
+            if attempt.get("result") == "SUPPORTED"
+        }
+        candidates = [
+            item
+            for item in hypotheses
+            if str(item["hypothesis_id"]) not in supported
+        ]
         proposed: list[dict[str, object]] = []
         if self.evolution_advisor is not None:
-            for hypothesis in hypotheses:
+            investigations = {
+                str(item["investigation_id"]): item
+                for item in self.store.list_feature_investigations(engagement_id)
+            }
+            for hypothesis in candidates:
                 split = self.evolution_advisor.split_suggestions(
                     str(hypothesis["hypothesis_id"])
                 )
                 if split["eligible"]:
+                    investigation = investigations.get(
+                        str(hypothesis["investigation_id"]), {}
+                    )
                     proposed.append(
                         self._propose(
                             engagement_id,
                             "SPLIT_PROPOSAL",
                             str(hypothesis["hypothesis_id"]),
-                            "Structured split suggestion with claim/Evidence mapping "
-                            "and lineage expectation; researcher review required.",
+                            "Structured split suggestion with defensible claim/Evidence "
+                            "mapping, review flags, and lineage expectation; researcher "
+                            "authorization remains mandatory.",
                             {
                                 "evidence_ids": json.loads(
                                     str(hypothesis["evidence_ids_json"])
@@ -103,11 +121,22 @@ class EvidenceDrivenHypothesisService:
                                 "children": split["children"],
                                 "evidence_quality": split["evidence_quality"],
                                 "semantic_basis": split["semantic_basis"],
+                                "parent_scope_terms": split.get(
+                                    "parent_scope_terms", []
+                                ),
+                                "parent_assumptions": split.get(
+                                    "parent_assumptions", []
+                                ),
+                                "quality_flags": split.get("quality_flags", []),
+                                "feature_review_outcome": investigation.get(
+                                    "review_outcome"
+                                ),
+                                "review_note": split.get("review_note"),
                             },
                         )
                     )
-            for index, first in enumerate(hypotheses):
-                for second in hypotheses[index + 1 :]:
+            for index, first in enumerate(candidates):
+                for second in candidates[index + 1 :]:
                     merge = self.evolution_advisor.merge_suggestion(
                         [
                             str(first["hypothesis_id"]),
@@ -124,25 +153,38 @@ class EvidenceDrivenHypothesisService:
                             ]
                         )
                     )
+                    investigation = investigations.get(
+                        str(first["investigation_id"]), {}
+                    )
                     proposed.append(
                         self._propose(
                             engagement_id,
                             "MERGE_PROPOSAL",
                             reference,
-                            "Structured merge suggestion preserving shared Evidence, "
-                            "assumptions, contradictions, and lineage expectations.",
+                            "Structured merge suggestion with semantic components, "
+                            "preserved assumptions, Evidence independence, "
+                            "contradictions, and lineage expectations; researcher "
+                            "authorization remains mandatory.",
                             {
                                 "hypothesis_ids": [
                                     first["hypothesis_id"],
                                     second["hypothesis_id"],
                                 ],
+                                "feature_review_outcome": investigation.get(
+                                    "review_outcome"
+                                ),
                                 **merge,
                             },
                         )
                     )
+            action_types: dict[str, int] = {}
+            for item in proposed:
+                key = str(item["action_type"])
+                action_types[key] = action_types.get(key, 0) + 1
             return {
                 "engagement_id": engagement_id,
                 "proposed": len(proposed),
+                "action_types": action_types,
                 "actions": proposed,
                 "note": "Structured proposals only; mutations require authorization.",
             }

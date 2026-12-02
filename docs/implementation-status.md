@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **181 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **184 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -235,10 +235,14 @@ Test modules:
   inspection and actions.
 - Threshold proposals for evidence-backed split/merge candidates integrated into
   control-plane adaptive reassessment.
-- Structured hypothesis-evolution suggestions and a loopback-only interactive
-  browser control center with authenticated CSRF-protected actions, split/merge,
-  lineage/evidence views, report-profile revision, learning feedback, and session
-  logout/TTL.
+- Structured hypothesis-evolution suggestions now evaluate claim scope,
+  preconditions, assumptions, function classes, endpoints, Evidence quality and
+  independence, contradictions, and expected lineage changes.
+- Loopback-only interactive browser control center with investigation tree and
+  detail pages, hypothesis version/Evidence/lineage views, proposal inspection,
+  authenticated CSRF-protected split/merge and approval actions, report readiness
+  and revision comparison, learning explanations, session TTL/logout/close, and
+  Host/Origin validation.
 
 ## Partially implemented
 

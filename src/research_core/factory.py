@@ -71,7 +71,6 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     evidence_access = EvidenceAccessController(store, evidence_store, principals)
     identity_authority = LocalIdentityAuthority(Path(data_dir) / "keys")
     approval_identity = ApprovalIdentityService(store, identity_authority)
-    dashboard_service = DashboardService(store)
     execution = ExecutionEngine(
         store,
         evidence_store,
@@ -94,14 +93,15 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         learning_advisor,
         AdaptiveInvestigationService(store, hypothesis),
     )
-    researcher_sessions = ResearcherSessionService(
-        store, identity_authority, dashboard_service, intervention
-    )
     methodology_agent = MethodologyResearchAgent(store, model_gateway, learning)
     blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
     report_library = ReportIntelligence(store)
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
     reporting = ReportWriter(store, evidence_store, report_library)
+    dashboard_service = DashboardService(store, reporting, learning_advisor)
+    researcher_sessions = ResearcherSessionService(
+        store, identity_authority, dashboard_service, intervention
+    )
     registry = MockTargetRegistry()
     recon = ReconEngine(store, evidence_store, registry)
     feature_reviewer = FeatureReviewer(store, evidence_store, review_agent)

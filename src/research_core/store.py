@@ -90,6 +90,16 @@ class Store(ResearchStoreMixin):
         }
         if "decided_by" not in approval_columns:
             connection.execute("ALTER TABLE approvals ADD COLUMN decided_by TEXT")
+        investigation_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(feature_investigations)"
+            ).fetchall()
+        }
+        if "review_rationale" not in investigation_columns:
+            connection.execute(
+                "ALTER TABLE feature_investigations ADD COLUMN review_rationale TEXT"
+            )
         scope_columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()

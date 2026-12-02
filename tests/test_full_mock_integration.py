@@ -2225,6 +2225,524 @@ class FullMockIntegrationTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=5)
 
+    def test_browser_report_readiness_comparison_and_learning_explanation(self) -> None:
+        from research_core.web_ui import WebControlCenter
+
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        report = self.store.list_reports(self.engagement.engagement_id)[0]
+        report_id = str(report["report_id"])
+        status = self.system["reporting"].status(report_id)
+        self.assertTrue(status["readiness"]["ready"])
+        self.assertTrue(status["readiness"]["explanations"]["verified"])
+        self.assertTrue(status["profile_validation"]["complete"])
+        initial_body = str(report["body_markdown"])
+        revised = self.system["reporting"].revise(
+            report_id,
+            body_markdown=initial_body.replace(
+                "I observed", "I confirmed in the deterministic fixture"
+            ),
+            reason="Clarified observed behavior.",
+            profile="detailed",
+        )
+        self.assertEqual(revised["profile"], "detailed")
+        comparison = self.system["reporting"].compare(report_id)
+        self.assertEqual(comparison["from_version"], 1)
+        self.assertEqual(comparison["to_version"], 2)
+        self.assertTrue(comparison["changed_sections"])
+        with self.assertRaises(PermissionError):
+            self.system["reporting"].revise(
+                report_id,
+                body_markdown="# Too short\n",
+                reason="Invalid profile.",
+                profile="detailed",
+            )
+        knowledge = self.system["learning"].record(
+            layer="TARGET",
+            title="Tenant authorization evidence",
+            body="Cross-tenant access-control observations from the local fixture.",
+            provenance="mock-integration-fixture",
+            applicability="This Engagement only.",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        token = self.system["identity_authority"].issue(
+            principal_id="browser-report-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        session = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        center = WebControlCenter(self.system, self.store)
+        center._dispatch(
+            self.engagement.engagement_id,
+            str(session["session_id"]),
+            token,
+            {
+                "action": "feedback",
+                "knowledge_id": knowledge["knowledge_id"],
+                "decision": "ACCEPTED",
+                "reason": "Relevant to the tenant boundary.",
+            },
+        )
+        explanation = self.system["learning_advisor"].explain(
+            str(knowledge["knowledge_id"])
+        )
+        self.assertEqual(explanation["accepted_feedback"], 1)
+        self.assertIn("browser-report-researcher", explanation["feedback_history"][0]["reason"])
+        self.assertIn("freshness", explanation["reason"])
+        page = center._report_page(
+            self.engagement.engagement_id, report_id, "1", "2", "csrf-token"
+        )
+        self.assertIn("Readiness checks", page)
+        self.assertIn("Revision comparison", page)
+        self.assertIn("Clarified observed behavior.", page)
+        self.assertIn("Revise report", page)
+        summary = self.system["dashboard"].summary(self.engagement.engagement_id)
+        self.assertTrue(
+            any(
+                item.get("calibrated_confidence") is not None
+                for item in summary["knowledge_details"]
+            )
+        )
+        rendered = center._render(summary, str(session["session_id"]), "csrf-token")
+        self.assertIn("Provenance and feedback history", rendered)
+        self.assertIn("Learning recommendations", rendered)
+        self.assertIn("Investigation tree", rendered)
+        self.assertNotIn("ZETSENC", rendered)
+        if self.store.get_report(report_id)["lifecycle"] == "DRAFT":
+            self.store.set_report_lifecycle(report_id, "READY")
+        self.store.set_report_lifecycle(report_id, "SUBMITTED")
+        immutable_page = center._report_page(
+            self.engagement.engagement_id, report_id, "", "", "csrf-token"
+        )
+        self.assertIn("Submitted reports are immutable", immutable_page)
+        with self.assertRaises(ValueError):
+            center._dispatch(
+                self.engagement.engagement_id,
+                str(session["session_id"]),
+                token,
+                {
+                    "action": "revise-report",
+                    "report_id": report_id,
+                    "body": initial_body,
+                    "reason": "Submitted mutation attempt.",
+                    "profile": "default",
+                },
+            )
+
+    def test_browser_merge_duplicate_interrupted_and_cross_engagement_isolation(self) -> None:
+        import http.client
+        import re
+        import threading
+        from urllib.parse import urlencode
+
+        from research_core.entities import ReconDepth
+        from research_core.web_ui import WebControlCenter
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "File attachments"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        hypotheses = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        first, second = hypotheses[0], hypotheses[1]
+        suggestion = self.system["hypothesis_evolution"].merge_suggestion(
+            [str(first["hypothesis_id"]), str(second["hypothesis_id"])]
+        )
+        self.assertTrue(suggestion["eligible"])
+        self.assertIn("semantic_components", suggestion)
+        self.assertIn("evidence_independence", suggestion)
+        new_evidence, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_BROWSER_MERGE_EVIDENCE",
+            raw_bytes=b'{"fixture":"browser-merge"}',
+            metadata={"fixture": True},
+        )
+        action = self.store.create_adaptive_action(
+            self.engagement.engagement_id,
+            action_type="MERGE_PROPOSAL",
+            reference_id="browser-merge-fixture",
+            hypothesis_id=str(first["hypothesis_id"]),
+            rationale="Browser merge fixture with new Evidence.",
+            payload={
+                "hypothesis_ids": [
+                    first["hypothesis_id"],
+                    second["hypothesis_id"],
+                ],
+                "evidence_ids": [new_evidence],
+            },
+        )
+        token = self.system["identity_authority"].issue(
+            principal_id="browser-merge-researcher",
+            role="RESEARCHER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        session = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        center = WebControlCenter(self.system, self.store)
+        investigation_page = center._investigation_page(
+            self.engagement.engagement_id,
+            str(investigation["investigation_id"]),
+            "csrf-token",
+        )
+        self.assertIn("Feature model", investigation_page)
+        self.assertIn("Hypotheses", investigation_page)
+        server = center.create_server(port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request(
+                "POST",
+                "/login",
+                body=urlencode(
+                    {"session_id": session["session_id"], "token": token}
+                ),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 303)
+            cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+            response.read()
+            connection.close()
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("GET", "/", headers={"Cookie": cookie})
+            response = connection.getresponse()
+            page = response.read().decode()
+            self.assertEqual(response.status, 200)
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+            connection.close()
+            merge_body = urlencode(
+                {
+                    "action": "merge-action",
+                    "action_id": action["action_id"],
+                    "merge_title": "Browser merged hypothesis",
+                    "merge_claim": "Merged browser claim preserving both boundaries.",
+                    "merge_confidence": "MEDIUM",
+                    "rationale": "Browser-driven merge.",
+                    "csrf": csrf,
+                }
+            )
+            for _ in range(2):
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=5
+                )
+                connection.request(
+                    "POST",
+                    "/action",
+                    body=merge_body,
+                    headers={
+                        "Cookie": cookie,
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    },
+                )
+                response = connection.getresponse()
+                self.assertEqual(response.status, 303)
+                response.read()
+                connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        merged = [
+            item
+            for item in self.store.list_hypotheses(self.engagement.engagement_id)
+            if item["title"] == "Browser merged hypothesis"
+        ]
+        self.assertEqual(len(merged), 1)
+
+        split_form = {
+            "action": "split-action",
+            "action_id": action["action_id"],
+            "child1_title": "Interrupted child one",
+            "child1_claim": "One claim.",
+            "child2_title": "Interrupted child two",
+            "child2_claim": "Two claim.",
+            "rationale": "Interrupted browser fixture.",
+        }
+        split_evidence = json.loads(
+            str(self.store.get_hypothesis(str(first["hypothesis_id"]))["evidence_ids_json"])
+        ) + [new_evidence]
+        split_form["action"] = "split-action"
+        split_action = self.store.create_adaptive_action(
+            self.engagement.engagement_id,
+            action_type="SPLIT_PROPOSAL",
+            reference_id="browser-interrupted-split",
+            hypothesis_id=str(first["hypothesis_id"]),
+            rationale="Interrupted split fixture.",
+            payload={"evidence_ids": split_evidence},
+        )
+        split_form["action_id"] = split_action["action_id"]
+        fingerprint = self.system["evidence_hypothesis"]._fingerprint(
+            "SPLIT",
+            str(first["hypothesis_id"]),
+            sorted(split_evidence),
+            [
+                {
+                    "title": split_form["child1_title"],
+                    "claim": split_form["child1_claim"],
+                },
+                {
+                    "title": split_form["child2_title"],
+                    "claim": split_form["child2_claim"],
+                },
+            ],
+        )
+        receipt = self.store.claim_hypothesis_operation(
+            self.engagement.engagement_id,
+            hypothesis_id=str(first["hypothesis_id"]),
+            operation_type="SPLIT",
+            fingerprint=fingerprint,
+        )
+        self.assertEqual(receipt["status"], "RUNNING")
+        with self.assertRaises(ValueError):
+            center._dispatch(
+                self.engagement.engagement_id,
+                str(session["session_id"]),
+                token,
+                split_form,
+            )
+        interrupted = next(
+            item
+            for item in self.store.list_hypothesis_operation_receipts(
+                self.engagement.engagement_id
+            )
+            if item["receipt_id"] == receipt["receipt_id"]
+        )
+        self.assertEqual(interrupted["status"], "INTERRUPTED")
+
+        other = self.store.create_engagement(
+            "other-engagement",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test",
+                    path_prefix="/",
+                    source_reference="deterministic fixture",
+                )
+            ],
+        )
+        other_finding = self.store.create_finding(
+            other.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="Other engagement finding",
+            vulnerability_class="IDOR",
+            impact="Other engagement fixture.",
+        )
+        other_report = self.store.create_report(
+            other.engagement_id,
+            finding_id=str(other_finding["finding_id"]),
+            title="Other engagement report",
+            body_markdown="## Summary\n\nOther.\n",
+        )
+        with self.assertRaises(PermissionError):
+            center._report_page(
+                self.engagement.engagement_id,
+                str(other_report["report_id"]),
+                "",
+                "",
+                "csrf",
+            )
+        with self.assertRaises(PermissionError):
+            center._dispatch(
+                self.engagement.engagement_id,
+                str(session["session_id"]),
+                token,
+                {
+                    "action": "revise-report",
+                    "report_id": other_report["report_id"],
+                    "body": "## Summary\n\nChanged.\n",
+                    "reason": "Cross-Engagement attempt.",
+                    "profile": "default",
+                },
+            )
+        other_action = self.store.create_adaptive_action(
+            other.engagement_id,
+            action_type="MERGE_PROPOSAL",
+            reference_id="other-merge",
+            hypothesis_id=None,
+            rationale="Other engagement action.",
+            payload={"hypothesis_ids": []},
+        )
+        with self.assertRaises(KeyError):
+            center._dispatch(
+                self.engagement.engagement_id,
+                str(session["session_id"]),
+                token,
+                {"action": "merge-action", "action_id": other_action["action_id"]},
+            )
+
+    def test_browser_security_session_lifecycle_and_concurrent_actions(self) -> None:
+        import http.client
+        import re
+        import threading
+        from urllib.parse import urlencode
+
+        from research_core.web_ui import WebControlCenter
+
+        pending = self.system["execution"].execute(
+            self._intent(
+                method="POST",
+                operation_class=OperationClass.STATE_CHANGING,
+                url="https://app.example.test/api/accounts/1",
+            )
+        )
+        self.assertEqual(pending.status, ExecutionStatus.AWAITING_APPROVAL)
+        approval_id = self.system["dashboard"].pending_approvals(
+            self.engagement.engagement_id
+        )[0]["approval_id"]
+        token = self.system["identity_authority"].issue(
+            principal_id="browser-security-researcher",
+            role="APPROVER",
+            engagement_id=self.engagement.engagement_id,
+        )
+        session = self.system["researcher_sessions"].start(
+            self.engagement.engagement_id, token=token
+        )
+        center = WebControlCenter(self.system, self.store)
+        server = center.create_server(port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+
+        def request(method, path, body=None, headers=None):
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request(method, path, body=body, headers=headers or {})
+            response = connection.getresponse()
+            payload = response.read().decode()
+            result = (response.status, dict(response.getheaders()), payload)
+            connection.close()
+            return result
+
+        def login():
+            response = request(
+                "POST",
+                "/login",
+                body=urlencode(
+                    {
+                        "session_id": session["session_id"],
+                        "token": token,
+                    }
+                ),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            return response
+
+        try:
+            status, _, _ = request(
+                "GET",
+                "/",
+                headers={"Host": "evil.example.test"},
+            )
+            self.assertEqual(status, 403)
+            first_login = login()
+            self.assertEqual(first_login[0], 303)
+            first_cookie = first_login[1]["Set-Cookie"].split(";", 1)[0]
+            second_login = login()
+            self.assertEqual(second_login[0], 303)
+            second_cookie = second_login[1]["Set-Cookie"].split(";", 1)[0]
+            self.assertEqual(
+                request("GET", "/api/state", headers={"Cookie": first_cookie})[0],
+                401,
+            )
+            page = request("GET", "/", headers={"Cookie": second_cookie})
+            self.assertEqual(page[0], 200)
+            self.assertNotIn(token, page[2])
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page[2]).group(1)
+            self.assertIn("Learning knowledge", page[2])
+            self.assertIn("Proposal detail", page[2])
+
+            stale_cookie = "stale-browser-session"
+            center.sessions[stale_cookie] = {
+                "session_id": session["session_id"],
+                "token": token,
+                "csrf": "unused",
+                "issued": 0,
+            }
+            self.assertEqual(
+                request(
+                    "GET",
+                    "/api/state",
+                    headers={"Cookie": "zetsu_browser=" + stale_cookie},
+                )[0],
+                401,
+            )
+
+            second_page = request("GET", "/", headers={"Cookie": second_cookie})
+            csrf = re.search(
+                r'name="csrf" value="([^"]+)"', second_page[2]
+            ).group(1)
+            approve_body = urlencode(
+                {"action": "approve", "approval_id": approval_id, "csrf": csrf}
+            )
+
+            def approve():
+                return request(
+                    "POST",
+                    "/action",
+                    body=approve_body,
+                    headers={
+                        "Cookie": second_cookie,
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    },
+                )[0]
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses = list(pool.map(lambda _: approve(), range(2)))
+            self.assertIn(303, statuses)
+            self.assertIn(400, statuses)
+            self.assertEqual(
+                self.store.get_approval(approval_id)["state"], "APPROVED"
+            )
+
+            logout = request("GET", "/logout", headers={"Cookie": second_cookie})
+            self.assertEqual(logout[0], 303)
+            self.assertEqual(
+                request("GET", "/api/state", headers={"Cookie": second_cookie})[0],
+                401,
+            )
+            fresh_login = login()
+            fresh_cookie = fresh_login[1]["Set-Cookie"].split(";", 1)[0]
+            fresh_page = request("GET", "/", headers={"Cookie": fresh_cookie})
+            fresh_csrf = re.search(
+                r'name="csrf" value="([^"]+)"', fresh_page[2]
+            ).group(1)
+            close = request(
+                "POST",
+                "/action",
+                body=urlencode(
+                    {"action": "close-session", "csrf": fresh_csrf}
+                ),
+                headers={
+                    "Cookie": fresh_cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            self.assertEqual(close[0], 303)
+            self.assertEqual(
+                self.store.get_researcher_session(str(session["session_id"]))["state"],
+                "CLOSED",
+            )
+            self.assertEqual(
+                request("GET", "/api/state", headers={"Cookie": fresh_cookie})[0],
+                401,
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
     def test_browser_split_action_uses_evidence_gated_service(self) -> None:
         from research_core.entities import ReconDepth
         from research_core.web_ui import WebControlCenter
@@ -2313,6 +2831,11 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(child["evidence_ids"])
             self.assertTrue(child["preconditions"])
             self.assertTrue(child["lineage_expected"].startswith("SPLIT_FROM:"))
+            self.assertIn("evidence_mapping", child)
+            self.assertIn("defensible", child)
+            self.assertIn("evidence_support", child)
+        self.assertTrue(split["review_note"])
+        self.assertIn("quality_flags", split)
         merge = advisor.merge_suggestion(
             [str(hypotheses[0]["hypothesis_id"]), str(hypotheses[1]["hypothesis_id"])]
         )
@@ -2321,6 +2844,37 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertTrue(merge["shared_evidence_ids"])
         self.assertIn("MERGED_INTO", merge["lineage_expected"])
         self.assertTrue(merge["merged_claim_suggestion"])
+        self.assertIn("claim_token_overlap", merge["semantic_components"])
+        self.assertIn("scope_overlap", merge["semantic_components"])
+        self.assertIn("basis_overlap", merge["semantic_components"])
+        self.assertIn("evidence_independence", merge)
+        self.assertIn("preserved_assumptions", merge)
+        self.assertTrue(merge["lineage_changes"])
+        self.assertGreaterEqual(merge["quality_score"], 0.0)
+        unrelated_evidence, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id,
+            evidence_type="LOCAL_UNRELATED_EVOLUTION_EVIDENCE",
+            raw_bytes=b'{"fixture":"unrelated-evolution"}',
+            metadata={"fixture": True},
+        )
+        unrelated = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Unrelated cache poisoning hypothesis",
+            claim="A shared cache may retain authenticated responses.",
+            mode="HYPOTHESIS",
+            confidence="LOW",
+            evidence_ids=[unrelated_evidence],
+            rationale="Unrelated merge fixture.",
+        )
+        rejected = advisor.merge_suggestion(
+            [str(hypotheses[0]["hypothesis_id"]), str(unrelated["hypothesis_id"])]
+        )
+        self.assertFalse(rejected["eligible"])
+        self.assertTrue(rejected["contradictions"])
+        self.assertTrue(
+            any("shared Evidence" in item for item in rejected["contradictions"])
+        )
 
     def test_evidence_threshold_proposals_for_split_and_merge(self) -> None:
         from research_core.entities import ReconDepth
@@ -2364,7 +2918,10 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("SPLIT_PROPOSAL", action_types)
         self.assertIn("MERGE_PROPOSAL", action_types)
         split_action = next(
-            item for item in result["actions"] if item["action_type"] == "SPLIT_PROPOSAL"
+            item
+            for item in result["actions"]
+            if item["action_type"] == "SPLIT_PROPOSAL"
+            and item["hypothesis_id"] == first["hypothesis_id"]
         )
         self.assertIn(evidence[0], str(split_action["payload_json"]))
         merge_action = next(
