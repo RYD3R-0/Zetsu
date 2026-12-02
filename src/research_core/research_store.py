@@ -525,6 +525,60 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def create_adaptive_action(
+        self,
+        engagement_id: str,
+        *,
+        action_type: str,
+        reference_id: str,
+        hypothesis_id: str | None,
+        rationale: str,
+    ) -> dict[str, Any]:
+        if not rationale.strip():
+            raise ValueError("Adaptive action requires a rationale")
+        action_id = _id()
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO adaptive_actions
+                    (action_id, engagement_id, action_type, reference_id,
+                     hypothesis_id, rationale, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'PROPOSED', ?)
+                """,
+                (
+                    action_id,
+                    engagement_id,
+                    action_type,
+                    reference_id,
+                    hypothesis_id,
+                    rationale,
+                    _now(),
+                ),
+            )
+        return self.find_adaptive_action(
+            engagement_id, action_type, reference_id
+        )  # type: ignore[return-value]
+
+    def find_adaptive_action(
+        self, engagement_id: str, action_type: str, reference_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM adaptive_actions WHERE engagement_id = ? "
+                "AND action_type = ? AND reference_id = ? AND status = 'PROPOSED'",
+                (engagement_id, action_type, reference_id),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_adaptive_actions(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM adaptive_actions WHERE engagement_id = ? "
+                "ORDER BY created_at, action_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def create_critic_objection(
         self,
         engagement_id: str,

@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **160 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **161 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -204,6 +204,8 @@ Test modules:
   into the control-plane verification stage.
 - Structured Critic objections with Evidence ownership validation, actionable
   resolution, audit history, and open-objection report blocking.
+- Adaptive reassessment task and explainable exploration allocation with
+  deduplicated PROPOSED actions and starvation prevention.
 
 ## Partially implemented
 

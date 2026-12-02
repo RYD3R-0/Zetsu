@@ -1,0 +1,185 @@
+"""Adaptive investigation reassessment and explainable exploration allocation."""
+from __future__ import annotations
+
+from research_core.entities import HypothesisLifecycle
+from research_core.store import Store
+
+
+class AdaptiveInvestigationService:
+    def __init__(self, store: Store):
+        self.store = store
+
+    def allocate(
+        self,
+        engagement_id: str,
+        *,
+        limit: int = 5,
+    ) -> dict[str, object]:
+        if limit <= 0:
+            raise ValueError("Allocation limit must be positive")
+        hypotheses = self.store.list_hypotheses(engagement_id)
+        if not hypotheses:
+            return {"engagement_id": engagement_id, "allocation": [], "note": "No hypotheses"}
+        quality = {
+            str(item["hypothesis_id"]): item
+            for item in self.store.list_hypothesis_quality(engagement_id)
+        }
+        plans = self.store.list_test_plans(engagement_id)
+        attempts = self.store.list_test_attempts(engagement_id)
+        plan_counts: dict[str, int] = {}
+        for plan in plans:
+            key = str(plan["hypothesis_id"])
+            plan_counts[key] = plan_counts.get(key, 0) + 1
+        attempt_counts: dict[str, int] = {}
+        for attempt in attempts:
+            key = str(attempt["hypothesis_id"])
+            attempt_counts[key] = attempt_counts.get(key, 0) + 1
+        scored = []
+        for hypothesis in hypotheses:
+            if hypothesis["lifecycle"] in {
+                HypothesisLifecycle.CONCLUDED.value,
+                "CONCLUDED",
+            }:
+                continue
+            hypothesis_id = str(hypothesis["hypothesis_id"])
+            quality_item = quality.get(hypothesis_id, {})
+            base = float(quality_item.get("priority_score", 0.3))
+            attempts_count = attempt_counts.get(hypothesis_id, 0)
+            plans_count = plan_counts.get(hypothesis_id, 0)
+            novelty = 1.0 if attempts_count == 0 else max(0.1, 1.0 / (attempts_count + 1))
+            coverage_gap = 1.0 if plans_count == 0 else max(0.1, 1.0 / (plans_count + 1))
+            starvation = 0.2 if attempts_count == 0 else 0.0
+            score = round(
+                base * 0.45 + novelty * 0.25 + coverage_gap * 0.20 + starvation * 0.10,
+                4,
+            )
+            scored.append(
+                {
+                    "hypothesis_id": hypothesis_id,
+                    "title": hypothesis["title"],
+                    "score": score,
+                    "confidence": hypothesis["confidence"],
+                    "attempts": attempts_count,
+                    "test_plans": plans_count,
+                    "novelty": round(novelty, 4),
+                    "coverage_gap": round(coverage_gap, 4),
+                    "starvation_boost": starvation,
+                    "rationale": (
+                        f"priority={base:.2f}; novelty={novelty:.2f}; "
+                        f"coverage_gap={coverage_gap:.2f}; "
+                        f"starvation_boost={starvation:.2f}"
+                    ),
+                }
+            )
+        scored.sort(key=lambda item: (-item["score"], item["hypothesis_id"]))
+        selected = scored[:limit]
+        unexplored = [item for item in scored if item["attempts"] == 0]
+        if unexplored and not any(item["attempts"] == 0 for item in selected):
+            selected[-1] = unexplored[0]
+        return {
+            "engagement_id": engagement_id,
+            "allocation": selected,
+            "candidate_count": len(scored),
+            "starvation_prevented": bool(
+                unexplored and any(item["attempts"] == 0 for item in selected)
+            ),
+            "note": "Explainable local allocation; it proposes work, it does not authorize execution.",
+        }
+
+    def reassess(self, engagement_id: str) -> dict[str, object]:
+        investigations = self.store.list_feature_investigations(engagement_id)
+        hypotheses = self.store.list_hypotheses(engagement_id)
+        plans = self.store.list_test_plans(engagement_id)
+        attempts = self.store.list_test_attempts(engagement_id)
+        contradictions = self.store.list_contradictions(engagement_id)
+        planned = {str(item["hypothesis_id"]) for item in plans}
+        attempt_by_hypothesis: dict[str, list[dict[str, object]]] = {}
+        for attempt in attempts:
+            attempt_by_hypothesis.setdefault(str(attempt["hypothesis_id"]), []).append(attempt)
+        actions: list[dict[str, object]] = []
+        for hypothesis in hypotheses:
+            hypothesis_id = str(hypothesis["hypothesis_id"])
+            lifecycle = str(hypothesis["lifecycle"])
+            if lifecycle in {"CONCLUDED", HypothesisLifecycle.CONCLUDED.value}:
+                continue
+            if hypothesis_id not in planned and lifecycle in {
+                "READY_FOR_TESTING",
+                HypothesisLifecycle.READY_FOR_TESTING.value,
+            }:
+                actions.append(
+                    self._action(
+                        engagement_id,
+                        "PLAN_TEST",
+                        hypothesis_id,
+                        "Hypothesis is ready but has no Test Plan.",
+                    )
+                )
+            latest = (attempt_by_hypothesis.get(hypothesis_id) or [None])[-1]
+            if latest is not None and latest.get("result") in {
+                "INCONCLUSIVE",
+                "NOT_SUPPORTED",
+                "BLOCKED",
+            }:
+                actions.append(
+                    self._action(
+                        engagement_id,
+                        "REVISE_OR_REOPEN",
+                        hypothesis_id,
+                        f"Latest attempt result is {latest.get('result')}; "
+                        "reassess the claim, preconditions, or baseline before retesting.",
+                    )
+                )
+        for investigation in investigations:
+            if investigation["state"] == "REQUIRES_FURTHER_INVESTIGATION":
+                actions.append(
+                    self._action(
+                        engagement_id,
+                        "CONTINUE_FEATURE",
+                        str(investigation["feature_id"]),
+                        "Feature Review requires further investigation.",
+                        hypothesis_id=None,
+                    )
+                )
+        if contradictions:
+            actions.append(
+                self._action(
+                    engagement_id,
+                    "REVIEW_CONTRADICTION",
+                    contradictions[0]["contradiction_id"],
+                    "Unresolved knowledge contradictions require review.",
+                    hypothesis_id=None,
+                )
+            )
+        return {
+            "engagement_id": engagement_id,
+            "actions": actions,
+            "allocation": self.allocate(engagement_id)["allocation"],
+            "note": (
+                "Actions are proposals with reasons; they do not mutate hypotheses, "
+                "authorize execution, or close investigations automatically."
+            ),
+        }
+
+    def _action(
+        self,
+        engagement_id: str,
+        action_type: str,
+        reference_id: str,
+        rationale: str,
+        *,
+        hypothesis_id: str | None = None,
+    ) -> dict[str, object]:
+        existing = self.store.find_adaptive_action(
+            engagement_id, action_type, reference_id
+        )
+        if existing is not None:
+            return existing
+        return self.store.create_adaptive_action(
+            engagement_id,
+            action_type=action_type,
+            reference_id=reference_id,
+            hypothesis_id=hypothesis_id or (
+                reference_id if action_type in {"PLAN_TEST", "REVISE_OR_REOPEN"} else None
+            ),
+            rationale=rationale,
+        )

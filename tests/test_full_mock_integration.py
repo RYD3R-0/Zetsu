@@ -593,7 +593,9 @@ class FullMockIntegrationTests(unittest.TestCase):
             terminals.update(
                 {mapping["control_learn"], mapping["control_review"]}
             )
-        self.assertEqual(dependency_map.get(finalize_id, set()), terminals)
+        adaptive_id = str(by_type["control_adaptive"][0]["task_id"])
+        self.assertEqual(dependency_map.get(adaptive_id, set()), terminals)
+        self.assertEqual(dependency_map.get(finalize_id, set()), {adaptive_id})
         event_types = {
             event["event_type"]
             for event in self.store.list_system_events(self.engagement.engagement_id)
@@ -1906,6 +1908,47 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(item["expected_secure_behavior"])
             self.assertTrue(item["preconditions"])
             self.assertIn(":", item["dedup_group"])
+
+    def test_adaptive_reassessment_and_exploration_allocation(self) -> None:
+        from research_core.adaptive import AdaptiveInvestigationService
+        from research_core.entities import ReconDepth
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        features = self.store.list_features(self.engagement.engagement_id)[:2]
+        for feature in features:
+            investigation = self.system["hunting"].start_feature_investigation(
+                self.engagement.engagement_id,
+                feature_id=feature["feature_id"],
+                feature_model={"roles": ["account-a", "account-b"]},
+            )
+            self.system["hypothesis"].generate_for_investigation(
+                self.engagement.engagement_id, str(investigation["investigation_id"])
+            )
+        adaptive = AdaptiveInvestigationService(self.store)
+        result = adaptive.reassess(self.engagement.engagement_id)
+        self.assertTrue(result["actions"])
+        self.assertTrue(
+            all(item["status"] == "PROPOSED" for item in result["actions"])
+        )
+        action_types = {item["action_type"] for item in result["actions"]}
+        self.assertIn("PLAN_TEST", action_types)
+        self.assertTrue(result["allocation"])
+        allocation = result["allocation"]
+        self.assertEqual(
+            [item["score"] for item in allocation],
+            sorted([item["score"] for item in allocation], reverse=True),
+        )
+        self.assertTrue(any(item["rationale"] for item in allocation))
+        self.assertTrue(any(item["attempts"] == 0 for item in allocation))
+        second = adaptive.reassess(self.engagement.engagement_id)
+        self.assertEqual(
+            len(second["actions"]),
+            len(result["actions"]),
+        )
+        self.assertEqual(
+            len(self.store.list_adaptive_actions(self.engagement.engagement_id)),
+            len(result["actions"]),
+        )
 
     def test_structured_critic_objections_block_and_resolve_report(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)

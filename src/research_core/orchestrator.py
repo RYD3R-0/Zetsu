@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from research_core.adaptive import AdaptiveInvestigationService
 from research_core.agent_runtime import AgentRuntime
 from research_core.agents import AgentTaskManager
 from research_core.domain import EngagementState, OperationClass, OperationIntent
@@ -70,6 +71,7 @@ class MockOrchestrator:
         manager = AgentTaskManager(self.store)
         runtime = AgentRuntime(self.store)
         dispatcher = EventDispatcher(self.store)
+        adaptive = AdaptiveInvestigationService(self.store)
         baseline_session = self._ensure_session(
             engagement_id, "account-a", "USER", "tenant-a"
         )
@@ -291,6 +293,23 @@ class MockOrchestrator:
                 ],
             }
 
+        def adaptive_handler(payload):
+            reassessment = adaptive.reassess(engagement_id)
+            self.store.publish_event(
+                engagement_id,
+                event_type="ADAPTIVE_REASSESSMENT_COMPLETED",
+                aggregate_type="engagement",
+                aggregate_id=engagement_id,
+                payload={
+                    "actions": len(reassessment["actions"]),
+                    "allocation": len(reassessment["allocation"]),
+                },
+            )
+            return {
+                "actions": len(reassessment["actions"]),
+                "allocation": len(reassessment["allocation"]),
+            }
+
         def finalize_handler(payload):
             composite = self.hypothesis_engine.generate_composite_hypotheses(
                 engagement_id
@@ -321,6 +340,7 @@ class MockOrchestrator:
             "control_qualify": qualify_handler,
             "control_report": report_handler,
             "control_learn": learn_handler,
+            "control_adaptive": adaptive_handler,
             "control_finalize": finalize_handler,
         }.items():
             runtime.register(task_type, handler)
@@ -430,12 +450,19 @@ class MockOrchestrator:
         dispatcher.dispatch(
             engagement_id, consumer_name=f"control-plane:{engagement_id}"
         )
+        adaptive_task = manager.queue(
+            engagement_id,
+            role=AgentRole.ORCHESTRATOR,
+            task_type="control_adaptive",
+            task_input={"engagement_id": engagement_id},
+            depends_on=terminal_task_ids,
+        )
         finalize_task = manager.queue(
             engagement_id,
             role=AgentRole.ORCHESTRATOR,
             task_type="control_finalize",
             task_input={"engagement_id": engagement_id},
-            depends_on=terminal_task_ids,
+            depends_on=[str(adaptive_task["task_id"])],
         )
         runtime.run_ready(engagement_id, limit=500)
 

@@ -90,6 +90,18 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     PRIMARY KEY (hypothesis_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS adaptive_actions (
+    action_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    action_type TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    hypothesis_id TEXT REFERENCES hypotheses(hypothesis_id),
+    rationale TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, action_type, reference_id, status)
+);
+
 CREATE TABLE IF NOT EXISTS critic_objections (
     objection_id TEXT PRIMARY KEY,
     critic_review_id TEXT NOT NULL REFERENCES critic_reviews(critic_review_id),

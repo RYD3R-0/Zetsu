@@ -247,6 +247,10 @@ A researcher can:
   recommended resolution, and OPEN/RESOLVED history. Open objections block report
   readiness; resolution is audited and a fresh no-objection review restores
   readiness.
+- Run adaptive reassessment as a control-plane task: propose plan/revision/
+  continuation/contradiction/recon actions with durable deduplicated action
+  records, and allocate exploration using priority, novelty, coverage-gap, and
+  starvation-prevention factors with explanations.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows
