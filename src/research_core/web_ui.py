@@ -669,6 +669,29 @@ padding:.6rem;border:1px solid #d4a72c}}</style></head><body>{body}</body></html
             ) or "<li>No recommendations.</li>"
         except Exception:
             recommendation_html = "<li>Recommendations unavailable.</li>"
+        finding_readiness_rows = []
+        for finding in summary.get("finding_details", []):
+            try:
+                report_readiness = self.system["reporting"].readiness(
+                    str(finding["finding_id"])
+                )
+            except Exception:
+                report_readiness = {
+                    "ready": False,
+                    "failed_checks": ["readiness-unavailable"],
+                }
+            finding_readiness_rows.append(
+                "<tr><td>{title}</td><td>{qualification}</td><td>{ready}</td>"
+                "<td>{failed}</td></tr>".format(
+                    title=html.escape(str(finding["title"])),
+                    qualification=html.escape(str(finding["qualification"])),
+                    ready=html.escape(str(report_readiness["ready"])),
+                    failed=html.escape(
+                        ", ".join(report_readiness.get("failed_checks", []))
+                    ),
+                )
+            )
+        finding_readiness = "".join(finding_readiness_rows)
         tree_parts = []
         for investigation in summary.get("investigation_details", []):
             related = [
@@ -721,6 +744,8 @@ No live target is contacted. Raw Evidence is not displayed.
 <th>Reason</th><th>Action</th></tr>{objections}</table>
 <h2>Adaptive actions</h2><table><tr><th>Type</th><th>Status</th><th>Rationale</th>
 <th>Proposal detail</th><th>Action</th></tr>{actions_html}</table>
+<h2>Finding report readiness</h2><table><tr><th>Finding</th><th>Qualification</th>
+<th>Ready</th><th>Failed checks</th></tr>{finding_readiness}</table>
 <h2>Reports</h2><table><tr><th>Title</th><th>Lifecycle</th><th>Profile</th>
 <th>Revisions</th><th>Ready</th><th>Missing sections</th><th>Immutable</th>
 <th>Revise</th></tr>{reports}</table>

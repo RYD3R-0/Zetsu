@@ -2309,6 +2309,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("Provenance and feedback history", rendered)
         self.assertIn("Learning recommendations", rendered)
         self.assertIn("Investigation tree", rendered)
+        self.assertIn("Finding report readiness", rendered)
         self.assertNotIn("ZETSENC", rendered)
         if self.store.get_report(report_id)["lifecycle"] == "DRAFT":
             self.store.set_report_lifecycle(report_id, "READY")
@@ -2656,6 +2657,23 @@ class FullMockIntegrationTests(unittest.TestCase):
                 request("GET", "/api/state", headers={"Cookie": first_cookie})[0],
                 401,
             )
+            other_principal_token = self.system["identity_authority"].issue(
+                principal_id="other-browser-principal",
+                role="APPROVER",
+                engagement_id=self.engagement.engagement_id,
+            )
+            cross_principal_login = request(
+                "POST",
+                "/login",
+                body=urlencode(
+                    {
+                        "session_id": session["session_id"],
+                        "token": other_principal_token,
+                    }
+                ),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            self.assertEqual(cross_principal_login[0], 403)
             page = request("GET", "/", headers={"Cookie": second_cookie})
             self.assertEqual(page[0], 200)
             self.assertNotIn(token, page[2])
@@ -2851,6 +2869,19 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("preserved_assumptions", merge)
         self.assertTrue(merge["lineage_changes"])
         self.assertGreaterEqual(merge["quality_score"], 0.0)
+        self.system["evidence_hypothesis"].propose_actions(
+            self.engagement.engagement_id
+        )
+        review = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        self.assertTrue(review["evolution_proposals"])
+        self.assertTrue(
+            any(
+                item["action_type"] in {"SPLIT_PROPOSAL", "MERGE_PROPOSAL"}
+                for item in review["evolution_proposals"]
+            )
+        )
         unrelated_evidence, _ = self.system["evidence"].save(
             engagement_id=self.engagement.engagement_id,
             evidence_type="LOCAL_UNRELATED_EVOLUTION_EVIDENCE",
