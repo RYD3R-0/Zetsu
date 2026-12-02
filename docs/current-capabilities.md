@@ -251,6 +251,8 @@ A researcher can:
   continuation/contradiction/recon actions with durable deduplicated action
   records, and allocate exploration using priority, novelty, coverage-gap, and
   starvation-prevention factors with explanations.
+- Record ACCEPTED/REJECTED knowledge feedback, keep durable feedback history,
+  calibrate recommendation confidence, and expose freshness in explanations.
 - View a dashboard summary and issue basic local commands.
 
 ## 3. End-to-End Workflows

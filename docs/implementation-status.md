@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **161 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **162 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -206,6 +206,8 @@ Test modules:
   resolution, audit history, and open-objection report blocking.
 - Adaptive reassessment task and explainable exploration allocation with
   deduplicated PROPOSED actions and starvation prevention.
+- Knowledge feedback history and feedback-calibrated learning recommendations
+  with freshness explanations.
 
 ## Partially implemented
 

@@ -90,6 +90,15 @@ CREATE TABLE IF NOT EXISTS hypothesis_versions (
     PRIMARY KEY (hypothesis_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS knowledge_feedback (
+    feedback_id TEXT PRIMARY KEY,
+    knowledge_id TEXT NOT NULL REFERENCES knowledge_items(knowledge_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    decision TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS adaptive_actions (
     action_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

@@ -173,7 +173,28 @@ class LearningAdvisor:
             confidence_weight = {"HIGH": 1.0, "MEDIUM": 0.7, "LOW": 0.4}.get(
                 str(item["confidence"]), 0.4
             )
-            score = confidence_weight * 0.5 + (
+            feedback = self.store.list_knowledge_feedback(
+                str(item["knowledge_id"])
+            )
+            accepted = sum(1 for entry in feedback if entry["decision"] == "ACCEPTED")
+            rejected = sum(1 for entry in feedback if entry["decision"] == "REJECTED")
+            feedback_delta = min(0.2, accepted * 0.05) - min(0.3, rejected * 0.1)
+            calibrated = max(0.0, min(1.0, confidence_weight + feedback_delta))
+            created = __import__("datetime").datetime.fromisoformat(
+                str(item["created_at"])
+            )
+            if created.tzinfo is None:
+                created = created.replace(
+                    tzinfo=__import__("datetime").timezone.utc
+                )
+            age_days = (
+                __import__("datetime").datetime.now(
+                    __import__("datetime").timezone.utc
+                )
+                - created
+            ).days
+            freshness = "FRESH" if age_days <= 7 else "STALE" if age_days <= 30 else "HISTORICAL"
+            score = calibrated * 0.5 + (
                 len(overlap) / len(query_tokens) if query_tokens else 0.0
             ) * 0.5
             scope = "TARGET" if item["engagement_id"] is not None else "GLOBAL"
@@ -191,10 +212,16 @@ class LearningAdvisor:
                         "provenance": item["provenance"],
                         "applicability": item["applicability"],
                         "matched_terms": sorted(overlap),
+                        "accepted_feedback": accepted,
+                        "rejected_feedback": rejected,
+                        "calibrated_confidence": round(calibrated, 4),
+                        "freshness": freshness,
                         "reason": (
                             f"{scope} {item['layer']} knowledge matched "
-                            f"{len(overlap)} query term(s) with "
-                            f"{item['confidence']} confidence."
+                            f"{len(overlap)} query term(s); confidence "
+                            f"{item['confidence']} calibrated to "
+                            f"{calibrated:.2f} with {accepted} accepted/"
+                            f"{rejected} rejected feedback; freshness {freshness}."
                         ),
                     },
                 )
@@ -220,6 +247,24 @@ class LearningAdvisor:
             "outcome_advice": advice,
             "note": "Local deterministic recommendations; no external model call.",
         }
+
+    def record_feedback(
+        self,
+        engagement_id: str,
+        *,
+        knowledge_id: str,
+        decision: str,
+        reason: str,
+    ) -> dict[str, object]:
+        return self.store.record_knowledge_feedback(
+            knowledge_id,
+            engagement_id=engagement_id,
+            decision=decision,
+            reason=reason,
+        )
+
+    def feedback_history(self, knowledge_id: str) -> list[dict[str, object]]:
+        return self.store.list_knowledge_feedback(knowledge_id)
 
     def explain(self, knowledge_id: str) -> dict[str, object]:
         item = self.store.get_knowledge_item(knowledge_id)

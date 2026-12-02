@@ -1909,6 +1909,60 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertTrue(item["preconditions"])
             self.assertIn(":", item["dedup_group"])
 
+    def test_learning_feedback_calibrates_recommendations(self) -> None:
+        item = self.system["learning"].record(
+            layer="TARGET",
+            title="Tenant authorization observation",
+            body="Tenant authorization checks apply to account records.",
+            provenance="test:feedback",
+            applicability="Engagement only",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        advisor = self.system["learning_advisor"]
+        accepted = advisor.record_feedback(
+            self.engagement.engagement_id,
+            knowledge_id=str(item["knowledge_id"]),
+            decision="ACCEPTED",
+            reason="Used successfully in a local investigation.",
+        )
+        self.assertEqual(accepted["decision"], "ACCEPTED")
+        advisor.record_feedback(
+            self.engagement.engagement_id,
+            knowledge_id=str(item["knowledge_id"]),
+            decision="REJECTED",
+            reason="Not applicable to this fixture context.",
+        )
+        history = advisor.feedback_history(str(item["knowledge_id"]))
+        self.assertEqual(len(history), 2)
+        report = advisor.recommend(
+            self.engagement.engagement_id, "tenant authorization account", limit=5
+        )
+        recommendation = next(
+            entry
+            for entry in report["recommendations"]
+            if entry["knowledge_id"] == item["knowledge_id"]
+        )
+        self.assertEqual(recommendation["accepted_feedback"], 1)
+        self.assertEqual(recommendation["rejected_feedback"], 1)
+        self.assertIn("feedback", recommendation["reason"])
+        self.assertIn("freshness", recommendation["reason"])
+        other = self.store.create_engagement(
+            "feedback-other",
+            [
+                ScopeRule.from_origin(
+                    "https://other.example.test", source_reference="fixture"
+                )
+            ],
+        )
+        with self.assertRaises(ValueError):
+            advisor.record_feedback(
+                other.engagement_id,
+                knowledge_id=str(item["knowledge_id"]),
+                decision="ACCEPTED",
+                reason="Cross-Engagement feedback must fail.",
+            )
+
     def test_adaptive_reassessment_and_exploration_allocation(self) -> None:
         from research_core.adaptive import AdaptiveInvestigationService
         from research_core.entities import ReconDepth

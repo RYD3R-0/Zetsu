@@ -525,6 +525,51 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def record_knowledge_feedback(
+        self,
+        knowledge_id: str,
+        *,
+        engagement_id: str,
+        decision: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        if decision not in {"ACCEPTED", "REJECTED"}:
+            raise ValueError("Knowledge feedback decision must be ACCEPTED or REJECTED")
+        if not reason.strip():
+            raise ValueError("Knowledge feedback requires a reason")
+        item = self.get_knowledge_item(knowledge_id)
+        if item is None:
+            raise KeyError("Knowledge item does not exist")
+        if item["engagement_id"] is not None and item["engagement_id"] != engagement_id:
+            raise ValueError("Knowledge feedback must remain Engagement-scoped")
+        feedback_id = _id()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO knowledge_feedback
+                    (feedback_id, knowledge_id, engagement_id, decision, reason, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (feedback_id, knowledge_id, engagement_id, decision, reason, _now()),
+            )
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM knowledge_feedback WHERE feedback_id = ?",
+                (feedback_id,),
+            ).fetchone()
+        return dict(row)  # type: ignore[return-value]
+
+    def list_knowledge_feedback(
+        self, knowledge_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM knowledge_feedback WHERE knowledge_id = ? "
+                "ORDER BY created_at, feedback_id",
+                (knowledge_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def create_adaptive_action(
         self,
         engagement_id: str,
