@@ -317,11 +317,20 @@ A researcher can:
   Host/Origin checks reject non-loopback requests. Raw Evidence is not rendered.
 - Browser report review includes readiness checks with explanations, profile
   section validation and missing-section detail, versioned revision history,
-  side-by-side section comparison, unified diff, and revision rationale.
-  Submitted reports remain immutable.
+  side-by-side section comparison, unified diff, revision rationale, word/line
+  change statistics, and a non-persisting revision preflight. Submitted reports
+  remain immutable.
 - Browser hypothesis and investigation pages expose claim/Evidence mapping,
-  version history, Feature Review outcome/rationale, adaptive proposal payloads,
-  expected lineage changes, and linked Critic objections without raw Evidence.
+  version history, Feature Review checks/gaps/history, adaptive proposal
+  payloads, expected lineage changes, and linked Critic objections without raw
+  Evidence.
+- Feature Review now persists versioned reviews with structured checks, gaps,
+  and evolution-proposal snapshots; the latest review and full history are
+  exposed through the dashboard and browser investigation page.
+- Contextual learning recommendations derive a query from persisted
+  investigation/hypothesis/feature/endpoint data, explain the context sources,
+  and are available in the browser (`/learning`) and CLI
+  (`knowledge recommend`).
 - Structured hypothesis-evolution advisor generates split child suggestions and
   merge recommendations with claim scope, preconditions, security assumptions,
   function-class/endpoint basis, claim/Evidence mapping, contradictions,

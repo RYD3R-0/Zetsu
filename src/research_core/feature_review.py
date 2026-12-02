@@ -180,6 +180,27 @@ class FeatureReviewer:
                     "quality_flags": payload.get("quality_flags", []),
                 }
             )
+        review_record = self.store.append_feature_review_record(
+            investigation_id,
+            outcome=outcome.value,
+            rationale=rationale,
+            checks=checks,
+            gaps=gaps,
+            evolution_proposals=evolution_proposals,
+        )
+        history = []
+        for item in self.store.list_feature_review_records(investigation_id):
+            history.append(
+                {
+                    "review_id": item["review_id"],
+                    "version": item["version"],
+                    "outcome": item["outcome"],
+                    "rationale": item["rationale"],
+                    "checks": json.loads(str(item["checks_json"])),
+                    "gaps": json.loads(str(item["gaps_json"])),
+                    "created_at": item["created_at"],
+                }
+            )
         return {
             "investigation_id": investigation_id,
             "outcome": outcome.value,
@@ -187,5 +208,8 @@ class FeatureReviewer:
             "checks": checks,
             "gaps": gaps,
             "evolution_proposals": evolution_proposals,
+            "review_id": review_record["review_id"],
+            "review_version": review_record["version"],
+            "review_history": history,
             "state": updated["state"],
         }

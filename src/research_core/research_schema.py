@@ -62,6 +62,19 @@ CREATE TABLE IF NOT EXISTS feature_investigations (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS feature_review_records (
+    review_id TEXT PRIMARY KEY,
+    investigation_id TEXT NOT NULL REFERENCES feature_investigations(investigation_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    version INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    checks_json TEXT NOT NULL,
+    gaps_json TEXT NOT NULL,
+    evolution_proposals_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS hypotheses (
     hypothesis_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

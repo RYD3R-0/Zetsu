@@ -195,6 +195,19 @@ class WebControlCenter:
                         return
                     self._send(200, body)
                     return
+                if path == "/learning":
+                    try:
+                        body = center._learning_page(
+                            engagement_id,
+                            query.get("investigation_id", ""),
+                            query.get("hypothesis_id", ""),
+                            csrf,
+                        )
+                    except (KeyError, ValueError, PermissionError) as exc:
+                        self._send(404, html.escape(f"Learning view unavailable: {exc}"))
+                        return
+                    self._send(200, body)
+                    return
                 summary = center.system["dashboard"].summary(engagement_id)
                 self._send(
                     200,
@@ -264,6 +277,38 @@ class WebControlCenter:
                     return
                 engagement_id = str(record["engagement_id"])
                 token = str(session["token"])
+                if form.get("action") == "preflight-report":
+                    report_id = form.get("report_id", "")
+                    report = center.store.get_report(report_id)
+                    if report is None or report["engagement_id"] != engagement_id:
+                        self._send(403, "Report is not in this Engagement")
+                        return
+                    try:
+                        preflight = center.system["reporting"].preflight(
+                            report_id,
+                            body_markdown=form.get("body", ""),
+                            profile=form.get("profile") or None,
+                        )
+                    except Exception as exc:
+                        self._send(
+                            400,
+                            html.escape(
+                                f"Preflight rejected: {type(exc).__name__}: {exc}"
+                            ),
+                        )
+                        return
+                    self._send(
+                        200,
+                        center._report_page(
+                            engagement_id,
+                            report_id,
+                            "",
+                            "",
+                            str(session["csrf"]),
+                            preflight=preflight,
+                        ),
+                    )
+                    return
                 if form.get("action") == "close-session":
                     try:
                         center.system["researcher_sessions"].close(
@@ -442,7 +487,8 @@ padding:.6rem;border:1px solid #d4a72c}}</style></head><body>{body}</body></html
             for key, value in summary["counts"].items()
         )
         investigations = "".join(
-            "<tr><td><a href=\"/investigation?investigation_id={iid}\">{feature}</a></td>"
+            "<tr><td><a href=\"/investigation?investigation_id={iid}\">{feature}</a> "
+            "(<a href=\"/learning?investigation_id={iid}\">learning</a>)</td>"
             "<td>{state}</td><td>{review}</td>"
             "<td>{hypotheses}</td><td>{proposals}</td><td>{rationale}</td></tr>".format(
                 iid=html.escape(str(item["investigation_id"])),
@@ -772,6 +818,86 @@ No live target is contacted. Raw Evidence is not displayed.
 """
         return self._layout("Zetsu control center", body)
 
+    def _learning_page(
+        self,
+        engagement_id: str,
+        investigation_id: str,
+        hypothesis_id: str,
+        csrf: str,
+    ) -> str:
+        result = self.system["learning_advisor"].contextual_recommend(
+            engagement_id,
+            investigation_id=investigation_id or None,
+            hypothesis_id=hypothesis_id or None,
+            limit=10,
+        )
+        context = result["context"]
+        hidden = f'<input type="hidden" name="csrf" value="{html.escape(csrf)}">'
+        recommendation_rows = "".join(
+            """<tr><td>{title}</td><td>{scope}/{layer}</td><td>{confidence}</td>
+<td>{calibrated}</td><td>{freshness}</td><td>{matched}</td>
+<td>{reason}<details><summary>Feedback history and policy</summary>
+<pre>{detail}</pre></details></td><td>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="feedback">
+<input type="hidden" name="knowledge_id" value="{id}">
+<select name="decision"><option>ACCEPTED</option><option>REJECTED</option></select>
+<input name="reason" placeholder="Reason"><button>Record</button></form>
+</td></tr>""".format(
+                title=html.escape(str(item["title"])),
+                scope=html.escape(str(item["scope"])),
+                layer=html.escape(str(item["layer"])),
+                confidence=html.escape(str(item["confidence"])),
+                calibrated=html.escape(str(item["calibrated_confidence"])),
+                freshness=html.escape(str(item["freshness"])),
+                matched=html.escape(", ".join(item.get("matched_terms", []))),
+                reason=html.escape(str(item["reason"])),
+                detail=html.escape(
+                    json.dumps(
+                        {
+                            "provenance": item.get("provenance"),
+                            "applicability": item.get("applicability"),
+                            "accepted_feedback": item.get("accepted_feedback"),
+                            "rejected_feedback": item.get("rejected_feedback"),
+                            "calibrated_confidence": item.get(
+                                "calibrated_confidence"
+                            ),
+                        },
+                        indent=2,
+                        default=str,
+                    )
+                ),
+                id=html.escape(str(item["knowledge_id"])),
+                hidden=hidden,
+            )
+            for item in result["recommendations"]
+        ) or '<tr><td colspan="8">No matching knowledge.</td></tr>'
+        outcome_advice = "".join(
+            "<li>{category}: {count} — {reason}</li>".format(
+                category=html.escape(str(item["category"])),
+                count=html.escape(str(item["count"])),
+                reason=html.escape(str(item["reason"])),
+            )
+            for item in result["outcome_advice"]
+        ) or "<li>No outcome advice recorded.</li>"
+        body = f"""
+<h1>Contextual learning recommendations</h1>
+<p><a href="/">Back to control center</a></p>
+<table>
+<tr><th>Context sources</th><td>{html.escape(", ".join(context["sources"]))}</td></tr>
+<tr><th>Investigation</th><td>{html.escape(str(context.get("investigation_id") or "none"))}</td></tr>
+<tr><th>Hypothesis</th><td>{html.escape(str(context.get("hypothesis_id") or "none"))}</td></tr>
+<tr><th>Feature</th><td>{html.escape(str(context.get("feature_id") or ""))}</td></tr>
+<tr><th>Query terms</th><td><pre>{html.escape(str(context.get("query") or ""))}</pre></td></tr>
+</table>
+<h2>Recommendations</h2>
+<table><tr><th>Title</th><th>Scope/layer</th><th>Confidence</th>
+<th>Calibrated</th><th>Freshness</th><th>Matched terms</th>
+<th>Explanation</th><th>Feedback</th></tr>{recommendation_rows}</table>
+<h2>Outcome advice</h2><ul>{outcome_advice}</ul>
+"""
+        return self._layout("Contextual learning", body)
+
     def _investigation_page(
         self, engagement_id: str, investigation_id: str, csrf: str
     ) -> str:
@@ -831,6 +957,33 @@ No live target is contacted. Raw Evidence is not displayed.
             if str(item["source_hypothesis_id"]) in hypothesis_ids
             or str(item["target_hypothesis_id"]) in hypothesis_ids
         )
+        latest_review = self.store.latest_feature_review_record(investigation_id)
+        review_checks = ""
+        review_gaps = []
+        if latest_review is not None:
+            checks = json.loads(str(latest_review["checks_json"]))
+            review_gaps = json.loads(str(latest_review["gaps_json"]))
+            review_checks = "".join(
+                "<tr><td>{name}</td><td>{passed}</td></tr>".format(
+                    name=html.escape(str(name)),
+                    passed=html.escape(str(value)),
+                )
+                for name, value in checks.items()
+            )
+        review_gap_rows = "".join(
+            "<li>{gap}</li>".format(gap=html.escape(str(gap)))
+            for gap in review_gaps
+        ) or "<li>No structured gaps recorded.</li>"
+        review_history = "".join(
+            "<tr><td>{version}</td><td>{outcome}</td><td>{gaps}</td>"
+            "<td>{created}</td></tr>".format(
+                version=html.escape(str(item["version"])),
+                outcome=html.escape(str(item["outcome"])),
+                gaps=html.escape(str(len(json.loads(str(item["gaps_json"]))))),
+                created=html.escape(str(item["created_at"])),
+            )
+            for item in self.store.list_feature_review_records(investigation_id)
+        )
         body = f"""
 <h1>Investigation detail</h1>
 <p><a href="/">Back to control center</a></p>
@@ -841,6 +994,14 @@ No live target is contacted. Raw Evidence is not displayed.
 <tr><th>Review rationale / gaps</th><td>{html.escape(str(investigation.get('review_rationale') or ''))}</td></tr>
 </table>
 <h2>Feature model</h2><pre>{html.escape(json.dumps(model, indent=2, default=str))}</pre>
+<h2>Feature Review checks</h2>
+<table><tr><th>Check</th><th>Passed</th></tr>{review_checks}</table>
+<h2>Feature Review gaps</h2><ul>{review_gap_rows}</ul>
+<h2>Feature Review history</h2><table><tr><th>Version</th><th>Outcome</th>
+<th>Gap count</th><th>Recorded</th></tr>{review_history}</table>
+<h2>Contextual learning</h2>
+<p><a href="/learning?investigation_id={html.escape(investigation_id)}">
+Open contextual learning recommendations</a></p>
 <h2>Hypotheses</h2><table><tr><th>Title</th><th>Claim</th><th>Lifecycle</th>
 <th>Confidence</th></tr>{hypothesis_rows}</table>
 <h2>Proposals and actions</h2><table><tr><th>Type</th><th>Status</th>
@@ -859,6 +1020,7 @@ No live target is contacted. Raw Evidence is not displayed.
         from_version: str,
         to_version: str,
         csrf: str,
+        preflight: dict | None = None,
     ) -> str:
         report = self.store.get_report(report_id)
         if report is None or report["engagement_id"] != engagement_id:
@@ -899,29 +1061,57 @@ No live target is contacted. Raw Evidence is not displayed.
         )
         sections = ""
         diff = ""
+        stats_html = ""
         if comparison is not None:
             sections = "".join(
-                "<tr><td>{heading}</td><td>{change}</td><td><pre>{before}</pre></td>"
-                "<td><pre>{after}</pre></td></tr>".format(
+                "<tr><td>{heading}</td><td>{change}</td><td>{delta}</td>"
+                "<td><pre>{before}</pre></td><td><pre>{after}</pre></td></tr>".format(
                     heading=html.escape(str(item["heading"])),
                     change=html.escape(str(item["change"])),
+                    delta=html.escape(str(item.get("word_delta", 0))),
                     before=html.escape(str(item["from"] or "")),
                     after=html.escape(str(item["to"] or "")),
                 )
                 for item in comparison["sections"]
             )
             diff = html.escape("\n".join(comparison["diff"]))
+            stats_html = "".join(
+                "<tr><th>{name}</th><td>{value}</td></tr>".format(
+                    name=html.escape(str(name)),
+                    value=html.escape(str(value)),
+                )
+                for name, value in comparison["stats"].items()
+            )
+        preflight_html = ""
+        if preflight is not None:
+            validation_rows = "".join(
+                "<tr><td>{name}</td><td>{passed}</td></tr>".format(
+                    name=html.escape(str(name)),
+                    passed=html.escape(str(value)),
+                )
+                for name, value in preflight["profile_validation"]["checks"].items()
+            )
+            preflight_html = f"""
+<h2>Preflight result</h2>
+<p class="banner">Valid: {html.escape(str(preflight['valid']))}; persisted: {html.escape(str(preflight['persisted']))}</p>
+<p>Missing sections:
+{html.escape(", ".join(preflight['profile_validation']['missing'])) or "none"}</p>
+<table><tr><th>Section</th><th>Present</th></tr>{validation_rows}</table>
+<table><tr><th>Compared with current revision</th><th>Value</th></tr>
+{''.join(f'<tr><th>{html.escape(str(k))}</th><td>{html.escape(str(v))}</td></tr>' for k, v in preflight['comparison']['stats'].items())}
+</table>"""
         revise_form = ""
         if not status["immutable"]:
             revise_form = f"""
-<h2>Revise report</h2>
+<h2>Preflight or revise report</h2>
 <form method="post" action="/action">{hidden}
-<input type="hidden" name="action" value="revise-report">
 <input type="hidden" name="report_id" value="{html.escape(report_id)}">
 <select name="profile"><option>default</option><option>concise</option>
 <option>detailed</option></select><br>
 <textarea name="body" rows="12" cols="90"></textarea><br>
-<input name="reason" placeholder="Revision reason"><button>Revise</button></form>"""
+<input name="reason" placeholder="Revision reason"><br>
+<button name="action" value="preflight-report">Preflight</button>
+<button name="action" value="revise-report">Revise</button></form>"""
         else:
             revise_form = (
                 "<p class=\"banner\">Submitted reports are immutable; revision is "
@@ -949,9 +1139,11 @@ No live target is contacted. Raw Evidence is not displayed.
 <input type="hidden" name="report_id" value="{html.escape(report_id)}">
 From <input name="from" size="4"> To <input name="to" size="4">
 <button>Compare</button></form>
-<table><tr><th>Section</th><th>Change</th><th>Before</th><th>After</th></tr>
-{sections}</table>
+<table><tr><th>Metric</th><th>Value</th></tr>{stats_html}</table>
+<table><tr><th>Section</th><th>Change</th><th>Word delta</th>
+<th>Before</th><th>After</th></tr>{sections}</table>
 <details><summary>Unified diff</summary><pre>{diff}</pre></details>
+{preflight_html}
 {revise_form}
 """
         return self._layout(f"Report {status['title']}", body)
@@ -1052,7 +1244,8 @@ From <input name="from" size="4"> To <input name="to" size="4">
         quality = quality_items[0] if quality_items else {}
         body = f"""
 <h1>Hypothesis detail</h1>
-<p><a href="/">Back to control center</a></p>
+<p><a href="/">Back to control center</a> ·
+<a href="/learning?hypothesis_id={html.escape(hypothesis_id)}">Contextual learning</a></p>
 <table>
 <tr><th>Title</th><td>{html.escape(str(hypothesis['title']))}</td></tr>
 <tr><th>Claim</th><td>{html.escape(str(hypothesis['claim']))}</td></tr>

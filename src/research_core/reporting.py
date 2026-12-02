@@ -139,10 +139,68 @@ class ReportWriter:
         right_version = to_version or available[-1]
         if left_version not in bodies or right_version not in bodies:
             raise ValueError("Requested report revision does not exist")
-        left = bodies[left_version]
-        right = bodies[right_version]
-        left_sections = self._sections(left)
-        right_sections = self._sections(right)
+        return {
+            "report_id": report_id,
+            "from_version": left_version,
+            "to_version": right_version,
+            **self._compare_bodies(
+                bodies[left_version],
+                bodies[right_version],
+                left_version=left_version,
+                right_version=right_version,
+            ),
+        }
+
+    def preflight(
+        self,
+        report_id: str,
+        *,
+        body_markdown: str,
+        profile: str | None = None,
+    ) -> dict[str, object]:
+        """Validate a proposed revision without persisting it."""
+        report = self.store.get_report(report_id)
+        if report is None:
+            raise KeyError("Report does not exist")
+        selected_profile = profile or str(report.get("profile", "default"))
+        from research_core.report_profiles import validate_body
+
+        validation = validate_body(body_markdown, selected_profile)
+        readiness = self.readiness(str(report["finding_id"]))
+        revisions = self.store.list_report_revisions(report_id)
+        if revisions:
+            current_version = int(revisions[-1]["version"])
+            comparison = self._compare_bodies(
+                str(revisions[-1]["body_markdown"]),
+                body_markdown,
+                left_version=current_version,
+                right_version="proposed",
+            )
+        else:
+            comparison = self._compare_bodies(
+                "", body_markdown, left_version="empty", right_version="proposed"
+            )
+        return {
+            "report_id": report_id,
+            "profile": selected_profile,
+            "valid": bool(readiness["ready"] and validation["complete"]),
+            "readiness": readiness,
+            "profile_validation": validation,
+            "comparison": comparison,
+            "persisted": False,
+            "note": "Preflight only; no report revision was written.",
+        }
+
+    @staticmethod
+    def _compare_bodies(
+        left: str,
+        right: str,
+        *,
+        left_version: object,
+        right_version: object,
+    ) -> dict[str, object]:
+        left_sections = ReportWriter._sections(left)
+        right_sections = ReportWriter._sections(right)
         ordered = list(dict.fromkeys(list(left_sections) + list(right_sections)))
         sections = []
         for heading in ordered:
@@ -162,9 +220,12 @@ class ReportWriter:
                     "change": change,
                     "from": before,
                     "to": after,
+                    "word_delta": ReportWriter._word_count(after)
+                    - ReportWriter._word_count(before),
                 }
             )
         import difflib
+        import re
 
         diff = list(
             difflib.unified_diff(
@@ -175,16 +236,54 @@ class ReportWriter:
                 lineterm="",
             )
         )
+        added_lines = sum(
+            1 for line in diff if line.startswith("+") and not line.startswith("+++")
+        )
+        removed_lines = sum(
+            1 for line in diff if line.startswith("-") and not line.startswith("---")
+        )
+        left_words = re.findall(r"\S+", left)
+        right_words = re.findall(r"\S+", right)
+        matcher = difflib.SequenceMatcher(a=left_words, b=right_words, autojunk=False)
+        added_words = 0
+        removed_words = 0
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag in {"insert", "replace"}:
+                added_words += j2 - j1
+            if tag in {"delete", "replace"}:
+                removed_words += i2 - i1
+        changed = [item for item in sections if item["change"] != "UNCHANGED"]
+        stats = {
+            "lines_added": added_lines,
+            "lines_removed": removed_lines,
+            "words_added": added_words,
+            "words_removed": removed_words,
+            "sections_added": sum(
+                1 for item in sections if item["change"] == "ADDED"
+            ),
+            "sections_removed": sum(
+                1 for item in sections if item["change"] == "REMOVED"
+            ),
+            "sections_changed": sum(
+                1 for item in sections if item["change"] == "CHANGED"
+            ),
+            "sections_unchanged": sum(
+                1 for item in sections if item["change"] == "UNCHANGED"
+            ),
+            "similarity": round(matcher.ratio(), 4),
+        }
         return {
-            "report_id": report_id,
-            "from_version": left_version,
-            "to_version": right_version,
             "sections": sections,
             "diff": diff,
-            "changed_sections": [
-                item["heading"] for item in sections if item["change"] != "UNCHANGED"
-            ],
+            "stats": stats,
+            "changed_sections": [item["heading"] for item in changed],
         }
+
+    @staticmethod
+    def _word_count(body: str | None) -> int:
+        if not body:
+            return 0
+        return len(body.split())
 
     @staticmethod
     def _sections(body: str) -> dict[str, str]:

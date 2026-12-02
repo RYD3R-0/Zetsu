@@ -285,6 +285,118 @@ class LearningAdvisor:
             "note": "Local deterministic recommendations; no external model call.",
         }
 
+    def build_context(
+        self,
+        engagement_id: str,
+        *,
+        investigation_id: str | None = None,
+        hypothesis_id: str | None = None,
+    ) -> dict[str, object]:
+        if self.store.get_engagement(engagement_id) is None:
+            raise KeyError("Engagement does not exist")
+        sources: list[str] = []
+        terms: list[str] = []
+        context: dict[str, object] = {
+            "engagement_id": engagement_id,
+            "investigation_id": investigation_id,
+            "hypothesis_id": hypothesis_id,
+            "feature_id": None,
+            "sources": sources,
+        }
+        investigation = None
+        if hypothesis_id is not None:
+            hypothesis = self.store.get_hypothesis(hypothesis_id)
+            if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+                raise PermissionError("Hypothesis is not in this Engagement")
+            investigation = self.store.get_feature_investigation(
+                str(hypothesis["investigation_id"])
+            )
+            context["hypothesis_id"] = hypothesis_id
+            context["investigation_id"] = str(hypothesis["investigation_id"])
+            terms.extend([str(hypothesis["title"]), str(hypothesis["claim"])])
+            sources.append("hypothesis")
+            for finding in self.store.list_findings(engagement_id):
+                if finding["hypothesis_id"] == hypothesis_id:
+                    terms.extend(
+                        [
+                            str(finding["vulnerability_class"]),
+                            str(finding["impact"]),
+                        ]
+                    )
+                    sources.append("finding")
+        elif investigation_id is not None:
+            investigation = self.store.get_feature_investigation(investigation_id)
+            if (
+                investigation is None
+                or investigation["engagement_id"] != engagement_id
+            ):
+                raise PermissionError(
+                    "Investigation is not in this Engagement"
+                )
+        else:
+            return {
+                **context,
+                "query": "authorization tenant evidence access control",
+                "sources": ["default"],
+                "note": "No investigation or hypothesis context was supplied.",
+            }
+
+        if investigation is not None:
+            context["investigation_id"] = str(investigation["investigation_id"])
+            context["feature_id"] = str(investigation["feature_id"])
+            sources.append("investigation")
+            feature = self.store.get_feature(str(investigation["feature_id"]))
+            if feature is not None:
+                sources.append("feature")
+                terms.extend([str(feature["name"]), str(feature["description"])])
+            model = __import__("json").loads(
+                str(investigation["feature_model_json"])
+            )
+            for endpoint in model.get("endpoints", []) if isinstance(model, dict) else []:
+                if isinstance(endpoint, dict):
+                    terms.append(str(endpoint.get("path_template", "")))
+                    terms.append(str(endpoint.get("function_class", "")))
+                    terms.extend(str(item) for item in endpoint.get("methods", []))
+            terms.extend(str(item) for item in model.get("assumptions", []))
+            terms.extend(str(item) for item in model.get("trust_boundaries", []))
+            for hypothesis in self.store.list_hypotheses(engagement_id):
+                if hypothesis["investigation_id"] == investigation["investigation_id"]:
+                    terms.extend(
+                        [str(hypothesis["title"]), str(hypothesis["claim"])]
+                    )
+            if "hypothesis" not in sources:
+                sources.append("hypotheses")
+        unique_terms = []
+        for term in terms:
+            normalized = " ".join(str(term).split())
+            if normalized and normalized.lower() not in {
+                item.lower() for item in unique_terms
+            }:
+                unique_terms.append(normalized)
+        query = " ".join(unique_terms)[:2000]
+        return {
+            **context,
+            "query": query or "authorization tenant evidence access control",
+            "sources": sources,
+            "note": "Context is derived only from persisted local records.",
+        }
+
+    def contextual_recommend(
+        self,
+        engagement_id: str,
+        *,
+        investigation_id: str | None = None,
+        hypothesis_id: str | None = None,
+        limit: int = 5,
+    ) -> dict[str, object]:
+        context = self.build_context(
+            engagement_id,
+            investigation_id=investigation_id,
+            hypothesis_id=hypothesis_id,
+        )
+        result = self.recommend(engagement_id, str(context["query"]), limit=limit)
+        return {**result, "context": context}
+
     def record_feedback(
         self,
         engagement_id: str,
@@ -353,6 +465,7 @@ class LearningAdvisor:
             "age_days": age_days,
             "accepted_feedback": accepted,
             "rejected_feedback": rejected,
+            "feedback": feedback,
             "feedback_history": feedback,
             "policy": {
                 "fresh_days": self.policy.fresh_days,

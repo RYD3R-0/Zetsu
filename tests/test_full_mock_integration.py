@@ -2225,6 +2225,149 @@ class FullMockIntegrationTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=5)
 
+    def test_feature_review_gap_history_is_persisted_and_exposed(self) -> None:
+        from research_core.entities import ReconDepth
+        from research_core.web_ui import WebControlCenter
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={"assumptions": ["ownership assumption"]},
+        )
+        first = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        self.assertEqual(first["review_version"], 1)
+        self.assertEqual(len(first["review_history"]), 1)
+        self.assertTrue(first["gaps"])
+        second = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        self.assertEqual(second["review_version"], 2)
+        self.assertEqual(len(second["review_history"]), 2)
+        self.assertEqual(
+            self.store.latest_feature_review_record(
+                str(investigation["investigation_id"])
+            )["version"],
+            2,
+        )
+        summary = self.system["dashboard"].summary(self.engagement.engagement_id)
+        detail = next(
+            item
+            for item in summary["investigation_details"]
+            if item["investigation_id"] == investigation["investigation_id"]
+        )
+        self.assertEqual(detail["latest_review"]["version"], 2)
+        self.assertEqual(len(detail["review_history"]), 2)
+        self.assertTrue(detail["latest_review"]["checks"])
+        page = WebControlCenter(self.system, self.store)._investigation_page(
+            self.engagement.engagement_id,
+            str(investigation["investigation_id"]),
+            "csrf-token",
+        )
+        self.assertIn("Feature Review checks", page)
+        self.assertIn("Feature Review gaps", page)
+        self.assertIn("Feature Review history", page)
+        self.assertIn("role/account", page)
+        self.assertIn("Contextual learning", page)
+
+    def test_contextual_learning_recommendation_uses_investigation_context(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+        from research_core.entities import ReconDepth
+        from research_core.web_ui import WebControlCenter
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "File attachments"
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=feature["feature_id"],
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": ["Attachments are scoped to the owning tenant."],
+                "endpoints": [
+                    {
+                        "path_template": "/api/files/{file_id}",
+                        "methods": ["GET"],
+                        "function_class": "FILE_ACCESS",
+                    }
+                ],
+            },
+        )
+        hypotheses = self.system["hypothesis"].generate_for_investigation(
+            self.engagement.engagement_id, str(investigation["investigation_id"])
+        )
+        knowledge = self.system["learning"].record(
+            layer="TARGET",
+            title="File attachment tenant boundary",
+            body=(
+                "GET /api/files/{file_id} must reject cross-tenant account context. "
+                "FILE_ACCESS authorization is the relevant boundary."
+            ),
+            provenance="contextual-learning-fixture",
+            applicability="File attachment investigation.",
+            confidence="HIGH",
+            engagement_id=self.engagement.engagement_id,
+        )
+        contextual = self.system["learning_advisor"].contextual_recommend(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+        )
+        self.assertIn("feature", contextual["context"]["sources"])
+        self.assertIn("investigation", contextual["context"]["sources"])
+        self.assertIn("File attachments", contextual["context"]["query"])
+        self.assertIn("GET", contextual["context"]["query"])
+        self.assertTrue(
+            any(
+                item["knowledge_id"] == knowledge["knowledge_id"]
+                for item in contextual["recommendations"]
+            )
+        )
+        hypothesis_context = self.system["learning_advisor"].contextual_recommend(
+            self.engagement.engagement_id,
+            hypothesis_id=str(hypotheses[0]["hypothesis_id"]),
+        )
+        self.assertEqual(
+            hypothesis_context["context"]["hypothesis_id"],
+            hypotheses[0]["hypothesis_id"],
+        )
+        self.assertIn("hypothesis", hypothesis_context["context"]["sources"])
+        self.assertIn("claim", str(hypotheses[0]).lower())
+        page = WebControlCenter(self.system, self.store)._learning_page(
+            self.engagement.engagement_id,
+            str(investigation["investigation_id"]),
+            "",
+            "csrf-token",
+        )
+        self.assertIn("Contextual learning recommendations", page)
+        self.assertIn("Context sources", page)
+        self.assertIn("File attachment tenant boundary", page)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(
+                [
+                    "knowledge",
+                    "recommend",
+                    self.engagement.engagement_id,
+                    "--investigation",
+                    str(investigation["investigation_id"]),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        cli_result = json.loads(stream.getvalue())
+        self.assertIn("context", cli_result)
+        self.assertIn("investigation", cli_result["context"]["sources"])
+
     def test_browser_report_readiness_comparison_and_learning_explanation(self) -> None:
         from research_core.web_ui import WebControlCenter
 
@@ -2249,6 +2392,36 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertEqual(comparison["from_version"], 1)
         self.assertEqual(comparison["to_version"], 2)
         self.assertTrue(comparison["changed_sections"])
+        self.assertIn("similarity", comparison["stats"])
+        self.assertGreater(comparison["stats"]["words_added"], 0)
+        self.assertTrue(
+            any(
+                item["word_delta"] != 0
+                for item in comparison["sections"]
+                if item["change"] == "CHANGED"
+            )
+        )
+        proposed_body = initial_body.replace(
+            "I observed", "Preflight confirms"
+        )
+        preflight = self.system["reporting"].preflight(
+            report_id,
+            body_markdown=proposed_body,
+            profile="detailed",
+        )
+        self.assertTrue(preflight["valid"])
+        self.assertFalse(preflight["persisted"])
+        self.assertGreater(preflight["comparison"]["stats"]["words_added"], 0)
+        self.assertEqual(
+            len(self.system["reporting"].revisions(report_id)), 2
+        )
+        invalid_preflight = self.system["reporting"].preflight(
+            report_id,
+            body_markdown="# Too short\n",
+            profile="detailed",
+        )
+        self.assertFalse(invalid_preflight["valid"])
+        self.assertIn("summary", invalid_preflight["profile_validation"]["missing"])
         with self.assertRaises(PermissionError):
             self.system["reporting"].revise(
                 report_id,
@@ -2297,7 +2470,17 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertIn("Readiness checks", page)
         self.assertIn("Revision comparison", page)
         self.assertIn("Clarified observed behavior.", page)
-        self.assertIn("Revise report", page)
+        self.assertIn("Preflight or revise report", page)
+        preflight_page = center._report_page(
+            self.engagement.engagement_id,
+            report_id,
+            "",
+            "",
+            "csrf-token",
+            preflight=preflight,
+        )
+        self.assertIn("Preflight result", preflight_page)
+        self.assertIn("persisted: False", preflight_page)
         summary = self.system["dashboard"].summary(self.engagement.engagement_id)
         self.assertTrue(
             any(
@@ -2611,6 +2794,20 @@ class FullMockIntegrationTests(unittest.TestCase):
         session = self.system["researcher_sessions"].start(
             self.engagement.engagement_id, token=token
         )
+        finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="Browser preflight finding",
+            vulnerability_class="IDOR",
+            impact="Preflight fixture.",
+        )
+        report = self.store.create_report(
+            self.engagement.engagement_id,
+            finding_id=str(finding["finding_id"]),
+            title="Browser preflight report",
+            body_markdown="## Summary\n\nOriginal.\n\n## Impact\n\nNo change.\n",
+        )
         center = WebControlCenter(self.system, self.store)
         server = center.create_server(port=0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -2681,6 +2878,28 @@ class FullMockIntegrationTests(unittest.TestCase):
             csrf = re.search(r'name="csrf" value="([^"]+)"', page[2]).group(1)
             self.assertIn("Learning knowledge", page[2])
             self.assertIn("Proposal detail", page[2])
+            preflight_response = request(
+                "POST",
+                "/action",
+                body=urlencode(
+                    {
+                        "action": "preflight-report",
+                        "report_id": report["report_id"],
+                        "profile": "default",
+                        "body": "## Summary\n\nProposed.\n\n## Impact\n\nNo change.\n",
+                        "csrf": csrf,
+                    }
+                ),
+                headers={
+                    "Cookie": second_cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            self.assertEqual(preflight_response[0], 200)
+            self.assertIn("Preflight result", preflight_response[2])
+            self.assertEqual(
+                len(self.system["reporting"].revisions(str(report["report_id"]))), 1
+            )
 
             stale_cookie = "stale-browser-session"
             center.sessions[stale_cookie] = {

@@ -252,6 +252,12 @@ def main(argv: list[str] | None = None) -> int:
     knowledge_explain = knowledge_commands.add_parser("explain")
     knowledge_explain.add_argument("knowledge_id")
     _add_data_dir(knowledge_explain)
+    knowledge_recommend = knowledge_commands.add_parser("recommend")
+    knowledge_recommend.add_argument("engagement_id")
+    knowledge_recommend.add_argument("--investigation")
+    knowledge_recommend.add_argument("--hypothesis")
+    knowledge_recommend.add_argument("--limit", type=int, default=5)
+    _add_data_dir(knowledge_recommend)
     knowledge_feedback = knowledge_commands.add_parser("feedback")
     knowledge_feedback.add_argument("engagement_id")
     knowledge_feedback.add_argument("knowledge_id")
@@ -936,17 +942,18 @@ def _run_knowledge_command(store: Store, args: argparse.Namespace) -> int:
         if item is None:
             _print_json({"error": "Knowledge item does not exist"})
             return 2
+        system = build_mock_system(store, args.data_dir)
+        _print_json(system["learning_advisor"].explain(args.knowledge_id))
+        return 0
+    if args.knowledge_action == "recommend":
+        system = build_mock_system(store, args.data_dir)
         _print_json(
-            {
-                "knowledge_id": item["knowledge_id"],
-                "layer": item["layer"],
-                "title": item["title"],
-                "confidence": item["confidence"],
-                "provenance": item["provenance"],
-                "applicability": item["applicability"],
-                "scope": "TARGET" if item["engagement_id"] else "GLOBAL",
-                "feedback": store.list_knowledge_feedback(args.knowledge_id),
-            }
+            system["learning_advisor"].contextual_recommend(
+                args.engagement_id,
+                investigation_id=args.investigation,
+                hypothesis_id=args.hypothesis,
+                limit=args.limit,
+            )
         )
         return 0
     if args.knowledge_action == "feedback":

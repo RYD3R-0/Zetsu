@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 184 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 186 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -369,7 +369,7 @@ stage; this is the remaining control-plane granularity limitation.
 
 ## Test evidence
 
-- Full suite: **184 tests, all passing** (73 integration/adversarial/hardening
+- Full suite: **186 tests, all passing** (75 integration/adversarial/hardening
   tests, including spawned-process lease, task-claim, and checkpoint-restore
   tests).
 - New hardening tests in `tests/test_full_mock_integration.py`:
@@ -384,6 +384,8 @@ stage; this is the remaining control-plane granularity limitation.
   - `test_browser_merge_duplicate_interrupted_and_cross_engagement_isolation`
   - `test_browser_report_readiness_comparison_and_learning_explanation`
   - `test_browser_split_action_uses_evidence_gated_service`
+  - `test_feature_review_gap_history_is_persisted_and_exposed`
+  - `test_contextual_learning_recommendation_uses_investigation_context`
 - Static Mock-Only check: no external HTTP/DNS/aiohttp clients. The only
   non-loopback network primitive is the local `AF_UNIX` broker IPC in
   `broker_process.py`; the browser control center binds only to loopback and

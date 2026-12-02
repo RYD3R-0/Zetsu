@@ -120,6 +120,38 @@ class DashboardService:
                     "state": item["state"],
                     "review_outcome": item.get("review_outcome"),
                     "review_rationale": item.get("review_rationale"),
+                    "review_history": [
+                        {
+                            "review_id": review["review_id"],
+                            "version": review["version"],
+                            "outcome": review["outcome"],
+                            "gaps": json.loads(str(review["gaps_json"])),
+                            "created_at": review["created_at"],
+                        }
+                        for review in self.store.list_feature_review_records(
+                            str(item["investigation_id"])
+                        )
+                    ],
+                    "latest_review": (
+                        {
+                            "review_id": latest["review_id"],
+                            "version": latest["version"],
+                            "outcome": latest["outcome"],
+                            "checks": json.loads(str(latest["checks_json"])),
+                            "gaps": json.loads(str(latest["gaps_json"])),
+                            "evolution_proposals": json.loads(
+                                str(latest["evolution_proposals_json"])
+                            ),
+                            "created_at": latest["created_at"],
+                        }
+                        if (
+                            latest := self.store.latest_feature_review_record(
+                                str(item["investigation_id"])
+                            )
+                        )
+                        is not None
+                        else None
+                    ),
                     "hypothesis_count": sum(
                         1
                         for hypothesis in hypotheses

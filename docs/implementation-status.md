@@ -150,7 +150,7 @@ Last updated after the full mock-only implementation milestone.
 
 ## Validation
 
-- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **184 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh`: **186 tests passed**.
 - Python compilation passed.
 - Source search found no live HTTP client, socket API, Browser network client,
   or external transport implementation.
@@ -240,9 +240,13 @@ Test modules:
   independence, contradictions, and expected lineage changes.
 - Loopback-only interactive browser control center with investigation tree and
   detail pages, hypothesis version/Evidence/lineage views, proposal inspection,
-  authenticated CSRF-protected split/merge and approval actions, report readiness
-  and revision comparison, learning explanations, session TTL/logout/close, and
-  Host/Origin validation.
+  authenticated CSRF-protected split/merge and approval actions, report readiness,
+  revision comparison and non-persisting preflight, learning explanations,
+  session TTL/logout/close, and Host/Origin validation.
+- Versioned Feature Review records persist structured checks, gaps, and
+  evolution-proposal snapshots and are exposed through dashboard/browser views.
+- Context-aware learning recommendations derive query context from persisted
+  Feature, investigation, hypothesis, endpoint, and finding records.
 
 ## Partially implemented
 

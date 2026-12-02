@@ -436,6 +436,93 @@ class ResearchStoreMixin:
             )
         return self.get_feature_investigation(investigation_id)  # type: ignore[return-value]
 
+    def append_feature_review_record(
+        self,
+        investigation_id: str,
+        *,
+        outcome: str,
+        rationale: str,
+        checks: dict[str, bool],
+        gaps: list[str],
+        evolution_proposals: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            investigation = connection.execute(
+                "SELECT engagement_id FROM feature_investigations "
+                "WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            if investigation is None:
+                raise KeyError("Feature investigation does not exist")
+            row = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) AS version "
+                "FROM feature_review_records WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            version = int(row["version"]) + 1
+            review_id = _id()
+            now = _now()
+            connection.execute(
+                """
+                INSERT INTO feature_review_records
+                    (review_id, investigation_id, engagement_id, version, outcome,
+                     rationale, checks_json, gaps_json, evolution_proposals_json,
+                     created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    review_id,
+                    investigation_id,
+                    investigation["engagement_id"],
+                    version,
+                    outcome,
+                    rationale,
+                    _dump(checks),
+                    _dump(gaps),
+                    _dump(evolution_proposals),
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                investigation["engagement_id"],
+                "FEATURE_REVIEW_RECORDED",
+                {
+                    "investigation_id": investigation_id,
+                    "review_id": review_id,
+                    "version": version,
+                    "outcome": outcome,
+                    "gap_count": len(gaps),
+                },
+            )
+            review = connection.execute(
+                "SELECT * FROM feature_review_records WHERE review_id = ?",
+                (review_id,),
+            ).fetchone()
+        return dict(review)  # type: ignore[return-value]
+
+    def list_feature_review_records(
+        self, investigation_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM feature_review_records WHERE investigation_id = ? "
+                "ORDER BY version",
+                (investigation_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def latest_feature_review_record(
+        self, investigation_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM feature_review_records WHERE investigation_id = ? "
+                "ORDER BY version DESC LIMIT 1",
+                (investigation_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def create_hypothesis(
         self,
         engagement_id: str,
