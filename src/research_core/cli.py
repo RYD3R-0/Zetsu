@@ -322,6 +322,27 @@ def main(argv: list[str] | None = None) -> int:
     intervention_reopen.add_argument("--rationale", required=True)
     intervention_reopen.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(intervention_reopen)
+    intervention_split = intervention_commands.add_parser("split")
+    intervention_split.add_argument("engagement_id")
+    intervention_split.add_argument("hypothesis_id")
+    intervention_split.add_argument(
+        "--child", action="append", required=True,
+        help="title::claim pair for each split child",
+    )
+    intervention_split.add_argument("--evidence-id", action="append", required=True)
+    intervention_split.add_argument("--rationale", required=True)
+    intervention_split.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_split)
+    intervention_merge = intervention_commands.add_parser("merge")
+    intervention_merge.add_argument("engagement_id")
+    intervention_merge.add_argument("hypothesis_ids", nargs="+")
+    intervention_merge.add_argument("--evidence-id", action="append", required=True)
+    intervention_merge.add_argument("--title", required=True)
+    intervention_merge.add_argument("--claim", required=True)
+    intervention_merge.add_argument("--confidence", default="MEDIUM")
+    intervention_merge.add_argument("--rationale", required=True)
+    intervention_merge.add_argument("--token-file", required=True, type=Path)
+    _add_data_dir(intervention_merge)
     intervention_resolve = intervention_commands.add_parser("resolve-objection")
     intervention_resolve.add_argument("engagement_id")
     intervention_resolve.add_argument("objection_id")
@@ -720,6 +741,36 @@ def _run_intervention_command(store: Store, args: argparse.Namespace) -> int:
                 args.hypothesis_id,
                 token=token,
                 new_evidence_ids=args.evidence_id,
+                rationale=args.rationale,
+            )
+        )
+        return 0
+    if action == "split":
+        children = []
+        for child in args.child:
+            if "::" not in child:
+                raise ValueError("Split children must use title::claim")
+            title, claim = child.split("::", 1)
+            children.append({"title": title.strip(), "claim": claim.strip()})
+        _print_json(
+            system["evidence_hypothesis"].apply_split(
+                args.hypothesis_id,
+                token=token,
+                evidence_ids=args.evidence_id,
+                children=children,
+                rationale=args.rationale,
+            )
+        )
+        return 0
+    if action == "merge":
+        _print_json(
+            system["evidence_hypothesis"].apply_merge(
+                args.hypothesis_ids,
+                token=token,
+                evidence_ids=args.evidence_id,
+                title=args.title,
+                claim=args.claim,
+                confidence=args.confidence,
                 rationale=args.rationale,
             )
         )

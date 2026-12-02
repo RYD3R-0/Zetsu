@@ -94,6 +94,20 @@ class Store(ResearchStoreMixin):
             row["name"]
             for row in connection.execute("PRAGMA table_info(scope_rules)").fetchall()
         }
+        adaptive_table = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'adaptive_actions'"
+        ).fetchone()
+        if adaptive_table is not None:
+            adaptive_columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(adaptive_actions)"
+                ).fetchall()
+            }
+            if "payload_json" not in adaptive_columns:
+                connection.execute(
+                    "ALTER TABLE adaptive_actions ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}'"
+                )
         for column, definition in (
             ("host_pattern", "TEXT NOT NULL DEFAULT ''"),
             ("cidr", "TEXT NOT NULL DEFAULT ''"),

@@ -229,8 +229,9 @@ Test modules:
 - Evidence-hypothesis mutations now require signed researcher identity, enforce
   Evidence freshness and integrity, suppress duplicate operation receipts, and
   block SUPPORTED attempts.
-- Evidence-aware adaptive proposals, proposal expiry, and an interactive
-  authenticated researcher console.
+- Evidence-aware adaptive proposals with payload Evidence IDs, proposal expiry,
+  an interactive authenticated researcher console, and CLI split/merge
+  intervention actions.
 
 ## Partially implemented
 

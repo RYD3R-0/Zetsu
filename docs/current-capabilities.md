@@ -295,6 +295,9 @@ A researcher can:
 - Interactive `console` runs authenticated researcher commands over a durable
   session (`status`, `pause`, `resume`, approvals/objections/adaptive/feedback/
   recovery views, history, help, quit).
+- Adaptive revision proposals carry machine-readable unreferenced Evidence IDs;
+  CLI `intervention split`/`merge` applies evidence-gated mutations with signed
+  researcher identity.
 - Configurable learning freshness/feedback policy thresholds drive recommendation
   freshness and calibration.
 - View a dashboard summary and issue basic local commands.

@@ -771,6 +771,7 @@ class ResearchStoreMixin:
         reference_id: str,
         hypothesis_id: str | None,
         rationale: str,
+        payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not rationale.strip():
             raise ValueError("Adaptive action requires a rationale")
@@ -780,8 +781,8 @@ class ResearchStoreMixin:
                 """
                 INSERT OR IGNORE INTO adaptive_actions
                     (action_id, engagement_id, action_type, reference_id,
-                     hypothesis_id, rationale, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'PROPOSED', ?)
+                     hypothesis_id, rationale, payload_json, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PROPOSED', ?)
                 """,
                 (
                     action_id,
@@ -790,6 +791,7 @@ class ResearchStoreMixin:
                     reference_id,
                     hypothesis_id,
                     rationale,
+                    _dump(payload or {}),
                     _now(),
                 ),
             )

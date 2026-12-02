@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS adaptive_actions (
     reference_id TEXT NOT NULL,
     hypothesis_id TEXT REFERENCES hypotheses(hypothesis_id),
     rationale TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
     UNIQUE(engagement_id, action_type, reference_id, status)

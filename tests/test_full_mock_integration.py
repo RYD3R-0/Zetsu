@@ -2035,6 +2035,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             and item["hypothesis_id"] == hypothesis["hypothesis_id"]
         )
         self.assertIn("unreferenced Evidence", action["rationale"])
+        self.assertIn("evidence_ids", str(action["payload_json"]))
         expired = adaptive.expire_proposals(
             self.engagement.engagement_id, older_than_hours=0
         )

@@ -210,6 +210,7 @@ class AdaptiveInvestigationService:
                         "REVISE_OR_REOPEN",
                         hypothesis_id,
                         rationale,
+                        payload={"evidence_ids": unreferenced},
                     )
                 )
         for investigation in investigations:
@@ -272,6 +273,7 @@ class AdaptiveInvestigationService:
         rationale: str,
         *,
         hypothesis_id: str | None = None,
+        payload: dict[str, object] | None = None,
     ) -> dict[str, object]:
         existing = self.store.find_adaptive_action(
             engagement_id, action_type, reference_id
@@ -286,4 +288,5 @@ class AdaptiveInvestigationService:
                 reference_id if action_type in {"PLAN_TEST", "REVISE_OR_REOPEN"} else None
             ),
             rationale=rationale,
+            payload=payload,
         )
