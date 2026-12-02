@@ -8,6 +8,7 @@
 | ZETSU-DEF-004 | High | Agent task runtime (`agent_runtime.py`) | Fixed, regression-tested |
 | ZETSU-DEF-005 | High | Task repair classification (`agent_runtime.py`) | Fixed, regression-tested |
 | ZETSU-DEF-006 | High | Report reference rendering (`reporting.py`) | Fixed, regression-tested |
+| ZETSU-DEF-007 | High | Evidence-operation receipts (`evidence_hypothesis.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -139,6 +140,25 @@
   the report body.
 - **Fix:** HTML-escape reference title, source, and lessons before insertion.
 - **Regression test:** `test_report_reference_markdown_is_escaped`.
+
+## ZETSU-DEF-007 — Newly claimed evidence operation was treated as interrupted
+
+- **Severity:** High
+- **Requirement area:** Evidence-driven hypothesis mutation; replay prevention
+  and durable operation receipts.
+- **Affected component:** `src/research_core/evidence_hypothesis.py`,
+  `research_store.claim_hypothesis_operation`.
+- **Discovery:** Focused test of the new operation-receipt gate.
+- **Reproduction:** First `apply_revision` call created a RUNNING receipt and the
+  service immediately classified it as an existing interrupted receipt, raising
+  before any mutation.
+- **Expected:** A newly inserted receipt is owned by the caller; only a
+  pre-existing RUNNING receipt is interrupted.
+- **Actual:** All first mutations were blocked as interrupted.
+- **Fix:** `claim_hypothesis_operation` now distinguishes `newly_claimed` from
+  pre-existing receipts; only pre-existing RUNNING receipts are marked
+  INTERRUPTED.
+- **Regression test:** `test_evidence_gated_hypothesis_revision_split_and_merge`.
 
 ## Fix & Harden follow-up validation
 
