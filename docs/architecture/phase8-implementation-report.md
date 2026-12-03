@@ -9,6 +9,8 @@ model provider, MCP, external research, or report submission was enabled.
 - Starting HEAD: `5aae84f`
 - Working tree: clean, six commits ahead of `origin/main`
 - Phase 7 verified suite: 340 passed, exit 0
+- Phase 8 implementation commit: `7bba838dbae645dedc35d18d5da3423fadc473fa`
+- Phase 8 final suite: 343 passed, 1905.566s, exit 0
 - Phase 8 baseline: Phase 7 clean run plus targeted revalidation; no live
   capability was assumed.
 
