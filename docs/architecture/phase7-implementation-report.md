@@ -35,8 +35,8 @@ still incomplete.
 | Starting branch | `main` |
 | Starting HEAD | `dc73fd5` |
 | Starting working tree | Clean; ahead of `origin/main` by 4 Phase 5/6 commits |
-| Phase 7 implementation commit | Pending final commit |
-| Final HEAD | Pending documentation commit |
+| Phase 7 implementation commit | `f86a7b2b7cdc07d37cfc2f35f1dd7d8dd67b4a0e` |
+| Final HEAD | Documentation follow-up commit |
 | Final test command | `./scripts/test.sh` |
 | Final test inventory | 340 tests (334 Phase 6 + 6 Phase 7) |
 | Final test result | 340 passed, 1880.322s, exit 0 (clean frozen-tree run) |
