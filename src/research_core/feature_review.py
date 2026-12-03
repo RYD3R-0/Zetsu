@@ -179,10 +179,9 @@ class FeatureReviewer:
                     ),
                 }
             )
-        attempts = {
-            str(item["hypothesis_id"]): item
-            for item in self.store.list_test_attempts(engagement_id)
-        }
+        attempts: dict[str, list[dict[str, object]]] = {}
+        for item in self.store.list_test_attempts(engagement_id):
+            attempts.setdefault(str(item["hypothesis_id"]), []).append(item)
         finding = (
             self.store.get_finding(str(finding_id))
             if finding_id
@@ -216,6 +215,45 @@ class FeatureReviewer:
         checks: dict[str, bool] = {}
         gaps: list[str] = []
         gaps.extend(comparison["gaps"])
+        unknowns = list(reconstruction["unknowns"])
+        # v0.7 34.5/34.7: a DISPROVEN claim must rest on a conclusive attempt.
+        # Invalid, blocked, erroring, or inconclusive attempts contradict
+        # nothing, so treating them as disproof would be the silent
+        # UNRESOLVED -> DISPROVEN conversion the specification forbids.
+        conclusive_results = {"SUPPORTED", "NOT_SUPPORTED"}
+        for claim_ref in claims:
+            if claim_ref["conclusion"] != "DISPROVEN":
+                continue
+            claim_attempts = attempts.get(claim_ref["hypothesis_id"], [])
+            if not any(
+                str(item.get("result") or "") in conclusive_results
+                for item in claim_attempts
+            ):
+                gaps.append(
+                    "DISPROVEN claim lacks a conclusive attempt: "
+                    f"{claim_ref['hypothesis_id']}"
+                )
+                unknowns.append(
+                    "Disproof of "
+                    f"{claim_ref['hypothesis_id']} is not supported by a conclusive "
+                    "attempt; the conclusion may need reopening."
+                )
+        blocked_attempts = [
+            {
+                "hypothesis_id": hypothesis_id,
+                "result": str(item.get("result") or ""),
+                "attempt_id": str(item.get("test_attempt_id") or ""),
+            }
+            for hypothesis_id, items in attempts.items()
+            for item in items
+            if str(item.get("result") or "")
+            in {"INVALID_TEST", "BLOCKED_BY_POLICY", "EXECUTION_ERROR"}
+        ]
+        if blocked_attempts:
+            unknowns.append(
+                f"{len(blocked_attempts)} attempt(s) were invalid, blocked, or "
+                "erroring and therefore cannot support a conclusion."
+            )
         checks = {
             "security_assumptions": bool(assumptions),
             "endpoints": bool(endpoints),
@@ -231,16 +269,17 @@ class FeatureReviewer:
             "workflow_classes": "BUSINESS_LOGIC" in comparison["function_classes"],
             "claims_have_lifecycle": all(item["lifecycle"] for item in claims),
             "unresolved_claims_have_attempts": all(
-                any(
-                    str(attempt["hypothesis_id"]) == item["hypothesis_id"]
-                    for attempt in attempts.values()
-                )
+                attempts.get(item["hypothesis_id"])
                 for item in claims
                 if item["conclusion"] == "UNRESOLVED"
                 and item["lifecycle"] != "CONCLUDED"
             )
             if claims
             else True,
+            "disproven_claims_have_conclusive_attempt": not any(
+                gap.startswith("DISPROVEN claim lacks a conclusive attempt")
+                for gap in gaps
+            ),
         }
         if not assumptions or not model:
             outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
@@ -286,6 +325,57 @@ class FeatureReviewer:
             rationale=rationale,
             gaps=gaps,
         )
+        # Advisory proposals (v0.7 34.6). The reviewer may propose hypotheses and
+        # evidence-backed reopenings, but it may not create hypotheses, alter
+        # conclusions, or close/execute anything. Proposals are derived only from
+        # persisted Evidence and attempt facts, never invented semantics.
+        proposals: list[dict[str, object]] = []
+        covered_assumptions = set(reconstruction["security_assumptions"])
+        model_assumptions = {
+            str(item) for item in model.get("assumptions", [])
+        }
+        for assumption in sorted(covered_assumptions - model_assumptions):
+            proposals.append(
+                {
+                    "kind": "HYPOTHESIS",
+                    "basis": "Evidence assumption absent from the Feature model",
+                    "security_assumption": assumption,
+                    "evidence_refs": (
+                        [evidence_ref["evidence_id"]] if evidence_ref else []
+                    ),
+                    "advisory_only": True,
+                }
+            )
+        modelled_paths = {
+            str(item.get("path_template"))
+            for item in model.get("endpoints", [])
+            if isinstance(item, dict) and item.get("path_template")
+        }
+        for path in sorted(evidence_paths - modelled_paths):
+            proposals.append(
+                {
+                    "kind": "HYPOTHESIS",
+                    "basis": "Evidence endpoint absent from the Feature model",
+                    "path_template": path,
+                    "evidence_refs": (
+                        [evidence_ref["evidence_id"]] if evidence_ref else []
+                    ),
+                    "advisory_only": True,
+                }
+            )
+        for gap in gaps:
+            if not gap.startswith("DISPROVEN claim lacks a conclusive attempt: "):
+                continue
+            hypothesis_id = gap.rsplit(": ", 1)[-1]
+            proposals.append(
+                {
+                    "kind": "REOPEN",
+                    "basis": "Disproof is not backed by a conclusive attempt",
+                    "hypothesis_id": hypothesis_id,
+                    "advisory_only": True,
+                    "requires": "researcher_or_hypothesis_engine_review",
+                }
+            )
         # Record independent-review provenance for the HE04 reconstruction. This
         # is a deterministic local provider call (no external model) and is scoped
         # to the *investigation*, not mislabeled as a finding.
@@ -366,7 +456,8 @@ class FeatureReviewer:
             ),
             claim_refs=claims,
             verification_refs=verification_refs,
-            unknowns=reconstruction["unknowns"],
+            unknowns=unknowns,
+            proposals=proposals,
             checkpoint_effect=checkpoint_effect,
             review_kind="DETERMINISTIC_HE04_INDEPENDENT_RECONSTRUCTION",
         )
@@ -395,10 +486,13 @@ class FeatureReviewer:
             "verification_refs": verification_refs,
             "checkpoint": checkpoint_effect,
             "evolution_proposals": evolution_proposals,
+            "proposals": proposals,
+            "unknowns": unknowns,
             "review_id": review_record["review_id"],
             "review_version": review_record["version"],
             "review_history": history,
             "state": updated["state"],
+            "review_outcome": updated.get("review_outcome"),
             "independent_semantic_reasoning": False,
         }
 
@@ -439,17 +533,19 @@ class FeatureReviewer:
             f"Evidence assumption absent from model: {item}"
             for item in sorted(evidence_assumptions - model_assumptions)
         )
-        gaps.extend(
-            f"Hypothesis evidence lacks endpoint path: {item.get('hypothesis_id')}"
-            for item in []
-        )
         return {
             "model_endpoint_contradictions": sorted(model_paths - evidence_paths),
             "missing_assumptions": sorted(evidence_assumptions - model_assumptions),
             "function_classes": sorted(function_classes),
             "gaps": gaps,
             "basis_overlap": bool(evidence_paths & model_paths),
-            "reconstruction_independence": True,
+            # Honest description of what "independent" means here: a separate
+            # deterministic code path that re-reads the same Raw Evidence. It is
+            # not an independent semantic agent and does not have a separate
+            # Evidence basis.
+            "reconstruction_independence": (
+                "DETERMINISTIC_SEPARATE_CODE_PATH_SAME_EVIDENCE_BASIS"
+            ),
         }
 
     def compare_reviews(

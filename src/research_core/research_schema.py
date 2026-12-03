@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS feature_review_contexts (
     claim_refs_json TEXT NOT NULL,
     verification_refs_json TEXT NOT NULL,
     unknowns_json TEXT NOT NULL,
+    proposals_json TEXT NOT NULL DEFAULT '[]',
     checkpoint_effect_json TEXT NOT NULL,
     review_kind TEXT NOT NULL,
     deterministic INTEGER NOT NULL DEFAULT 1,

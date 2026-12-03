@@ -729,7 +729,11 @@ class CoverageService:
                     }
                 )
         for investigation in investigations.values():
-            if investigation["state"] == "INVESTIGATING":
+            # The checkpoint gap keys off the review dimension, not the
+            # operational state: an investigation can be operationally
+            # INVESTIGATING for many legitimately different reasons, but it has
+            # no Feature Review at all until ``review_outcome`` is recorded.
+            if not investigation.get("review_outcome"):
                 gaps.append(
                     {
                         "type": "FEATURE_REVIEW_PENDING",

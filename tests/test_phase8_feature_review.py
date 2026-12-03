@@ -57,9 +57,7 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
         review = self.system["feature_reviewer"].review(
             str(investigation["investigation_id"])
         )
-        self.assertEqual(
-            review["outcome"], "REQUIRES_FURTHER_INVESTIGATION"
-        )
+        self.assertEqual(review["outcome"], "REQUIRES_FURTHER_INVESTIGATION")
         self.assertTrue(review["reconstruction"]["endpoints"])
         self.assertFalse(review["independent_semantic_reasoning"])
         self.assertTrue(review["reconstruction"]["unknowns"])
@@ -68,7 +66,11 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             "the authenticated user.",
             review["gaps"],
         )
-        self.assertEqual(review["checkpoint"]["state"], "REQUIRES_FURTHER_INVESTIGATION")
+        # The review outcome and the operational state are separate dimensions
+        # (v0.7 34.7/34.8): the outcome is recorded, while the investigation is
+        # still operationally open for further work.
+        self.assertEqual(review["checkpoint"]["outcome"], "REQUIRES_FURTHER_INVESTIGATION")
+        self.assertEqual(review["checkpoint"]["state"], "INVESTIGATING")
         self.assertTrue(review["checkpoint"]["follow_up_actions"])
         context = self.store.get_feature_review_context(str(review["review_id"]))
         self.assertEqual(context["review_version"], 1)
@@ -78,11 +80,16 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             "DETERMINISTIC_HE04_INDEPENDENT_RECONSTRUCTION",
         )
         self.assertTrue(context["unknowns"])
+        self.assertEqual(
+            context["comparison"]["reconstruction_independence"],
+            "DETERMINISTIC_SEPARATE_CODE_PATH_SAME_EVIDENCE_BASIS",
+        )
         investigation = self.store.get_feature_investigation(
             str(investigation["investigation_id"])
         )
+        self.assertEqual(investigation["state"], "INVESTIGATING")
         self.assertEqual(
-            investigation["state"], "REQUIRES_FURTHER_INVESTIGATION"
+            investigation["review_outcome"], "REQUIRES_FURTHER_INVESTIGATION"
         )
         actions = self.store.list_adaptive_actions(self.engagement.engagement_id)
         self.assertTrue(
@@ -134,6 +141,12 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             self.store.get_feature_investigation(
                 str(investigation["investigation_id"])
             )["state"],
+            "INVESTIGATING",
+        )
+        self.assertEqual(
+            self.store.get_feature_investigation(
+                str(investigation["investigation_id"])
+            )["review_outcome"],
             "REQUIRES_FURTHER_INVESTIGATION",
         )
 
@@ -147,12 +160,16 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             str(investigation["investigation_id"])
         )
         self.assertEqual(review["outcome"], "UNDERSTANDING_INVALID")
-        self.assertEqual(review["checkpoint"]["state"], "UNDERSTANDING_INVALID")
+        self.assertEqual(review["checkpoint"]["outcome"], "UNDERSTANDING_INVALID")
+        # An invalid model is a review outcome; the investigation stays
+        # operationally open so the model can be rebuilt.
+        self.assertEqual(review["checkpoint"]["state"], "INVESTIGATING")
         self.assertTrue(review["checkpoint"]["downstream_reporting_blocked"])
         persisted = self.store.get_feature_investigation(
             str(investigation["investigation_id"])
         )
-        self.assertEqual(persisted["state"], "UNDERSTANDING_INVALID")
+        self.assertEqual(persisted["state"], "INVESTIGATING")
+        self.assertEqual(persisted["review_outcome"], "UNDERSTANDING_INVALID")
         actions = self.store.list_adaptive_actions(self.engagement.engagement_id)
         self.assertTrue(
             any(
@@ -187,6 +204,9 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             updated["state"],
             {"READY_TO_CLOSE", "REOPENED", "INVESTIGATING", "REQUIRES_FURTHER_INVESTIGATION"},
         )
+        # Reconstruction reopens operationally and preserves the historical
+        # review outcome; the fresh review then records a new outcome.
+        self.assertIn(updated["review_outcome"], {"UNDERSTANDING_INVALID", "REQUIRES_FURTHER_INVESTIGATION", "READY_TO_CLOSE"})
         # A fresh independent review ran and produced a real outcome.
         self.assertIn(
             record["review_outcome"],
@@ -220,6 +240,194 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             auto_review=False,
         )
         self.assertEqual(processed, [])
+
+    def test_coverage_pending_gap_fires_before_review_and_clears_after(self) -> None:
+        from research_core.coverage import CoverageService
+
+        coverage = CoverageService(self.store)
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        investigation_id = str(investigation["investigation_id"])
+        pending = [
+            gap
+            for gap in coverage.report(self.engagement.engagement_id)["gaps"]
+            if gap["type"] == "FEATURE_REVIEW_PENDING"
+        ]
+        self.assertEqual([gap["id"] for gap in pending], [investigation_id])
+        self.system["feature_reviewer"].review(investigation_id)
+        remaining = [
+            gap
+            for gap in coverage.report(self.engagement.engagement_id)["gaps"]
+            if gap["type"] == "FEATURE_REVIEW_PENDING"
+        ]
+        self.assertEqual(remaining, [])
+
+    def test_ready_to_close_sets_operational_state_and_outcome(self) -> None:
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": self._evidence_assumptions(),
+                "endpoints": self._evidence_endpoints(),
+            },
+        )
+        investigation_id = str(investigation["investigation_id"])
+        review = self.system["feature_reviewer"].review(investigation_id)
+        self.assertEqual(review["outcome"], "READY_TO_CLOSE")
+        self.assertEqual(review["checkpoint"]["state"], "READY_TO_CLOSE")
+        self.assertTrue(review["checkpoint"]["closure_is_not_vulnerability_proof"])
+        persisted = self.store.get_feature_investigation(investigation_id)
+        self.assertEqual(persisted["state"], "READY_TO_CLOSE")
+        self.assertEqual(persisted["review_outcome"], "READY_TO_CLOSE")
+
+    def test_disproven_claim_without_conclusive_attempt_is_flagged(self) -> None:
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": self._evidence_assumptions(),
+                "endpoints": self._evidence_endpoints(),
+            },
+        )
+        investigation_id = str(investigation["investigation_id"])
+        hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=investigation_id,
+            title="Disproof fixture",
+            claim="A specific synthetic claim that will be marked disproven.",
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[self.evidence_id],
+            rationale="Disproof validity fixture.",
+            claim_scope={
+                "schema_version": 1,
+                "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+                "dimensions": {
+                    "feature": str(self.feature["name"]),
+                    "endpoint": {
+                        "path_template": "/api/rest/accounts/{id}",
+                        "methods": ["GET"],
+                    },
+                    "operation": "READ_ONLY",
+                    "api_surface": "REST",
+                    "actor_context": "account-a",
+                    "principal_context": "account-b",
+                    "security_invariant": "fixture",
+                    "subclass_ids": ["AZ-01"],
+                },
+                "required_dimensions": [
+                    "feature",
+                    "endpoint",
+                    "operation",
+                    "api_surface",
+                    "actor_context",
+                    "principal_context",
+                    "security_invariant",
+                    "subclass_ids",
+                ],
+            },
+        )
+        # Mark the claim DISPROVEN with only an invalid attempt recorded, which
+        # is exactly the UNRESOLVED-must-not-become-DISPROVEN anti-pattern.
+        self.store.update_hypothesis(
+            str(hypothesis["hypothesis_id"]),
+            lifecycle="CONCLUDED",
+            conclusion="DISPROVEN",
+            rationale="Synthetic invalid-attempt-only disproof.",
+        )
+        review = self.system["feature_reviewer"].review(investigation_id)
+        self.assertIn(
+            "DISPROVEN claim lacks a conclusive attempt: "
+            f"{hypothesis['hypothesis_id']}",
+            review["gaps"],
+        )
+        self.assertFalse(review["checks"]["disproven_claims_have_conclusive_attempt"])
+        self.assertTrue(
+            any(
+                proposal["kind"] == "REOPEN"
+                and proposal["hypothesis_id"] == hypothesis["hypothesis_id"]
+                for proposal in review["proposals"]
+            )
+        )
+        # The reviewer must not close, reopen, or alter the hypothesis itself.
+        self.assertEqual(
+            self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))["conclusion"],
+            "DISPROVEN",
+        )
+
+    def test_reviewer_proposals_are_advisory_and_create_nothing(self) -> None:
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": [],
+                "endpoints": [],
+            },
+        )
+        investigation_id = str(investigation["investigation_id"])
+        before = len(self.store.list_hypotheses(self.engagement.engagement_id))
+        review = self.system["feature_reviewer"].review(investigation_id)
+        self.assertTrue(review["proposals"])
+        self.assertTrue(all(item["advisory_only"] for item in review["proposals"]))
+        self.assertEqual(
+            len(self.store.list_hypotheses(self.engagement.engagement_id)), before
+        )
+        persisted = self.store.get_feature_review_context(str(review["review_id"]))
+        self.assertEqual(
+            [item["kind"] for item in persisted["proposals"]],
+            [item["kind"] for item in review["proposals"]],
+        )
+
+    def test_persisted_investigation_states_are_declared(self) -> None:
+        from research_core.entities import FeatureState
+
+        declared = {state.value for state in FeatureState}
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={},
+        )
+        investigation_id = str(investigation["investigation_id"])
+        self.assertIn(
+            self.store.get_feature_investigation(investigation_id)["state"], declared
+        )
+        review = self.system["feature_reviewer"].review(investigation_id)
+        self.assertIn(review["checkpoint"]["state"], declared)
+        self.system["feature_reviewer"].process_follow_up_actions(
+            self.engagement.engagement_id, auto_review=False
+        )
+        self.assertIn(
+            self.store.get_feature_investigation(investigation_id)["state"], declared
+        )
+
+    def _evidence_assumptions(self) -> list[str]:
+        import json as _json
+
+        payload = _json.loads(
+            self.system["evidence"].read_verified(self.evidence_id)
+        )
+        return list(payload.get("security_assumptions", []))
+
+    def _evidence_endpoints(self) -> list[dict[str, object]]:
+        import json as _json
+
+        payload = _json.loads(
+            self.system["evidence"].read_verified(self.evidence_id)
+        )
+        return [
+            {
+                "path_template": item["path_template"],
+                "methods": item["methods"],
+                "function_class": item["function_class"],
+            }
+            for item in payload.get("endpoints", [])
+        ]
 
 
 if __name__ == "__main__":

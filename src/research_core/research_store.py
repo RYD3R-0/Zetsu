@@ -32,6 +32,16 @@ _REPORT_TRANSITIONS = {
     "TRIAGED": {"ACCEPTED", "REJECTED", "DUPLICATE"},
 }
 
+# Review outcome -> operational investigation state. The two dimensions are kept
+# separate: the review reports closure readiness, while the operational state
+# records whether the investigation is still open. ``UNDERSTANDING_INVALID`` is a
+# review outcome, not an operational state, so the investigation stays open.
+_OPERATIONAL_STATE_BY_REVIEW_OUTCOME = {
+    "READY_TO_CLOSE": "READY_TO_CLOSE",
+    "REQUIRES_FURTHER_INVESTIGATION": "INVESTIGATING",
+    "UNDERSTANDING_INVALID": "INVESTIGATING",
+}
+
 
 class ResearchStoreMixin:
     """CRUD, state transitions, and audit for research entities."""
@@ -432,6 +442,12 @@ class ResearchStoreMixin:
         state: str,
         rationale: str,
     ) -> dict[str, Any]:
+        """Rebuild the Feature model.
+
+        Reconstructing the model reopens the investigation operationally and
+        deliberately does **not** clear ``review_outcome``: the prior review is
+        historical fact, and the next review records a new outcome explicitly.
+        """
         with self._connect(immediate=True) as connection:
             investigation = connection.execute(
                 "SELECT engagement_id, version FROM feature_investigations "
@@ -5651,7 +5667,12 @@ class ResearchStoreMixin:
             "UNDERSTANDING_INVALID",
         }:
             raise ValueError("Unsupported Feature Review checkpoint outcome")
-        state = outcome
+        # The review outcome and the operational investigation state are separate
+        # dimensions (v0.7 34.7/34.8): the review reports closure readiness, the
+        # Orchestrator owns operational closure. Never alias the two.
+        # ``UNDERSTANDING_INVALID`` is a review outcome, not an investigation
+        # state, so it maps to an open operational state.
+        state = _OPERATIONAL_STATE_BY_REVIEW_OUTCOME[outcome]
         with self._connect(immediate=True) as connection:
             investigation = connection.execute(
                 "SELECT engagement_id FROM feature_investigations "
@@ -5733,6 +5754,7 @@ class ResearchStoreMixin:
         claim_refs: list[dict[str, Any]],
         verification_refs: list[dict[str, Any]],
         unknowns: list[str],
+        proposals: list[dict[str, Any]] | None = None,
         checkpoint_effect: dict[str, Any],
         review_kind: str,
     ) -> dict[str, Any]:
@@ -5743,8 +5765,9 @@ class ResearchStoreMixin:
                     (review_id, investigation_id, engagement_id, review_version,
                      reconstruction_json, comparison_json, evidence_refs_json,
                      claim_refs_json, verification_refs_json, unknowns_json,
-                     checkpoint_effect_json, review_kind, deterministic, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                     proposals_json, checkpoint_effect_json, review_kind,
+                     deterministic, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                 """,
                 (
                     review_id,
@@ -5757,6 +5780,7 @@ class ResearchStoreMixin:
                     _dump(claim_refs),
                     _dump(verification_refs),
                     _dump(unknowns),
+                    _dump(proposals or []),
                     _dump(checkpoint_effect),
                     review_kind,
                     _now(),
@@ -5784,6 +5808,7 @@ class ResearchStoreMixin:
             "claim_refs_json",
             "verification_refs_json",
             "unknowns_json",
+            "proposals_json",
             "checkpoint_effect_json",
         ):
             item[column.removesuffix("_json")] = json.loads(str(item.pop(column)))

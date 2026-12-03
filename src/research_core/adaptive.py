@@ -155,7 +155,6 @@ class AdaptiveInvestigationService:
         }
 
     def reassess(self, engagement_id: str) -> dict[str, object]:
-        investigations = self.store.list_feature_investigations(engagement_id)
         hypotheses = self.store.list_hypotheses(engagement_id)
         plans = self.store.list_test_plans(engagement_id)
         attempts = self.store.list_test_attempts(engagement_id)
@@ -213,17 +212,12 @@ class AdaptiveInvestigationService:
                         payload={"evidence_ids": unreferenced},
                     )
                 )
-        for investigation in investigations:
-            if investigation["state"] == "REQUIRES_FURTHER_INVESTIGATION":
-                actions.append(
-                    self._action(
-                        engagement_id,
-                        "CONTINUE_FEATURE",
-                        str(investigation["feature_id"]),
-                        "Feature Review requires further investigation.",
-                        hypothesis_id=None,
-                    )
-                )
+        # Feature Review follow-ups are created and consumed through
+        # ``record_feature_review_checkpoint`` and
+        # ``FeatureReviewer.process_follow_up_actions``. Adaptive reassessment
+        # deliberately does not emit a second, unconsumed action vocabulary for
+        # the same condition; one action per condition keeps the control plane
+        # unambiguous.
         if contradictions:
             actions.append(
                 self._action(

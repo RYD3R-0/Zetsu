@@ -113,6 +113,17 @@ class Store(ResearchStoreMixin):
             connection.execute(
                 "ALTER TABLE feature_investigations ADD COLUMN review_rationale TEXT"
             )
+        review_context_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(feature_review_contexts)"
+            ).fetchall()
+        }
+        if "proposals_json" not in review_context_columns:
+            connection.execute(
+                "ALTER TABLE feature_review_contexts ADD COLUMN proposals_json "
+                "TEXT NOT NULL DEFAULT '[]'"
+            )
         feedback_columns = {
             row["name"]
             for row in connection.execute(
