@@ -9,7 +9,7 @@ model provider, MCP, external research, or report submission was enabled.
 - Starting HEAD: `5aae84f`
 - Working tree: clean, six commits ahead of `origin/main`
 - Phase 7 verified suite: 340 passed, exit 0
-- Phase 8 implementation commits: `7bba838dbae645dedc35d18d5da3423fadc473fa` (Playbook), `fc7a9f48b6ca199ccc2a12e85b1a217b5efa1be0` (specialist/execution validation)
+- Phase 8 implementation commits: `7bba838dbae645dedc35d18d5da3423fadc473fa` (Playbook), `fc7a9f48b6ca199ccc2a12e85b1a217b5efa1be0` (specialist/execution validation), `78056e490196f5902cfcc2679601cd5901f9b1d6` (operational specialist workflows and Playbook Evidence trace)
 - Phase 8 final suite: 343 passed, 1905.566s, exit 0
 - Phase 8 baseline: Phase 7 clean run plus targeted revalidation; no live
   capability was assumed.
