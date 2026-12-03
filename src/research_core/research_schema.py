@@ -1016,6 +1016,20 @@ CREATE TABLE IF NOT EXISTS playbook_sources (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS playbook_source_snapshots (
+    snapshot_id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    section TEXT NOT NULL,
+    content TEXT NOT NULL,
+    content_sha256 TEXT NOT NULL,
+    retrieved_at TEXT NOT NULL,
+    review_state TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(source_id, version, section, content_sha256)
+);
+
 CREATE TABLE IF NOT EXISTS taxonomy_relations (
     relation_id TEXT PRIMARY KEY,
     taxonomy_version INTEGER NOT NULL,

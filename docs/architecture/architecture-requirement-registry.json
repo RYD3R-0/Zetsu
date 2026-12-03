@@ -15,14 +15,15 @@
     "table_only_requirements": 17,
     "atomic_split_entries": 55,
     "supplemental_atomic_requirements": 26,
-    "registry_entry_total": 349,
+    "registry_entry_total": 353,
     "note": "The 254 architecture IDs and 9 ADRs are distinct base rows. Registry entries are larger because compound requirements are atomized and prose-only subrequirements are added; the extra entries do not inflate the base requirement count."
   },
   "deferred_researcher_decisions": {
     "DDR-02": "Taxonomy ownership in a future multi-user deployment.",
     "DDR-03": "Activation of external research sources.",
     "DDR-05": "Composite-chain aggregate conclusion semantics.",
-    "DDR-07": "Live state-changing execution approval model."
+    "DDR-07": "Live state-changing execution approval model.",
+    "RWA09": "Detailed report-writing design remains deferred."
   },
   "phase5_work_packages": {
     "WP-01": {
@@ -2163,6 +2164,94 @@
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
       "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
+      "replacement_id": null
+    },
+    {
+      "id": "DDR-02",
+      "title": "Taxonomy ownership in a future multi-user deployment.",
+      "kind": "researcher_decision",
+      "parent_id": null,
+      "source_document": "docs/architecture/decisions/phase0-ddr-review.md",
+      "source_section": "Deferred researcher decisions",
+      "source_line": 17,
+      "behavior": "Taxonomy ownership in a future multi-user deployment.",
+      "owner": "researcher",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+      "governance_status": "DEFERRED_BY_RESEARCHER",
+      "evidence": [
+        "docs/architecture/decisions/phase0-ddr-review.md"
+      ],
+      "tests": [],
+      "dependencies": [],
+      "remaining_work": "Researcher-owned decision. Runtime behavior may proceed only within the approved safe default.",
+      "matrix_reported_status": "DEFERRED",
+      "replacement_id": null
+    },
+    {
+      "id": "DDR-03",
+      "title": "Activation of external research sources.",
+      "kind": "researcher_decision",
+      "parent_id": null,
+      "source_document": "docs/architecture/decisions/phase0-ddr-review.md",
+      "source_section": "Deferred researcher decisions",
+      "source_line": 18,
+      "behavior": "Activation of external research sources.",
+      "owner": "researcher",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "DISABLED",
+      "governance_status": "DEFERRED_BY_RESEARCHER",
+      "evidence": [
+        "docs/architecture/decisions/phase0-ddr-review.md"
+      ],
+      "tests": [],
+      "dependencies": [],
+      "remaining_work": "Researcher-owned decision. Runtime behavior may proceed only within the approved safe default.",
+      "matrix_reported_status": "DEFERRED",
+      "replacement_id": null
+    },
+    {
+      "id": "DDR-05",
+      "title": "Composite-chain aggregate conclusion semantics.",
+      "kind": "researcher_decision",
+      "parent_id": null,
+      "source_document": "docs/architecture/decisions/phase0-ddr-review.md",
+      "source_section": "Deferred researcher decisions",
+      "source_line": 20,
+      "behavior": "Composite-chain aggregate conclusion semantics.",
+      "owner": "researcher",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "DISABLED",
+      "governance_status": "DEFERRED_BY_RESEARCHER",
+      "evidence": [
+        "docs/architecture/decisions/phase0-ddr-review.md"
+      ],
+      "tests": [],
+      "dependencies": [],
+      "remaining_work": "Researcher-owned decision. Runtime behavior may proceed only within the approved safe default.",
+      "matrix_reported_status": "DEFERRED",
+      "replacement_id": null
+    },
+    {
+      "id": "DDR-07",
+      "title": "Live state-changing execution approval model.",
+      "kind": "researcher_decision",
+      "parent_id": null,
+      "source_document": "docs/architecture/decisions/phase0-ddr-review.md",
+      "source_section": "Deferred researcher decisions",
+      "source_line": 22,
+      "behavior": "Live state-changing execution approval model.",
+      "owner": "researcher",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "DISABLED",
+      "governance_status": "DEFERRED_BY_RESEARCHER",
+      "evidence": [
+        "docs/architecture/decisions/phase0-ddr-review.md"
+      ],
+      "tests": [],
+      "dependencies": [],
+      "remaining_work": "Researcher-owned decision. Runtime behavior may proceed only within the approved safe default.",
+      "matrix_reported_status": "DEFERRED",
       "replacement_id": null
     },
     {
@@ -10260,17 +10349,17 @@
     "implementation_completeness": {
       "COMPLETE": 18,
       "MISSING": 6,
-      "PARTIAL": 325
+      "PARTIAL": 329
     },
     "runtime_status": {
       "BLOCKED": 5,
-      "DISABLED": 13,
-      "LOCAL_REAL_IMPLEMENTATION": 200,
+      "DISABLED": 16,
+      "LOCAL_REAL_IMPLEMENTATION": 201,
       "SYNTHETIC_OR_MOCK": 131
     },
     "governance_status": {
       "APPROVED": 347,
-      "DEFERRED_BY_RESEARCHER": 2
+      "DEFERRED_BY_RESEARCHER": 6
     }
   }
 }

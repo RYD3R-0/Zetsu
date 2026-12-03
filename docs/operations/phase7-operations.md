@@ -78,3 +78,19 @@ never replays execution effects.
 DNS, live browser, IMAP/mailbox, external account provider, external model
 provider, external research, MCP, external Evidence storage, and report
 submission remain disabled. Configuring one does not authorize live use.
+
+## Playbooks
+
+```sh
+./scripts/zetsu playbooks sources --data-dir /tmp/zetsu-local
+./scripts/zetsu playbooks list --data-dir /tmp/zetsu-local
+./scripts/zetsu playbooks show <playbook-id> --data-dir /tmp/zetsu-local
+./scripts/zetsu playbooks transition <playbook-id> <version> REVIEWED \
+  --actor local-reviewer --role REVIEWER --rationale "reviewed" --data-dir /tmp/zetsu-local
+./scripts/zetsu playbooks transition <playbook-id> <version> APPROVED \
+  --actor local-approver --role APPROVER --rationale "approved" --data-dir /tmp/zetsu-local
+./scripts/zetsu playbooks select <engagement-id> AZ-01 --data-dir /tmp/zetsu-local
+```
+
+Only an APPROVER may approve/deprecate. No Playbook is auto-approved. Source
+content remains local-only; no external fetch is performed.

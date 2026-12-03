@@ -609,6 +609,7 @@ _DEFERRED_DECISIONS = {
     "DDR-03": "Activation of external research sources.",
     "DDR-05": "Composite-chain aggregate conclusion semantics.",
     "DDR-07": "Live state-changing execution approval model.",
+    "RWA09": "Detailed report-writing design remains deferred.",
 }
 
 PHASE7_WORK_PACKAGES = {
@@ -1037,6 +1038,41 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
             }
         )
         seen.add(adr_id)
+
+    decision_source = "docs/architecture/decisions/phase0-ddr-review.md"
+    for decision_id, description in _DEFERRED_DECISIONS.items():
+        if decision_id in seen:
+            continue
+        entries.append(
+            {
+                "id": decision_id,
+                "title": description,
+                "kind": "researcher_decision",
+                "parent_id": None,
+                "source_document": decision_source,
+                "source_section": "Deferred researcher decisions",
+                "source_line": _line_of_anchor(
+                    _read(root, decision_source), decision_id
+                ),
+                "behavior": description,
+                "owner": "researcher",
+                "implementation_completeness": "PARTIAL",
+                "runtime_status": (
+                    "DISABLED" if decision_id != "DDR-02" else "LOCAL_REAL_IMPLEMENTATION"
+                ),
+                "governance_status": "DEFERRED_BY_RESEARCHER",
+                "evidence": [decision_source],
+                "tests": [],
+                "dependencies": [],
+                "remaining_work": (
+                    "Researcher-owned decision. Runtime behavior may proceed only "
+                    "within the approved safe default."
+                ),
+                "matrix_reported_status": "DEFERRED",
+                "replacement_id": None,
+            }
+        )
+        seen.add(decision_id)
 
     for supplemental in SUPPLEMENTAL_REQUIREMENTS:
         identifier = str(supplemental["id"])

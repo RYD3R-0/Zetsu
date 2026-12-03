@@ -13,6 +13,18 @@ security tests against live systems.** All runtimes are deterministic local
 mocks. A policy `ALLOW` only permits a mock runtime operation; it is not live
 authorization.
 
+## Phase 8 Playbook integration
+
+- Approved-source registry with explicit no-fetch provenance and local source
+  snapshots (hash, version, section, review state, retrieval time).
+- Playbook lifecycle remains researcher/Approver controlled.
+- Approved Playbook methodology is translated into ordered Test Plan steps and
+  acceptance conditions under `coverage.playbook_plan`; it never grants
+  execution authority.
+- See `docs/architecture/playbook-system.md`,
+  `docs/architecture/phase8-implementation-report.md`, and
+  `docs/testing/phase8-test-report.md`.
+
 ## Phase 7 realization additions
 
 - Fifteen safe synthetic class fixtures, including command injection, SSTI,

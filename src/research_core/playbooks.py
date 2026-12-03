@@ -119,6 +119,48 @@ def content_hash(content: dict[str, object]) -> str:
     return hashlib.sha256(canonical_content(content).encode("utf-8")).hexdigest()
 
 
+def playbook_plan_instructions(guidance: list[dict[str, object]]) -> dict[str, object]:
+    """Translate approved playbook guidance into explicit plan instructions."""
+    steps = []
+    acceptance = []
+    evidence = []
+    for item in guidance:
+        playbook_id = str(item.get("playbook_id", ""))
+        version = item.get("version")
+        details = item.get("guidance", {}) if isinstance(item.get("guidance"), dict) else {}
+        methodology = details.get("methodology") or []
+        if isinstance(methodology, str):
+            methodology = [methodology]
+        for index, step in enumerate(methodology, start=1):
+            steps.append(
+                {
+                    "order": index,
+                    "playbook_id": playbook_id,
+                    "version": version,
+                    "instruction": str(step),
+                    "authorization": "POLICY_AND_EXECUTION_ENGINE_REQUIRED",
+                }
+            )
+        acceptance.append(
+            {
+                "playbook_id": playbook_id,
+                "version": version,
+                "positive": details.get("positive_conditions"),
+                "negative": details.get("negative_conditions"),
+                "invalid": details.get("invalid_conditions"),
+                "false_positive_checks": details.get("false_positive_checks"),
+            }
+        )
+        evidence.extend(details.get("evidence_requirements") or [])
+    return {
+        "steps": steps,
+        "acceptance": acceptance,
+        "evidence_requirements": evidence,
+        "advisory_only": True,
+        "execution_authorized": False,
+    }
+
+
 class PlaybookRegistry:
     def __init__(self, store: Store):
         self.store = store
@@ -153,6 +195,93 @@ class PlaybookRegistry:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def add_source_snapshot(
+        self,
+        *,
+        source_id: str,
+        version: str,
+        section: str,
+        content: str,
+        review_state: str = "UNREVIEWED",
+        provenance: str = "",
+        retrieved_at: str | None = None,
+    ) -> dict[str, object]:
+        """Store a local source snapshot; never fetches external content."""
+        if not content.strip() or not version.strip():
+            raise ValueError("Source snapshot requires content and version")
+        if review_state not in {"UNREVIEWED", "REVIEWED", "REJECTED"}:
+            raise ValueError("Unsupported source snapshot review state")
+        with self.store._connect() as connection:
+            if connection.execute(
+                "SELECT 1 FROM playbook_sources WHERE source_id = ?",
+                (source_id,),
+            ).fetchone() is None:
+                raise ValueError("Source is not registered")
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        snapshot_id = str(uuid.uuid4())
+        with self.store._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO playbook_source_snapshots
+                    (snapshot_id, source_id, version, section, content,
+                     content_sha256, retrieved_at, review_state, provenance,
+                     created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    snapshot_id,
+                    source_id,
+                    version.strip(),
+                    section.strip(),
+                    content,
+                    digest,
+                    retrieved_at or _now(),
+                    review_state,
+                    provenance or "local-source-snapshot",
+                    _now(),
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM playbook_source_snapshots "
+                "WHERE source_id = ? AND version = ? AND section = ? "
+                "AND content_sha256 = ?",
+                (source_id, version.strip(), section.strip(), digest),
+            ).fetchone()
+        return dict(row) if row is not None else {}
+
+    def list_source_snapshots(self, source_id: str | None = None) -> list[dict[str, object]]:
+        query = "SELECT * FROM playbook_source_snapshots"
+        params: tuple[object, ...] = ()
+        if source_id is not None:
+            query += " WHERE source_id = ?"
+            params = (source_id,)
+        query += " ORDER BY created_at, snapshot_id"
+        with self.store._connect() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def source_quality_report(self) -> dict[str, object]:
+        sources = self.list_sources()
+        snapshots = self.list_source_snapshots()
+        return {
+            "sources": len(sources),
+            "snapshots": len(snapshots),
+            "reviewed_snapshots": sum(
+                1 for item in snapshots if item["review_state"] == "REVIEWED"
+            ),
+            "external_access": any(
+                bool(item["external_access"]) for item in sources
+            ),
+            "sources_without_snapshot": [
+                item["source_id"]
+                for item in sources
+                if not any(
+                    snapshot["source_id"] == item["source_id"]
+                    for snapshot in snapshots
+                )
+            ],
+        }
+
     def _validate(self, content: dict[str, object]) -> None:
         missing = [key for key in CONTENT_FIELDS if key not in content]
         if missing:
@@ -184,9 +313,32 @@ class PlaybookRegistry:
         sources = content.get("sources")
         if not isinstance(sources, list):
             raise ValueError("Playbook sources must be a list")
+        with self.store._connect() as connection:
+            known_sources = {
+                row["source_id"]
+                for row in connection.execute(
+                    "SELECT source_id FROM playbook_sources"
+                ).fetchall()
+            }
+            known_snapshots = {
+                row["content_sha256"]
+                for row in connection.execute(
+                    "SELECT content_sha256 FROM playbook_source_snapshots"
+                ).fetchall()
+            }
         for source in sources:
             if not isinstance(source, dict) or not source.get("reference"):
                 raise ValueError("Every Playbook source requires a reference")
+            source_id = str(source.get("source_id", "")).strip()
+            if source_id and source_id not in known_sources:
+                raise ValueError(
+                    f"Playbook source is not registered: {source_id}"
+                )
+            snapshot_hash = str(source.get("content_sha256", "")).strip()
+            if snapshot_hash and snapshot_hash not in known_snapshots:
+                raise ValueError(
+                    "Playbook source snapshot hash is not present locally"
+                )
 
     def _reject_duplicate_content(self, digest: str, *, playbook_id: str | None = None) -> None:
         with self.store._connect() as connection:

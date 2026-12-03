@@ -200,3 +200,11 @@ controls are not an OS boundary.
 | INJ-01/04, SRF-01/02/03/07, BRW-07, MIS-04 | Class-specific synthetic behavior | v0.7 taxonomy; v0.8 execution | `class_mock.py`, `claim_integrity.py`, `coverage.py`, `hunting.py`, `orchestrator.py` | PARTIAL | Positive/negative/claim/Evidence/verification/coverage tested; other subclasses remain missing |
 | RWA01–RWA08 | Report traceability and honest rendering | v0.8 RWA | `reporting.py` | PARTIAL | `traceability()` links finding→hypothesis→attempt→plan→verification→Evidence→report; RWA09 deferred |
 | UI01–UI06 | Scheduler/notification/class visibility | v0.8 UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIAL | Real local views and controls; no notifications delivery/SSO |
+
+## Phase 8 Playbook realization traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA18/RA19, Playbook governance, taxonomy/coverage | Source-grounded Playbook lifecycle | v0.7 Playbooks; ADR-010; Phase 0 decisions | `playbooks.py`, `hunting.py` | PARTIAL | Source registry and local snapshots, lifecycle, integrity, Approver gate, Test Plan translation tested; no external source ingestion or auto-approved content |
+| SHE06, EE01–EE06 | Playbook methodology to Test Plan | v0.7 SHE06; v0.8 EE | `playbooks.py`, `hunting.py` | PARTIAL | Ordered steps and acceptance criteria stored; execution authority remains Policy/Execution Engine |
+| DA01–DA05, LS01–LS05 | Source provenance and knowledge separation | v0.8 DA/LS | `playbooks.py` | PARTIAL | Snapshot hash/provenance/review state; external content unavailable under Mock-Only |

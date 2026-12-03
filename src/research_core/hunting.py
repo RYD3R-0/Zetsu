@@ -16,6 +16,7 @@ from research_core.claim_integrity import (
     synthetic_class_claim_scope,
 )
 from research_core.domain import EngagementState
+from research_core.playbooks import playbook_plan_instructions
 from research_core.entities import (
     FeatureState,
     HypothesisConclusion,
@@ -920,6 +921,17 @@ class HypothesisEngine:
                 "response digests, and Verification/Critic review."
             )
         playbook_guidance = _normalize_playbook_guidance(playbook_guidance or [])
+        playbook_plan = playbook_plan_instructions(playbook_guidance)
+        if playbook_plan["steps"]:
+            variations = list(variations) + [
+                f"Playbook step: {step['instruction']}"
+                for step in playbook_plan["steps"][:10]
+            ]
+            success_criteria = (
+                success_criteria
+                + " Approved Playbook acceptance conditions: "
+                + json.dumps(playbook_plan["acceptance"], sort_keys=True)
+            )
         quality = next(
             (
                 item
@@ -982,6 +994,7 @@ class HypothesisEngine:
                     for item in playbook_guidance
                 ],
                 "playbook_guidance": playbook_guidance,
+                "playbook_plan": playbook_plan,
             },
         )
         self.store.update_hypothesis(
