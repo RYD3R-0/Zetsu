@@ -50,6 +50,8 @@ class MockOrchestrator:
         playbooks: object | None = None,
         coverage_evidence: object | None = None,
         sensitive_data: object | None = None,
+        campaign: object | None = None,
+        handoff: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -66,6 +68,8 @@ class MockOrchestrator:
         self.playbooks = playbooks
         self.coverage_evidence = coverage_evidence
         self.sensitive_data = sensitive_data
+        self.campaign = campaign
+        self.handoff = handoff
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -75,6 +79,150 @@ class MockOrchestrator:
             actor="local-orchestrator",
             integration_tested=True,
         )
+
+    def _execute_campaign_plan(
+        self, engagement_id: str, hypothesis_id: str
+    ) -> dict[str, object]:
+        """Execute one read-only campaign plan through the authorized probe path."""
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+            return {"status": "BLOCKED", "reason": "hypothesis_not_found"}
+        scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        dimensions = (
+            scope.get("dimensions", {})
+            if isinstance(scope.get("dimensions"), dict)
+            else {}
+        )
+        if str(dimensions.get("operation", "READ_ONLY")) != "READ_ONLY":
+            return {"status": "BLOCKED_REQUIRES_APPROVAL"}
+        feature = self.store.get_feature(str(hypothesis["feature_id"]))
+        if feature is None:
+            return {"status": "BLOCKED", "reason": "feature_not_found"}
+        application = self.store.get_application(str(feature["application_id"]))
+        if application is None:
+            return {"status": "BLOCKED", "reason": "application_not_found"}
+        plans = [
+            plan
+            for plan in self.store.list_test_plans(engagement_id)
+            if str(plan["hypothesis_id"]) == hypothesis_id
+        ]
+        plan = (
+            plans[-1]
+            if plans
+            else self.hypothesis_engine.create_test_plan(engagement_id, hypothesis_id)
+        )
+        existing_attempts = [
+            attempt
+            for attempt in self.store.list_test_attempts(engagement_id)
+            if str(attempt["test_plan_id"]) == str(plan["test_plan_id"])
+        ]
+        if existing_attempts:
+            return {
+                "status": str(existing_attempts[-1].get("result") or "INCONCLUSIVE"),
+                "reason": "plan_already_attempted",
+                "test_plan_id": plan["test_plan_id"],
+            }
+        attempt = self.store.create_test_attempt(
+            engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=hypothesis_id,
+            account_context="account-a",
+            notes="Campaign read-only probe under Orchestrator authority.",
+        )
+        baseline_session = self._ensure_session(
+            engagement_id, "account-a", "USER", "tenant-a"
+        )
+        alternate_session = self._ensure_session(
+            engagement_id, "account-b", "USER", "tenant-b"
+        )
+        execution = self._execute_claim_probe(
+            engagement_id,
+            feature,
+            application,
+            attempt,
+            hypothesis,
+            baseline_session_id=str(baseline_session["session_id"]),
+            alternate_session_id=str(alternate_session["session_id"]),
+        )
+        if execution and execution.get("finding_id"):
+            verification = self.verification_engine.verify_claim_evidence(
+                str(execution["finding_id"]),
+                scope=scope,
+                evidence_ids=[str(item) for item in execution["evidence_ids"]],
+                rationale=(
+                    "Campaign independent deterministic review of read-only "
+                    "claim Evidence."
+                ),
+            )
+            if verification["outcome"] != "VERIFIED":
+                return {
+                    "status": "VERIFICATION_BLOCKED",
+                    "test_plan_id": plan["test_plan_id"],
+                    "finding_id": execution["finding_id"],
+                }
+            ConclusionVerificationService(
+                self.store, self.evidence_store
+            ).verify(hypothesis_id)
+            self.hypothesis_engine.evaluate_conclusion(
+                hypothesis_id,
+                rationale=(
+                    "Campaign claim-specific Evidence and independent verification "
+                    "were evaluated for the tested scope."
+                ),
+            )
+            self._record_coverage_outcome(hypothesis_id)
+            finding_id = str(execution["finding_id"])
+            evidence_ids = [str(item) for item in execution["evidence_ids"]]
+            critic = self.critic_engine.review(
+                finding_id,
+                evidence_ids=evidence_ids,
+                material_objection=False,
+                objection=(
+                    "No material objection to the clearly labelled campaign "
+                    "mock demonstration."
+                ),
+            )
+            report_id = None
+            if critic["outcome"] == "NO_OBJECTION":
+                self.store.set_finding_qualification(finding_id, "REPORTABLE")
+                if self.report_writer is not None:
+                    try:
+                        report = self.report_writer.draft(finding_id)
+                        self.store.set_report_lifecycle(
+                            str(report["report_id"]), "READY"
+                        )
+                        report_id = str(report["report_id"])
+                        self.store.publish_event(
+                            engagement_id,
+                            event_type="FINDING_REPORT_DRAFTED",
+                            aggregate_type="finding",
+                            aggregate_id=finding_id,
+                            payload={"report_id": report_id, "campaign": True},
+                        )
+                    except Exception:
+                        report_id = None
+                if report_id is not None:
+                    finding = self.store.get_finding(finding_id)
+                    if finding is not None:
+                        self.learning.record_verified_finding(
+                            engagement_id=engagement_id,
+                            finding_id=finding_id,
+                            evidence_ids=evidence_ids,
+                            impact=str(finding["impact"]),
+                        )
+            return {
+                "status": "SUPPORTED",
+                "test_plan_id": plan["test_plan_id"],
+                "finding_id": finding_id,
+                "report_id": report_id,
+                "critic_outcome": critic["outcome"],
+            }
+        completed = self.store.get_test_attempt(str(attempt["test_attempt_id"]))
+        return {
+            "status": str((completed or {}).get("result") or "INCONCLUSIVE"),
+            "test_plan_id": plan["test_plan_id"],
+            "test_attempt_id": attempt["test_attempt_id"],
+        }
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
         engagement = self.store.get_engagement(engagement_id)
@@ -442,6 +590,9 @@ class MockOrchestrator:
 
         def recon_handler(payload):
             recon = self.recon_engine.run(engagement_id)
+            handoff_result = None
+            if self.handoff is not None:
+                handoff_result = self.handoff.build(engagement_id)
             self.store.publish_event(
                 engagement_id,
                 event_type="RECON_COMPLETED",
@@ -451,10 +602,20 @@ class MockOrchestrator:
                     "assets": recon.assets,
                     "applications": recon.applications,
                     "features": recon.features,
+                    "handoff_id": (
+                        handoff_result.get("handoff_id")
+                        if handoff_result is not None
+                        else None
+                    ),
                 },
             )
             return {
                 "recon_run_id": recon.recon_run_id,
+                "handoff_id": (
+                    handoff_result.get("handoff_id")
+                    if handoff_result is not None
+                    else None
+                ),
                 "feature_ids": [
                     str(feature["feature_id"])
                     for feature in self.store.list_features(engagement_id)
@@ -510,6 +671,13 @@ class MockOrchestrator:
             ).propose_actions(engagement_id)
             reassessment = adaptive.reassess(engagement_id)
             applied = adaptive.apply_safe_actions(engagement_id)
+            campaign_result = None
+            if self.campaign is not None:
+                campaign_result = self.campaign.run_round(
+                    engagement_id,
+                    execute_read_only_plan=self._execute_campaign_plan,
+                    max_actions=5,
+                )
             self.store.publish_event(
                 engagement_id,
                 event_type="ADAPTIVE_REASSESSMENT_COMPLETED",
@@ -525,6 +693,11 @@ class MockOrchestrator:
                     ),
                     "research_needs": len(research_needs),
                     "research_proposals": research_proposals,
+                    "campaign": (
+                        campaign_result.get("summary")
+                        if campaign_result is not None
+                        else None
+                    ),
                 },
             )
             return {
@@ -537,6 +710,11 @@ class MockOrchestrator:
                 ),
                 "research_needs": len(research_needs),
                 "research_proposals": research_proposals,
+                "campaign": (
+                    campaign_result.get("summary")
+                    if campaign_result is not None
+                    else None
+                ),
             }
 
         def finalize_handler(payload):

@@ -27,6 +27,8 @@ class DashboardService:
         rest_api: object | None = None,
         graphql: object | None = None,
         sensitive_data: object | None = None,
+        campaign: object | None = None,
+        handoff: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -40,6 +42,8 @@ class DashboardService:
         self.rest_api = rest_api
         self.graphql = graphql
         self.sensitive_data = sensitive_data
+        self.campaign = campaign
+        self.handoff = handoff
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -528,6 +532,33 @@ class DashboardService:
             "sensitive_data_observations": (
                 self.sensitive_data.list_observations(engagement_id)
                 if self.sensitive_data is not None
+                else []
+            ),
+            "campaigns": (
+                self.campaign.list_campaigns(engagement_id)
+                if self.campaign is not None
+                else []
+            ),
+            "recon_handoff": (
+                self.handoff.latest(engagement_id)
+                if self.handoff is not None
+                else None
+            ),
+            "recon_handoffs": (
+                self.handoff.list_handoffs(engagement_id)
+                if self.handoff is not None
+                else []
+            ),
+            "campaign_decisions": (
+                self.campaign.decisions(
+                    str(
+                        self.campaign.list_campaigns(engagement_id)[-1][
+                            "campaign_id"
+                        ]
+                    )
+                )
+                if self.campaign is not None
+                and self.campaign.list_campaigns(engagement_id)
                 else []
             ),
             "learning_feedback": [

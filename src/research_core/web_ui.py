@@ -872,6 +872,49 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("sensitive_data_observations", [])
         )
+        handoff = summary.get("recon_handoff") or {}
+        handoff_payload = handoff.get("handoff", {}) if isinstance(handoff, dict) else {}
+        handoff_summary_text = (
+            f"Assets: {len(handoff_payload.get('assets', []))}; "
+            f"applications: {len(handoff_payload.get('applications', []))}; "
+            f"profiles: {len(handoff_payload.get('features', []))}; "
+            f"coverage gaps: {len(handoff_payload.get('coverage_gaps', []))}; "
+            f"unknowns: {len(handoff_payload.get('unknowns', []))}; "
+            f"recommendations: {len(handoff_payload.get('recommendations', []))}."
+        )
+        handoff_recommendation_rows = "".join(
+            "<tr><td>{action}</td><td>{feature}</td><td>{reason}</td></tr>".format(
+                action=html.escape(str(item.get("action", ""))),
+                feature=html.escape(str(item.get("feature_id", ""))),
+                reason=html.escape(str(item.get("reason", ""))),
+            )
+            for item in handoff_payload.get("recommendations", [])
+        )
+        campaign_rows = "".join(
+            "<tr><td>{id}</td><td>{round}</td><td>{status}</td>"
+            "<td>{planned}</td><td>{executed}</td><td>{applied}</td>"
+            "<td>{blocked}</td></tr>".format(
+                id=html.escape(str(item["campaign_id"])),
+                round=html.escape(str(item["round_number"])),
+                status=html.escape(str(item["status"])),
+                planned=html.escape(str(item["summary"].get("planned", 0))),
+                executed=html.escape(str(item["summary"].get("executed", 0))),
+                applied=html.escape(str(item["summary"].get("applied", 0))),
+                blocked=html.escape(str(item["summary"].get("blocked", 0))),
+            )
+            for item in summary.get("campaigns", [])
+        )
+        campaign_decision_rows = "".join(
+            "<tr><td>{action}</td><td>{target}</td><td>{score}</td>"
+            "<td>{status}</td><td>{rationale}</td></tr>".format(
+                action=html.escape(str(item["action_type"])),
+                target=html.escape(str(item["target_id"])),
+                score=html.escape(str(item["score"])),
+                status=html.escape(str(item["status"])),
+                rationale=html.escape(str(item["rationale"])),
+            )
+            for item in summary.get("campaign_decisions", [])
+        )
         workflow_rows = "".join(
             "<tr><td>{id}</td><td>{type}</td><td>{state}</td><td>{owner}</td>"
             "<td>{tenant}</td><td>v{version}</td><td><details><summary>State</summary>"
@@ -1127,6 +1170,15 @@ No live target is contacted. Raw Evidence is not displayed.
 <table><tr><th>Category</th><th>Status</th><th>Confidence</th><th>Location</th>
 <th>Source context</th><th>Destination context</th><th>Impact</th>
 <th>Value hash</th></tr>{sensitive_rows}</table>
+<h2>Recon-to-Hunting handoff</h2>
+<p>{handoff_summary_text}</p>
+<table><tr><th>Action</th><th>Feature</th><th>Reason</th></tr>
+{handoff_recommendation_rows}</table>
+<h2>Research campaigns</h2>
+<table><tr><th>Campaign</th><th>Round</th><th>Status</th><th>Planned</th>
+<th>Executed</th><th>Applied</th><th>Blocked</th></tr>{campaign_rows}</table>
+<table><tr><th>Action</th><th>Target</th><th>Score</th><th>Status</th>
+<th>Rationale</th></tr>{campaign_decision_rows}</table>
 <h2>Stateful workflow fixtures</h2>
 <table><tr><th>Resource</th><th>Type</th><th>State</th><th>Owner</th>
 <th>Tenant</th><th>Version</th><th>State data</th></tr>{workflow_rows}</table>

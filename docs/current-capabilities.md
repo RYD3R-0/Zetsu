@@ -451,6 +451,17 @@ A researcher can:
 - REST/GraphQL read-only claims are generated and executed by the Orchestrator.
   Authentication and other state-changing API operations require explicit
   approval and are not auto-executed.
+- Phase 3 adds a structured Recon-to-Hunting handoff contract with assets,
+  applications, features, endpoint templates, Leads, auth contexts, coverage
+  gaps, unknowns, and recommendations.
+- Phase 3 adds an explainable research portfolio planner that scores coverage
+  gaps, unresolved claims, hypothesis quality, and learning recommendations.
+  Bounded campaigns may create plans and execute read-only plans through the
+  authorized probe path; state-changing plans remain approval-gated.
+- Campaign decisions persist with rationale and status. Chain/contradiction
+  opportunities remain advisory and do not create aggregate conclusions.
+- Campaign findings use Critic review, qualification, report readiness, and
+  verified learning.
 
 ## 3. End-to-End Workflows
 

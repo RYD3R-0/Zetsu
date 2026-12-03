@@ -88,7 +88,7 @@ AArch64 seccomp limitations remain unchanged.
 - The broker keeps its Ed25519 private key in-process, validates the IPC token and
   policy on every request, and restarts on process death. Previously issued
   permits are not reusable after restart because the signing key changes.
-- Startup is no longer paid per dispatch. The suite grew from 145 to 254 tests
+- Startup is no longer paid per dispatch. The suite grew from 145 to 260 tests
   while total runtime fell from ~224s to ~193s in this environment.
 - Existing broker adversarial tests still pass.
 
@@ -551,13 +551,32 @@ stage; this is the remaining control-plane granularity limitation.
   executing or parsing content.
 - DEF-029 through DEF-034 were fixed with focused regressions.
 
+## WP-16 — Adaptive research portfolio and structured Recon handoff
+
+- Added a persisted Recon-to-Hunting handoff contract containing assets,
+  applications, features, normalized endpoint templates, leads, auth contexts,
+  coverage gaps, unknowns, and explicit recommendations.
+- Added a learning/coverage-aware Research Portfolio Planner with explainable
+  scores, budgets, and persisted campaign decisions.
+- Added bounded adaptive campaign execution inside the Orchestrator adaptive
+  stage. Safe planning actions and read-only plans may execute through the
+  existing authorized probe path; state-changing plans are explicitly marked as
+  requiring approval.
+- Campaign findings use independent verification, Critic review, qualification,
+  report readiness, and verified learning, matching the feature pipeline.
+- Chain and contradiction opportunities remain advisory review decisions with no
+  automatic aggregate conclusion or majority resolution.
+- Campaigns are one-shot per round, idempotent, Engagement-scoped, and exposed
+  through dashboard, browser control center, and CLI.
+- DEF-035 through DEF-037 were fixed with regressions.
+
 ## Test evidence
 
-- Full suite: **254 tests, all passing** (94 Full Mock Integration tests, 11
+- Full suite: **260 tests, all passing** (94 Full Mock Integration tests, 11
   Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, 14 Phase 1
-  stateful workflow/file tests, and 19 Phase 2 authentication/REST/GraphQL/
-  sensitive-data tests, including spawned-process lease, task-claim, and
-  checkpoint-restore coverage).
+  stateful workflow/file tests, 19 Phase 2 authentication/REST/GraphQL/
+  sensitive-data tests, and 6 Phase 3 adaptive campaign tests, including
+  spawned-process lease, task-claim, and checkpoint-restore coverage).
 - New hardening tests in `tests/test_full_mock_integration.py`:
   - `test_local_broker_process_signed_permits_and_ipc_hardening`
   - `test_cross_instance_event_and_task_leases`

@@ -57,7 +57,7 @@ approved architecture.
    qualify, report, learn) as dependency-linked tasks; a finalize task depends on
    each Feature's terminal tasks. Task inputs are resolved from predecessor
    outputs; retry/repair automation remains minimal.
-3. **Test evidence:** 254 tests pass, including 94 Full Mock Integration,
+3. **Test evidence:** 260 tests pass, including 94 Full Mock Integration,
    adversarial, multi-process, and hardening tests. Coverage includes the mock pipeline, policy/scope,
    program headers, egress denial, encrypted Evidence, principal access,
    retention lifecycle, crawling, traffic parsing/templates, dependency and
@@ -65,10 +65,11 @@ approved architecture.
    tiered analysis, sandbox dispatch, scheduling windows, events, model
    telemetry/fallback, review provenance, report library, and CLI. Only the two
    environment-blocked decisions and the deferred design lack behavioral tests.
-   Thirty-four confirmed local defects were found and fixed, including Phase 0
+   Thirty-seven confirmed local defects were found and fixed, including Phase 0
    compatibility issues, Phase 0.1 Playbook/coverage/research authority gaps,
-   Phase 1 stateful runtime/coverage/token-ordering defects, and Phase 2
-   GraphQL protocol/claim-mapping/sensitive-data compatibility defects;
+   Phase 1 stateful runtime/coverage/token-ordering defects, Phase 2
+   GraphQL protocol/claim-mapping/sensitive-data compatibility defects, and
+   Phase 3 factory assembly/handoff/campaign qualification defects;
    details are in `docs/testing/full-mock-integration-test-report.md`,
    `docs/testing/defect-registry.md`, and `docs/security/hardening-report.md`.
 

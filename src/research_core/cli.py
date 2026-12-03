@@ -314,6 +314,34 @@ def main(argv: list[str] | None = None) -> int:
     synthesis_list.add_argument("engagement_id")
     _add_data_dir(synthesis_list)
 
+    handoff_parser = subparsers.add_parser(
+        "handoff", help="inspect structured Recon-to-Hunting handoff records"
+    )
+    handoff_commands = handoff_parser.add_subparsers(
+        dest="handoff_action", required=True
+    )
+    handoff_list = handoff_commands.add_parser("list")
+    handoff_list.add_argument("engagement_id")
+    _add_data_dir(handoff_list)
+
+    campaign_parser = subparsers.add_parser(
+        "campaign", help="inspect autonomous research portfolio campaigns"
+    )
+    campaign_commands = campaign_parser.add_subparsers(
+        dest="campaign_action", required=True
+    )
+    campaign_list = campaign_commands.add_parser("list")
+    campaign_list.add_argument("engagement_id")
+    _add_data_dir(campaign_list)
+    campaign_show = campaign_commands.add_parser("show")
+    campaign_show.add_argument("campaign_id")
+    _add_data_dir(campaign_show)
+    campaign_run = campaign_commands.add_parser("run")
+    campaign_run.add_argument("engagement_id")
+    campaign_run.add_argument("--max-actions", type=int, default=5)
+    campaign_run.add_argument("--round", dest="round_number", type=int, default=2)
+    _add_data_dir(campaign_run)
+
     auth_parser = subparsers.add_parser(
         "auth", help="inspect synthetic authentication and session state"
     )
@@ -593,6 +621,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_evidence_command(store, args)
     if args.command == "methodology":
         return _run_methodology_command(store, args)
+    if args.command == "handoff":
+        return _run_handoff_command(store, args)
+    if args.command == "campaign":
+        return _run_campaign_command(store, args)
     if args.command == "auth":
         return _run_auth_command(store, args)
     if args.command == "api":
@@ -1165,6 +1197,33 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
             provenance="cli-taxonomy-classification",
         )
     )
+    return 0
+
+
+def _run_handoff_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    _print_json(system["handoff"].list_handoffs(args.engagement_id))
+    return 0
+
+
+def _run_campaign_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    campaign = system["campaign"]
+    if args.campaign_action == "list":
+        _print_json(campaign.list_campaigns(args.engagement_id))
+    elif args.campaign_action == "show":
+        _print_json(campaign.decisions(args.campaign_id))
+    else:
+        _print_json(
+            campaign.run_round(
+                args.engagement_id,
+                execute_read_only_plan=(
+                    system["orchestrator"]._execute_campaign_plan
+                ),
+                max_actions=args.max_actions,
+                round_number=args.round_number,
+            )
+        )
     return 0
 
 

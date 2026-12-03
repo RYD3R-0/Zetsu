@@ -13,6 +13,7 @@ from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
 from research_core.coverage import CoverageRegistry
 from research_core.coverage_evidence import CoverageEvidenceService
+from research_core.campaign import ResearchCampaignService
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
@@ -30,6 +31,7 @@ from research_core.execution import (
     MockFileHandlingRuntime,
 )
 from research_core.feature_review import FeatureReviewer
+from research_core.handoff import ReconHandoffService
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.hypothesis_evolution import HypothesisEvolutionAdvisor
 from research_core.identity import ApprovalIdentityService, LocalIdentityAuthority
@@ -144,6 +146,17 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     report_library = ReportIntelligence(store)
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
     reporting = ReportWriter(store, evidence_store, report_library)
+    handoff = ReconHandoffService(store, evidence_store, coverage=coverage)
+    campaign = ResearchCampaignService(
+        store,
+        hypothesis,
+        hunting,
+        evidence_store,
+        coverage=coverage,
+        learning_advisor=learning_advisor,
+        research_workflow=research_workflow,
+        report_writer=reporting,
+    )
     dashboard_service = DashboardService(
         store,
         reporting,
@@ -157,6 +170,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         rest_api=rest_api,
         graphql=graphql,
         sensitive_data=sensitive_data,
+        campaign=campaign,
+        handoff=handoff,
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
@@ -180,6 +195,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         playbooks=playbooks,
         coverage_evidence=coverage_evidence,
         sensitive_data=sensitive_data,
+        campaign=campaign,
     )
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
@@ -306,6 +322,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "rest_api": rest_api,
         "graphql": graphql,
         "sensitive_data": sensitive_data,
+        "campaign": campaign,
+        "handoff": handoff,
         "playbooks": playbooks,
         "research_workflow": research_workflow,
         "report_library": report_library,

@@ -651,6 +651,53 @@
 - **Regression test:** `test_graphql_query_protocol_policy`,
   `test_orchestrator_generates_and_executes_rest_graphql_claims`.
 
+## ZETSU-DEF-035 — Factory assembly referenced campaign/handoff services before construction
+
+- **Severity:** High
+- **Requirement area:** System assembly and control-plane startup.
+- **Affected component:** `src/research_core/factory.py`.
+- **Discovery:** Phase 3 campaign test setup.
+- **Reproduction:** Build the mock system; dashboard construction referenced
+  `campaign`/`handoff` before their assignments, raising `UnboundLocalError`.
+- **Expected:** Every assembled subsystem is constructed before dependent
+  services receive it.
+- **Actual:** The factory's ordering made system construction fail.
+- **Fix:** Construct campaign and handoff services before DashboardService.
+- **Regression test:** `tests/test_phase3_campaign.py` setup and all full-system
+  integration tests.
+
+## ZETSU-DEF-036 — Recon handoff lost normalized endpoint templates
+
+- **Severity:** Medium
+- **Requirement area:** Recon-to-Hunting structured handoff contract.
+- **Affected component:** `src/research_core/handoff.py`.
+- **Discovery:** Phase 3 handoff inspection.
+- **Reproduction:** Build a handoff after Recon and inspect
+  `endpoint_templates`; the code read a nonexistent `path_template` field from
+  the persisted template row.
+- **Expected:** The handoff exposes the normalized `template` value.
+- **Actual:** Endpoint template values were empty.
+- **Fix:** Map the persisted `template` field and retain occurrence count.
+- **Regression test:** `test_recon_handoff_contract_and_views`.
+
+## ZETSU-DEF-037 — Campaign findings were drafted without full qualification
+
+- **Severity:** Medium
+- **Requirement area:** Finding qualification, Critic review, reporting, and
+  learning integration.
+- **Affected component:** `src/research_core/orchestrator.py`.
+- **Discovery:** Phase 3 campaign review.
+- **Reproduction:** Execute a read-only campaign plan that produces a finding;
+  the campaign attempted report drafting before setting REPORTABLE qualification
+  and before recording a Critic review.
+- **Expected:** Campaign findings use the same verification, Critic,
+  qualification, report-readiness, and learning path as feature-pipeline findings.
+- **Actual:** Report readiness failed and campaign findings could remain
+  unreported.
+- **Fix:** Run Critic review, set qualification, draft/READY the report, and
+  record verified learning after campaign verification.
+- **Regression test:** `test_campaign_orchestrator_integration_dashboard_and_cli`.
+
 ## Fix & Harden follow-up validation
 
 The two confirmed defects were re-tested in the Fix & Harden phase with the new

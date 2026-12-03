@@ -57,3 +57,10 @@ deferred DDRs. External research remains blocked (DDR-03), composite-chain
 aggregation remains deferred (DDR-05), live state-changing approval remains
 blocked (DDR-07), and organizational taxonomy ownership remains a future
 multi-user concern (DDR-02 sub-decision).
+
+## Phase 3 note
+
+Adaptive campaign and structured Recon-handoff work did not reopen the deferred
+DDRs. Campaign execution remains read-only/approval-gated; composite chain
+aggregation remains deferred (DDR-05); external research, live execution, and
+organizational taxonomy ownership remain unchanged.

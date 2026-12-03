@@ -1143,4 +1143,38 @@ CREATE TABLE IF NOT EXISTS sensitive_data_observations (
     limitations TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS research_campaigns (
+    campaign_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    round_number INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    budget_json TEXT NOT NULL,
+    summary_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    completed_at TEXT,
+    UNIQUE(engagement_id, round_number)
+);
+
+CREATE TABLE IF NOT EXISTS campaign_decisions (
+    decision_id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    action_type TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    score REAL NOT NULL,
+    rationale TEXT NOT NULL,
+    status TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recon_handoffs (
+    handoff_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    recon_run_id TEXT,
+    handoff_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """

@@ -163,3 +163,15 @@ controls are not an OS boundary.
 | EE01–EE15 | Policy, approval, broker, and Evidence authority | v0.7 EE; v0.8 EE09 | `policy.py`, `execution.py`, `broker_*` | PARTIALLY_IMPLEMENTED | GraphQL read-only protocol gated; state-changing auth/API operations remain approval-gated |
 | OR01–OR07 | Orchestrator generation/execution of new read-only claims | v0.7 OR; v0.8 OR | `orchestrator.py`, `hunting.py` | PARTIALLY_IMPLEMENTED | REST and GraphQL claims generated/executed; auth state-changing claims are not auto-executed |
 | UI01–UI06, DA06 | Researcher visibility and isolation | v0.8 UI/DA | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Auth/session/REST/GraphQL/sensitive-data views tested; local static interface only |
+
+## Phase 3 adaptive portfolio and Recon-handoff traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| D02, D07, D09 | Adaptive, non-linear investigation autonomy | v0.7/v0.8 D02/D07/D09 | `campaign.py`, `adaptive.py`, `orchestrator.py` | PARTIALLY_IMPLEMENTED | `tests/test_phase3_campaign.py`; deterministic bounded rounds, not unrestricted autonomy |
+| OR01–OR07 | Portfolio prioritization, conflict/progress coordination | v0.7 OR; v0.8 OR | `campaign.py`, `orchestrator.py` | PARTIALLY_IMPLEMENTED | Coverage/learning scoring, budgets, persisted decisions, run-only scheduling |
+| RW54, RE12–RE14 | Structured Recon-to-Hunting handoff | v0.7 Recon; v0.8 RE | `handoff.py`, `orchestrator.py` | PARTIALLY_IMPLEMENTED | Assets/features/templates/auth/coverage/unknowns/recommendations tested; local records only |
+| HE02, HE03, RA25–RA27 | Investigation memory, revisit, and closure | v0.7 HE/RA | `campaign.py`, `adaptive.py`, `research_store.py` | PARTIALLY_IMPLEMENTED | Review decisions, chain/contradiction retention, no automatic conclusion changes |
+| LS01–LS06, ROI01–ROI07 | Learning-aware prioritization and outcome memory | v0.7 LS/ROI | `campaign.py`, `learning.py` | PARTIALLY_IMPLEMENTED | Learning boosts planner scores; no external model or public report ingestion |
+| RA32 | Vulnerability/Lead chaining | v0.7 RA32 | `research_synthesis.py`, `campaign.py` | PARTIALLY_IMPLEMENTED | Advisory chain review retained; no aggregate chain conclusion |
+| GI07, GI09, GI11 | Traceable, non-blind deep investigation | v0.8 GI | `campaign.py`, `handoff.py`, events | PARTIALLY_IMPLEMENTED | Persisted campaign decisions/events; quality/reportability still empirical |

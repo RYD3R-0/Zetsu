@@ -32,17 +32,18 @@ PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 
 | Result | Count |
 |---|---:|
-| Total automated tests (after Fix & Harden Iteration 4) | **254** |
-| Passed | **254** |
+| Total automated tests (after Fix & Harden Iteration 4) | **260** |
+| Passed | **260** |
 | Failed | **0** |
 | `tests/test_full_mock_integration.py` integration/adversarial tests | **94** |
 | Phase 0 governance tests (`tests/test_phase0.py`) | **11** |
 | Phase 0.1 knowledge-workflow tests (`tests/test_knowledge_workflow.py`) | **5** |
 | Phase 1 stateful workflow/file tests (`tests/test_stateful_phase1.py`) | **14** |
 | Phase 2 web-security tests (`tests/test_phase2_web_security.py`) | **19** |
+| Phase 3 adaptive campaign tests (`tests/test_phase3_campaign.py`) | **6** |
 | Existing tests retained | **111** |
 | Blocked tests | 0 (environment-limited behaviors asserted as limitations) |
-| Confirmed defects found | **34** |
+| Confirmed defects found | **37** |
 | Critical defects open | **0** |
 
 Compilation passed. No live HTTP client, socket API, DNS client, browser network
@@ -122,7 +123,7 @@ client, `urllib.request`, `httpx`, or `aiohttp` import exists in `src`.
 
 ## 5. Confirmed defects
 
-All thirty-four confirmed defects are recorded in
+All thirty-seven confirmed defects are recorded in
 `docs/testing/defect-registry.md`.
 
 0. **ZETSU-DEF-003 — Duplicate feature tasks from duplicate Recon publication
@@ -196,6 +197,11 @@ All thirty-four confirmed defects are recorded in
     and coverage were exercised for authentication, REST authorization, GraphQL
     object/property, file upload, and BL-03/BL-05. DEF-029 through DEF-034 were
     fixed with regressions.
+13. **Phase 3 adaptive campaign:** structured Recon-to-Hunting handoff,
+    coverage/learning-aware portfolio scoring, bounded read-only campaign
+    execution, state-changing approval exclusion, chain/contradiction review
+    retention, campaign UI/CLI, and campaign finding Critic/report/learning
+    integration. DEF-035 through DEF-037 were fixed with regressions.
 
 ## 6. Integration and contract findings
 
@@ -313,6 +319,22 @@ Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
 - Orchestrator generation/execution of REST and GraphQL claims and
   `SENSITIVE_DATA_ANALYZED` integration.
 
+## 9.8 Phase 3 adaptive campaign and handoff validation
+
+`tests/test_phase3_campaign.py` validates:
+
+- structured Recon-to-Hunting handoff containing assets, applications, features,
+  endpoint templates, leads, auth contexts, coverage gaps, unknowns, and
+  recommendations;
+- coverage/learning-aware portfolio scoring with explainable decisions;
+- bounded campaign execution of read-only plans;
+- refusal to execute state-changing plans without explicit approval;
+- campaign idempotency and Engagement isolation;
+- retention of advisory chain and contradiction review decisions without
+  aggregate conclusion changes;
+- campaign visibility through dashboard, browser control center, and CLI;
+- campaign finding Critic, qualification, report, and learning integration.
+
 ## 10. Remaining limitations and environment restrictions
 
 - Kernel network-namespace isolation (`unshare(CLONE_NEWNET)`) returns `EPERM`;
@@ -331,10 +353,11 @@ Engagement overlays, and advisory ResearchNeed/Proposal boundaries.
 ## 11. Readiness assessment
 
 The implemented **Mock-Only** system works as an integrated system for the tested
-scenarios. All 254 automated tests pass, including 94 Full Mock Integration tests,
+scenarios. All 260 automated tests pass, including 94 Full Mock Integration tests,
 11 Phase 0 governance tests, 5 Phase 0.1 knowledge-workflow tests, 14 Phase 1
-stateful workflow/file tests, and 19 Phase 2 web-security tests. Thirty-four
-confirmed local defects were found and fixed with regression coverage.
+stateful workflow/file tests, 19 Phase 2 web-security tests, and 6 Phase 3
+adaptive campaign/handoff tests. Thirty-seven confirmed local defects were found
+and fixed with regression coverage.
 
 This is **not complete architecture validation**: environment-blocked live
 capabilities, external providers, kernel isolation, and several full-intent

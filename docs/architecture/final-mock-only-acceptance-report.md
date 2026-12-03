@@ -20,12 +20,13 @@ The accepted baseline was subsequently extended locally:
 - Retry classification no longer auto-retries ambiguous `RuntimeError`; policy
   failures are classified first.
 
-Current suite after expansion: **254 tests, all passing** (94 Full Mock
+Current suite after expansion: **260 tests, all passing** (94 Full Mock
 Integration tests plus 11 Phase 0 governance, 5 Phase 0.1 knowledge-workflow,
-14 Phase 1 stateful workflow/file, and 19 Phase 2 authentication/REST/GraphQL/
-sensitive-data tests covering taxonomy, Playbooks, coverage, research, stateful
-claims, file lifecycle, auth/session boundaries, API authorization, GraphQL
-resolvers, adversarial multiprocessing, recovery, dashboard, quality,
+14 Phase 1 stateful workflow/file, 19 Phase 2 authentication/REST/GraphQL/
+sensitive-data, and 6 Phase 3 adaptive campaign/handoff tests covering taxonomy,
+Playbooks, coverage, research, stateful claims, file lifecycle, auth/session
+boundaries, API authorization, GraphQL resolvers, portfolio planning, structured
+Recon handoff, adversarial multiprocessing, recovery, dashboard, quality,
 Evidence-viewing, learning-recommendation, and vulnerability-class behavior).
 
 Later expansion added: protected/redacted Evidence viewing and export; explainable
@@ -162,7 +163,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 8. Security, reliability, and adversarial test outcomes
 
-- 254 tests pass, including 94 integration/adversarial/multiprocess/recovery/
+- 260 tests pass, including 94 integration/adversarial/multiprocess/recovery/
   hardening tests plus stateful workflow/file approval, Evidence, claim, and
   coverage tests.
 - State-changing mock workflow/file/auth/API operations require real approval;
@@ -195,7 +196,7 @@ cross-Engagement isolation, and dashboard/CLI consistency.
 
 ## 10. Test and coverage evidence
 
-- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **254 passed**.
+- Full suite: `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` → **260 passed**.
 - Compilation and `git diff --check` pass.
 - Static Mock-Only check: no `AF_INET`, HTTP client, DNS resolver, `httpx`,
   `aiohttp`, or `urllib.request`; only local `AF_UNIX` broker IPC.
