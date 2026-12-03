@@ -761,6 +761,11 @@ class MockOrchestrator:
             ).propose_actions(engagement_id)
             reassessment = adaptive.reassess(engagement_id)
             applied = adaptive.apply_safe_actions(engagement_id)
+            specialist_follow_ups = []
+            if self.specialists is not None:
+                specialist_follow_ups = self.specialists.apply_follow_up_actions(
+                    engagement_id, self.hypothesis_engine
+                )
             campaign_result = None
             if self.campaign_loop is not None:
                 campaign_result = self.campaign_loop.run(
@@ -789,6 +794,7 @@ class MockOrchestrator:
                     "evidence_proposal_types": evidence_proposals.get(
                         "action_types", {}
                     ),
+                    "specialist_follow_ups": specialist_follow_ups,
                     "research_needs": len(research_needs),
                     "research_proposals": research_proposals,
                     "campaign": (
@@ -806,6 +812,7 @@ class MockOrchestrator:
                 "evidence_proposal_types": evidence_proposals.get(
                     "action_types", {}
                 ),
+                "specialist_follow_ups": specialist_follow_ups,
                 "research_needs": len(research_needs),
                 "research_proposals": research_proposals,
                 "campaign": (

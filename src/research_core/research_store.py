@@ -5330,3 +5330,25 @@ class ResearchStoreMixin:
                 (product_id,),
             ).fetchone()
         return dict(updated)  # type: ignore[return-value]
+
+    def get_specialist_work_product(self, product_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM specialist_work_products WHERE product_id = ?",
+                (product_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["payload"] = json.loads(str(item.pop("payload_json")))
+        return item
+
+    def get_feature_investigation_by_feature(
+        self, feature_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM feature_investigations WHERE feature_id = ?",
+                (feature_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None

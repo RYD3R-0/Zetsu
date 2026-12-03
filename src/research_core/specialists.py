@@ -286,6 +286,7 @@ class SpecialistOrchestrationService:
             base["hypothesis_proposals"] = [
                 {
                     "basis": "object/function boundary in observed endpoint",
+                    "endpoint": str(item.get("path_template")),
                     "proposal": f"Compare owner and alternate contexts for {item.get('path_template')}.",
                     "claim_scope_required": True,
                 }
@@ -360,6 +361,111 @@ class SpecialistOrchestrationService:
             result.append(item)
         return result
 
+    def apply_follow_up_actions(
+        self, engagement_id: str, hypothesis_engine: object
+    ) -> list[dict[str, object]]:
+        """Consume specialist follow-up actions into real hypothesis work."""
+        from research_core.claim_integrity import access_control_claim_scope
+
+        applied = []
+        for action in self.store.list_adaptive_actions(engagement_id):
+            if (
+                action["action_type"] != "SPECIALIST_FOLLOW_UP"
+                or action["status"] != "PROPOSED"
+            ):
+                continue
+            payload = json.loads(str(action.get("payload_json") or "{}"))
+            product = self.store.get_specialist_work_product(
+                str(payload.get("product_id", ""))
+            )
+            if product is None or product["engagement_id"] != engagement_id:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+                continue
+            assignment = self.store.get_specialist_assignment(
+                str(product["assignment_id"])
+            )
+            if assignment is None or assignment["state"] != "ACTIVE":
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+                continue
+            feature = self.store.get_feature(str(product["feature_id"]))
+            investigation = self.store.get_feature_investigation_by_feature(
+                str(product["feature_id"])
+            )
+            if feature is None or investigation is None:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+                continue
+            proposals = payload.get("proposals", [])
+            created = []
+            for proposal in proposals:
+                endpoint = str(proposal.get("endpoint", "")).strip()
+                if not endpoint:
+                    continue
+                claim = (
+                    "Specialist-proposed authorization comparison: "
+                    + str(proposal.get("proposal", ""))
+                )
+                existing = [
+                    item
+                    for item in self.store.list_hypotheses(engagement_id)
+                    if str(item.get("claim")) == claim
+                ]
+                if existing:
+                    continue
+                try:
+                    scope = access_control_claim_scope(
+                        feature_name=str(feature["name"]),
+                        path_template=endpoint,
+                        method="GET",
+                        owner_context="account-a",
+                        principal_context="account-b",
+                        source="specialist-follow-up",
+                    )
+                    hypothesis = hypothesis_engine.create_hypothesis(
+                        engagement_id,
+                        investigation_id=str(investigation["investigation_id"]),
+                        title=f"Specialist follow-up: {endpoint}",
+                        claim=claim,
+                        mode="LOGIC",
+                        confidence="LOW",
+                        evidence_ids=[str(feature["evidence_id"])],
+                        rationale=(
+                            "Consumed from an active RA17 specialist work product; "
+                            "advisory proposal, not a verified finding."
+                        ),
+                        claim_scope=scope,
+                    )
+                    self.store.update_hypothesis(
+                        str(hypothesis["hypothesis_id"]),
+                        lifecycle="READY_FOR_TESTING",
+                        rationale="Specialist follow-up created a testable hypothesis.",
+                    )
+                    created.append(hypothesis)
+                except Exception:
+                    continue
+            if created:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="APPLIED"
+                )
+                applied.append(
+                    {
+                        "action_id": action["action_id"],
+                        "hypothesis_ids": [
+                            str(item["hypothesis_id"]) for item in created
+                        ],
+                    }
+                )
+            else:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+        return applied
+
     def review_and_consume(
         self, engagement_id: str, product_ids: list[str]
     ) -> list[dict[str, object]]:
@@ -373,6 +479,8 @@ class SpecialistOrchestrationService:
                 raise KeyError("Specialist work product does not exist")
             if product["engagement_id"] != engagement_id:
                 raise SpecialistDenied("Work product belongs to another Engagement")
+            if product["state"] == "CONSUMED":
+                raise SpecialistDenied("Work product has already been consumed")
             assignment = self.store.get_specialist_assignment(
                 str(product["assignment_id"])
             )

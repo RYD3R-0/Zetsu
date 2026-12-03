@@ -22,11 +22,11 @@ Final clean run:
 - Passed: 345
 - Failed: 0
 - Errors: 0
-- Runtime: 1953.932 seconds
+- Runtime: 2109.512 seconds
 - Exit code: 0
 - Command: `./scripts/test.sh`
-- Log: `/tmp/zetsu-phase8-provenance-final2.log`
-- Markers: `Ran 345 tests in 1953.932s`, `OK`, `EXIT:0`
+- Log: `/tmp/zetsu-phase8-followup-final.log`
+- Markers: `Ran 345 tests in 2109.512s`, `OK`, `EXIT:0`
 
 ## Targeted results
 
@@ -67,3 +67,5 @@ Final clean run:
   policy/execution path.
 - Provenance rejects unknown plan/attempt/operation/Evidence context.
 - Orchestrator consumption creates traceable advisory follow-up actions.
+- Specialist follow-up actions are applied into real testable hypotheses;
+  duplicate/stale/invalid actions are rejected.
