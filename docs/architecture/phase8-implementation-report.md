@@ -9,7 +9,7 @@ model provider, MCP, external research, or report submission was enabled.
 - Starting HEAD: `5aae84f`
 - Working tree: clean, six commits ahead of `origin/main`
 - Phase 7 verified suite: 340 passed, exit 0
-- Phase 8 implementation commits: `7bba838dbae645dedc35d18d5da3423fadc473fa` (Playbook), `fc7a9f48b6ca199ccc2a12e85b1a217b5efa1be0` (specialist/execution validation), `78056e490196f5902cfcc2679601cd5901f9b1d6` (operational specialist workflows), `e8e00fd83d8a87bf6ba0955452e0f0b9dabf2b48` (trusted provenance/specialist consumption), `f641243c90e5c571503d85a2411a2ee3ae6018ac` (follow-up action consumption)
+- Phase 8 implementation commits: `7bba838dbae645dedc35d18d5da3423fadc473fa` (Playbook), `fc7a9f48b6ca199ccc2a12e85b1a217b5efa1be0` (specialist/execution validation), `78056e490196f5902cfcc2679601cd5901f9b1d6` (operational specialist workflows), `e8e00fd83d8a87bf6ba0955452e0f0b9dabf2b48` (trusted provenance/specialist consumption), `f641243c90e5c571503d85a2411a2ee3ae6018ac` (follow-up action consumption), `025ec37e98b4cfe6a970b4fc285dab1387738ad4` (Lead Intelligence lifecycle)
 - Phase 8 final suite: 343 passed, 1905.566s, exit 0
 - Phase 8 baseline: Phase 7 clean run plus targeted revalidation; no live
   capability was assumed.
