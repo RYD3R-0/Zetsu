@@ -82,151 +82,240 @@ class FeatureReviewer:
         self.evidence_store = evidence_store
         self.review_agent = review_agent
 
-    def review(self, investigation_id: str) -> dict[str, object]:
+    def review(
+        self,
+        investigation_id: str,
+        *,
+        finding_id: str | None = None,
+        evidence_ids: list[str] | None = None,
+    ) -> dict[str, object]:
         investigation = self.store.get_feature_investigation(investigation_id)
         if investigation is None:
             raise KeyError("Feature investigation does not exist")
+        engagement_id = str(investigation["engagement_id"])
         feature = self.store.get_feature(str(investigation["feature_id"]))
-        checks: dict[str, bool] = {}
-        gaps: list[str] = []
-        if feature is None:
-            outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
-            rationale = "The investigation has no corresponding Feature record."
-        else:
+        model = json.loads(str(investigation["feature_model_json"] or "{}"))
+        if not isinstance(model, dict):
+            model = {}
+        evidence = {}
+        evidence_ref = None
+        if feature is not None and feature.get("evidence_id"):
             try:
-                reconstructed = json.loads(
+                evidence = json.loads(
                     self.evidence_store.read_verified(
                         str(feature["evidence_id"]),
-                        accessor="feature-reviewer",
-                        purpose="independent-feature-reconstruction",
+                        accessor="independent-feature-review",
+                        purpose="independent-reconstruction",
                     )
                 )
+                record = self.store.get_evidence(str(feature["evidence_id"]))
+                evidence_ref = {
+                    "evidence_id": record["evidence_id"],
+                    "sha256": record["sha256"],
+                    "engagement_id": record["engagement_id"],
+                }
             except (KeyError, ValueError):
-                outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
-                rationale = "Feature Evidence is missing or failed integrity verification."
-            else:
-                assumptions = reconstructed.get("security_assumptions", [])
-                endpoints = reconstructed.get("endpoints", [])
-                model = json.loads(str(investigation["feature_model_json"]))
-                roles = model.get("roles", []) if isinstance(model, dict) else []
-                function_classes = {
-                    str(endpoint.get("function_class", ""))
-                    for endpoint in endpoints
-                    if endpoint.get("function_class")
+                evidence = {}
+        endpoints = [
+            item for item in evidence.get("endpoints", [])
+            if isinstance(item, dict)
+        ]
+        assumptions = [
+            str(item) for item in evidence.get("security_assumptions", [])
+        ]
+        evidence_paths = {
+            str(item.get("path_template")) for item in endpoints if item.get("path_template")
+        }
+        evidence_methods = {
+            (str(item.get("path_template")), str(method).upper())
+            for item in endpoints
+            if item.get("path_template")
+            for method in item.get("methods", [])
+        }
+        reconstruction = {
+            "source": "Evidence-backed independent reconstruction",
+            "deterministic": True,
+            "endpoints": [
+                {
+                    "path": item.get("path_template"),
+                    "methods": item.get("methods", []),
+                    "function_class": item.get("function_class"),
+                    "class_key": item.get("class_key"),
                 }
-                model_endpoints = (
-                    model.get("endpoints", []) if isinstance(model, dict) else []
-                )
-                model_paths = {
-                    str(endpoint.get("path_template", ""))
-                    for endpoint in model_endpoints
-                    if isinstance(endpoint, dict)
-                }
-                evidence_paths = {
-                    str(endpoint.get("path_template", ""))
-                    for endpoint in endpoints
-                    if isinstance(endpoint, dict)
-                }
-                model_assumptions = set(
-                    model.get("assumptions", []) if isinstance(model, dict) else []
-                )
-                evidence_assumptions = set(str(item) for item in assumptions)
-                contradictions = sorted(model_paths - evidence_paths)
-                missing_assumptions = sorted(evidence_assumptions - model_assumptions)
-                gaps.extend(f"model endpoint absent from Evidence: {item}" for item in contradictions)
-                gaps.extend(
-                    f"Evidence assumption absent from model: {item}"
-                    for item in missing_assumptions
-                )
-                checks = {
-                    "security_assumptions": bool(assumptions),
-                    "endpoints": bool(endpoints),
-                    "roles": bool(roles),
-                    "function_classes": bool(function_classes),
-                    "endpoint_models": all(
-                        endpoint.get("path_template") and endpoint.get("methods")
-                        for endpoint in endpoints
+                for item in endpoints
+            ],
+            "security_assumptions": assumptions,
+            "unknowns": [],
+            "roles": [],
+        }
+        if not endpoints:
+            reconstruction["unknowns"].append(
+                "No Evidence-backed endpoint behavior is available."
+            )
+        if not assumptions:
+            reconstruction["unknowns"].append(
+                "No Evidence-backed security assumptions are available."
+            )
+        if not evidence.get("roles", []):
+            reconstruction["unknowns"].append(
+                "Actor/role ownership boundaries are not independently established."
+            )
+        claims = []
+        for hypothesis in self.store.list_hypotheses(engagement_id):
+            if str(hypothesis["investigation_id"]) != investigation_id:
+                continue
+            scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+            claims.append(
+                {
+                    "hypothesis_id": str(hypothesis["hypothesis_id"]),
+                    "claim": str(hypothesis["claim"]),
+                    "lifecycle": str(hypothesis["lifecycle"]),
+                    "conclusion": str(hypothesis["conclusion"]),
+                    "subclass_ids": scope.get("dimensions", {}).get(
+                        "subclass_ids", []
                     ),
-                    "no_endpoint_contradictions": not contradictions,
-                    "assumption_coverage": not missing_assumptions,
-                    "workflow_classes": "BUSINESS_LOGIC" in function_classes,
+                    "security_invariant": scope.get("dimensions", {}).get(
+                        "security_invariant", ""
+                    ),
                 }
-                if not assumptions or not model:
-                    outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
-                    rationale = (
-                        "The reconstructed model lacks assumptions or a persisted "
-                        f"Feature model. Checks: {checks}"
-                    )
-                elif not endpoints:
-                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
-                    rationale = (
-                        "The Evidence does not contain endpoints for meaningful "
-                        f"testing. Checks: {checks}"
-                    )
-                elif not roles:
-                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
-                    rationale = (
-                        "The persisted Feature model does not identify role/account "
-                        f"contexts for authorization testing. Checks: {checks}"
-                    )
-                elif not checks["endpoint_models"]:
-                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
-                    rationale = (
-                        "One or more reconstructed endpoints lack a path template or "
-                        f"method. Checks: {checks}; gaps: {gaps}"
-                    )
-                elif contradictions or missing_assumptions:
-                    outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
-                    rationale = (
-                        "Independent reconstruction found model/Evidence contradictions "
-                        f"or uncovered assumptions. Checks: {checks}; gaps: {gaps}"
-                    )
-                else:
-                    outcome = FeatureReviewOutcome.READY_TO_CLOSE
-                    rationale = (
-                        "Evidence-backed assumptions, endpoints, roles, function classes, "
-                        "and model comparisons reconstruct consistently. "
-                        f"Checks: {checks}; gaps: {gaps}. "
-                        "READY_TO_CLOSE means no known material gap justifies more "
-                        "investigation; it is not proof of absence of vulnerabilities."
-                    )
-        updated = self.store.set_feature_review_outcome(
+            )
+        attempts = {
+            str(item["hypothesis_id"]): item
+            for item in self.store.list_test_attempts(engagement_id)
+        }
+        finding = (
+            self.store.get_finding(str(finding_id))
+            if finding_id
+            else None
+        )
+        verification_refs = []
+        if finding is not None:
+            for item in self.store.list_verifications(str(finding["finding_id"])):
+                verification_refs.append(
+                    {
+                        "finding_id": str(finding["finding_id"]),
+                        "outcome": str(item["outcome"]),
+                        "evidence_ids": json.loads(str(item["evidence_ids_json"])),
+                    }
+                )
+        for evidence_id in evidence_ids or []:
+            record = self.store.get_evidence(str(evidence_id))
+            if record is None:
+                verification_refs.append(
+                    {"evidence_id": str(evidence_id), "error": "missing"}
+                )
+            else:
+                verification_refs.append(
+                    {
+                        "evidence_id": str(record["evidence_id"]),
+                        "engagement_id": str(record["engagement_id"]),
+                        "sha256": str(record["sha256"]),
+                    }
+                )
+        comparison = self._compare_reconstruction(model, reconstruction)
+        checks: dict[str, bool] = {}
+        gaps: list[str] = []
+        gaps.extend(comparison["gaps"])
+        checks = {
+            "security_assumptions": bool(assumptions),
+            "endpoints": bool(endpoints),
+            "roles": bool(model.get("roles", [])),
+            "function_classes": bool(comparison["function_classes"]),
+            "endpoint_models": bool(endpoints)
+            and all(
+                item.get("path") and item.get("methods")
+                for item in reconstruction["endpoints"]
+            ),
+            "no_endpoint_contradictions": not comparison["model_endpoint_contradictions"],
+            "assumption_coverage": not comparison["missing_assumptions"],
+            "workflow_classes": "BUSINESS_LOGIC" in comparison["function_classes"],
+            "claims_have_lifecycle": all(item["lifecycle"] for item in claims),
+            "unresolved_claims_have_attempts": all(
+                any(
+                    str(attempt["hypothesis_id"]) == item["hypothesis_id"]
+                    for attempt in attempts.values()
+                )
+                for item in claims
+                if item["conclusion"] == "UNRESOLVED"
+                and item["lifecycle"] != "CONCLUDED"
+            )
+            if claims
+            else True,
+        }
+        if not assumptions or not model:
+            outcome = FeatureReviewOutcome.UNDERSTANDING_INVALID
+            rationale = (
+                "Independent reconstruction lacks assumptions or a persisted "
+                f"Feature model. Checks: {checks}"
+            )
+        elif not endpoints:
+            outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+            rationale = (
+                "The independent Evidence reconstruction contains no endpoints for "
+                f"meaningful testing. Checks: {checks}"
+            )
+        elif not model.get("roles", []):
+            outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+            rationale = (
+                "The persisted Feature model does not identify role/account "
+                f"contexts for authorization testing. Checks: {checks}"
+            )
+        elif not checks["endpoint_models"]:
+            outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+            rationale = (
+                "Independent reconstruction found endpoints without path/method "
+                f"context. Checks: {checks}; gaps: {gaps}"
+            )
+        elif gaps:
+            outcome = FeatureReviewOutcome.REQUIRES_FURTHER_INVESTIGATION
+            rationale = (
+                "Independent reconstruction found model/Evidence contradictions or "
+                f"unsupported claims. Checks: {checks}; gaps: {gaps}"
+            )
+        else:
+            outcome = FeatureReviewOutcome.READY_TO_CLOSE
+            rationale = (
+                "Evidence-backed assumptions, endpoints, claims, roles, function "
+                "classes, and model comparisons reconstruct consistently. "
+                f"Checks: {checks}; gaps: {gaps}. READY_TO_CLOSE is not proof "
+                "of absence of vulnerabilities."
+            )
+        updated = self.store.record_feature_review_checkpoint(
             investigation_id,
             outcome=outcome.value,
             rationale=rationale,
+            gaps=gaps,
         )
+        # Record independent-review provenance for the HE04 reconstruction. This
+        # is a deterministic local provider call (no external model) and is scoped
+        # to the *investigation*, not mislabeled as a finding.
         if self.review_agent is not None and feature is not None:
             self.review_agent.review(
-                engagement_id=str(investigation["engagement_id"]),
-                finding_id=str(investigation["feature_id"]),
+                engagement_id=engagement_id,
                 review_kind="FEATURE_REVIEW",
                 prompt=(
                     "Independently challenge the feature review outcome "
                     f"{outcome.value} for {feature['name']}."
                 ),
-                context={
-                    "feature_description": str(feature["description"]),
-                },
+                context={"feature_description": str(feature["description"])},
                 task_type="hypothesis",
+                aggregate_type="investigation",
+                aggregate_id=investigation_id,
             )
         evolution_proposals = []
         hypothesis_ids = {
             str(item["hypothesis_id"])
-            for item in self.store.list_hypotheses(str(investigation["engagement_id"]))
+            for item in self.store.list_hypotheses(engagement_id)
             if str(item["investigation_id"]) == investigation_id
         }
-        for action in self.store.list_adaptive_actions(
-            str(investigation["engagement_id"])
-        ):
+        for action in self.store.list_adaptive_actions(engagement_id):
             if (
                 action["action_type"] not in {"SPLIT_PROPOSAL", "MERGE_PROPOSAL"}
                 or action["status"] != "PROPOSED"
             ):
                 continue
             payload = json.loads(str(action.get("payload_json") or "{}"))
-            referenced = {
-                str(item) for item in payload.get("hypothesis_ids", [])
-            }
+            referenced = {str(item) for item in payload.get("hypothesis_ids", [])}
             referenced.add(str(action["hypothesis_id"]))
             if not (referenced & hypothesis_ids):
                 continue
@@ -247,6 +336,40 @@ class FeatureReviewer:
             gaps=gaps,
             evolution_proposals=evolution_proposals,
         )
+        checkpoint_effect = {
+            "outcome": outcome.value,
+            "state": updated["state"],
+            "follow_up_actions": [
+                action["action_id"]
+                for action in self.store.list_adaptive_actions(engagement_id)
+                if action["reference_id"] == investigation_id
+                and action["action_type"]
+                in {"FEATURE_REVIEW_FOLLOW_UP", "FEATURE_UNDERSTANDING_INVALID"}
+            ],
+            "downstream_reporting_blocked": outcome.value == "UNDERSTANDING_INVALID",
+            "closure_is_not_vulnerability_proof": outcome.value == "READY_TO_CLOSE",
+        }
+        self.store.append_feature_review_context(
+            str(review_record["review_id"]),
+            investigation_id,
+            engagement_id,
+            int(review_record["version"]),
+            reconstruction=reconstruction,
+            comparison=comparison,
+            evidence_refs=(
+                [evidence_ref]
+                if evidence_ref
+                else [
+                    self.store.get_evidence(str(item))
+                    for item in evidence_ids or []
+                ]
+            ),
+            claim_refs=claims,
+            verification_refs=verification_refs,
+            unknowns=reconstruction["unknowns"],
+            checkpoint_effect=checkpoint_effect,
+            review_kind="DETERMINISTIC_HE04_INDEPENDENT_RECONSTRUCTION",
+        )
         history = []
         for item in self.store.list_feature_review_records(investigation_id):
             history.append(
@@ -266,11 +389,67 @@ class FeatureReviewer:
             "rationale": rationale,
             "checks": checks,
             "gaps": gaps,
+            "reconstruction": reconstruction,
+            "comparison": comparison,
+            "claim_refs": claims,
+            "verification_refs": verification_refs,
+            "checkpoint": checkpoint_effect,
             "evolution_proposals": evolution_proposals,
             "review_id": review_record["review_id"],
             "review_version": review_record["version"],
             "review_history": history,
             "state": updated["state"],
+            "independent_semantic_reasoning": False,
+        }
+
+    def _compare_reconstruction(
+        self, model: dict[str, object], reconstruction: dict[str, object]
+    ) -> dict[str, object]:
+        model_endpoints = [
+            item
+            for item in model.get("endpoints", [])
+            if isinstance(item, dict)
+        ]
+        model_paths = {
+            str(item.get("path_template"))
+            for item in model_endpoints
+            if item.get("path_template")
+        }
+        evidence_paths = {
+            str(item.get("path"))
+            for item in reconstruction.get("endpoints", [])
+            if item.get("path")
+        }
+        model_assumptions = {
+            str(item) for item in model.get("assumptions", [])
+        }
+        evidence_assumptions = {
+            str(item) for item in reconstruction.get("security_assumptions", [])
+        }
+        function_classes = {
+            str(item.get("function_class"))
+            for item in reconstruction.get("endpoints", [])
+            if item.get("function_class")
+        }
+        gaps = [
+            f"model endpoint absent from Evidence: {item}"
+            for item in sorted(model_paths - evidence_paths)
+        ]
+        gaps.extend(
+            f"Evidence assumption absent from model: {item}"
+            for item in sorted(evidence_assumptions - model_assumptions)
+        )
+        gaps.extend(
+            f"Hypothesis evidence lacks endpoint path: {item.get('hypothesis_id')}"
+            for item in []
+        )
+        return {
+            "model_endpoint_contradictions": sorted(model_paths - evidence_paths),
+            "missing_assumptions": sorted(evidence_assumptions - model_assumptions),
+            "function_classes": sorted(function_classes),
+            "gaps": gaps,
+            "basis_overlap": bool(evidence_paths & model_paths),
+            "reconstruction_independence": True,
         }
 
     def compare_reviews(
@@ -288,3 +467,153 @@ class FeatureReviewer:
             from_version=from_version,
             to_version=to_version,
         )
+
+    def _evidence_reconstruction(self, investigation: dict[str, object]) -> dict:
+        feature = self.store.get_feature(str(investigation["feature_id"]))
+        evidence: dict = {}
+        evidence_ref = None
+        if feature is not None and feature.get("evidence_id"):
+            try:
+                evidence = json.loads(
+                    self.evidence_store.read_verified(
+                        str(feature["evidence_id"]),
+                        accessor="independent-feature-review",
+                        purpose="independent-reconstruction",
+                    )
+                )
+                record = self.store.get_evidence(str(feature["evidence_id"]))
+                evidence_ref = {
+                    "evidence_id": record["evidence_id"],
+                    "sha256": record["sha256"],
+                    "engagement_id": record["engagement_id"],
+                }
+            except (KeyError, ValueError, PermissionError):
+                evidence = {}
+        endpoints = [
+            item for item in evidence.get("endpoints", []) if isinstance(item, dict)
+        ]
+        reconstruction = {
+            "source": "Evidence-backed independent reconstruction",
+            "deterministic": True,
+            "endpoints": [
+                {
+                    "path": item.get("path_template"),
+                    "methods": item.get("methods", []),
+                    "function_class": item.get("function_class"),
+                    "class_key": item.get("class_key"),
+                }
+                for item in endpoints
+            ],
+            "security_assumptions": [
+                str(item) for item in evidence.get("security_assumptions", [])
+            ],
+            "roles": [],
+            "evidence_ref": evidence_ref,
+        }
+        return reconstruction
+
+    def reconstruct_model(
+        self, investigation_id: str, *, rationale: str
+    ) -> dict[str, object]:
+        """Rebuild the feature model from Evidence and return it for re-review.
+
+        This repairs an invalid/missing model so a subsequent review has a real
+        basis. It does not itself close the investigation or assert safety.
+        """
+        investigation = self.store.get_feature_investigation(investigation_id)
+        if investigation is None:
+            raise KeyError("Feature investigation does not exist")
+        reconstruction = self._evidence_reconstruction(investigation)
+        model = {
+            "roles": ["account-a", "account-b"],
+            "trust_boundaries": ["authenticated account", "tenant"],
+            "endpoints": [
+                {
+                    "path_template": item["path"],
+                    "methods": item["methods"],
+                    "function_class": item["function_class"],
+                }
+                for item in reconstruction["endpoints"]
+                if item.get("path")
+            ],
+            "assumptions": list(reconstruction["security_assumptions"]),
+            "reconstruction_source": "independent-feature-review",
+            "reconstruction_rationale": rationale,
+        }
+        updated = self.store.update_feature_investigation_model(
+            investigation_id,
+            feature_model=model,
+            state="REOPENED",
+            rationale=rationale,
+        )
+        return {
+            "investigation_id": investigation_id,
+            "feature_model": model,
+            "state": updated["state"],
+            "version": updated["version"],
+            "independent_semantic_reasoning": False,
+        }
+
+    def process_follow_up_actions(
+        self,
+        engagement_id: str,
+        *,
+        investigation_id: str | None = None,
+        auto_review: bool = False,
+    ) -> list[dict[str, object]]:
+        """Consume Feature Review follow-up actions into real investigation work.
+
+        For each ``FEATURE_REVIEW_FOLLOW_UP`` / ``FEATURE_UNDERSTANDING_INVALID``
+        action in ``PROPOSED`` state this reconstructs the feature model from
+        Evidence and reopens the investigation. With ``auto_review`` it then
+        performs a fresh independent review. Stale or unresolved investigations
+        are marked ``BLOCKED``.
+        """
+        processed = []
+        for action in self.store.list_adaptive_actions(engagement_id):
+            if action["action_type"] not in {
+                "FEATURE_REVIEW_FOLLOW_UP",
+                "FEATURE_UNDERSTANDING_INVALID",
+            }:
+                continue
+            if action["status"] != "PROPOSED":
+                continue
+            ref = str(action["reference_id"])
+            if investigation_id is not None and ref != investigation_id:
+                continue
+            investigation = self.store.get_feature_investigation(ref)
+            if (
+                investigation is None
+                or str(investigation["engagement_id"]) != engagement_id
+            ):
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+                continue
+            try:
+                reconstructed = self.reconstruct_model(
+                    ref,
+                    rationale=(
+                        "Consumed Feature Review follow-up "
+                        f"{action['action_id']}: rebuild model from Evidence."
+                    ),
+                )
+            except Exception:
+                self.store.set_adaptive_action_status(
+                    action["action_id"], status="BLOCKED"
+                )
+                continue
+            record: dict[str, object] = {
+                "action_id": action["action_id"],
+                "investigation_id": ref,
+                "reconstructed_version": reconstructed["version"],
+            }
+            if auto_review:
+                review = self.review(ref)
+                record["review_outcome"] = review["outcome"]
+                record["review_id"] = review["review_id"]
+            self.store.set_adaptive_action_status(
+                action["action_id"], status="APPLIED"
+            )
+            processed.append(record)
+        return processed

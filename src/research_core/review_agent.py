@@ -21,11 +21,13 @@ class IndependentReviewAgent:
         self,
         *,
         engagement_id: str,
-        finding_id: str,
+        finding_id: str = "",
         review_kind: str,
         prompt: str,
         context: dict[str, str],
         task_type: str,
+        aggregate_type: str = "finding",
+        aggregate_id: str | None = None,
     ) -> dict[str, object]:
         response = self.gateway.complete(
             engagement_id,
@@ -42,8 +44,8 @@ class IndependentReviewAgent:
         event = self.store.publish_event(
             engagement_id,
             event_type="INDEPENDENT_REVIEW_COMPLETED",
-            aggregate_type="finding",
-            aggregate_id=finding_id,
+            aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id or finding_id,
             payload={
                 "review_kind": review_kind,
                 "provider": response.provider,

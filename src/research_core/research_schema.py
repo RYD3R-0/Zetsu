@@ -75,6 +75,23 @@ CREATE TABLE IF NOT EXISTS feature_review_records (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS feature_review_contexts (
+    review_id TEXT PRIMARY KEY,
+    investigation_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    review_version INTEGER NOT NULL,
+    reconstruction_json TEXT NOT NULL,
+    comparison_json TEXT NOT NULL,
+    evidence_refs_json TEXT NOT NULL,
+    claim_refs_json TEXT NOT NULL,
+    verification_refs_json TEXT NOT NULL,
+    unknowns_json TEXT NOT NULL,
+    checkpoint_effect_json TEXT NOT NULL,
+    review_kind TEXT NOT NULL,
+    deterministic INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS hypotheses (
     hypothesis_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
@@ -337,7 +354,31 @@ CREATE TABLE IF NOT EXISTS lead_lifecycle_events (
     to_state TEXT NOT NULL,
     related_id TEXT NOT NULL DEFAULT '',
     rationale TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    event_key TEXT NOT NULL DEFAULT '',
+    evidence_snapshot_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS lead_hypotheses (
+    lead_id TEXT NOT NULL,
+    hypothesis_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    linkage TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (lead_id, hypothesis_id)
+);
+
+CREATE TABLE IF NOT EXISTS lead_hypothesis_events (
+    event_id TEXT PRIMARY KEY,
+    lead_id TEXT NOT NULL,
+    hypothesis_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    event_key TEXT NOT NULL DEFAULT '',
+    evidence_snapshot_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS findings (

@@ -226,6 +226,37 @@ class OperationsLayerTests(unittest.TestCase):
             ).fetchone()["rowid"]
         self.assertLess(offset, recon_rowid)
 
+    def test_dispatcher_drains_backlog_so_tail_lifecycle_event_is_not_starved(
+        self,
+    ) -> None:
+        dispatcher = self.system["events_dispatcher"]
+        seen: list[str] = []
+        dispatcher.subscribe("TAIL_LIFECYCLE_TEST", seen.append)
+        # Publish a backlog larger than the former 100-event batch, then the
+        # lifecycle event last. A single dispatch must still reach the tail.
+        for index in range(150):
+            self.store.publish_event(
+                self.engagement.engagement_id,
+                event_type="BACKLOG_TEST",
+                aggregate_type="engagement",
+                aggregate_id=self.engagement.engagement_id,
+                payload={"sequence": index},
+            )
+        self.store.publish_event(
+            self.engagement.engagement_id,
+            event_type="TAIL_LIFECYCLE_TEST",
+            aggregate_type="engagement",
+            aggregate_id=self.engagement.engagement_id,
+            payload={"final": True},
+        )
+        report = dispatcher.dispatch(
+            self.engagement.engagement_id, consumer_name="tail-consumer"
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0], {"final": True})
+        self.assertEqual(report.handled, 1)
+        self.assertEqual(report.failures, 0)
+
     def test_scheduler_enforces_time_window_limit(self) -> None:
         scheduler = ExecutionScheduler(
             self.system["execution"],

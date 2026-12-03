@@ -66,6 +66,84 @@ Phase 8 builds on the Phase 7 15-fixture class set and its cross-process
 cancellation, scheduler, health, and reporting work. No regression to those
 capabilities is intended.
 
+### HE04/HE05 independent Feature Review and mandatory checkpoint
+
+`src/research_core/feature_review.py` performs an independent, Evidence-backed
+reconstruction of the feature instead of trusting or repeating the primary
+Feature Model. For each review it records a persisted context
+(`feature_review_contexts`) containing: the Evidence reconstruction (endpoints,
+methods, function classes, security assumptions, roles, explicit unknowns), a
+model/Evidence comparison that surfaces contradictions and unsupported
+assumptions, claim references (with subclass IDs and security invariants),
+verification references, and the checkpoint effect. Outcomes:
+
+- `REQUIRES_FURTHER_INVESTIGATION` — gaps or missing role/endpoint context; sets
+  the investigation state and creates an advisory `FEATURE_REVIEW_FOLLOW_UP`
+  action.
+- `UNDERSTANDING_INVALID` — model/Evidence cannot support testing; sets the
+  investigation state, creates a `FEATURE_UNDERSTANDING_INVALID` action, and
+  blocks downstream finding qualification.
+- `READY_TO_CLOSE` — Evidence-backed reconstruction is consistent; explicitly
+  recorded as a coverage state and never as proof that no vulnerabilities exist.
+
+The Orchestrator now runs `control_review` between execution and qualification
+and refuses to qualify a finding when the review outcome is
+`UNDERSTANDING_INVALID`. This is deterministic HE04 behavior, **not** genuine
+semantic-agent reasoning; that limitation is stated in the review contract
+(`independent_semantic_reasoning: false`). Feature Review still records
+independent-review provenance through the local deterministic model gateway;
+that provenance event is scoped to the investigation (not mislabeled as a
+finding).
+
+Follow-up actions are consumed, not orphaned: during adaptive reassessment the
+Orchestrator calls `FeatureReviewer.process_follow_up_actions()`, which for each
+`FEATURE_REVIEW_FOLLOW_UP` / `FEATURE_UNDERSTANDING_INVALID` action reconstructs
+the feature model from the underlying Evidence and reopens the investigation
+(`FEATURE_MODEL_RECONSTRUCTED`), optionally performing a fresh independent
+review. Foreign/invalid investigations are marked `BLOCKED`. This provides the
+reopen-and-reconstruct loop the checkpoint requires; it does not assert safety.
+
+### Event-dispatcher backlog starvation fix
+
+The event dispatcher's default single-pass batch was 100 events. A healthy
+engagement pass (now including per-feature independent-review provenance) can
+exceed that, so a lifecycle event published last — such as
+`ENGAGEMENT_AWAITING_RESEARCHER` — was not observed until a later dispatch. The
+default batch is now `DEFAULT_DISPATCH_LIMIT = 1000` (still bounded; consumers
+may call repeatedly), with a regression test that publishes a 150-event backlog
+followed by a tail lifecycle event and asserts a single dispatch reaches it.
+
+### Lead Intelligence lifecycle
+
+`src/research_core/lead_intelligence.py` implements the approved Lead lifecycle
+(observation → verified lead → hypothesis → confirmed vulnerability → reportable
+finding) plus explicit `NOT_VULNERABLE`, `NOT_EXPLOITABLE`, `NOT_REPORTABLE`, and
+`UNRESOLVED` investigation outcomes. Lifecycle state is kept separate from those
+outcomes: a non-reportable outcome is not a claim that the feature is safe.
+
+Key behaviors:
+
+- **Decision-time Evidence integrity/ownership**: `verify`, `link_finding`, and
+  `link_report` re-run `read_verified` on the Lead's Evidence and snapshot the
+  verified `sha256` digests into the append-only lifecycle event, so the decision
+  is reproducible and tamper-evident (integrity detection, not authenticity).
+- **Multiple-Hypothesis reuse**: `lead_hypotheses` records every Hypothesis that
+  reused a Lead; the linkage survives when the Lead is reopened, so history is
+  never overwritten.
+- **Non-linear progression and reopening**: closed non-reportable Leads can be
+  reopened to `VERIFIED_LEAD`; a `HYPOTHESIS` Lead can be reopened for renewed
+  investigation.
+- **Confirm guard**: a Lead may only become `CONFIRMED_VULNERABILITY` for a
+  finding whose Hypothesis the Lead is already linked to; a Lead alone never
+  proves a vulnerability.
+- **Idempotent Orchestrator updates**: transition and linkage events carry a
+  deterministic idempotency key with a unique index, so replays create no
+  duplicate events and never reopen a closed Lead.
+- **Dashboard visibility**: lead rows expose lifecycle and linked hypotheses.
+
+### Additional Phase 8 class and operational work
+
+
 ## 3. Registry reconciliation
 
 The Phase 7 report named five researcher-owned deferred decisions while the
@@ -119,7 +197,7 @@ remains deferred.
 | K security and quality | PASS for tested local boundaries |
 | L real integration readiness | PARTIAL / blocked by policy |
 
-Final full suite: **349 passed in 2174.517 seconds, exit 0** (`/tmp/zetsu-phase8-lead-final.log`).
+Final full suite: pending clean final run; expected inventory 359.
 (`/tmp/zetsu-phase8-final.log`).
 
 Final state: **`NOT_READY_FOR_POST_MOCK_INTEGRATION`**. This report is not

@@ -640,6 +640,12 @@ class DashboardService:
                     "hypothesis_id": item["hypothesis_id"],
                     "finding_id": item["finding_id"],
                     "report_id": item["report_id"],
+                    "hypotheses": [
+                        link["hypothesis_id"]
+                        for link in self.store.list_lead_hypotheses(
+                            str(item["lead_id"])
+                        )
+                    ],
                 }
                 for item in self.store.list_leads(engagement_id)
             ],

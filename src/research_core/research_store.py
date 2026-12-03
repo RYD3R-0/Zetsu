@@ -424,6 +424,48 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def update_feature_investigation_model(
+        self,
+        investigation_id: str,
+        *,
+        feature_model: dict[str, Any],
+        state: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            investigation = connection.execute(
+                "SELECT engagement_id, version FROM feature_investigations "
+                "WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            if investigation is None:
+                raise KeyError("Feature investigation does not exist")
+            connection.execute(
+                """
+                UPDATE feature_investigations
+                SET feature_model_json = ?, version = version + 1, state = ?,
+                    updated_at = ?
+                WHERE investigation_id = ?
+                """,
+                (
+                    _dump(feature_model),
+                    state,
+                    _now(),
+                    investigation_id,
+                ),
+            )
+            self._insert_event(
+                connection,
+                investigation["engagement_id"],
+                "FEATURE_MODEL_RECONSTRUCTED",
+                {
+                    "investigation_id": investigation_id,
+                    "rationale": rationale,
+                    "version": int(investigation["version"]) + 1,
+                },
+            )
+        return self.get_feature_investigation(investigation_id)  # type: ignore[return-value]
+
     def set_feature_review_outcome(
         self,
         investigation_id: str,
@@ -5362,53 +5404,92 @@ class ResearchStoreMixin:
         to_state: str,
         related_id: str,
         rationale: str,
+        idempotency_key: str = "",
+        evidence_snapshot: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         from datetime import datetime, timezone
 
+        # Non-linear but ownership-safe progression. A Lead may be reused by more
+        # than one Hypothesis and may be verified from a prior terminal outcome;
+        # reopening never upgrades a Lead into a vulnerability conclusion by
+        # itself (a finding still requires the approved verification workflow).
         allowed = {
             "OBSERVATION": {
                 "VERIFIED_LEAD", "NOT_VULNERABLE", "NOT_EXPLOITABLE",
                 "NOT_REPORTABLE", "UNRESOLVED",
             },
             "VERIFIED_LEAD": {
-                "HYPOTHESIS", "NOT_VULNERABLE", "NOT_EXPLOITABLE",
-                "NOT_REPORTABLE", "UNRESOLVED",
+                "HYPOTHESIS", "CONFIRMED_VULNERABILITY", "NOT_VULNERABLE",
+                "NOT_EXPLOITABLE", "NOT_REPORTABLE", "UNRESOLVED",
             },
             "HYPOTHESIS": {
-                "CONFIRMED_VULNERABILITY", "NOT_VULNERABLE",
+                "VERIFIED_LEAD", "CONFIRMED_VULNERABILITY", "NOT_VULNERABLE",
                 "NOT_EXPLOITABLE", "NOT_REPORTABLE", "UNRESOLVED",
             },
             "CONFIRMED_VULNERABILITY": {"REPORTABLE_FINDING", "NOT_REPORTABLE"},
             "REPORTABLE_FINDING": set(),
+            "NOT_VULNERABLE": {"VERIFIED_LEAD", "UNRESOLVED"},
+            "NOT_EXPLOITABLE": {"VERIFIED_LEAD", "UNRESOLVED"},
+            "NOT_REPORTABLE": {"VERIFIED_LEAD", "UNRESOLVED"},
+            "UNRESOLVED": {"VERIFIED_LEAD", "HYPOTHESIS"},
         }
         if to_state not in allowed:
             raise ValueError("Unknown Lead lifecycle state")
         now = datetime.now(timezone.utc).isoformat()
+        snapshot = evidence_snapshot or []
         with self._connect(immediate=True) as connection:
             lead = connection.execute(
                 "SELECT * FROM leads WHERE lead_id = ?", (lead_id,)
             ).fetchone()
             if lead is None:
                 raise KeyError("Lead does not exist")
+            if idempotency_key:
+                existing = connection.execute(
+                    "SELECT * FROM lead_lifecycle_events "
+                    "WHERE lead_id = ? AND event_key = ?",
+                    (lead_id, idempotency_key),
+                ).fetchone()
+                if existing is not None:
+                    current = connection.execute(
+                        "SELECT * FROM leads WHERE lead_id = ?", (lead_id,)
+                    ).fetchone()
+                    return dict(current)  # type: ignore[return-value]
             from_state = str(lead["lead_lifecycle"])
             if to_state not in allowed[from_state]:
                 raise ValueError(
                     f"Lead transition {from_state} -> {to_state} is not permitted"
                 )
+            table_by_state = {
+                "HYPOTHESIS": ("hypotheses", "hypothesis_id"),
+                "CONFIRMED_VULNERABILITY": ("findings", "finding_id"),
+                "REPORTABLE_FINDING": ("reports", "report_id"),
+            }
             if related_id:
-                table, column = {
-                    "HYPOTHESIS": ("hypotheses", "hypothesis_id"),
-                    "CONFIRMED_VULNERABILITY": ("findings", "finding_id"),
-                    "REPORTABLE_FINDING": ("reports", "report_id"),
-                }.get(to_state, (None, None))
+                table, column = table_by_state.get(
+                    to_state, (None, None)  # type: ignore[assignment]
+                )
                 if table is None:
                     raise ValueError("Lead transition has no related record type")
                 related = connection.execute(
-                    f"SELECT engagement_id FROM {table} WHERE {column} = ?",
+                    f"SELECT * FROM {table} WHERE {column} = ?",
                     (related_id,),
                 ).fetchone()
                 if related is None or related["engagement_id"] != lead["engagement_id"]:
                     raise ValueError("Lead related record belongs to another Engagement")
+                if to_state == "CONFIRMED_VULNERABILITY":
+                    # A confirmed-vulnerability conclusion must be tied to a Lead
+                    # that already informed that exact Hypothesis, and the finding
+                    # must be the verified product of that same Hypothesis.
+                    linked = connection.execute(
+                        "SELECT 1 FROM lead_hypotheses WHERE lead_id = ? "
+                        "AND hypothesis_id = ?",
+                        (lead_id, str(related["hypothesis_id"])),
+                    ).fetchone()
+                    if linked is None:
+                        raise ValueError(
+                            "Lead must be linked to the finding's Hypothesis "
+                            "before confirming a vulnerability"
+                        )
             connection.execute(
                 """
                 UPDATE leads
@@ -5429,18 +5510,116 @@ class ResearchStoreMixin:
                 """
                 INSERT INTO lead_lifecycle_events
                     (event_id, lead_id, engagement_id, from_state, to_state,
-                     related_id, rationale, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     related_id, rationale, created_at, event_key,
+                     evidence_snapshot_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     _id(), lead_id, lead["engagement_id"], from_state, to_state,
-                    related_id, rationale.strip(), now,
+                    related_id, rationale.strip(), now, idempotency_key,
+                    _dump(snapshot),
                 ),
             )
             updated = connection.execute(
                 "SELECT * FROM leads WHERE lead_id = ?", (lead_id,)
             ).fetchone()
         return dict(updated)  # type: ignore[return-value]
+
+    def link_lead_hypothesis(
+        self,
+        lead_id: str,
+        hypothesis_id: str,
+        *,
+        engagement_id: str,
+        linkage: str,
+        rationale: str,
+        idempotency_key: str = "",
+        evidence_snapshot: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Attach a Lead to a Hypothesis, allowing reuse across hypotheses."""
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect(immediate=True) as connection:
+            lead = connection.execute(
+                "SELECT engagement_id FROM leads WHERE lead_id = ?", (lead_id,)
+            ).fetchone()
+            if lead is None:
+                raise KeyError("Lead does not exist")
+            if lead["engagement_id"] != engagement_id:
+                raise ValueError("Lead belongs to another Engagement")
+            hypothesis = connection.execute(
+                "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+                raise ValueError("Hypothesis belongs to another Engagement")
+            if idempotency_key:
+                existing = connection.execute(
+                    "SELECT 1 FROM lead_hypothesis_events WHERE lead_id = ? "
+                    "AND event_key = ?",
+                    (lead_id, idempotency_key),
+                ).fetchone()
+                if existing is not None:
+                    return self.list_lead_hypotheses(lead_id)
+            connection.execute(
+                """
+                INSERT INTO lead_hypotheses
+                    (lead_id, hypothesis_id, engagement_id, linkage, rationale,
+                     created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(lead_id, hypothesis_id) DO UPDATE SET
+                    linkage = excluded.linkage,
+                    rationale = excluded.rationale
+                """,
+                (
+                    lead_id, hypothesis_id, engagement_id, linkage,
+                    rationale.strip(), now,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO lead_hypothesis_events
+                    (event_id, lead_id, hypothesis_id, engagement_id, action,
+                     rationale, created_at, event_key, evidence_snapshot_json)
+                VALUES (?, ?, ?, ?, 'LINK', ?, ?, ?, ?)
+                """,
+                (
+                    _id(), lead_id, hypothesis_id, engagement_id,
+                    rationale.strip(), now, idempotency_key,
+                    _dump(evidence_snapshot or []),
+                ),
+            )
+        return self.list_lead_hypotheses(lead_id)
+
+    def list_lead_hypotheses(self, lead_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM lead_hypotheses WHERE lead_id = ? "
+                "ORDER BY created_at, hypothesis_id",
+                (lead_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_lead_hypothesis_events(self, lead_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM lead_hypothesis_events WHERE lead_id = ? "
+                "ORDER BY created_at, event_id",
+                (lead_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_leads_by_hypothesis(self, hypothesis_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT l.* FROM leads l JOIN lead_hypotheses lh "
+                "ON l.lead_id = lh.lead_id WHERE lh.hypothesis_id = ? "
+                "ORDER BY l.created_at, l.lead_id",
+                (hypothesis_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
 
     def list_lead_lifecycle_events(self, lead_id: str) -> list[dict[str, Any]]:
         with self._connect() as connection:
@@ -5449,4 +5628,163 @@ class ResearchStoreMixin:
                 "ORDER BY created_at, event_id",
                 (lead_id,),
             ).fetchall()
-        return [dict(row) for row in rows]
+        events = []
+        for row in rows:
+            item = dict(row)
+            item["evidence_snapshot"] = json.loads(
+                str(item.get("evidence_snapshot_json") or "[]")
+            )
+            events.append(item)
+        return events
+
+    def record_feature_review_checkpoint(
+        self,
+        investigation_id: str,
+        *,
+        outcome: str,
+        rationale: str,
+        gaps: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if outcome not in {
+            "READY_TO_CLOSE",
+            "REQUIRES_FURTHER_INVESTIGATION",
+            "UNDERSTANDING_INVALID",
+        }:
+            raise ValueError("Unsupported Feature Review checkpoint outcome")
+        state = outcome
+        with self._connect(immediate=True) as connection:
+            investigation = connection.execute(
+                "SELECT engagement_id FROM feature_investigations "
+                "WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            if investigation is None:
+                raise KeyError("Feature investigation does not exist")
+            connection.execute(
+                "UPDATE feature_investigations SET state = ?, review_outcome = ?, "
+                "review_rationale = ?, updated_at = ? WHERE investigation_id = ?",
+                (state, outcome, rationale, _now(), investigation_id),
+            )
+            if outcome in {"REQUIRES_FURTHER_INVESTIGATION", "UNDERSTANDING_INVALID"}:
+                action_type = (
+                    "FEATURE_REVIEW_FOLLOW_UP"
+                    if outcome == "REQUIRES_FURTHER_INVESTIGATION"
+                    else "FEATURE_UNDERSTANDING_INVALID"
+                )
+                reference_id = investigation_id
+                existing = connection.execute(
+                    "SELECT action_id FROM adaptive_actions WHERE engagement_id = ? "
+                    "AND action_type = ? AND reference_id = ? AND status = 'PROPOSED'",
+                    (investigation["engagement_id"], action_type, reference_id),
+                ).fetchone()
+                if existing is None:
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO adaptive_actions
+                            (action_id, engagement_id, action_type, reference_id,
+                             hypothesis_id, rationale, payload_json, status,
+                             created_at)
+                        VALUES (?, ?, ?, ?, NULL, ?, ?, 'PROPOSED', ?)
+                        """,
+                        (
+                            _id(),
+                            investigation["engagement_id"],
+                            action_type,
+                            reference_id,
+                            rationale,
+                            _dump(
+                                {
+                                    "gaps": gaps or [],
+                                    "outcome": outcome,
+                                    "advisory_only": True,
+                                    "execution_authorized": False,
+                                }
+                            ),
+                            _now(),
+                        ),
+                    )
+            self._insert_event(
+                connection,
+                investigation["engagement_id"],
+                "FEATURE_REVIEW_CHECKPOINT_APPLIED",
+                {
+                    "investigation_id": investigation_id,
+                    "outcome": outcome,
+                    "state": state,
+                    "advisory_only": True,
+                },
+            )
+            updated = connection.execute(
+                "SELECT * FROM feature_investigations WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
+
+    def append_feature_review_context(
+        self,
+        review_id: str,
+        investigation_id: str,
+        engagement_id: str,
+        review_version: int,
+        *,
+        reconstruction: dict[str, Any],
+        comparison: dict[str, Any],
+        evidence_refs: list[dict[str, Any]],
+        claim_refs: list[dict[str, Any]],
+        verification_refs: list[dict[str, Any]],
+        unknowns: list[str],
+        checkpoint_effect: dict[str, Any],
+        review_kind: str,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO feature_review_contexts
+                    (review_id, investigation_id, engagement_id, review_version,
+                     reconstruction_json, comparison_json, evidence_refs_json,
+                     claim_refs_json, verification_refs_json, unknowns_json,
+                     checkpoint_effect_json, review_kind, deterministic, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                """,
+                (
+                    review_id,
+                    investigation_id,
+                    engagement_id,
+                    review_version,
+                    _dump(reconstruction),
+                    _dump(comparison),
+                    _dump(evidence_refs),
+                    _dump(claim_refs),
+                    _dump(verification_refs),
+                    _dump(unknowns),
+                    _dump(checkpoint_effect),
+                    review_kind,
+                    _now(),
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM feature_review_contexts WHERE review_id = ?",
+                (review_id,),
+            ).fetchone()
+        return dict(row) if row is not None else {}
+
+    def get_feature_review_context(self, review_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM feature_review_contexts WHERE review_id = ?",
+                (review_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        for column in (
+            "reconstruction_json",
+            "comparison_json",
+            "evidence_refs_json",
+            "claim_refs_json",
+            "verification_refs_json",
+            "unknowns_json",
+            "checkpoint_effect_json",
+        ):
+            item[column.removesuffix("_json")] = json.loads(str(item.pop(column)))
+        return item

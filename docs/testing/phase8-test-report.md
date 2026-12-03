@@ -16,13 +16,24 @@
 3. Invalid source reference and duplicate Playbook content rejection.
 4. RA17 specialist roster assignment/lifecycle and no-execution-authority.
 
-`tests/test_phase8_lead_intelligence.py` adds 4 tests for Lead lifecycle
-transitions, integrity/ownership rejection, dashboard visibility, and Orchestrator
-finding linkage.
+`tests/test_phase8_lead_intelligence.py` has 8 tests covering Lead lifecycle
+transitions, integrity/ownership rejection, dashboard visibility, Orchestrator
+finding linkage, multiple-Hypothesis reuse and reopening, transition
+idempotency with Evidence snapshots, decision-time tamper detection, and the
+confirm-requires-hypothesis-link guard.
+
+`tests/test_phase8_feature_review.py` adds 5 tests for independent
+reconstruction persistence, model/Evidence divergence, invalid checkpoint
+downstream effects, follow-up reconstruction plus re-review, and foreign
+investigation blocking.
+
+`tests/test_operations.py` adds 1 regression test asserting a single dispatch
+drains a 150-event backlog to reach a tail lifecycle event (the previous
+100-event batch could starve it).
 
 Final clean run:
 
-- Tests run: 349
+- Tests run: 352
 - Passed: 349
 - Failed: 0
 - Errors: 0

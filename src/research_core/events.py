@@ -28,6 +28,13 @@ class DispatchReport:
 
 
 class EventDispatcher:
+    # A single dispatch must be able to drain a normal engagement's event
+    # backlog. A smaller fixed batch (previously 100) could starve a lifecycle
+    # event that is published last (e.g. ENGAGEMENT_AWAITING_RESEARCHER) when a
+    # pass emits more than the batch, so a consumer would not observe it until a
+    # later call. The cap still bounds one pass; consumers may call repeatedly.
+    DEFAULT_DISPATCH_LIMIT = 1000
+
     def __init__(
         self,
         store: Store,
@@ -60,7 +67,7 @@ class EventDispatcher:
         engagement_id: str,
         *,
         consumer_name: str,
-        limit: int = 100,
+        limit: int = DEFAULT_DISPATCH_LIMIT,
     ) -> DispatchReport:
         if not consumer_name.strip():
             raise ValueError("Consumer name is required")

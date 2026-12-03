@@ -297,6 +297,30 @@ class Store(ResearchStoreMixin):
                 connection.execute(
                     f"ALTER TABLE research_campaigns ADD COLUMN {column} {definition}"
                 )
+        lead_event_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(lead_lifecycle_events)"
+            ).fetchall()
+        }
+        if "event_key" not in lead_event_columns:
+            connection.execute(
+                "ALTER TABLE lead_lifecycle_events ADD COLUMN event_key "
+                "TEXT NOT NULL DEFAULT ''"
+            )
+        if "evidence_snapshot_json" not in lead_event_columns:
+            connection.execute(
+                "ALTER TABLE lead_lifecycle_events ADD COLUMN evidence_snapshot_json "
+                "TEXT NOT NULL DEFAULT '[]'"
+            )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_lifecycle_event_key "
+            "ON lead_lifecycle_events(lead_id, event_key) WHERE event_key <> ''"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_hypothesis_event_key "
+            "ON lead_hypothesis_events(lead_id, event_key) WHERE event_key <> ''"
+        )
         active_rows = connection.execute(
             """
             SELECT engagement_id, policy_version

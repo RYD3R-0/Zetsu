@@ -597,18 +597,24 @@ class MockOrchestrator:
             if not investigation_id:
                 return {"review_outcome": None}
             execution = output_of(payload["execute_task_id"])
-            if execution.get("finding_id"):
-                outcome = "REQUIRES_FURTHER_INVESTIGATION"
-                rationale = (
-                    "A simulated boundary difference was recorded; coverage remains open."
-                )
-                self.hunting_engine.record_feature_review(
-                    str(investigation_id), outcome=outcome, rationale=rationale
-                )
-                return {"review_outcome": outcome}
             if self.feature_reviewer is not None:
-                review = self.feature_reviewer.review(str(investigation_id))
-                return {"review_outcome": str(review["outcome"])}
+                review = self.feature_reviewer.review(
+                    str(investigation_id),
+                    finding_id=(
+                        str(execution["finding_id"])
+                        if execution.get("finding_id")
+                        else None
+                    ),
+                    evidence_ids=[
+                        str(item)
+                        for item in execution.get("evidence_ids", [])
+                    ],
+                )
+                return {
+                    "review_outcome": str(review["outcome"]),
+                    "review_id": review["review_id"],
+                    "checkpoint": review["checkpoint"],
+                }
             self.hunting_engine.record_feature_review(
                 str(investigation_id),
                 outcome="READY_TO_CLOSE",
@@ -634,6 +640,9 @@ class MockOrchestrator:
                 return {"qualified": False}
             verification = output_of(payload["verify_task_id"])
             critic = output_of(payload["critic_task_id"])
+            review = output_of(payload["review_task_id"])
+            if review.get("review_outcome") == "UNDERSTANDING_INVALID":
+                return {"qualified": False, "reason": "understanding_invalid"}
             if verification.get("verified") and critic.get("critic_outcome") == "NO_OBJECTION":
                 self.store.set_finding_qualification(
                     str(execution["finding_id"]), "REPORTABLE"
@@ -774,6 +783,13 @@ class MockOrchestrator:
                 specialist_follow_ups = self.specialists.apply_follow_up_actions(
                     engagement_id, self.hypothesis_engine
                 )
+            feature_review_follow_ups = []
+            if self.feature_reviewer is not None:
+                feature_review_follow_ups = (
+                    self.feature_reviewer.process_follow_up_actions(
+                        engagement_id, auto_review=True
+                    )
+                )
             campaign_result = None
             if self.campaign_loop is not None:
                 campaign_result = self.campaign_loop.run(
@@ -803,6 +819,7 @@ class MockOrchestrator:
                         "action_types", {}
                     ),
                     "specialist_follow_ups": specialist_follow_ups,
+                    "feature_review_follow_ups": feature_review_follow_ups,
                     "research_needs": len(research_needs),
                     "research_proposals": research_proposals,
                     "campaign": (
@@ -821,6 +838,7 @@ class MockOrchestrator:
                     "action_types", {}
                 ),
                 "specialist_follow_ups": specialist_follow_ups,
+                "feature_review_follow_ups": feature_review_follow_ups,
                 "research_needs": len(research_needs),
                 "research_proposals": research_proposals,
                 "campaign": (
@@ -951,11 +969,16 @@ class MockOrchestrator:
                     feature_id, "control_critic", AgentRole.CRITIC,
                     {"execute_task_id": execute}, [verify],
                 )
+                review = queue_stage(
+                    feature_id, "control_review", AgentRole.HYPOTHESIS,
+                    {"investigate_task_id": investigate, "execute_task_id": execute},
+                    [execute],
+                )
                 qualify = queue_stage(
                     feature_id, "control_qualify", AgentRole.VERIFICATION,
                     {"execute_task_id": execute, "verify_task_id": verify,
-                     "critic_task_id": critic},
-                    [critic],
+                     "critic_task_id": critic, "review_task_id": review},
+                    [critic, review],
                 )
                 report = queue_stage(
                     feature_id, "control_report", AgentRole.REPORTING,
@@ -966,11 +989,6 @@ class MockOrchestrator:
                     feature_id, "control_learn", AgentRole.LEARNING,
                     {"execute_task_id": execute, "report_task_id": report},
                     [report],
-                )
-                review = queue_stage(
-                    feature_id, "control_review", AgentRole.HYPOTHESIS,
-                    {"investigate_task_id": investigate, "execute_task_id": execute},
-                    [execute],
                 )
                 stage_tasks[feature_id] = [
                     investigate, hypothesize, plan, attempt, execute,

@@ -157,7 +157,6 @@ class LeadIntelligenceTests(unittest.TestCase):
         self.assertTrue(summary["lead_lifecycle"])
         self.assertEqual(summary["lead_lifecycle"][0]["lifecycle"], "OBSERVATION")
 
-
     def test_orchestrator_updates_linked_lead_on_finding(self) -> None:
         from research_core.claim_integrity import rest_api_claim_scope
 
@@ -236,6 +235,177 @@ class LeadIntelligenceTests(unittest.TestCase):
         updated = self.store.get_lead(str(lead["lead_id"]))
         self.assertEqual(updated["lead_lifecycle"], "CONFIRMED_VULNERABILITY")
         self.assertEqual(updated["finding_id"], result["finding_id"])
+
+    def _make_hypothesis(self, title: str, claim: str) -> dict[str, object]:
+        investigations = self.system["hunting"].list_feature_investigations(
+            self.engagement.engagement_id
+        )
+        if investigations:
+            investigation = investigations[0]
+        else:
+            investigation = self.system["hunting"].start_feature_investigation(
+                self.engagement.engagement_id,
+                feature_id=str(self.feature["feature_id"]),
+                feature_model={"roles": ["account-a", "account-b"]},
+            )
+        return self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title=title,
+            claim=claim,
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[str(self.feature["evidence_id"])],
+            rationale="Lead reuse fixture.",
+        )
+
+    def test_multiple_hypotheses_and_reopening(self) -> None:
+        lead = self.service.observation(
+            self.engagement.engagement_id,
+            title="Reused lead",
+            fact="Observation reusable by more than one hypothesis.",
+            category="AUTHORIZATION",
+            confidence="MEDIUM",
+            evidence_ids=[str(self.feature["evidence_id"])],
+            future_use="Reuse across hypotheses.",
+        )
+        self.service.verify(str(lead["lead_id"]), rationale="Verified.")
+        first = self._make_hypothesis("First reuse", "First reuse claim.")
+        second = self._make_hypothesis("Second reuse", "Second reuse claim.")
+        self.service.link_hypothesis(
+            str(lead["lead_id"]), str(first["hypothesis_id"]),
+            rationale="First hypothesis reuses the lead.",
+        )
+        self.service.link_hypothesis(
+            str(lead["lead_id"]), str(second["hypothesis_id"]),
+            rationale="Second hypothesis reuses the same lead.",
+        )
+        linked = self.service.hypotheses(str(lead["lead_id"]))
+        self.assertEqual(
+            {str(item["hypothesis_id"]) for item in linked},
+            {str(first["hypothesis_id"]), str(second["hypothesis_id"])},
+        )
+        # Non-linear: a hypothesis lead can be closed as not-exploitable, then reopened.
+        self.service.record_outcome(
+            str(lead["lead_id"]),
+            to_state="NOT_EXPLOITABLE",
+            rationale="First hypothesis could not demonstrate exploitability.",
+        )
+        reopened = self.service.reopen(
+            str(lead["lead_id"]), rationale="New evidence justifies reopening."
+        )
+        self.assertEqual(reopened["lead_lifecycle"], "VERIFIED_LEAD")
+        # Historical reuse survives reopening.
+        self.assertEqual(len(self.service.hypotheses(str(lead["lead_id"]))), 2)
+        self.assertEqual(len(self.service.hypothesis_history(str(lead["lead_id"]))), 2)
+
+    def test_transition_idempotency_and_evidence_snapshot(self) -> None:
+        lead = self.service.observation(
+            self.engagement.engagement_id,
+            title="Idempotent lead",
+            fact="Observation with idempotent verification.",
+            category="AUTHORIZATION",
+            confidence="MEDIUM",
+            evidence_ids=[str(self.feature["evidence_id"])],
+            future_use="Deterministic replay.",
+        )
+        self.service.verify(
+            str(lead["lead_id"]), rationale="Verify once.",
+            idempotency_key="verify:1",
+        )
+        self.service.verify(
+            str(lead["lead_id"]), rationale="Verify replay.",
+            idempotency_key="verify:1",
+        )
+        events = self.service.history(str(lead["lead_id"]))
+        verify_events = [e for e in events if e["to_state"] == "VERIFIED_LEAD"]
+        self.assertEqual(len(verify_events), 1)
+        self.assertTrue(verify_events[0]["evidence_snapshot"])
+        self.assertEqual(
+            verify_events[0]["evidence_snapshot"][0]["evidence_id"],
+            str(self.feature["evidence_id"]),
+        )
+        # Replaying the transition with the same key must not reopen a closed lead.
+        self.service.record_outcome(
+            str(lead["lead_id"]), to_state="NOT_VULNERABLE",
+            rationale="No vulnerability.", idempotency_key="close:1",
+        )
+        replayed = self.service.record_outcome(
+            str(lead["lead_id"]), to_state="NOT_VULNERABLE",
+            rationale="Replay close.", idempotency_key="close:1",
+        )
+        self.assertEqual(replayed["lead_lifecycle"], "NOT_VULNERABLE")
+
+    def test_decision_time_evidence_integrity_is_enforced(self) -> None:
+        lead = self.service.observation(
+            self.engagement.engagement_id,
+            title="Tamper lead",
+            fact="Observation to verify after tampering.",
+            category="AUTHORIZATION",
+            confidence="MEDIUM",
+            evidence_ids=[str(self.feature["evidence_id"])],
+            future_use="Decision-time check.",
+        )
+        record = self.store.get_evidence(str(self.feature["evidence_id"]))
+        artifact = self.root / "evidence" / str(record["artifact_path"])
+        original = artifact.read_bytes()
+        tampered = bytearray(original)
+        tampered[-1] ^= 0xFF
+        artifact.write_bytes(bytes(tampered))
+        try:
+            with self.assertRaises(Exception):
+                self.service.verify(
+                    str(lead["lead_id"]), rationale="Should fail on tampered evidence."
+                )
+            persisted = self.store.get_lead(str(lead["lead_id"]))
+            self.assertEqual(persisted["lead_lifecycle"], "OBSERVATION")
+        finally:
+            artifact.write_bytes(original)
+
+    def test_confirm_requires_hypothesis_link(self) -> None:
+        lead = self.service.observation(
+            self.engagement.engagement_id,
+            title="Unlinked confirm lead",
+            fact="Observation cannot be confirmed without a hypothesis link.",
+            category="AUTHORIZATION",
+            confidence="MEDIUM",
+            evidence_ids=[str(self.feature["evidence_id"])],
+            future_use="Confirm guard.",
+        )
+        self.service.verify(str(lead["lead_id"]), rationale="Verified.")
+        hypothesis = self._make_hypothesis("Confirm target", "Confirm target claim.")
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="Confirm guard fixture.",
+        )
+        finding = self.store.create_finding(
+            self.engagement.engagement_id,
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            test_attempt_id=str(attempt["test_attempt_id"]),
+            title="Confirm guard finding",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="Synthetic fixture.",
+        )
+        with self.assertRaises(ValueError):
+            self.service.link_finding(
+                str(lead["lead_id"]), str(finding["finding_id"]),
+                rationale="Must link the hypothesis first.",
+            )
+        self.service.link_hypothesis(
+            str(lead["lead_id"]), str(hypothesis["hypothesis_id"]),
+            rationale="Link first.",
+        )
+        confirmed = self.service.link_finding(
+            str(lead["lead_id"]), str(finding["finding_id"]),
+            rationale="Now the finding can be attached.",
+        )
+        self.assertEqual(confirmed["lead_lifecycle"], "CONFIRMED_VULNERABILITY")
 
 
 if __name__ == "__main__":

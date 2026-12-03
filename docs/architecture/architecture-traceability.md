@@ -215,3 +215,16 @@ controls are not an OS boundary.
 |---|---|---|---|---|---|
 | RA17, OR01–OR07 | Specialist roster and assignment lifecycle | v0.7 RA17; v0.8 OR | `specialists.py`, `orchestrator.py`, `dashboard.py` | PARTIAL | Ten roles, durable assignments, pause/retire, function-class selection, no execution authority; deterministic role selection, not semantic agents |
 | RA18–RA20 | Advisory research and synthesis | v0.7 RA18–RA20 | `research_agents.py`, `research_synthesis.py` | PARTIAL | Existing advisory local fixtures; no external semantic provider |
+
+## Phase 8 HE04/HE05 realization traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| HE04 | Independent Feature Review | v0.7 HE04 | `feature_review.py`, `feature_review_contexts` | PARTIAL | Evidence-backed independent reconstruction, model comparison, claims/verification refs, unknowns; deterministic, not semantic-agent reasoning |
+| HE05 | Mandatory Feature Review checkpoint | v0.7 HE05 | `orchestrator.py`, `record_feature_review_checkpoint`, `feature_review_contexts` | PARTIAL | Outcomes set investigation state, create follow-up actions, and block qualification when understanding is invalid; live-target limitations remain |
+
+## Phase 8 Lead Intelligence traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| LL (Lead Intelligence) | Observation → verified lead → hypothesis → confirmed vulnerability → reportable finding, with non-reportable outcomes | v0.8 Lead/learning model | `lead_intelligence.py`, `research_store.transition_lead_lifecycle`, `lead_hypotheses`, `lead_hypothesis_events`, `lead_lifecycle_events` | PARTIAL | Lifecycle state separate from investigation outcome; multiple-Hypothesis reuse retained on reopen; decision-time Evidence integrity/ownership; append-only history with Evidence digests; deterministic idempotency for Orchestrator replay; a Lead never proves a vulnerability. No external Lead-intelligence source ingestion |
