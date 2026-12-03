@@ -60,6 +60,7 @@ class MockOrchestrator:
         class_readiness: object | None = None,
         notifications: object | None = None,
         specialists: object | None = None,
+        provenance: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -82,6 +83,7 @@ class MockOrchestrator:
         self.class_readiness = class_readiness
         self.notifications = notifications
         self.specialists = specialists
+        self.provenance = provenance
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -310,12 +312,18 @@ class MockOrchestrator:
                 work_products = self.specialists.run_feature_assignments(
                     engagement_id, str(feature["feature_id"])
                 )
+                specialist_consumption = self.specialists.review_and_consume(
+                    engagement_id,
+                    [str(item["product_id"]) for item in work_products],
+                )
             else:
                 work_products = []
+                specialist_consumption = []
             return {
                 "investigation_id": str(investigation["investigation_id"]),
                 "specialist_assignments": assignments,
                 "specialist_work_products": work_products,
+                "specialist_consumption": specialist_consumption,
             }
 
         def hypothesize_handler(payload):
@@ -1039,6 +1047,52 @@ class MockOrchestrator:
             ),
         )
 
+    def _record_playbook_provenance(
+        self,
+        *,
+        engagement_id: str,
+        test_plan_id: str,
+        test_attempt_id: str,
+        evidence_ids: list[str],
+        plan_coverage: dict[str, object],
+        scope: dict[str, object],
+    ) -> list[dict[str, object]]:
+        from research_core.provenance import (
+            ProvenanceRejected,
+            playbook_contexts,
+        )
+
+        records = []
+        contexts = playbook_contexts(plan_coverage)
+        if not contexts or self.provenance is None:
+            return records
+        claim_requirement = str(scope.get("expected_secure_behavior", ""))
+        verification_requirement = str(
+            scope.get("candidate_insecure_behavior", "")
+        )
+        for evidence_id in evidence_ids:
+            evidence = self.store.get_evidence(str(evidence_id))
+            if evidence is None:
+                raise ProvenanceRejected("Evidence disappeared before provenance recording")
+            metadata = json.loads(str(evidence["metadata_json"]))
+            operation_id = str(metadata["operation_id"])
+            for context in contexts:
+                records.append(
+                    self.provenance.record(
+                        context,
+                        engagement_id=engagement_id,
+                        test_plan_id=test_plan_id,
+                        test_attempt_id=test_attempt_id,
+                        operation_id=operation_id,
+                        evidence_id=str(evidence_id),
+                        claim_requirement=claim_requirement,
+                        verification_requirement=verification_requirement,
+                    )
+                )
+        for record in records:
+            self.provenance.verify(str(record["provenance_id"]))
+        return records
+
     def _execute_claim_probe(
         self,
         engagement_id: str,
@@ -1220,16 +1274,6 @@ class MockOrchestrator:
                     str(scope_dimensions.get("graphql_nested_path", "")),
                 ),
             ]
-        if isinstance(playbook_plan, dict) and playbook_plan.get("steps"):
-            first_step = playbook_plan["steps"][0]
-            extra_headers.extend(
-                [
-                    ("X-Zetsu-Playbook-Id", str(first_step.get("playbook_id", ""))),
-                    ("X-Zetsu-Playbook-Version", str(first_step.get("version", ""))),
-                    ("X-Zetsu-Playbook-Step-Count", str(len(playbook_plan["steps"]))),
-                    ("X-Zetsu-Playbook-Step-Instruction", str(first_step.get("instruction", ""))[:200]),
-                ]
-            )
         asset = self.store.get_asset(str(application["asset_id"]))
         if asset is None:
             self.hypothesis_engine.record_attempt_result(
@@ -1296,6 +1340,14 @@ class MockOrchestrator:
                 evidence_ids=evidence_ids,
                 rationale="Class-specific baseline and alternate Evidence matched.",
             )
+            self._record_playbook_provenance(
+                engagement_id=engagement_id,
+                test_plan_id=str(plan["test_plan_id"]) if plan is not None else "",
+                test_attempt_id=str(attempt["test_attempt_id"]),
+                evidence_ids=evidence_ids,
+                plan_coverage=plan_coverage,
+                scope=scope,
+            )
             finding = self.store.create_finding(
                 engagement_id,
                 hypothesis_id=str(hypothesis["hypothesis_id"]),
@@ -1317,6 +1369,14 @@ class MockOrchestrator:
                 result="NOT_SUPPORTED",
                 evidence_ids=evidence_ids,
                 rationale="Class-specific baseline and alternate Evidence were secure.",
+            )
+            self._record_playbook_provenance(
+                engagement_id=engagement_id,
+                test_plan_id=str(plan["test_plan_id"]) if plan is not None else "",
+                test_attempt_id=str(attempt["test_attempt_id"]),
+                evidence_ids=evidence_ids,
+                plan_coverage=plan_coverage,
+                scope=scope,
             )
             ConclusionVerificationService(
                 self.store, self.evidence_store

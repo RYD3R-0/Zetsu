@@ -8,7 +8,7 @@
 
 ## New tests
 
-`tests/test_phase8_playbooks.py` adds 4 tests:
+`tests/test_phase8_playbooks.py` now has 5 tests:
 
 1. Local source snapshot persistence/review and source-quality reporting.
 2. Approved Playbook selection and translation into ordered Test Plan steps and
@@ -16,7 +16,17 @@
 3. Invalid source reference and duplicate Playbook content rejection.
 4. RA17 specialist roster assignment/lifecycle and no-execution-authority.
 
-Final inventory: 344 tests.
+Final clean run:
+
+- Tests run: 345
+- Passed: 345
+- Failed: 0
+- Errors: 0
+- Runtime: 1953.932 seconds
+- Exit code: 0
+- Command: `./scripts/test.sh`
+- Log: `/tmp/zetsu-phase8-provenance-final2.log`
+- Markers: `Ran 345 tests in 1953.932s`, `OK`, `EXIT:0`
 
 ## Targeted results
 
@@ -52,5 +62,8 @@ Final clean run:
 - Specialist tests cover all ten definitions, REST/GraphQL assignment,
   role-specific work products, paused-assignment refusal, and no execution
   authority.
-- Playbook execution test asserts Evidence metadata retains the immutable
-  Playbook identity after the real policy/execution path.
+- Playbook execution test asserts durable step-level provenance, including
+  approved version hash and source snapshot hash, after the real
+  policy/execution path.
+- Provenance rejects unknown plan/attempt/operation/Evidence context.
+- Orchestrator consumption creates traceable advisory follow-up actions.

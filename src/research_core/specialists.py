@@ -360,6 +360,80 @@ class SpecialistOrchestrationService:
             result.append(item)
         return result
 
+    def review_and_consume(
+        self, engagement_id: str, product_ids: list[str]
+    ) -> list[dict[str, object]]:
+        """Orchestrator-controlled consumption of specialist work products."""
+        products = self.list_work_products(engagement_id)
+        by_id = {str(item["product_id"]): item for item in products}
+        consumed = []
+        for product_id in product_ids:
+            product = by_id.get(product_id)
+            if product is None:
+                raise KeyError("Specialist work product does not exist")
+            if product["engagement_id"] != engagement_id:
+                raise SpecialistDenied("Work product belongs to another Engagement")
+            assignment = self.store.get_specialist_assignment(
+                str(product["assignment_id"])
+            )
+            if assignment is None or assignment["state"] != "ACTIVE":
+                raise SpecialistDenied("Work product assignment is not ACTIVE")
+            payload = product["payload"]
+            if not isinstance(payload, dict) or "product_type" not in payload:
+                raise SpecialistDenied("Malformed specialist work product")
+            proposals = payload.get("hypothesis_proposals", [])
+            unknowns = payload.get("unknowns", [])
+            if proposals:
+                action = self.store.create_adaptive_action(
+                    engagement_id,
+                    action_type="SPECIALIST_FOLLOW_UP",
+                    reference_id=str(product["feature_id"]),
+                    hypothesis_id=None,
+                    rationale=(
+                        "Specialist work product proposed a bounded follow-up "
+                        "investigation action."
+                    ),
+                    payload={
+                        "product_id": product_id,
+                        "specialist_id": product["specialist_id"],
+                        "product_type": payload["product_type"],
+                        "proposals": proposals,
+                        "advisory_only": True,
+                    },
+                )
+                decision = "CONVERTED_TO_ADVISORY_FOLLOW_UP"
+                action_id = str(action["action_id"])
+            elif unknowns:
+                action = self.store.create_adaptive_action(
+                    engagement_id,
+                    action_type="SPECIALIST_UNKNOWN",
+                    reference_id=str(product["feature_id"]),
+                    hypothesis_id=None,
+                    rationale=(
+                        "Specialist work product identified unresolved context; "
+                        "no vulnerability conclusion was created."
+                    ),
+                    payload={
+                        "product_id": product_id,
+                        "specialist_id": product["specialist_id"],
+                        "product_type": payload["product_type"],
+                        "unknowns": unknowns,
+                    },
+                )
+                decision = "RECORDED_UNRESOLVED_CONTEXT"
+                action_id = str(action["action_id"])
+            else:
+                action_id = None
+                decision = "NO_FOLLOW_UP_REQUIRED"
+            consumed.append(
+                self.store.consume_specialist_work_product(
+                    product_id,
+                    decision=decision,
+                    follow_up_action_id=action_id,
+                )
+            )
+        return consumed
+
 
 def _now() -> str:
     from datetime import datetime, timezone

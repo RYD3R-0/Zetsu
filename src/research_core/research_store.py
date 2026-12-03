@@ -5295,3 +5295,38 @@ class ResearchStoreMixin:
                 (assignment_id,),
             ).fetchone()
         return dict(row) if row is not None else None
+
+    def consume_specialist_work_product(
+        self,
+        product_id: str,
+        *,
+        decision: str,
+        follow_up_action_id: str | None,
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM specialist_work_products WHERE product_id = ?",
+                (product_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Specialist work product does not exist")
+            connection.execute(
+                "UPDATE specialist_work_products SET state = 'CONSUMED', "
+                "consumed_at = ?, follow_up_action_id = ? WHERE product_id = ?",
+                (_now(), follow_up_action_id, product_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "SPECIALIST_WORK_CONSUMED",
+                {
+                    "product_id": product_id,
+                    "decision": decision,
+                    "follow_up_action_id": follow_up_action_id,
+                },
+            )
+            updated = connection.execute(
+                "SELECT * FROM specialist_work_products WHERE product_id = ?",
+                (product_id,),
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]

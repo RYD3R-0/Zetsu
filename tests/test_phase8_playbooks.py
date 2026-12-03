@@ -100,9 +100,20 @@ class Phase8PlaybookTests(unittest.TestCase):
         self.assertFalse(report["external_access"])
 
     def test_approved_playbook_translates_to_test_plan_steps(self) -> None:
+        snapshot = self.registry.add_source_snapshot(
+            source_id="SRC-OWASP-WSTG",
+            version="local-fixture-v1",
+            section="synthetic-section",
+            content="Local synthetic source snapshot; not retrieved from the external source.",
+            review_state="REVIEWED",
+            provenance="phase8-local-fixture",
+        )
+        content = self._content()
+        content["sources"][0]["content_sha256"] = snapshot["content_sha256"]
+        content["sources"][0]["snapshot_id"] = snapshot["snapshot_id"]
         playbook = self.registry.create(
             "PB-PHASE8-INJ-04",
-            self._content(),
+            content,
             actor="phase8-author",
         )
         self.assertEqual(playbook["status"], "DRAFT")
@@ -195,17 +206,36 @@ class Phase8PlaybookTests(unittest.TestCase):
             self.engagement.engagement_id, str(feature["feature_id"])
         )
         self.assertTrue(products)
-        self.assertTrue(any(
-            json.loads(str(item["payload_json"]))["product_type"]
-            in {"AUTHORIZATION_HYPOTHESES", "API_SURFACE_OBSERVATIONS", "SURFACE_OBSERVATIONS"}
-            for item in products
-        ))
+        follow_up_product = next(
+            product
+            for product in products
+            if json.loads(str(product["payload_json"])).get(
+                "hypothesis_proposals"
+            )
+        )
+        paused_assignment = next(
+            assignment
+            for assignment in assignments
+            if str(assignment["assignment_id"])
+            != str(follow_up_product["assignment_id"])
+        )
         paused = service.set_state(
-            str(assignments[0]["assignment_id"]), state="PAUSED"
+            str(paused_assignment["assignment_id"]), state="PAUSED"
         )
         self.assertEqual(paused["state"], "PAUSED")
         with self.assertRaises(Exception):
-            service.produce_for_assignment(str(assignments[0]["assignment_id"]))
+            service.produce_for_assignment(
+                str(paused_assignment["assignment_id"])
+            )
+        consumed = service.review_and_consume(
+            self.engagement.engagement_id,
+            [str(follow_up_product["product_id"])],
+        )
+        with self.assertRaises(Exception):
+            service.review_and_consume(
+                self.engagement.engagement_id,
+                [str(product["product_id"]) for product in products],
+            )
         service.assert_no_execution_authority()
         summary = self.system["dashboard"].summary(
             self.engagement.engagement_id
@@ -222,6 +252,35 @@ class Phase8PlaybookTests(unittest.TestCase):
         self.registry.create("PB-PHASE8-DUP-A", content, actor="phase8-author")
         with self.assertRaises(ValueError):
             self.registry.create("PB-PHASE8-DUP-B", content, actor="phase8-author")
+
+
+    def test_playbook_provenance_rejects_untrusted_context(self) -> None:
+        from research_core.provenance import (
+            PlaybookContext,
+            PlaybookProvenanceService,
+            ProvenanceRejected,
+        )
+
+        service = PlaybookProvenanceService(self.store)
+        context = PlaybookContext(
+            playbook_id="PB-PHASE8-INJ-04",
+            version=1,
+            content_hash="0" * 64,
+            plan_step_order=1,
+            instruction="step",
+            source_reference="SRC-OWASP-WSTG",
+        )
+        with self.assertRaises(ProvenanceRejected):
+            service.record(
+                context,
+                engagement_id=self.engagement.engagement_id,
+                test_plan_id="missing-plan",
+                test_attempt_id="missing-attempt",
+                operation_id="missing-operation",
+                evidence_id="missing-evidence",
+                claim_requirement="claim",
+                verification_requirement="verification",
+            )
 
 
 if __name__ == "__main__":

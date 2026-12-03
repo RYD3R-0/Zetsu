@@ -83,7 +83,7 @@ _PLAYBOOK_GUIDANCE_FIELDS = {
     "hypothesis_patterns", "indicators", "methodology",
     "expected_observations", "evidence_requirements", "positive_conditions",
     "negative_conditions", "invalid_conditions", "false_positive_checks",
-    "required_capabilities", "safety", "stop_conditions",
+    "required_capabilities", "safety", "stop_conditions", "sources",
 }
 
 
@@ -995,6 +995,11 @@ class HypothesisEngine:
                 ],
                 "playbook_guidance": playbook_guidance,
                 "playbook_plan": playbook_plan,
+                "playbook_sources": [
+                    source
+                    for item in playbook_guidance
+                    for source in item.get("sources", [])
+                ],
             },
         )
         self.store.update_hypothesis(

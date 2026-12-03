@@ -1300,7 +1300,32 @@ CREATE TABLE IF NOT EXISTS specialist_work_products (
     payload_json TEXT NOT NULL,
     provenance TEXT NOT NULL,
     state TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    consumed_at TEXT,
+    follow_up_action_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS playbook_evidence_provenance (
+    provenance_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    test_plan_id TEXT NOT NULL,
+    test_attempt_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    evidence_id TEXT NOT NULL,
+    playbook_id TEXT NOT NULL,
+    playbook_version INTEGER NOT NULL,
+    playbook_hash TEXT NOT NULL,
+    plan_step_order INTEGER NOT NULL,
+    instruction TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    source_snapshot_id TEXT NOT NULL DEFAULT '',
+    source_snapshot_sha256 TEXT NOT NULL DEFAULT '',
+    claim_requirement TEXT NOT NULL,
+    verification_requirement TEXT NOT NULL,
+    provenance_sha256 TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(evidence_id, plan_step_order)
 );
 
 CREATE TABLE IF NOT EXISTS specialist_assignments (

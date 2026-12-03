@@ -47,7 +47,7 @@ GUIDANCE_FIELDS = [
     "hypothesis_patterns", "indicators", "methodology",
     "expected_observations", "evidence_requirements", "positive_conditions",
     "negative_conditions", "invalid_conditions", "false_positive_checks",
-    "required_capabilities", "safety", "stop_conditions",
+    "required_capabilities", "safety", "stop_conditions", "sources",
 ]
 
 
