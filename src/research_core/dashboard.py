@@ -636,6 +636,9 @@ class DashboardService:
                     "assignments": self.specialists.list_assignments(
                         engagement_id
                     ),
+                    "work_products": self.specialists.list_work_products(
+                        engagement_id
+                    ),
                 }
                 if self.specialists is not None
                 else {}

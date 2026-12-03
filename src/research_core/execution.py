@@ -958,6 +958,14 @@ class ExecutionEngine:
                     "runtime": type(runtime).__name__,
                     "runtime_key": runtime_key or "default",
                     "capability_id": capability.capability_id,
+                    "playbook_references": [
+                        {
+                            "playbook_id": value
+                            for name, value in intent.request_headers
+                            if str(name).lower() == "x-zetsu-playbook-id"
+                        }
+                        for _ in [0]
+                    ],
                 },
             )
         except Exception as exc:

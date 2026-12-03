@@ -191,10 +191,21 @@ class Phase8PlaybookTests(unittest.TestCase):
         ids = {item["specialist_id"] for item in assignments}
         self.assertIn("AUTHZ_IDOR", ids)
         self.assertIn("API_SECURITY", ids)
+        products = service.run_feature_assignments(
+            self.engagement.engagement_id, str(feature["feature_id"])
+        )
+        self.assertTrue(products)
+        self.assertTrue(any(
+            json.loads(str(item["payload_json"]))["product_type"]
+            in {"AUTHORIZATION_HYPOTHESES", "API_SURFACE_OBSERVATIONS", "SURFACE_OBSERVATIONS"}
+            for item in products
+        ))
         paused = service.set_state(
             str(assignments[0]["assignment_id"]), state="PAUSED"
         )
         self.assertEqual(paused["state"], "PAUSED")
+        with self.assertRaises(Exception):
+            service.produce_for_assignment(str(assignments[0]["assignment_id"]))
         service.assert_no_execution_authority()
         summary = self.system["dashboard"].summary(
             self.engagement.engagement_id

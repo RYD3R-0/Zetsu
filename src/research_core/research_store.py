@@ -5287,3 +5287,11 @@ class ResearchStoreMixin:
                 "SELECT * FROM scheduler_jobs WHERE job_id = ?", (job_id,)
             ).fetchone()
         return dict(updated)  # type: ignore[return-value]
+
+    def get_specialist_assignment(self, assignment_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM specialist_assignments WHERE assignment_id = ?",
+                (assignment_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None

@@ -307,9 +307,15 @@ class MockOrchestrator:
                     function_classes=classes,
                     objective=f"Investigate {feature['name']}",
                 )
+                work_products = self.specialists.run_feature_assignments(
+                    engagement_id, str(feature["feature_id"])
+                )
+            else:
+                work_products = []
             return {
                 "investigation_id": str(investigation["investigation_id"]),
                 "specialist_assignments": assignments,
+                "specialist_work_products": work_products,
             }
 
         def hypothesize_handler(payload):
@@ -1214,6 +1220,16 @@ class MockOrchestrator:
                     str(scope_dimensions.get("graphql_nested_path", "")),
                 ),
             ]
+        if isinstance(playbook_plan, dict) and playbook_plan.get("steps"):
+            first_step = playbook_plan["steps"][0]
+            extra_headers.extend(
+                [
+                    ("X-Zetsu-Playbook-Id", str(first_step.get("playbook_id", ""))),
+                    ("X-Zetsu-Playbook-Version", str(first_step.get("version", ""))),
+                    ("X-Zetsu-Playbook-Step-Count", str(len(playbook_plan["steps"]))),
+                    ("X-Zetsu-Playbook-Step-Instruction", str(first_step.get("instruction", ""))[:200]),
+                ]
+            )
         asset = self.store.get_asset(str(application["asset_id"]))
         if asset is None:
             self.hypothesis_engine.record_attempt_result(

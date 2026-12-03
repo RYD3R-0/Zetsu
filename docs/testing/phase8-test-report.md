@@ -36,10 +36,10 @@ Final clean run:
 - Passed: 344
 - Failed: 0
 - Errors: 0
-- Runtime: 2071.621 seconds
+- Runtime: 1979.074 seconds
 - Exit code: 0
-- Log: `/tmp/zetsu-phase8-cont-final.log`
-- Markers: `Ran 344 tests in 2071.621s`, `OK`, `EXIT:0`
+- Log: `/tmp/zetsu-phase8-specialist-final.log`
+- Markers: `Ran 344 tests in 1979.074s`, `OK`, `EXIT:0`
 
 ## Test-quality notes
 
@@ -49,3 +49,8 @@ Final clean run:
 - Unapproved Playbook exclusion is asserted.
 - Source snapshot tests use a clearly local synthetic snapshot, not fabricated
   external source content.
+- Specialist tests cover all ten definitions, REST/GraphQL assignment,
+  role-specific work products, paused-assignment refusal, and no execution
+  authority.
+- Playbook execution test asserts Evidence metadata retains the immutable
+  Playbook identity after the real policy/execution path.

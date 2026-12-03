@@ -45,12 +45,20 @@ model provider, MCP, external research, or report submission was enabled.
 
 ### RA17 specialist roster integration
 
-`src/research_core/specialists.py` now implements the ten approved specialist
+`src/research_core/specialists.py` implements the ten approved specialist
 roles with durable assignments, pause/resume/retire lifecycle, function-class
-selection, and explicit no-execution-authority enforcement. The Orchestrator
-assigns specialists during Feature Investigation; the dashboard exposes
-definitions and assignments. Assignments are metadata only; execution remains
-with the Orchestrator/Policy/Execution Engine.
+selection, and explicit no-execution-authority enforcement. During Feature
+Investigation the Orchestrator assigns roles and runs their deterministic,
+role-specific work-product handlers against the feature Evidence. Products are
+persisted with assignment/Engagement/feature ownership and provenance
+(`SURFACE_OBSERVATIONS`, `FEATURE_MODEL_OBSERVATIONS`,
+`AUTH_FLOW_OBSERVATIONS`, `AUTHORIZATION_HYPOTHESES`,
+`API_SURFACE_OBSERVATIONS`, `WORKFLOW_OBSERVATIONS`,
+`FILE_LIFECYCLE_OBSERVATIONS`, `INJECTION_SURFACE_OBSERVATIONS`,
+`MISCONFIGURATION_OBSERVATIONS`, `VERIFICATION_REQUIREMENTS`). They contain
+observations/proposals/unknowns, never fabricated findings. Paused/retired
+assignments cannot produce work. Execution authority remains solely with the
+Orchestrator/Policy/Execution Engine.
 
 ### Additional Phase 8 class and operational work
 
@@ -111,7 +119,7 @@ remains deferred.
 | K security and quality | PASS for tested local boundaries |
 | L real integration readiness | PARTIAL / blocked by policy |
 
-Final full suite: **344 passed in 2071.621 seconds, exit 0** (`/tmp/zetsu-phase8-cont-final.log`).
+Final full suite: **344 passed in 1979.074 seconds, exit 0** (`/tmp/zetsu-phase8-specialist-final.log`).
 (`/tmp/zetsu-phase8-final.log`).
 
 Final state: **`NOT_READY_FOR_POST_MOCK_INTEGRATION`**. This report is not

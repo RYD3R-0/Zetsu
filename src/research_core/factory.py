@@ -283,7 +283,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     campaign_loop = CampaignLoopService(store, campaign)
     notifications = NotificationService(store)
-    specialists = SpecialistOrchestrationService(store)
+    specialists = SpecialistOrchestrationService(store, evidence_store)
     campaign_loop.notifications = notifications
     dashboard_service = DashboardService(
         store,

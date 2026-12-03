@@ -6,6 +6,7 @@ Engine.
 """
 from __future__ import annotations
 
+import json
 import uuid
 
 from research_core.store import Store
@@ -30,8 +31,9 @@ class SpecialistDenied(PermissionError):
 
 
 class SpecialistOrchestrationService:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, evidence_store: object | None = None):
         self.store = store
+        self.evidence_store = evidence_store
 
     def definitions(self) -> list[dict[str, object]]:
         return [
@@ -152,6 +154,211 @@ class SpecialistOrchestrationService:
             for item in self.definitions()
         ):
             raise SpecialistDenied("Specialist role cannot hold execution authority")
+
+
+    # Role-specific work products
+    # Role-specific work products -------------------------------------------------
+    def produce_for_assignment(self, assignment_id: str) -> dict[str, object]:
+        assignment = self.store.get_specialist_assignment(assignment_id)
+        if assignment is None:
+            raise KeyError("Specialist assignment does not exist")
+        if assignment["state"] != "ACTIVE":
+            raise SpecialistDenied("Only an ACTIVE assignment can produce work")
+        feature = self.store.get_feature(str(assignment["feature_id"]))
+        if feature is None or feature["engagement_id"] != assignment["engagement_id"]:
+            raise SpecialistDenied("Assignment feature is missing or foreign")
+        payload = self._work_payload(assignment, feature)
+        product_id = str(uuid.uuid4())
+        with self.store._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO specialist_work_products
+                    (product_id, assignment_id, engagement_id, feature_id,
+                     specialist_id, product_type, payload_json, provenance,
+                     state, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PRODUCED', ?)
+                """,
+                (
+                    product_id,
+                    assignment_id,
+                    assignment["engagement_id"],
+                    assignment["feature_id"],
+                    assignment["specialist_id"],
+                    str(payload["product_type"]),
+                    json.dumps(payload, sort_keys=True),
+                    "deterministic-local-specialist",
+                    _now(),
+                ),
+            )
+            self.store._insert_event(
+                connection,
+                str(assignment["engagement_id"]),
+                "SPECIALIST_WORK_PRODUCED",
+                {
+                    "assignment_id": assignment_id,
+                    "specialist_id": assignment["specialist_id"],
+                    "product_type": payload["product_type"],
+                    "execution_authorized": False,
+                },
+            )
+            row = connection.execute(
+                "SELECT * FROM specialist_work_products WHERE product_id = ?",
+                (product_id,),
+            ).fetchone()
+        return dict(row) if row is not None else {}
+
+    def _work_payload(self, assignment, feature) -> dict[str, object]:
+        specialist_id = str(assignment["specialist_id"])
+        evidence = {}
+        if self.evidence_store is not None:
+            try:
+                evidence = json.loads(
+                    self.evidence_store.read_verified(
+                        str(feature["evidence_id"]),
+                        accessor=f"specialist:{specialist_id}",
+                        purpose="specialist-feature-context",
+                    )
+                )
+            except Exception:
+                evidence = {}
+        endpoints = [
+            item for item in evidence.get("endpoints", [])
+            if isinstance(item, dict)
+        ]
+        function_classes = sorted(
+            {
+                str(item.get("function_class", ""))
+                for item in endpoints
+                if item.get("function_class")
+            }
+        )
+        assumptions = [
+            str(item) for item in evidence.get("security_assumptions", [])
+        ]
+        base = {
+            "specialist_id": specialist_id,
+            "feature": feature["name"],
+            "observed_endpoints": [
+                {
+                    "path": item.get("path_template"),
+                    "methods": item.get("methods", []),
+                    "function_class": item.get("function_class"),
+                }
+                for item in endpoints
+            ],
+            "function_classes": function_classes,
+            "observations": assumptions,
+            "unknowns": [],
+            "hypothesis_proposals": [],
+            "evidence_requirements": [],
+            "insufficient_context": not bool(endpoints),
+            "execution_authorized": False,
+            "synthetic_deterministic": True,
+        }
+        if specialist_id == "RECON_SURFACE":
+            base["product_type"] = "SURFACE_OBSERVATIONS"
+            base["unknowns"] = ["unclassified endpoint"] if any(
+                item.get("function_class") not in {
+                    "AUTHENTICATION", "REST_API", "GRAPHQL", "BUSINESS_LOGIC",
+                    "FILE_HANDLING", "CLASS_FIXTURE", "SEARCH", "REALTIME",
+                }
+                for item in endpoints
+            ) else []
+        elif specialist_id == "APP_UNDERSTANDING":
+            base["product_type"] = "FEATURE_MODEL_OBSERVATIONS"
+            base["hypothesis_proposals"] = [
+                {
+                    "basis": "feature assumptions and endpoint classes",
+                    "proposal": "Validate tenant/owner boundary for observed resources.",
+                    "depends_on_evidence": True,
+                }
+            ] if endpoints else []
+        elif specialist_id == "AUTH_SESSION":
+            base["product_type"] = "AUTH_FLOW_OBSERVATIONS"
+            auth_endpoints = [
+                item for item in endpoints
+                if item.get("function_class") == "AUTHENTICATION"
+            ]
+            base["observations"] = [str(item.get("path_template")) for item in auth_endpoints]
+            base["unknowns"] = ["MFA/session lifecycle not exercised"] if auth_endpoints else ["no authentication endpoint observed"]
+        elif specialist_id == "AUTHZ_IDOR":
+            base["product_type"] = "AUTHORIZATION_HYPOTHESES"
+            base["hypothesis_proposals"] = [
+                {
+                    "basis": "object/function boundary in observed endpoint",
+                    "proposal": f"Compare owner and alternate contexts for {item.get('path_template')}.",
+                    "claim_scope_required": True,
+                }
+                for item in endpoints
+                if "{" in str(item.get("path_template", ""))
+            ]
+            base["evidence_requirements"] = ["baseline", "alternate account", "resource owner"]
+        elif specialist_id == "API_SECURITY":
+            base["product_type"] = "API_SURFACE_OBSERVATIONS"
+            base["observations"] = [
+                str(item.get("path_template")) for item in endpoints
+                if item.get("function_class") in {"REST_API", "GRAPHQL", "API_KEYS"}
+            ]
+        elif specialist_id == "BUSINESS_LOGIC":
+            base["product_type"] = "WORKFLOW_OBSERVATIONS"
+            base["observations"] = [
+                str(item.get("path_template")) for item in endpoints
+                if item.get("function_class") in {"BUSINESS_LOGIC", "WORKFLOW"}
+            ]
+            base["unknowns"] = ["workflow state invariants require Test Plan"]
+        elif specialist_id == "FILE_HANDLING":
+            base["product_type"] = "FILE_LIFECYCLE_OBSERVATIONS"
+            base["observations"] = [
+                str(item.get("path_template")) for item in endpoints
+                if item.get("function_class") in {"FILE_HANDLING", "DATA_EXPORT"}
+            ]
+        elif specialist_id == "INJECTION_CLIENT":
+            base["product_type"] = "INJECTION_SURFACE_OBSERVATIONS"
+            base["hypothesis_proposals"] = [
+                {
+                    "basis": "synthetic class fixture observed",
+                    "proposal": f"Test approved class fixture {item.get('class_key')}.",
+                    "synthetic_only": True,
+                }
+                for item in endpoints
+                if item.get("function_class") == "CLASS_FIXTURE" and item.get("class_key")
+            ]
+        elif specialist_id == "MISCONFIGURATION":
+            base["product_type"] = "MISCONFIGURATION_OBSERVATIONS"
+            base["observations"] = [
+                str(item.get("path_template")) for item in endpoints
+                if "header" in str(item.get("class_key", "")) or item.get("function_class") == "REALTIME"
+            ]
+        else:
+            base["product_type"] = "VERIFICATION_REQUIREMENTS"
+            base["evidence_requirements"] = [
+                "claim scope", "baseline/alternate Evidence", "ownership and integrity check",
+                "independent verification", "critic review",
+            ]
+        return base
+
+    def run_feature_assignments(
+        self, engagement_id: str, feature_id: str
+    ) -> list[dict[str, object]]:
+        assignments = [
+            item for item in self.list_assignments(engagement_id)
+            if str(item["feature_id"]) == feature_id and item["state"] == "ACTIVE"
+        ]
+        return [self.produce_for_assignment(str(item["assignment_id"])) for item in assignments]
+
+    def list_work_products(self, engagement_id: str) -> list[dict[str, object]]:
+        with self.store._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM specialist_work_products WHERE engagement_id = ? "
+                "ORDER BY created_at, product_id",
+                (engagement_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["payload"] = json.loads(str(item.pop("payload_json")))
+            result.append(item)
+        return result
 
 
 def _now() -> str:

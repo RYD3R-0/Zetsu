@@ -1290,6 +1290,19 @@ CREATE TABLE IF NOT EXISTS recon_handoffs (
 );
 
 
+CREATE TABLE IF NOT EXISTS specialist_work_products (
+    product_id TEXT PRIMARY KEY,
+    assignment_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    feature_id TEXT NOT NULL,
+    specialist_id TEXT NOT NULL,
+    product_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS specialist_assignments (
     assignment_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL,
