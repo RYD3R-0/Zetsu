@@ -56,6 +56,7 @@ from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.playbooks import PlaybookRegistry
+from research_core.lead_intelligence import LeadLifecycleService
 from research_core.provenance import PlaybookProvenanceService
 from research_core.providers import ModelGateway
 from research_core.provider_readiness import (
@@ -286,6 +287,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     notifications = NotificationService(store)
     specialists = SpecialistOrchestrationService(store, evidence_store)
     provenance = PlaybookProvenanceService(store)
+    lead_intelligence = LeadLifecycleService(store, evidence_store)
     campaign_loop.notifications = notifications
     dashboard_service = DashboardService(
         store,
@@ -340,6 +342,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         notifications=notifications,
         specialists=specialists,
         provenance=provenance,
+        lead_intelligence=lead_intelligence,
     )
     scheduler = DurableSchedulerService(
         store,
@@ -477,6 +480,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "campaign_loop": campaign_loop,
         "handoff": handoff,
         "notifications": notifications,
+        "lead_intelligence": lead_intelligence,
         "scheduler": scheduler,
         "specialists": specialists,
         "identities": identities,

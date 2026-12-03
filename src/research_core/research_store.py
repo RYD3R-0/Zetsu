@@ -2325,8 +2325,9 @@ class ResearchStoreMixin:
                 """
                 INSERT INTO leads
                     (lead_id, engagement_id, title, fact, category, confidence,
-                     evidence_ids_json, future_use, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     evidence_ids_json, future_use, created_at,
+                     lead_lifecycle, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OBSERVATION', ?)
                 """,
                 (
                     lead_id,
@@ -2337,6 +2338,7 @@ class ResearchStoreMixin:
                     confidence,
                     _dump(evidence_ids),
                     future_use,
+                    _now(),
                     _now(),
                 ),
             )
@@ -5352,3 +5354,99 @@ class ResearchStoreMixin:
                 (feature_id,),
             ).fetchone()
         return dict(row) if row is not None else None
+
+    def transition_lead_lifecycle(
+        self,
+        lead_id: str,
+        *,
+        to_state: str,
+        related_id: str,
+        rationale: str,
+    ) -> dict[str, Any]:
+        from datetime import datetime, timezone
+
+        allowed = {
+            "OBSERVATION": {
+                "VERIFIED_LEAD", "NOT_VULNERABLE", "NOT_EXPLOITABLE",
+                "NOT_REPORTABLE", "UNRESOLVED",
+            },
+            "VERIFIED_LEAD": {
+                "HYPOTHESIS", "NOT_VULNERABLE", "NOT_EXPLOITABLE",
+                "NOT_REPORTABLE", "UNRESOLVED",
+            },
+            "HYPOTHESIS": {
+                "CONFIRMED_VULNERABILITY", "NOT_VULNERABLE",
+                "NOT_EXPLOITABLE", "NOT_REPORTABLE", "UNRESOLVED",
+            },
+            "CONFIRMED_VULNERABILITY": {"REPORTABLE_FINDING", "NOT_REPORTABLE"},
+            "REPORTABLE_FINDING": set(),
+        }
+        if to_state not in allowed:
+            raise ValueError("Unknown Lead lifecycle state")
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect(immediate=True) as connection:
+            lead = connection.execute(
+                "SELECT * FROM leads WHERE lead_id = ?", (lead_id,)
+            ).fetchone()
+            if lead is None:
+                raise KeyError("Lead does not exist")
+            from_state = str(lead["lead_lifecycle"])
+            if to_state not in allowed[from_state]:
+                raise ValueError(
+                    f"Lead transition {from_state} -> {to_state} is not permitted"
+                )
+            if related_id:
+                table, column = {
+                    "HYPOTHESIS": ("hypotheses", "hypothesis_id"),
+                    "CONFIRMED_VULNERABILITY": ("findings", "finding_id"),
+                    "REPORTABLE_FINDING": ("reports", "report_id"),
+                }.get(to_state, (None, None))
+                if table is None:
+                    raise ValueError("Lead transition has no related record type")
+                related = connection.execute(
+                    f"SELECT engagement_id FROM {table} WHERE {column} = ?",
+                    (related_id,),
+                ).fetchone()
+                if related is None or related["engagement_id"] != lead["engagement_id"]:
+                    raise ValueError("Lead related record belongs to another Engagement")
+            connection.execute(
+                """
+                UPDATE leads
+                SET lead_lifecycle = ?, hypothesis_id = ?, finding_id = ?,
+                    report_id = ?, updated_at = ?
+                WHERE lead_id = ?
+                """,
+                (
+                    to_state,
+                    related_id if to_state == "HYPOTHESIS" else lead["hypothesis_id"],
+                    related_id if to_state == "CONFIRMED_VULNERABILITY" else lead["finding_id"],
+                    related_id if to_state == "REPORTABLE_FINDING" else lead["report_id"],
+                    now,
+                    lead_id,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO lead_lifecycle_events
+                    (event_id, lead_id, engagement_id, from_state, to_state,
+                     related_id, rationale, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _id(), lead_id, lead["engagement_id"], from_state, to_state,
+                    related_id, rationale.strip(), now,
+                ),
+            )
+            updated = connection.execute(
+                "SELECT * FROM leads WHERE lead_id = ?", (lead_id,)
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
+
+    def list_lead_lifecycle_events(self, lead_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM lead_lifecycle_events WHERE lead_id = ? "
+                "ORDER BY created_at, event_id",
+                (lead_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]

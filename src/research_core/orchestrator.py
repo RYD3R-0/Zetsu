@@ -61,6 +61,7 @@ class MockOrchestrator:
         notifications: object | None = None,
         specialists: object | None = None,
         provenance: object | None = None,
+        lead_intelligence: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -84,6 +85,7 @@ class MockOrchestrator:
         self.notifications = notifications
         self.specialists = specialists
         self.provenance = provenance
+        self.lead_intelligence = lead_intelligence
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -653,6 +655,12 @@ class MockOrchestrator:
                 aggregate_id=str(execution["finding_id"]),
                 payload={"report_id": str(report["report_id"])},
             )
+            if self.lead_intelligence is not None:
+                self.lead_intelligence.record_report_for_leads(
+                    engagement_id,
+                    finding_id=str(execution["finding_id"]),
+                    report_id=str(report["report_id"]),
+                )
             if self.notifications is not None:
                 self.notifications.notify(
                     engagement_id,
@@ -1366,6 +1374,12 @@ class MockOrchestrator:
                     "boundary failure only; it is not a live-target finding."
                 ),
             )
+            if self.lead_intelligence is not None:
+                self.lead_intelligence.record_finding_for_leads(
+                    engagement_id,
+                    hypothesis_id=str(hypothesis["hypothesis_id"]),
+                    finding_id=str(finding["finding_id"]),
+                )
             return {
                 "finding_id": str(finding["finding_id"]),
                 "evidence_ids": evidence_ids,

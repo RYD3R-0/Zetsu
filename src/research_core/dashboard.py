@@ -38,6 +38,7 @@ class DashboardService:
         notifications: object | None = None,
         scheduler: object | None = None,
         specialists: object | None = None,
+        lead_intelligence: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -62,6 +63,7 @@ class DashboardService:
         self.notifications = notifications
         self.scheduler = scheduler
         self.specialists = specialists
+        self.lead_intelligence = lead_intelligence
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -630,6 +632,17 @@ class DashboardService:
                 if self.scheduler is not None
                 else {}
             ),
+            "lead_lifecycle": [
+                {
+                    "lead_id": item["lead_id"],
+                    "title": item["title"],
+                    "lifecycle": item["lead_lifecycle"],
+                    "hypothesis_id": item["hypothesis_id"],
+                    "finding_id": item["finding_id"],
+                    "report_id": item["report_id"],
+                }
+                for item in self.store.list_leads(engagement_id)
+            ],
             "specialists": (
                 {
                     "definitions": self.specialists.definitions(),

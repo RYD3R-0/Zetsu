@@ -16,9 +16,21 @@
 3. Invalid source reference and duplicate Playbook content rejection.
 4. RA17 specialist roster assignment/lifecycle and no-execution-authority.
 
+`tests/test_phase8_lead_intelligence.py` adds 4 tests for Lead lifecycle
+transitions, integrity/ownership rejection, dashboard visibility, and Orchestrator
+finding linkage.
+
 Final clean run:
 
-- Tests run: 345
+- Tests run: 349
+- Passed: 349
+- Failed: 0
+- Errors: 0
+- Runtime: 2174.517 seconds
+- Exit code: 0
+- Command: `./scripts/test.sh`
+- Log: `/tmp/zetsu-phase8-lead-final.log`
+- Markers: `Ran 349 tests in 2174.517s`, `OK`, `EXIT:0`
 - Passed: 345
 - Failed: 0
 - Errors: 0

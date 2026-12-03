@@ -119,7 +119,7 @@ remains deferred.
 | K security and quality | PASS for tested local boundaries |
 | L real integration readiness | PARTIAL / blocked by policy |
 
-Final full suite: **345 passed in 2109.512 seconds, exit 0** (`/tmp/zetsu-phase8-followup-final.log`).
+Final full suite: **349 passed in 2174.517 seconds, exit 0** (`/tmp/zetsu-phase8-lead-final.log`).
 (`/tmp/zetsu-phase8-final.log`).
 
 Final state: **`NOT_READY_FOR_POST_MOCK_INTEGRATION`**. This report is not

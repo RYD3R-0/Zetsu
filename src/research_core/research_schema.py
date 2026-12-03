@@ -321,6 +321,22 @@ CREATE TABLE IF NOT EXISTS leads (
     confidence TEXT NOT NULL,
     evidence_ids_json TEXT NOT NULL,
     future_use TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    lead_lifecycle TEXT NOT NULL DEFAULT 'OBSERVATION',
+    hypothesis_id TEXT,
+    finding_id TEXT,
+    report_id TEXT,
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS lead_lifecycle_events (
+    event_id TEXT PRIMARY KEY,
+    lead_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    from_state TEXT NOT NULL,
+    to_state TEXT NOT NULL,
+    related_id TEXT NOT NULL DEFAULT '',
+    rationale TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
 
