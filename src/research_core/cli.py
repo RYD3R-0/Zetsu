@@ -382,6 +382,42 @@ def main(argv: list[str] | None = None) -> int:
     mailbox_accounts.add_argument("engagement_id")
     _add_data_dir(mailbox_accounts)
 
+    scheduler_parser = subparsers.add_parser(
+        "scheduler", help="durable campaign scheduler controls"
+    )
+    scheduler_commands = scheduler_parser.add_subparsers(
+        dest="scheduler_action", required=True
+    )
+    scheduler_status = scheduler_commands.add_parser("status")
+    scheduler_status.add_argument("engagement_id")
+    _add_data_dir(scheduler_status)
+    scheduler_enqueue = scheduler_commands.add_parser("enqueue")
+    scheduler_enqueue.add_argument("engagement_id")
+    scheduler_enqueue.add_argument("--max-rounds", type=int, default=3)
+    scheduler_enqueue.add_argument("--max-actions", type=int, default=5)
+    scheduler_enqueue.add_argument("--total-budget", type=int, default=15)
+    scheduler_enqueue.add_argument("--dedup-key", default=None)
+    _add_data_dir(scheduler_enqueue)
+    scheduler_run = scheduler_commands.add_parser("run-once")
+    scheduler_run.add_argument("--owner", default="cli-scheduler")
+    scheduler_run.add_argument("--lease-seconds", type=int, default=60)
+    _add_data_dir(scheduler_run)
+
+    notification_parser = subparsers.add_parser(
+        "notifications", help="persistent researcher notifications"
+    )
+    notification_commands = notification_parser.add_subparsers(
+        dest="notification_action", required=True
+    )
+    notification_list = notification_commands.add_parser("list")
+    notification_list.add_argument("engagement_id")
+    notification_list.add_argument("--unacknowledged", action="store_true")
+    _add_data_dir(notification_list)
+    notification_ack = notification_commands.add_parser("ack")
+    notification_ack.add_argument("notification_id")
+    notification_ack.add_argument("--by", default="local-researcher")
+    _add_data_dir(notification_ack)
+
     auth_parser = subparsers.add_parser(
         "auth", help="inspect synthetic authentication and session state"
     )
@@ -669,6 +705,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_adapter_command(store, args)
     if args.command == "mailbox":
         return _run_mailbox_command(store, args)
+    if args.command == "scheduler":
+        return _run_scheduler_command(store, args)
+    if args.command == "notifications":
+        return _run_notification_command(store, args)
     if args.command == "auth":
         return _run_auth_command(store, args)
     if args.command == "api":
@@ -1324,6 +1364,48 @@ def _run_mailbox_command(store: Store, args: argparse.Namespace) -> int:
         _print_json(system["identities"].list_aliases(args.engagement_id))
     else:
         _print_json(system["test_accounts"].list_accounts(args.engagement_id))
+    return 0
+
+
+def _run_scheduler_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    scheduler = system["scheduler"]
+    if args.scheduler_action == "status":
+        _print_json(scheduler.status(args.engagement_id))
+    elif args.scheduler_action == "enqueue":
+        _print_json(
+            scheduler.enqueue_campaign(
+                args.engagement_id,
+                max_rounds=args.max_rounds,
+                max_actions=args.max_actions,
+                total_action_budget=args.total_budget,
+                dedup_key=args.dedup_key,
+            )
+        )
+    else:
+        _print_json(
+            scheduler.run_once(
+                owner_id=args.owner, lease_seconds=args.lease_seconds
+            )
+        )
+    return 0
+
+
+def _run_notification_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.notification_action == "list":
+        _print_json(
+            system["notifications"].list(
+                args.engagement_id,
+                unacknowledged_only=args.unacknowledged,
+            )
+        )
+    else:
+        _print_json(
+            system["notifications"].acknowledge(
+                args.notification_id, acknowledged_by=args.by
+            )
+        )
     return 0
 
 

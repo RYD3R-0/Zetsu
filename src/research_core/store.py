@@ -248,6 +248,17 @@ class Store(ResearchStoreMixin):
                 connection.execute(
                     f"ALTER TABLE scope_rules ADD COLUMN {column} {definition}"
                 )
+        scheduler_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(scheduler_jobs)"
+            ).fetchall()
+        }
+        if "result_json" not in scheduler_columns:
+            connection.execute(
+                "ALTER TABLE scheduler_jobs ADD COLUMN result_json "
+                "TEXT NOT NULL DEFAULT '{}'"
+            )
         test_account_columns = {
             row["name"]
             for row in connection.execute(

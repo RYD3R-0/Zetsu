@@ -27,9 +27,15 @@ def _load(value: object) -> object:
 
 
 class CampaignLoopService:
-    def __init__(self, store: Store, campaign: object):
+    def __init__(
+        self,
+        store: Store,
+        campaign: object,
+        notifications: object | None = None,
+    ):
         self.store = store
         self.campaign = campaign
+        self.notifications = notifications
 
     # Researcher controls ------------------------------------------------------
     def pause(self, engagement_id: str, *, reason: str) -> dict[str, object]:
@@ -46,6 +52,15 @@ class CampaignLoopService:
                 round_count=int(loop["round_count"]),
                 summary=dict(_load(loop.get("summary_json"))),
                 stop_reason="RESEARCHER_PAUSE",
+            )
+        if self.notifications is not None:
+            self.notifications.notify(
+                engagement_id,
+                event_type="CAMPAIGN_PAUSED",
+                title="Campaign paused",
+                body=reason,
+                severity="INFO",
+                dedup_key=f"campaign-paused:{engagement_id}:{reason}",
             )
         self.store.publish_event(
             engagement_id,
@@ -93,6 +108,15 @@ class CampaignLoopService:
                 round_count=int(loop["round_count"]),
                 summary=dict(_load(loop.get("summary_json"))),
                 stop_reason="RESEARCHER_STOP",
+            )
+        if self.notifications is not None:
+            self.notifications.notify(
+                engagement_id,
+                event_type="CAMPAIGN_STOPPED",
+                title="Campaign stopped",
+                body=reason,
+                severity="WARNING",
+                dedup_key=f"campaign-stopped:{engagement_id}:{reason}",
             )
         self.store.publish_event(
             engagement_id,
@@ -334,6 +358,15 @@ class CampaignLoopService:
             stop_reason=stop_reason,
         )
         if terminal_state == "AWAITING_RESEARCHER":
+            if self.notifications is not None:
+                self.notifications.notify(
+                    engagement_id,
+                    event_type="CAMPAIGN_RESEARCHER_INPUT_REQUIRED",
+                    title="Campaign requires researcher input",
+                    body=f"Campaign loop stopped for: {stop_reason}.",
+                    severity="WARNING",
+                    dedup_key=f"campaign-loop-input:{loop_id}:{stop_reason}",
+                )
             self.store.publish_event(
                 engagement_id,
                 event_type="CAMPAIGN_LOOP_RESEARCHER_INPUT_REQUIRED",

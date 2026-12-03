@@ -1274,4 +1274,39 @@ CREATE TABLE IF NOT EXISTS recon_handoffs (
     handoff_json TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+
+CREATE TABLE IF NOT EXISTS scheduler_jobs (
+    job_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    job_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    state TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 0,
+    owner_id TEXT,
+    lease_until TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    last_error TEXT,
+    result_json TEXT NOT NULL DEFAULT '{}',
+    dedup_key TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(engagement_id, job_type, dedup_key)
+);
+
+CREATE TABLE IF NOT EXISTS researcher_notifications (
+    notification_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL,
+    dedup_key TEXT,
+    created_at TEXT NOT NULL,
+    acknowledged_at TEXT,
+    acknowledged_by TEXT,
+    UNIQUE(engagement_id, dedup_key)
+);
 """

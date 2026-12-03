@@ -35,6 +35,8 @@ class DashboardService:
         adapters: object | None = None,
         class_readiness: object | None = None,
         provider_readiness: object | None = None,
+        notifications: object | None = None,
+        scheduler: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -56,6 +58,8 @@ class DashboardService:
         self.adapters = adapters
         self.class_readiness = class_readiness
         self.provider_readiness = provider_readiness
+        self.notifications = notifications
+        self.scheduler = scheduler
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -614,6 +618,16 @@ class DashboardService:
                 if self.provider_readiness is not None
                 else {}
             ),
+            "notifications": (
+                self.notifications.summary(engagement_id)
+                if self.notifications is not None
+                else {}
+            ),
+            "scheduler": (
+                self.scheduler.status(engagement_id)
+                if self.scheduler is not None
+                else {}
+            ),
             "learning_feedback": [
                 {
                     "feedback_id": item["feedback_id"],
@@ -873,6 +887,35 @@ credentials are not included in this export.</p>
                     ),
                 },
             }
+        if normalized in {"scheduler", "scheduler status"}:
+            return {
+                "accepted": True,
+                "result": (
+                    self.scheduler.status(engagement_id)
+                    if self.scheduler is not None
+                    else {"jobs": []}
+                ),
+            }
+        if normalized in {"notifications", "notification status"}:
+            return {
+                "accepted": True,
+                "result": (
+                    self.notifications.summary(engagement_id)
+                    if self.notifications is not None
+                    else {}
+                ),
+            }
+        if normalized.startswith("acknowledge-notification "):
+            notification_id = command.split(" ", 1)[1].strip()
+            if self.notifications is None:
+                return {"accepted": False, "reason": "Notifications unavailable"}
+            try:
+                result = self.notifications.acknowledge(
+                    notification_id, acknowledged_by="local-researcher"
+                )
+            except (KeyError, ValueError) as exc:
+                return {"accepted": False, "reason": str(exc)}
+            return {"accepted": True, "result": result}
         if normalized in {"campaign pause", "pause campaign"}:
             if self.campaign_loop is None:
                 return {"accepted": False, "reason": "Campaign loop is unavailable"}

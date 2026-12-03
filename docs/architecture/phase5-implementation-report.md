@@ -1,5 +1,9 @@
 # Phase 5 — Stabilization, Architecture Integration & Mock-Exit Readiness
 
+> **Phase 6 supersedes the implementation status in this report.** See
+> `docs/architecture/phase6-implementation-report.md` for the current adapter
+> integration, scheduler, cancellation, class fixtures, and final readiness.
+
 Status: implementation complete for Phase 5 work packages; final suite result is
 recorded in §15. This report distinguishes implemented, integrated, tested,
 mock-only, disabled, unverified, missing, and deferred work.

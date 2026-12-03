@@ -401,29 +401,93 @@ class ReportWriter:
     def revisions(self, report_id: str) -> list[dict[str, object]]:
         return self.store.list_report_revisions(report_id)
 
-    @staticmethod
-    def _render(finding: dict[str, object], verification: dict[str, object], evidence_ids: str) -> str:
+    def traceability(self, finding_id: str) -> dict[str, object]:
+        finding = self.store.get_finding(finding_id)
+        if finding is None:
+            raise KeyError("Finding does not exist")
+        hypothesis = (
+            self.store.get_hypothesis(str(finding["hypothesis_id"]))
+            if finding.get("hypothesis_id")
+            else None
+        )
+        attempt = (
+            self.store.get_test_attempt(str(finding["test_attempt_id"]))
+            if finding.get("test_attempt_id")
+            else None
+        )
+        plan = (
+            self.store.get_test_plan(str(attempt["test_plan_id"]))
+            if attempt is not None
+            else None
+        )
+        verification = self.store.list_verifications(finding_id)
+        evidence_ids = (
+            json.loads(str(verification[-1]["evidence_ids_json"]))
+            if verification
+            else []
+        )
+        evidence = []
+        for evidence_id in evidence_ids:
+            record = self.store.get_evidence(str(evidence_id))
+            if record is not None:
+                evidence.append(
+                    {
+                        "evidence_id": record["evidence_id"],
+                        "sha256": record["sha256"],
+                        "evidence_type": record["evidence_type"],
+                        "engagement_id": record["engagement_id"],
+                    }
+                )
+        reports = [
+            item
+            for item in self.store.list_reports(str(finding["engagement_id"]))
+            if str(item["finding_id"]) == finding_id
+        ]
+        return {
+            "engagement_id": finding["engagement_id"],
+            "finding": finding,
+            "hypothesis": hypothesis,
+            "test_attempt": attempt,
+            "test_plan": plan,
+            "verification": verification[-1] if verification else None,
+            "evidence": evidence,
+            "reports": reports,
+            "submission_enabled": False,
+        }
+
+    def _render(self, finding: dict[str, object], verification: dict[str, object], evidence_ids: str) -> str:
+        hypothesis = (
+            self.store.get_hypothesis(str(finding["hypothesis_id"]))
+            if finding.get("hypothesis_id")
+            else None
+        )
+        claim = str(hypothesis.get("claim") if hypothesis else finding.get("title", ""))
+        scope = (
+            json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+            if hypothesis
+            else {}
+        )
+        dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
         return f"""# {finding['vulnerability_class']}
-
-## Business impact
-
-I reproduced a simulated access-control boundary failure in the local mock
-fixture for this Engagement. The mock evidence demonstrates the effect; it does
-not represent a live target.
 
 ## Summary
 
-I observed that the synthetic alternate-account request returned another
-account's record. The baseline request returned the owning account's record.
-This is the security-relevant difference captured by the mock execution
-records.
+{claim}
+
+I observed the security-relevant behavior in the synthetic fixture and tied it
+to the claim and Evidence below.
+
+## Business impact
+
+{finding['impact']}
 
 ## Reproduction
 
-1. Run the authorized mock baseline operation under the owning mock account.
-2. Run the synthetic alternate-account variation with the same operation.
-3. Compare the deterministic responses recorded as Evidence.
-4. Review the Verification and Critic records attached to this finding.
+1. Review the authorized Test Plan and Test Attempt associated with this finding.
+2. Reproduce the baseline operation under the owning mock account context.
+3. Reproduce the alternate comparison under the second authorized mock context.
+4. Compare the deterministic responses recorded as Evidence.
+5. Review the independent Verification and Critic records attached to this finding.
 
 ## Proof of concept
 
@@ -433,12 +497,12 @@ Verification rationale: {verification['rationale']}
 
 ## Impact and limitations
 
-The demonstrated impact is limited to the deterministic local mock fixture.
-This draft must not be submitted as a live finding. No external target was
-contacted and no real user data was accessed.
+This finding is limited to the deterministic local mock fixture described by the
+claim scope. No external target was contacted and no real user data was accessed.
+The report must not be submitted as a live finding.
 
 ## Evidence and provenance
 
 All material claims in this draft refer to the persisted mock Evidence and
-verification records listed above.
+verification records listed above. Claim dimensions: {json.dumps(dimensions, sort_keys=True)}
 """

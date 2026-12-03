@@ -981,6 +981,30 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
         )
         class_readiness = summary.get("class_readiness") or {}
         provider_readiness = summary.get("provider_readiness") or {}
+        notifications = summary.get("notifications") or {}
+        scheduler_state = summary.get("scheduler") or {}
+        notification_rows = "".join(
+            "<tr><td>{severity}</td><td>{type}</td><td>{title}</td>"
+            "<td>{state}</td><td>{created}</td></tr>".format(
+                severity=html.escape(str(item.get("severity", ""))),
+                type=html.escape(str(item.get("event_type", ""))),
+                title=html.escape(str(item.get("title", ""))),
+                state=html.escape(str(item.get("state", ""))),
+                created=html.escape(str(item.get("created_at", ""))),
+            )
+            for item in notifications.get("recent", [])
+        )
+        scheduler_rows = "".join(
+            "<tr><td>{type}</td><td>{state}</td><td>{owner}</td>"
+            "<td>{attempts}</td><td>{lease}</td></tr>".format(
+                type=html.escape(str(item.get("job_type", ""))),
+                state=html.escape(str(item.get("state", ""))),
+                owner=html.escape(str(item.get("owner_id") or "")),
+                attempts=html.escape(str(item.get("attempts", 0))),
+                lease=html.escape(str(item.get("lease_until") or "")),
+            )
+            for item in scheduler_state.get("jobs", [])
+        )
         workflow_rows = "".join(
             "<tr><td>{id}</td><td>{type}</td><td>{state}</td><td>{owner}</td>"
             "<td>{tenant}</td><td>v{version}</td><td><details><summary>State</summary>"
@@ -1273,6 +1297,19 @@ No live target is contacted. Raw Evidence is not displayed.
 <p>Enabled provider: {html.escape(str(provider_readiness.get('enabled_provider', 'none')))}; external providers enabled:
 {html.escape(str(provider_readiness.get('external_providers_enabled', False)))}; execution authority:
 {html.escape(str(provider_readiness.get('execution_authority', False)))}.</p>
+<h2>Researcher notifications</h2>
+<p>Total: {html.escape(str(notifications.get('total', 0)))}; unacknowledged:
+{html.escape(str(notifications.get('unacknowledged', 0)))}; critical:
+{html.escape(str(notifications.get('critical', 0)))}.</p>
+<table><tr><th>Severity</th><th>Type</th><th>Title</th><th>State</th><th>Created</th></tr>{notification_rows}</table>
+<h2>Durable scheduler</h2>
+<p>Owner: {html.escape(str(scheduler_state.get('owner_id', '')))}; ready:
+{html.escape(str(scheduler_state.get('ready', 0)))}; leased:
+{html.escape(str(scheduler_state.get('leased', 0)))}; failed:
+{html.escape(str(scheduler_state.get('failed', 0)))}.</p>
+<table><tr><th>Type</th><th>State</th><th>Owner</th><th>Attempts</th><th>Lease until</th></tr>{scheduler_rows}</table>
+<form method="post" action="/action">{hidden}<input type="hidden" name="action" value="command">
+<input type="hidden" name="command" value="scheduler status"><button>Scheduler status</button></form>
 <h2>Stateful workflow fixtures</h2>
 <table><tr><th>Resource</th><th>Type</th><th>State</th><th>Owner</th>
 <th>Tenant</th><th>Version</th><th>State data</th></tr>{workflow_rows}</table>

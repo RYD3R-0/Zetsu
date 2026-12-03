@@ -13,6 +13,28 @@ security tests against live systems.** All runtimes are deterministic local
 mocks. A policy `ALLOW` only permits a mock runtime operation; it is not live
 authorization.
 
+## Phase 6 realization additions
+
+- Mock target execution is now routed through the central adapter contract
+  (`AdapterBackedRuntime`), while policy/capability/broker/egress authority
+  remains in the Execution Engine.
+- Durable scheduler: `scheduler enqueue|status|run-once` with leases,
+  heartbeats, stale-lease recovery, and persistent notifications.
+- Cooperative cancellation during a running local mock operation.
+- Safe synthetic class fixtures for reflected XSS, SQL injection, SSRF, XXE,
+  path traversal, deserialization, cache poisoning, and security-header
+  misconfiguration.
+- Durable scheduler and notifications:
+  `python -m research_core scheduler enqueue|status|run-once`,
+  `python -m research_core notifications list|ack`.
+- Cooperative cancellation during a running local mock operation.
+- Report traceability from finding to hypothesis, Test Plan, attempt,
+  verification, Evidence, and report.
+
+Phase 6 remains Mock-Only. See
+`docs/architecture/phase6-implementation-report.md` and
+`docs/testing/phase6-test-report.md`.
+
 ## Phase 5 stabilization additions
 
 - Canonical requirement registry:

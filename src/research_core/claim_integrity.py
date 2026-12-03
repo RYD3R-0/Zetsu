@@ -2016,3 +2016,101 @@ class ConclusionVerificationService:
                 "provenance are enforced, but no external independent model reasons."
             ),
         }
+
+
+def synthetic_class_claim_scope(
+    *,
+    feature_name: str,
+    class_key: str,
+    actor: str = "account-a",
+    principal_context: str = "account-b",
+    method: str = "GET",
+    subclass_ids: list[str] | None = None,
+    source: str = "generated-class-fixture",
+) -> dict[str, object]:
+    """Build a precise read-only claim for a safe synthetic class fixture."""
+    from research_core.class_mock import fixture_for
+
+    fixture = fixture_for(class_key)
+    subclasses = list(subclass_ids or [fixture.subclass_id])
+    endpoint = fixture.path
+    dimensions = {
+        "feature": feature_name,
+        "endpoint": {"path_template": endpoint, "methods": [method.upper()]},
+        "operation": "READ_ONLY",
+        "api_surface": "CLASS_FIXTURE",
+        "class_key": class_key,
+        "synthetic_payload": fixture.payload,
+        "actor_context": actor,
+        "principal_context": principal_context,
+        "security_invariant": (
+            "The synthetic class fixture must enforce the approved control "
+            "for its vulnerability subclass."
+        ),
+        "subclass_ids": subclasses,
+    }
+    required = [
+        "feature",
+        "endpoint",
+        "operation",
+        "api_surface",
+        "class_key",
+        "synthetic_payload",
+        "actor_context",
+        "principal_context",
+        "security_invariant",
+        "subclass_ids",
+    ]
+
+    def condition(account: str, variation: str, vulnerable: bool) -> dict[str, object]:
+        return {
+            "request.method": method.upper(),
+            "request.variation": variation,
+            "request.account_context": account,
+            "response.status": 200,
+            "response.body.class_key": class_key,
+            "response.body.observed": True,
+            "response.body.vulnerable": vulnerable,
+            "response.body.blocked": not vulnerable,
+        }
+
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": fixture.vulnerability_class,
+        "dimensions": dimensions,
+        "required_dimensions": required,
+        "coverage": {
+            "endpoints": [
+                {"path_template": endpoint, "methods": [method.upper()]}
+            ],
+            "resource_ids": [],
+        },
+        "compound": False,
+        "conclusion_conditions": {
+            "CONFIRMED": {
+                "baseline": condition(actor, "baseline", True),
+                "alternate": condition(
+                    principal_context, "alternate-account", True
+                ),
+            },
+            "DISPROVEN": {
+                "baseline": condition(actor, "baseline", False),
+                "alternate": condition(
+                    principal_context, "alternate-account", False
+                ),
+            },
+        },
+        "source": source,
+        "expected_secure_behavior": (
+            "The class-specific control blocks the synthetic safe payload marker "
+            "and reports blocked=true with vulnerable=false."
+        ),
+        "candidate_insecure_behavior": (
+            "The class-specific fixture reports observed=true and vulnerable=true "
+            "for the approved synthetic payload marker."
+        ),
+        "known_limitations": (
+            "Deterministic in-process simulation only; no external parser, "
+            "socket, command, browser, or live target is involved."
+        ),
+    }

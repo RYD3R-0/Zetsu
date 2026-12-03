@@ -121,6 +121,119 @@
       ]
     }
   },
+  "phase6_work_packages": {
+    "WP0": {
+      "title": "Architecture-to-code reassessment",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "docs/architecture/phase6-implementation-report.md",
+        "docs/architecture/architecture-requirement-registry.json"
+      ]
+    },
+    "WP1": {
+      "title": "Security and authority hardening",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tests/test_phase5_security.py",
+        "tests/test_phase6_integration.py"
+      ]
+    },
+    "WP2": {
+      "title": "Adapter architecture integration",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "src/research_core/execution.py",
+        "src/research_core/adapters.py",
+        "tests/test_phase6_integration.py"
+      ]
+    },
+    "WP3": {
+      "title": "End-to-end research lifecycle",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/orchestrator.py",
+        "tests/test_full_mock_integration.py"
+      ]
+    },
+    "WP4": {
+      "title": "Hunting, hypothesis, verification and critic integration",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/hunting.py",
+        "src/research_core/verification.py",
+        "src/research_core/feature_review.py"
+      ]
+    },
+    "WP5": {
+      "title": "Durable scheduling, notifications and cancellation",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "src/research_core/scheduler_service.py",
+        "src/research_core/cancellation.py",
+        "tests/test_phase6_integration.py"
+      ]
+    },
+    "WP6": {
+      "title": "Persistent state, Evidence and recovery reliability",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/checkpoint.py",
+        "src/research_core/evidence_backup.py",
+        "tests/test_phase6_integration.py"
+      ]
+    },
+    "WP7": {
+      "title": "Approved vulnerability-class behavior",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/class_mock.py",
+        "src/research_core/claim_integrity.py",
+        "tests/test_phase6_integration.py"
+      ]
+    },
+    "WP8": {
+      "title": "Authentication, mailbox and session lifecycle",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "src/research_core/mailbox.py",
+        "src/research_core/test_accounts.py",
+        "tests/test_phase5_mailbox.py"
+      ]
+    },
+    "WP9": {
+      "title": "Specialist and research integration",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/provider_readiness.py",
+        "src/research_core/research_agents.py"
+      ]
+    },
+    "WP10": {
+      "title": "Researcher control and operational transparency",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "src/research_core/dashboard.py",
+        "src/research_core/web_ui.py",
+        "src/research_core/cli.py"
+      ]
+    },
+    "WP11": {
+      "title": "Reporting, finding quality and handoff",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/reporting.py",
+        "src/research_core/report_library.py"
+      ]
+    },
+    "WP12": {
+      "title": "End-to-end and adversarial validation",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tests/test_phase6_integration.py",
+        "tests/test_full_mock_integration.py"
+      ]
+    }
+  },
   "entries": [
     {
       "id": "ADP-01",
@@ -1022,8 +1135,8 @@
       "source_line": 1,
       "behavior": "Browser/protocol classes remain taxonomy-only until live browser mediation is approved.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -1047,8 +1160,8 @@
       "source_line": 1,
       "behavior": "Cache/smuggling classes remain taxonomy-only and no transport differential is executed.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -1097,8 +1210,8 @@
       "source_line": 1,
       "behavior": "Deserialization remains taxonomy-only and never executes untrusted payloads.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -1121,8 +1234,8 @@
       "source_line": 1,
       "behavior": "Injection classes are registered in taxonomy and explicitly unsupported at runtime until class-specific reasoning, claims, execution, Evidence, verification, and coverage exist.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py",
@@ -1172,8 +1285,8 @@
       "source_line": 1,
       "behavior": "SSRF remains taxonomy-only and cannot be executed or promoted.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -1197,8 +1310,8 @@
       "source_line": 1,
       "behavior": "Path traversal remains taxonomy-only until a safe fixture and claim evaluator exist.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -1221,8 +1334,8 @@
       "source_line": 1,
       "behavior": "XSS/DOM classes remain taxonomy-only and fail closed until a dedicated runtime exists.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -1246,8 +1359,8 @@
       "source_line": 1,
       "behavior": "XXE remains taxonomy-only and parser execution is explicitly unsupported.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/taxonomy.py"
@@ -9989,14 +10102,14 @@
   "counts": {
     "implementation_completeness": {
       "COMPLETE": 18,
-      "MISSING": 14,
-      "PARTIAL": 317
+      "MISSING": 6,
+      "PARTIAL": 325
     },
     "runtime_status": {
       "BLOCKED": 5,
-      "DISABLED": 21,
+      "DISABLED": 13,
       "LOCAL_REAL_IMPLEMENTATION": 200,
-      "SYNTHETIC_OR_MOCK": 123
+      "SYNTHETIC_OR_MOCK": 131
     },
     "governance_status": {
       "APPROVED": 347,

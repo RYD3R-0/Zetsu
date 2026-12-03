@@ -144,6 +144,7 @@ class ReconEngine:
                                 "methods": list(endpoint.methods),
                                 "function_class": endpoint.function_class,
                                 "security_notes": endpoint.security_notes,
+                                "class_key": endpoint.class_key,
                             }
                             for endpoint in feature.endpoints
                         ],

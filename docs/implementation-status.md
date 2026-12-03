@@ -432,3 +432,22 @@ expected to total 323 tests after Phase 5; the exact final result is recorded in
 
 The system remains Mock-Only. No live target, DNS, browser, mailbox, provider,
 MCP, research, or report-submission operation is enabled.
+
+## Phase 6 update
+
+Phase 6 added adapter-backed target execution, a lease-based durable scheduler
+with persistent notifications, cooperative mid-runtime mock cancellation, eight
+safe synthetic class fixtures with claim/Evidence/verification/coverage
+integration, report traceability, and scheduler/notification UI/CLI controls.
+
+Current limitations remain explicit:
+
+- broad vulnerability-class runtimes outside the eight new fixtures;
+- genuine semantic reasoning and external model providers remain blocked;
+- live DNS/browser/mailbox/account/report-submission integrations remain
+  disabled;
+- same-UID process isolation is not an OS principal boundary;
+- human semantic registry review remains open.
+
+See `docs/architecture/phase6-implementation-report.md` and
+`docs/testing/phase6-test-report.md`.

@@ -209,6 +209,28 @@ _SUPPORTED = {
     },
 }
 
+for _class_id in (
+    "INJ-01",
+    "INJ-04",
+    "SRF-01",
+    "SRF-02",
+    "SRF-03",
+    "SRF-07",
+    "BRW-07",
+    "MIS-04",
+):
+    _SUPPORTED[_class_id] = {
+        "reasoning": "PARTIAL",
+        "claim_generation": "COMPLETE",
+        "test_plan": "COMPLETE",
+        "runtime": "MOCK",
+        "evidence": "COMPLETE",
+        "verification": "COMPLETE",
+        "coverage": "PARTIAL",
+        "reporting": "PARTIAL",
+        "learning": "PARTIAL",
+    }
+
 
 class ClassReadinessRegistry:
     def __init__(self, store: Store | None = None):

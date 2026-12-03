@@ -58,6 +58,7 @@ class MockOrchestrator:
         campaign_loop: object | None = None,
         handoff: object | None = None,
         class_readiness: object | None = None,
+        notifications: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -78,6 +79,7 @@ class MockOrchestrator:
         self.campaign_loop = campaign_loop
         self.handoff = handoff
         self.class_readiness = class_readiness
+        self.notifications = notifications
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -212,6 +214,15 @@ class MockOrchestrator:
                             aggregate_id=finding_id,
                             payload={"report_id": report_id, "campaign": True},
                         )
+                        if self.notifications is not None:
+                            self.notifications.notify(
+                                engagement_id,
+                                event_type="FINDING_REPORT_READY",
+                                title="Qualified finding report ready",
+                                body=f"Report {report_id} is ready for researcher review.",
+                                severity="INFO",
+                                dedup_key=f"report-ready:{finding_id}",
+                            )
                     except Exception:
                         report_id = None
                 if report_id is not None:
@@ -332,6 +343,13 @@ class MockOrchestrator:
                 "ACCESS_CONTROL",
                 "BUSINESS_LOGIC",
                 "FILE_HANDLING",
+                "INJECTION",
+                "SSRF",
+                "XXE",
+                "PATH_TRAVERSAL",
+                "DESERIALIZATION",
+                "CACHE_POISONING",
+                "MISCONFIGURATION",
             }
             scored = []
             for candidate_id in hypothesis_ids:
@@ -351,6 +369,13 @@ class MockOrchestrator:
                     "BUSINESS_LOGIC": 12,
                     "FILE_HANDLING": 12,
                     "AUTHENTICATION": 8,
+                    "INJECTION": 10,
+                    "SSRF": 10,
+                    "XXE": 10,
+                    "PATH_TRAVERSAL": 10,
+                    "DESERIALIZATION": 10,
+                    "CACHE_POISONING": 10,
+                    "MISCONFIGURATION": 8,
                 }.get(str(scope.get("vulnerability_class")), 0)
                 if str(
                     (scope.get("dimensions") or {}).get("api_surface", "")
@@ -592,6 +617,15 @@ class MockOrchestrator:
                 aggregate_id=str(execution["finding_id"]),
                 payload={"report_id": str(report["report_id"])},
             )
+            if self.notifications is not None:
+                self.notifications.notify(
+                    engagement_id,
+                    event_type="FINDING_REPORT_READY",
+                    title="Qualified finding report ready",
+                    body=f"Report {report['report_id']} is ready for researcher review.",
+                    severity="INFO",
+                    dedup_key=f"report-ready:{execution['finding_id']}",
+                )
             return {"report_id": str(report["report_id"])}
 
         def learn_handler(payload):
@@ -1053,6 +1087,7 @@ class MockOrchestrator:
         runtime_key = {
             "REST": "rest_api",
             "GRAPHQL": "graphql",
+            "CLASS_FIXTURE": "class_mock",
         }.get(api_surface, runtime_keys.get(vulnerability_class))
         if runtime_key is None:
             self.hypothesis_engine.record_attempt_result(
@@ -1088,6 +1123,17 @@ class MockOrchestrator:
         path = _re.sub(r"\{[^}]+\}", replacement, path)
         extra_headers: list[tuple[str, str]] = []
         protocol = ""
+        if str(scope_dimensions.get("api_surface", "")) == "CLASS_FIXTURE":
+            extra_headers = [
+                (
+                    "X-Mock-Class",
+                    str(scope_dimensions.get("class_key", "")),
+                ),
+                (
+                    "X-Mock-Payload",
+                    str(scope_dimensions.get("synthetic_payload", "")),
+                ),
+            ]
         if str(scope_dimensions.get("api_surface", "")) == "GRAPHQL":
             from research_core.graphql_protocol import graphql_document_for_scope
 

@@ -4966,3 +4966,281 @@ class ResearchStoreMixin:
             details={"reason": reason, "replayed": False},
         )
         return True
+
+    # Durable scheduler and notifications --------------------------------------
+    def enqueue_scheduler_job(
+        self,
+        engagement_id: str,
+        *,
+        job_type: str,
+        payload: dict[str, Any],
+        priority: int = 0,
+        dedup_key: str | None = None,
+        max_attempts: int = 3,
+    ) -> dict[str, Any]:
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Scheduler Engagement does not exist")
+        if not job_type.strip():
+            raise ValueError("Scheduler job type is required")
+        if max_attempts <= 0:
+            raise ValueError("Scheduler max_attempts must be positive")
+        job_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO scheduler_jobs
+                    (job_id, engagement_id, job_type, payload_json, state,
+                     priority, owner_id, lease_until, attempts, max_attempts,
+                     last_error, dedup_key, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'READY', ?, NULL, NULL, 0, ?, NULL, ?, ?, ?)
+                """,
+                (
+                    job_id,
+                    engagement_id,
+                    job_type.strip(),
+                    _dump(payload),
+                    int(priority),
+                    int(max_attempts),
+                    dedup_key,
+                    now,
+                    now,
+                ),
+            )
+            if dedup_key is not None:
+                row = connection.execute(
+                    "SELECT * FROM scheduler_jobs WHERE engagement_id = ? "
+                    "AND job_type = ? AND dedup_key = ?",
+                    (engagement_id, job_type.strip(), dedup_key),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT * FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+                ).fetchone()
+            if row is None:
+                raise RuntimeError("Scheduler job enqueue failed")
+            self._insert_event(
+                connection,
+                engagement_id,
+                "SCHEDULER_JOB_ENQUEUED",
+                {"job_id": row["job_id"], "job_type": job_type,
+                 "dedup_key": dedup_key},
+            )
+        return dict(row)
+
+    def claim_scheduler_job(
+        self,
+        owner_id: str,
+        *,
+        lease_seconds: int = 60,
+        job_type: str | None = None,
+    ) -> dict[str, Any] | None:
+        if not owner_id.strip():
+            raise ValueError("Scheduler owner identity is required")
+        if lease_seconds <= 0:
+            raise ValueError("Scheduler lease must be positive")
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
+        query = (
+            "SELECT * FROM scheduler_jobs WHERE "
+            "(state = 'READY' OR (state = 'LEASED' AND lease_until < ?))"
+        )
+        params: list[object] = [now_text]
+        if job_type is not None:
+            query += " AND job_type = ?"
+            params.append(job_type)
+        query += " ORDER BY priority DESC, created_at, job_id LIMIT 1"
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(query, tuple(params)).fetchone()
+            if row is None:
+                return None
+            if int(row["attempts"]) >= int(row["max_attempts"]):
+                connection.execute(
+                    "UPDATE scheduler_jobs SET state = 'FAILED', "
+                    "last_error = ?, updated_at = ? WHERE job_id = ?",
+                    ("Maximum attempts exceeded", now_text, row["job_id"]),
+                )
+                return None
+            connection.execute(
+                """
+                UPDATE scheduler_jobs
+                SET state = 'LEASED', owner_id = ?, lease_until = ?,
+                    attempts = attempts + 1, updated_at = ?
+                WHERE job_id = ?
+                """,
+                (owner_id, lease_until, now_text, row["job_id"]),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "SCHEDULER_JOB_LEASED",
+                {"job_id": row["job_id"], "owner_id": owner_id,
+                 "attempt": int(row["attempts"]) + 1},
+            )
+            claimed = connection.execute(
+                "SELECT * FROM scheduler_jobs WHERE job_id = ?",
+                (row["job_id"],),
+            ).fetchone()
+        return dict(claimed) if claimed is not None else None
+
+    def heartbeat_scheduler_job(
+        self,
+        job_id: str,
+        *,
+        owner_id: str,
+        lease_seconds: int = 60,
+    ) -> bool:
+        if lease_seconds <= 0:
+            raise ValueError("Scheduler lease must be positive")
+        lease_until = (
+            datetime.now(timezone.utc) + timedelta(seconds=lease_seconds)
+        ).isoformat()
+        with self._connect(immediate=True) as connection:
+            cursor = connection.execute(
+                "UPDATE scheduler_jobs SET lease_until = ?, updated_at = ? "
+                "WHERE job_id = ? AND owner_id = ? AND state = 'LEASED'",
+                (lease_until, _now(), job_id, owner_id),
+            )
+        return cursor.rowcount == 1
+
+    def finish_scheduler_job(
+        self,
+        job_id: str,
+        *,
+        state: str,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+        retryable: bool = False,
+    ) -> dict[str, Any]:
+        if state not in {"COMPLETED", "FAILED", "BLOCKED", "CANCELLED"}:
+            raise ValueError("Unsupported scheduler terminal state")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Scheduler job does not exist")
+            next_state = state
+            if retryable and int(row["attempts"]) < int(row["max_attempts"]):
+                next_state = "READY"
+            connection.execute(
+                """
+                UPDATE scheduler_jobs
+                SET state = ?, owner_id = NULL, lease_until = NULL,
+                    last_error = ?, result_json = ?, updated_at = ?
+                WHERE job_id = ?
+                """,
+                (
+                    next_state,
+                    error,
+                    _dump(result) if result is not None else "{}",
+                    _now(),
+                    job_id,
+                ),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "SCHEDULER_JOB_FINISHED",
+                {"job_id": job_id, "state": next_state, "retryable": retryable},
+            )
+            updated = connection.execute(
+                "SELECT * FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]
+
+    def list_scheduler_jobs(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM scheduler_jobs WHERE engagement_id = ? "
+                "ORDER BY priority DESC, created_at, job_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_notification(
+        self,
+        engagement_id: str,
+        *,
+        event_type: str,
+        title: str,
+        body: str,
+        severity: str = "INFO",
+        dedup_key: str | None = None,
+    ) -> dict[str, Any]:
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Notification Engagement does not exist")
+        if severity not in {"INFO", "WARNING", "CRITICAL"}:
+            raise ValueError("Unsupported notification severity")
+        notification_id = _id()
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO researcher_notifications
+                    (notification_id, engagement_id, event_type, severity,
+                     title, body, state, dedup_key, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'UNACKNOWLEDGED', ?, ?)
+                """,
+                (
+                    notification_id,
+                    engagement_id,
+                    event_type,
+                    severity,
+                    title.strip(),
+                    body.strip(),
+                    dedup_key,
+                    _now(),
+                ),
+            )
+            if dedup_key is not None:
+                row = connection.execute(
+                    "SELECT * FROM researcher_notifications "
+                    "WHERE engagement_id = ? AND dedup_key = ?",
+                    (engagement_id, dedup_key),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT * FROM researcher_notifications "
+                    "WHERE notification_id = ?",
+                    (notification_id,),
+                ).fetchone()
+        return dict(row) if row is not None else {}
+
+    def list_notifications(
+        self,
+        engagement_id: str,
+        *,
+        unacknowledged_only: bool = False,
+    ) -> list[dict[str, Any]]:
+        query = "SELECT * FROM researcher_notifications WHERE engagement_id = ?"
+        if unacknowledged_only:
+            query += " AND state = 'UNACKNOWLEDGED'"
+        query += " ORDER BY created_at, notification_id"
+        with self._connect() as connection:
+            rows = connection.execute(query, (engagement_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def acknowledge_notification(
+        self, notification_id: str, *, acknowledged_by: str
+    ) -> dict[str, Any]:
+        if not acknowledged_by.strip():
+            raise ValueError("Notification acknowledgement requires an identity")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM researcher_notifications WHERE notification_id = ?",
+                (notification_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Notification does not exist")
+            connection.execute(
+                "UPDATE researcher_notifications SET state = 'ACKNOWLEDGED', "
+                "acknowledged_at = ?, acknowledged_by = ? "
+                "WHERE notification_id = ?",
+                (_now(), acknowledged_by.strip(), notification_id),
+            )
+            updated = connection.execute(
+                "SELECT * FROM researcher_notifications WHERE notification_id = ?",
+                (notification_id,),
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]

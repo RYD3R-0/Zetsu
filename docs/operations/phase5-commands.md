@@ -71,3 +71,20 @@ Checkpoint restoration verifies campaigns, handoffs, loops, tasks,
 investigations, hypotheses, offsets, and Evidence availability. It does not
 replay operations. Use the encrypted Evidence backup/restore path for missing
 payload recovery.
+
+## Phase 6 durable scheduler and notifications
+
+```sh
+python -m research_core scheduler enqueue <engagement-id> \
+  --max-rounds 3 --max-actions 5 --total-budget 15 --data-dir <dir>
+python -m research_core scheduler status <engagement-id> --data-dir <dir>
+python -m research_core scheduler run-once --owner local-worker --data-dir <dir>
+python -m research_core notifications list <engagement-id> --data-dir <dir>
+python -m research_core notifications ack <notification-id> --by local-researcher --data-dir <dir>
+```
+
+Scheduler jobs are lease-based and persistent. A stale lease can be reclaimed;
+completed jobs are not duplicated. Notifications are persistent and
+acknowledgeable. `run-once` executes at most one claimed job; a future service
+supervisor may invoke it or use `DurableSchedulerService.run_forever` with an
+explicit stop event.

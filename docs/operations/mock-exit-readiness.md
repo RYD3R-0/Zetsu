@@ -1,4 +1,10 @@
-# Mock-Exit Readiness Checklist (Phase 5)
+# Mock-Exit Readiness Checklist (Phase 5 baseline)
+
+> **Phase 6 reassessment:** see
+> `docs/architecture/phase6-implementation-report.md` §12. Phase 6 adds
+> adapter-backed target execution, scheduler/notifications, cooperative
+> cancellation, class fixtures, and report traceability, but the final state
+> remains `NOT_READY_FOR_POST_MOCK_INTEGRATION` for the reasons recorded there.
 
 This is an architectural readiness assessment, not permission to test live
 targets. The default environment remains Mock-Only.
@@ -42,7 +48,7 @@ The unapproved-deviation note in ADR-013 should be reconciled in governance.
 | Check | Result | Evidence |
 |---|---|---|
 | Production adapter contracts for all required categories | PASS | 13 categories in `adapters.py` |
-| Mock implementations use the same contracts | PARTIAL | Mailbox/model/browser mocks are wrapped; the existing mock target runtimes still execute through `ExecutionEngine` rather than the adapter registry |
+| Mock implementations use the same contracts | PASS for target/mailbox/model/browser | `AdapterBackedRuntime` routes target mock execution through the selected `TARGET_HTTP` adapter; mailbox/model/browser mocks use their contracts. DNS/evidence/program/report adapters remain disabled or local-only |
 | Disabled adapters fail closed | PASS | `AdapterDisabled`/`AdapterDenied` tests |
 | Secrets isolated | PASS (local) | Secret references, mailbox handles/audit, provider secret filtering |
 | Central authorization path for all target traffic | PASS (mock) | Execution Engine + gateway; no live adapter enabled |
@@ -54,7 +60,7 @@ The unapproved-deviation note in ADR-013 should be reconciled in governance.
 |---|---|---|
 | Campaign recovery restart-safe | PASS (campaign) | Interrupted-round resume and checkpoint verification |
 | Partial results retained | PASS | Attempt/operation Evidence and recovery-required states |
-| Cancellation behavior explicit | PARTIAL | Pre-dispatch/pre-runtime cancellation and `UNABLE_TO_INTERRUPT` audit; mid-effect live cancellation absent |
+| Cancellation behavior explicit | PARTIAL | Pre-dispatch/pre-runtime cancellation and cooperative mid-runtime mock cancellation are tested; mid-effect interruption of a live external operation remains absent |
 | Duplicate operations controlled | PASS | Idempotency keys and duplicate suppression |
 | Resource/termination limits enforced | PASS (loop/scheduler) | Action budgets, max rounds, scheduler limits |
 | Researcher controls operational | PASS | Dashboard/web/CLI pause/resume/stop/status |
@@ -77,11 +83,14 @@ Reasons:
 
 1. Gate B still needs human semantic review of narrative requirements beyond
    automated heading/matrix/ADR coverage.
-2. Gate D mock target runtimes are not yet wrapped behind the same adapter
-   contract as future live transports.
-3. Gate E lacks mid-effect cancellation for a live external operation and a
-   continuous cross-process scheduler.
-4. Gate F passed; the remaining unmet gates are B, D, and E.
+2. Gate D still lacks live adapters and consumers for several integration
+   categories (DNS, external research, MCP, external evidence storage, report
+   submission).
+3. Gate E lacks mid-effect cancellation for a live external operation; the
+   local scheduler is lease-based but not a production service supervisor.
+4. Gate F passed for the Phase 5 suite; Phase 6 final suite status is recorded
+   in `docs/testing/phase6-test-report.md`. The remaining unmet gates are B, D,
+   and E.
 
 The highest state that may be claimed after resolving gates B/D/E with
 explicit residual-risk acceptance is `READY_FOR_CONTROLLED_POST_MOCK_INTEGRATION`.

@@ -13,6 +13,7 @@ from research_core.claim_integrity import (
     build_claim_scope,
     graphql_claim_scope,
     rest_api_claim_scope,
+    synthetic_class_claim_scope,
 )
 from research_core.domain import EngagementState
 from research_core.entities import (
@@ -209,6 +210,33 @@ class HypothesisEngine:
                 if str(method).strip()
             ]
             function_class = str(endpoint.get("function_class") or "").upper()
+            class_key = str(endpoint.get("class_key") or "").strip()
+            if path and function_class == "CLASS_FIXTURE" and class_key:
+                scope = synthetic_class_claim_scope(
+                    feature_name=str(feature["name"]),
+                    class_key=class_key,
+                    actor=owner,
+                    principal_context=principal,
+                    method="GET",
+                    source="generated-class-fixture-scope",
+                )
+                candidates.append(
+                    {
+                        "mode": HypothesisGenerationMode.EVIDENCE,
+                        "title": f"Synthetic class boundary: {class_key}",
+                        "claim": (
+                            f"GET {path} must enforce the approved control for the "
+                            f"synthetic {class_key} fixture."
+                        ),
+                        "confidence": "MEDIUM",
+                        "rationale": (
+                            "Class-specific candidate derived from the safe local "
+                            "synthetic class fixture."
+                        ),
+                        "claim_scope": scope,
+                    }
+                )
+                continue
             if path and function_class == "GRAPHQL" and "POST" in methods:
                 candidates.append(
                     {

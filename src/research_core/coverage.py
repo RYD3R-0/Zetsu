@@ -154,12 +154,33 @@ _IMPLEMENTED = {
     },
 }
 
+for _subclass in (
+    "INJ-01", "INJ-04", "SRF-01", "SRF-02", "SRF-03", "SRF-07",
+    "BRW-07", "MIS-04",
+):
+    _IMPLEMENTED[_subclass] = {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "orchestrator_integrated": "INTEGRATION_TESTED",
+        "positive_verification_supported": "MOCK_TESTED",
+        "negative_verification_supported": "MOCK_TESTED",
+    }
+
 CLAIM_CLASS_TO_SUBCLASSES = {
     "BROKEN_ACCESS_CONTROL": ("AZ-01",),
     "ACCESS_CONTROL": ("AZ-01",),
     "BUSINESS_LOGIC": ("BL-01",),
     "FILE_HANDLING": ("SRF-05",),
     "AUTHENTICATION": ("AUTH-01",),
+    "INJECTION": ("INJ-04",),
+    "SSRF": ("SRF-01",),
+    "XXE": ("SRF-02",),
+    "PATH_TRAVERSAL": ("SRF-03",),
+    "DESERIALIZATION": ("SRF-07",),
+    "CACHE_POISONING": ("BRW-07",),
+    "MISCONFIGURATION": ("MIS-04",),
 }
 
 __all__ = [

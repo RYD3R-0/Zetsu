@@ -182,6 +182,23 @@ class CheckpointService:
                 }
                 for item in handoff_rows
             ],
+            "scheduler_jobs": [
+                {
+                    "job_id": item["job_id"],
+                    "job_type": item["job_type"],
+                    "state": item["state"],
+                    "attempts": item["attempts"],
+                }
+                for item in source.list_scheduler_jobs(engagement_id)
+            ],
+            "notifications": [
+                {
+                    "notification_id": item["notification_id"],
+                    "event_type": item["event_type"],
+                    "state": item["state"],
+                }
+                for item in source.list_notifications(engagement_id)
+            ],
             "checkpoint_version": _CHECKPOINT_VERSION,
             "recovery_note": "Checkpoint is state metadata only; no operation may be replayed.",
         }
@@ -437,6 +454,35 @@ class CheckpointService:
                     )
                 else:
                     verified_handoffs += 1
+            verified_scheduler_jobs = 0
+            for job in state.get("scheduler_jobs", []):
+                row = connection.execute(
+                    "SELECT job_id FROM scheduler_jobs WHERE job_id = ? "
+                    "AND engagement_id = ?",
+                    (job["job_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append(
+                        {"type": "scheduler_job", "id": job["job_id"]}
+                    )
+                else:
+                    verified_scheduler_jobs += 1
+            verified_notifications = 0
+            for notification in state.get("notifications", []):
+                row = connection.execute(
+                    "SELECT notification_id FROM researcher_notifications "
+                    "WHERE notification_id = ? AND engagement_id = ?",
+                    (notification["notification_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append(
+                        {
+                            "type": "notification",
+                            "id": notification["notification_id"],
+                        }
+                    )
+                else:
+                    verified_notifications += 1
             new_epoch = uuid.uuid4().hex
             connection.execute(
                 """
@@ -475,6 +521,8 @@ class CheckpointService:
             "offset_adjustments": offset_adjustments,
             "verified_campaigns": verified_campaigns,
             "verified_handoffs": verified_handoffs,
+            "verified_scheduler_jobs": verified_scheduler_jobs,
+            "verified_notifications": verified_notifications,
             "state_restored": state_restored,
             "post_checkpoint_progress": post_checkpoint_progress,
             "missing_records": missing,

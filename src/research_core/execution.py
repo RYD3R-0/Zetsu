@@ -14,6 +14,19 @@ from research_core.authority import (
     RuntimeCapability,
     operation_fingerprint,
 )
+from research_core.adapters import (
+    AdapterCallContext,
+    AdapterCategory,
+    AdapterMode,
+    AdapterRegistry,
+    AdapterResult,
+    BaseAdapter,
+)
+from research_core.cancellation import (
+    OperationCancelled,
+    cancellation_scope,
+    check_cancelled,
+)
 from research_core.broker_client import (
     BrokerUnavailable,
     get_broker_client,
@@ -43,6 +56,106 @@ class RuntimeExchange:
     response: dict[str, object]
 
 
+class AdapterRuntimeBridge(BaseAdapter):
+    """Mock transport adapter that delegates to an in-process mock runtime.
+
+    The bridge is a real adapter-contract participant: it validates the call
+    context, is selected centrally, records an adapter audit event, and returns
+    the runtime exchange to the Execution Engine. It performs no external I/O.
+    """
+
+    def __init__(self, runtimes: dict[str, ExecutionRuntime]):
+        super().__init__(
+            adapter_id="mock-target-http-runtime-bridge",
+            category=AdapterCategory.TARGET_HTTP,
+            mode=AdapterMode.MOCK_ENABLED,
+            requires_network=False,
+            capabilities=("execute_class_runtime", "capture_exchange"),
+        )
+        self._runtimes = dict(runtimes)
+
+    def _execute_mock(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object],
+    ) -> dict[str, object]:
+        if operation != "execute":
+            raise ValueError("Target HTTP adapter only supports execute")
+        runtime_key = str(payload.get("runtime_key", ""))
+        runtime = self._runtimes.get(runtime_key)
+        if runtime is None:
+            raise KeyError(f"Unknown mock runtime: {runtime_key}")
+        intent = payload.get("intent")
+        if not isinstance(intent, OperationIntent):
+            raise TypeError("Adapter execution requires a validated OperationIntent")
+        exchange = runtime.execute(intent)
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="MOCK_COMPLETED",
+            data={
+                "request": exchange.request,
+                "response": exchange.response,
+                "adapter_id": self.adapter_id,
+                "runtime_key": runtime_key,
+                "external_effect": False,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "engagement_id": context.engagement_id,
+                "external_effect": False,
+            },
+            external_effect=False,
+        )
+
+
+class AdapterBackedRuntime:
+    """Execution runtime that reaches the mock runtime through the adapter."""
+
+    is_mock = True
+
+    def __init__(
+        self,
+        registry: AdapterRegistry,
+        *,
+        runtime_key: str,
+        runtime: object,
+    ):
+        self.registry = registry
+        self.runtime_key = runtime_key
+        self.runtime = runtime
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        grant = require_dispatch_grant()
+        context = AdapterCallContext(
+            engagement_id=intent.engagement_id,
+            purpose=intent.purpose,
+            authorization_reference=grant,
+            session_id=intent.session_id,
+        )
+        result = self.registry.execute(
+            AdapterCategory.TARGET_HTTP,
+            context,
+            operation="execute",
+            payload={"runtime_key": self.runtime_key, "intent": intent},
+        )
+        data = result.data
+        request = data.get("request")
+        response = data.get("response")
+        if not isinstance(request, dict) or not isinstance(response, dict):
+            raise RuntimeError("Adapter transport did not return a runtime exchange")
+        return RuntimeExchange(
+            request={
+                **request,
+                "adapter_id": str(data.get("adapter_id", result.adapter_id)),
+                "adapter_mode": result.provenance.get("mode", "MOCK_ENABLED"),
+            },
+            response=response,
+        )
+
+
 class ExecutionRuntime(Protocol):
     def execute(self, intent: OperationIntent) -> RuntimeExchange: ...
 
@@ -56,6 +169,7 @@ class MockRuntime:
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
         require_dispatch_grant()
+        check_cancelled()
         if getattr(self, "fail", False):
             raise OSError("synthetic runtime failure")
         return RuntimeExchange(
@@ -64,6 +178,38 @@ class MockRuntime:
                 "status": 200,
                 "headers": {"content-type": "application/json"},
                 "body": '{"fixture":"mock-runtime","network":"not-used"}',
+            },
+        )
+
+
+class CooperativeMockRuntime(MockRuntime):
+    """Deterministic multi-step runtime with cooperative cancellation checks."""
+
+    def __init__(self, *, steps: int = 8, step_delay: float = 0.01):
+        super().__init__()
+        self.steps = max(1, int(steps))
+        self.step_delay = max(0.0, float(step_delay))
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        import time
+
+        require_dispatch_grant()
+        completed = []
+        for step in range(self.steps):
+            check_cancelled()
+            if self.step_delay:
+                time.sleep(self.step_delay)
+            completed.append(step)
+        return RuntimeExchange(
+            request={
+                "method": intent.method.upper(),
+                "url": intent.url,
+                "runtime": "mock-cooperative",
+            },
+            response={
+                "status": 200,
+                "steps_completed": len(completed),
+                "network": "not-used",
             },
         )
 
@@ -365,12 +511,29 @@ class ExecutionEngine:
         egress_broker: LocalEgressBroker | None = None,
         broker_required: bool = True,
         runtimes: dict[str, ExecutionRuntime] | None = None,
+        adapters: AdapterRegistry | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
         self.gateway = gateway
-        self.runtime = runtime
-        self.runtimes = dict(runtimes or {})
+        self.runtime = (
+            AdapterBackedRuntime(
+                adapters, runtime_key="__default__", runtime=runtime
+            )
+            if adapters is not None
+            else runtime
+        )
+        raw_runtimes = dict(runtimes or {})
+        self.runtimes = (
+            {
+                key: AdapterBackedRuntime(
+                    adapters, runtime_key=key, runtime=value
+                )
+                for key, value in raw_runtimes.items()
+            }
+            if adapters is not None
+            else raw_runtimes
+        )
         self.authority = authority or ExecutionAuthority(store)
         self.egress_broker = egress_broker or LocalEgressBroker(store)
         self.broker_required = broker_required
@@ -673,9 +836,15 @@ class ExecutionEngine:
         )
 
         runtime_status = ExecutionStatus.COMPLETED
+        cancelled_cooperatively = False
         try:
             with dispatch_grant(capability.capability_id):
-                exchange = runtime.execute(intent)
+                with cancellation_scope(
+                    lambda: self.store.is_operation_cancellation_requested(
+                        operation_id
+                    )
+                ):
+                    exchange = runtime.execute(intent)
             raw = json.dumps(
                 {
                     "operation_id": operation_id,
@@ -685,23 +854,59 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            is_mock_runtime = isinstance(
-                self.runtime,
-                (
-                    MockRuntime,
-                    MockBusinessLogicRuntime,
-                    MockFileHandlingRuntime,
-                    MockBrowserRuntime,
-                    MockToolRuntime,
-                    MockScriptRuntime,
-                ),
-            ) or type(runtime).__name__.startswith("Mock")
+            is_mock_runtime = (
+                getattr(runtime, "is_mock", False)
+                or isinstance(
+                    self.runtime,
+                    (
+                        MockRuntime,
+                        MockBusinessLogicRuntime,
+                        MockFileHandlingRuntime,
+                        MockBrowserRuntime,
+                        MockToolRuntime,
+                        MockScriptRuntime,
+                    ),
+                )
+                or type(runtime).__name__.startswith("Mock")
+            )
             evidence_type = "MOCK_HTTP_EXCHANGE" if is_mock_runtime else "RUNTIME_EXCHANGE"
             message = (
                 "Mock operation completed; no external request was sent."
                 if is_mock_runtime
                 else "Configured runtime completed; external-effect properties are not established here."
             )
+        except OperationCancelled as exc:
+            cancelled_cooperatively = True
+            raw = json.dumps(
+                {
+                    "operation_id": operation_id,
+                    "runtime_error": "OperationCancelled",
+                    "message": str(exc),
+                    "partial_result": True,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            is_mock_runtime = (
+                getattr(runtime, "is_mock", False)
+                or isinstance(
+                    self.runtime,
+                    (
+                        MockRuntime,
+                        MockBrowserRuntime,
+                        MockToolRuntime,
+                        MockScriptRuntime,
+                    ),
+                )
+                or type(runtime).__name__.startswith("Mock")
+            )
+            evidence_type = (
+                "MOCK_OPERATION_CANCELLED"
+                if is_mock_runtime
+                else "RUNTIME_OPERATION_CANCELLED"
+            )
+            runtime_status = ExecutionStatus.CANCELLED
+            message = "Operation cancelled at a cooperative checkpoint; partial state retained."
         except Exception as exc:
             raw = json.dumps(
                 {
@@ -712,10 +917,19 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            is_mock_runtime = isinstance(
-                self.runtime,
-                (MockRuntime, MockBrowserRuntime, MockToolRuntime, MockScriptRuntime),
-            ) or type(runtime).__name__.startswith("Mock")
+            is_mock_runtime = (
+                getattr(runtime, "is_mock", False)
+                or isinstance(
+                    self.runtime,
+                    (
+                        MockRuntime,
+                        MockBrowserRuntime,
+                        MockToolRuntime,
+                        MockScriptRuntime,
+                    ),
+                )
+                or type(runtime).__name__.startswith("Mock")
+            )
             evidence_type = "MOCK_EXECUTION_ERROR" if is_mock_runtime else "RUNTIME_EXECUTION_ERROR"
             runtime_status = ExecutionStatus.EXECUTION_ERROR
             message = "Runtime failed; error evidence was retained."
@@ -723,7 +937,11 @@ class ExecutionEngine:
         cancellation_during_runtime = self.store.is_operation_cancellation_requested(
             operation_id
         )
-        if cancellation_during_runtime:
+        if cancelled_cooperatively:
+            self.store.acknowledge_operation_cancellation(
+                operation_id, state="ACKNOWLEDGED"
+            )
+        elif cancellation_during_runtime:
             self.store.acknowledge_operation_cancellation(
                 operation_id, state="UNABLE_TO_INTERRUPT"
             )

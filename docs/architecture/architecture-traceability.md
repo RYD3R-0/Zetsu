@@ -189,3 +189,14 @@ controls are not an OS boundary.
 | AM01–AM05, CE01–CE04, RA18–RA20 | Provider/specialist reasoning readiness | v0.7 RA18–RA20; v0.8 AM/CE | `provider_readiness.py`, `providers.py`, `research_agents.py` | PARTIALLY_IMPLEMENTED | Context minimization, secret filtering, no authority, disabled external providers, advisory research; local deterministic only |
 | UI01–UI06, RA38–RA40 | Researcher operational control | v0.8 UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Loop/in-flight/adapter/mailbox/class/provider views and campaign controls; no notifications/SSO |
 | WP-02 registry | Canonical requirement traceability | Phase 5 | `architecture_registry.py`, registry JSON, `scripts/architecture_registry.py` | IMPLEMENTED | 254 base IDs + 14 ADRs; 349 entries; automated coverage; human semantic review remains |
+
+## Phase 6 realization traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| EE01–EE03, EE10, RA21 | Central adapter-backed execution authority | v0.8 EE; v0.7 RA21 | `execution.py`, `adapters.py`, `factory.py` | PARTIAL | Target mock execution traverses `AdapterBackedRuntime`; disabled live adapters remain |
+| OR01–OR07, RR01–RR06 | Durable scheduler, leases, recovery, notifications | v0.8 OR/RR | `scheduler_service.py`, `research_store.py`, `checkpoint.py` | PARTIAL | Lease/heartbeat/stale reclaim and persistent notifications; no external service supervisor |
+| EE15, RR01–RR06 | Cooperative cancellation | v0.8 EE/RR | `cancellation.py`, `execution.py` | PARTIAL | Mid-runtime mock cancellation tested; live external interruption remains blocked |
+| INJ-01/04, SRF-01/02/03/07, BRW-07, MIS-04 | Class-specific synthetic behavior | v0.7 taxonomy; v0.8 execution | `class_mock.py`, `claim_integrity.py`, `coverage.py`, `hunting.py`, `orchestrator.py` | PARTIAL | Positive/negative/claim/Evidence/verification/coverage tested; other subclasses remain missing |
+| RWA01–RWA08 | Report traceability and honest rendering | v0.8 RWA | `reporting.py` | PARTIAL | `traceability()` links finding→hypothesis→attempt→plan→verification→Evidence→report; RWA09 deferred |
+| UI01–UI06 | Scheduler/notification/class visibility | v0.8 UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIAL | Real local views and controls; no notifications delivery/SSO |

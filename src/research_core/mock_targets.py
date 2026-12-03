@@ -14,6 +14,7 @@ class MockEndpoint:
     methods: tuple[str, ...]
     function_class: str
     security_notes: str = ""
+    class_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -227,6 +228,29 @@ def _default_targets() -> list[MockTarget]:
                                 function_class="BUSINESS_LOGIC",
                                 security_notes="Object ownership and workflow-order candidate.",
                             ),
+                        ),
+                    ),
+                    MockFeature(
+                        name="Synthetic class fixtures",
+                        description=(
+                            "Safe local fixtures for class-specific security behavior: "
+                            "injection, SSRF, XXE, traversal, deserialization, cache, "
+                            "and browser security headers."
+                        ),
+                        security_assumptions=(
+                            "Synthetic payload markers are not arbitrary attacker input.",
+                            "Fixtures never open sockets, parse external entities, execute "
+                            "commands, or launch a browser.",
+                        ),
+                        endpoints=(
+                            MockEndpoint("/synthetic/sql", ("GET",), "CLASS_FIXTURE", class_key="sql_injection"),
+                            MockEndpoint("/synthetic/xss", ("GET",), "CLASS_FIXTURE", class_key="reflected_xss"),
+                            MockEndpoint("/synthetic/fetch", ("GET",), "CLASS_FIXTURE", class_key="ssrf"),
+                            MockEndpoint("/synthetic/xml", ("GET",), "CLASS_FIXTURE", class_key="xxe"),
+                            MockEndpoint("/synthetic/file", ("GET",), "CLASS_FIXTURE", class_key="path_traversal"),
+                            MockEndpoint("/synthetic/deserialize", ("GET",), "CLASS_FIXTURE", class_key="deserialization"),
+                            MockEndpoint("/synthetic/cache", ("GET",), "CLASS_FIXTURE", class_key="cache_poisoning"),
+                            MockEndpoint("/synthetic/headers", ("GET",), "CLASS_FIXTURE", class_key="security_header"),
                         ),
                     ),
                     MockFeature(

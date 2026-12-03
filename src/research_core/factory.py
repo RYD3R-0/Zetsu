@@ -17,6 +17,7 @@ from research_core.approval_center import ApprovalCenter
 from research_core.auth_mock import SyntheticAuthDomain
 from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
+from research_core.class_mock import SyntheticClassRuntime
 from research_core.class_readiness import ClassReadinessRegistry
 from research_core.coverage import CoverageRegistry
 from research_core.coverage_evidence import CoverageEvidenceService
@@ -33,6 +34,7 @@ from research_core.evidence_manifest import EvidenceManifest
 from research_core.evidence_viewer import EvidenceViewer
 from research_core.events import EventDispatcher
 from research_core.execution import (
+    AdapterRuntimeBridge,
     ExecutionEngine,
     MockAccessControlRuntime,
     MockBusinessLogicRuntime,
@@ -77,6 +79,10 @@ from research_core.rest_graphql_mock import (
 from research_core.sensitive_data import SensitiveDataAnalyzer
 from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
+from research_core.scheduler_service import (
+    DurableSchedulerService,
+    NotificationService,
+)
 from research_core.semantic import SemanticKnowledgeIndex
 from research_core.stateful_mock import StatefulMockDomain
 from research_core.taxonomy import TaxonomyRegistry
@@ -214,19 +220,27 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     rest_api = MockRestApiRuntime(auth, stateful, secure=False)
     graphql = MockGraphQLRuntime(auth, stateful, secure=False)
     sensitive_data = SensitiveDataAnalyzer(store, evidence_store)
+    raw_runtimes = {
+        "access_control": MockAccessControlRuntime(),
+        "business_logic": MockBusinessLogicRuntime(state=stateful, secure=False),
+        "file_handling": MockFileHandlingRuntime(state=stateful, secure=False),
+        "authentication": authentication,
+        "rest_api": rest_api,
+        "graphql": graphql,
+        "class_mock": SyntheticClassRuntime(secure=False),
+    }
+    raw_runtimes["__default__"] = raw_runtimes["access_control"]
     execution = ExecutionEngine(
         store,
         evidence_store,
         gateway,
-        MockAccessControlRuntime(),
-        runtimes={
-            "access_control": MockAccessControlRuntime(),
-            "business_logic": MockBusinessLogicRuntime(state=stateful, secure=False),
-            "file_handling": MockFileHandlingRuntime(state=stateful, secure=False),
-            "authentication": authentication,
-            "rest_api": rest_api,
-            "graphql": graphql,
-        },
+        raw_runtimes["access_control"],
+        runtimes=raw_runtimes,
+        adapters=adapters,
+    )
+    adapters.register(
+        AdapterRuntimeBridge(raw_runtimes),
+        default_mock=True,
     )
     hunting = HuntingEngine(store, evidence_store)
     hypothesis = HypothesisEngine(store, evidence_store)
@@ -267,6 +281,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         class_readiness=class_readiness,
     )
     campaign_loop = CampaignLoopService(store, campaign)
+    notifications = NotificationService(store)
+    campaign_loop.notifications = notifications
     dashboard_service = DashboardService(
         store,
         reporting,
@@ -288,6 +304,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         adapters=adapters,
         class_readiness=class_readiness,
         provider_readiness=provider_readiness,
+        notifications=notifications,
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
@@ -315,7 +332,15 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         campaign_loop=campaign_loop,
         handoff=handoff,
         class_readiness=class_readiness,
+        notifications=notifications,
     )
+    scheduler = DurableSchedulerService(
+        store,
+        campaign_loop,
+        notifications=notifications,
+        execute_read_only_plan=orchestrator._execute_campaign_plan,
+    )
+    dashboard_service.scheduler = scheduler
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
     task_orchestrator = TaskOrchestrator(store, agent_runtime, agent_manager)
@@ -444,6 +469,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "campaign": campaign,
         "campaign_loop": campaign_loop,
         "handoff": handoff,
+        "notifications": notifications,
+        "scheduler": scheduler,
         "identities": identities,
         "mailbox": mailbox,
         "imap_adapter": imap_adapter,
