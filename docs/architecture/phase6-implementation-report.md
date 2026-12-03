@@ -44,13 +44,15 @@ adapters remain incomplete.
 | Starting working tree | Clean, ahead of `origin/main` by 2 Phase 5 commits |
 | Baseline test command | `PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh` |
 | Baseline result | 323 tests, 1959.370s, exit 1; one registry-generator comparison failed because Phase 6 source edits occurred while the baseline process was running. This is a concurrent-edit artifact, not a tree defect; see `docs/testing/phase6-test-report.md`. |
-| Phase 6 code commit | Pending final commit |
+| Phase 6 implementation commit | `33abc9aeb04cb33ad3869efb97a1c2f029e1d4d8` |
 | Final test command | `./scripts/test.sh` |
 | Final test inventory | 334 tests (323 baseline + 11 Phase 6 integration tests) |
 | Final test result | 334 passed, 1723.999s, exit 0 (clean tree run) |
 
 The baseline suite was launched before code changes and ran against the Phase 5
-tree. Phase 6 changes are committed separately.
+tree. Phase 6 changes are committed as
+`33abc9aeb04cb33ad3869efb97a1c2f029e1d4d8`; a documentation-only follow-up
+records the final test result and report state.
 
 ## 3. Architecture compliance
 
