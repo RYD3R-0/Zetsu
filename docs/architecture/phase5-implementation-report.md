@@ -10,17 +10,20 @@ mock-only, disabled, unverified, missing, and deferred work.
 |---|---|
 | Starting branch | `main` |
 | Starting HEAD | `b725771` |
+| Phase 5 implementation HEAD | `71302c8` |
 | Starting working tree | Clean, synchronized with `origin/main` |
 | Starting full-suite result | 260 tests passed in 1524.141s, exit 0 |
-| Final HEAD | Recorded in §2 after the Phase 5 commit |
-| Phase 5 commit | Recorded in §2 |
+| Phase 5 implementation commit | `71302c883c0ca2af8aebabf686ae73b768874a2d` |
+| Final full-suite result | 323 tests passed in 1372.158s, exit 0 |
 | Mock-Only boundary | Preserved; no live target, DNS, browser, mailbox, provider, MCP, research, or submission call |
 
 ## 2. Commits and changed files
 
-Phase 5 implementation is committed on `main`. The commit contains the files
-listed below (created/modified). No approved architecture source was changed to
-match implementation.
+Phase 5 implementation is committed on `main` as
+`71302c883c0ca2af8aebabf686ae73b768874a2d` (starting commit `b725771`).
+A documentation-only follow-up records the final test result and report
+references. No approved architecture source was changed to match
+implementation.
 
 New modules:
 
