@@ -59,6 +59,7 @@ class MockOrchestrator:
         handoff: object | None = None,
         class_readiness: object | None = None,
         notifications: object | None = None,
+        specialists: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -80,6 +81,7 @@ class MockOrchestrator:
         self.handoff = handoff
         self.class_readiness = class_readiness
         self.notifications = notifications
+        self.specialists = specialists
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -292,7 +294,23 @@ class MockOrchestrator:
                     "endpoints": feature_evidence.get("endpoints", []),
                 },
             )
-            return {"investigation_id": str(investigation["investigation_id"])}
+            assignments = []
+            if self.specialists is not None:
+                classes = [
+                    str(item.get("function_class", ""))
+                    for item in feature_evidence.get("endpoints", [])
+                    if isinstance(item, dict) and item.get("function_class")
+                ]
+                assignments = self.specialists.assign_for_feature(
+                    engagement_id,
+                    feature_id=str(feature["feature_id"]),
+                    function_classes=classes,
+                    objective=f"Investigate {feature['name']}",
+                )
+            return {
+                "investigation_id": str(investigation["investigation_id"]),
+                "specialist_assignments": assignments,
+            }
 
         def hypothesize_handler(payload):
             investigation_id = output_of(payload["investigate_task_id"]).get(
@@ -1046,6 +1064,30 @@ class MockOrchestrator:
                 ),
             )
             return None
+        plan = self.store.get_test_plan(str(attempt.get("test_plan_id", "")))
+        plan_coverage = {}
+        if plan is not None:
+            try:
+                plan_coverage = json.loads(str(plan.get("coverage_json") or "{}"))
+            except json.JSONDecodeError:
+                plan_coverage = {}
+        playbook_plan = plan_coverage.get("playbook_plan") if isinstance(plan_coverage, dict) else None
+        if isinstance(playbook_plan, dict) and playbook_plan.get("steps"):
+            steps = playbook_plan.get("steps")
+            if playbook_plan.get("execution_authorized") is not False or not isinstance(steps, list):
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="INVALID_TEST",
+                    rationale="Playbook plan is missing advisory-only safety markers.",
+                )
+                return None
+            if any(step.get("authorization") != "POLICY_AND_EXECUTION_ENGINE_REQUIRED" for step in steps):
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="INVALID_TEST",
+                    rationale="Playbook step attempts to bypass execution authority.",
+                )
+                return None
         if self.class_readiness is not None:
             try:
                 self.class_readiness.require_scope(scope)

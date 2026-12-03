@@ -79,6 +79,7 @@ from research_core.rest_graphql_mock import (
 from research_core.sensitive_data import SensitiveDataAnalyzer
 from research_core.review_agent import IndependentReviewAgent
 from research_core.scheduler import ExecutionScheduler
+from research_core.specialists import SpecialistOrchestrationService
 from research_core.scheduler_service import (
     DurableSchedulerService,
     NotificationService,
@@ -282,6 +283,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     campaign_loop = CampaignLoopService(store, campaign)
     notifications = NotificationService(store)
+    specialists = SpecialistOrchestrationService(store)
     campaign_loop.notifications = notifications
     dashboard_service = DashboardService(
         store,
@@ -305,6 +307,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         class_readiness=class_readiness,
         provider_readiness=provider_readiness,
         notifications=notifications,
+        specialists=specialists,
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
@@ -333,6 +336,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         handoff=handoff,
         class_readiness=class_readiness,
         notifications=notifications,
+        specialists=specialists,
     )
     scheduler = DurableSchedulerService(
         store,
@@ -471,6 +475,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "handoff": handoff,
         "notifications": notifications,
         "scheduler": scheduler,
+        "specialists": specialists,
         "identities": identities,
         "mailbox": mailbox,
         "imap_adapter": imap_adapter,

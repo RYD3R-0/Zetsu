@@ -1290,6 +1290,17 @@ CREATE TABLE IF NOT EXISTS recon_handoffs (
 );
 
 
+CREATE TABLE IF NOT EXISTS specialist_assignments (
+    assignment_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    feature_id TEXT NOT NULL,
+    specialist_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    objective TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scheduler_jobs (
     job_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL,

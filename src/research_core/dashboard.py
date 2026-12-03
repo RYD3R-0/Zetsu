@@ -37,6 +37,7 @@ class DashboardService:
         provider_readiness: object | None = None,
         notifications: object | None = None,
         scheduler: object | None = None,
+        specialists: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -60,6 +61,7 @@ class DashboardService:
         self.provider_readiness = provider_readiness
         self.notifications = notifications
         self.scheduler = scheduler
+        self.specialists = specialists
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -626,6 +628,16 @@ class DashboardService:
             "scheduler": (
                 self.scheduler.status(engagement_id)
                 if self.scheduler is not None
+                else {}
+            ),
+            "specialists": (
+                {
+                    "definitions": self.specialists.definitions(),
+                    "assignments": self.specialists.list_assignments(
+                        engagement_id
+                    ),
+                }
+                if self.specialists is not None
                 else {}
             ),
             "learning_feedback": [

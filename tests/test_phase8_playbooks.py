@@ -172,6 +172,35 @@ class Phase8PlaybookTests(unittest.TestCase):
         )
         self.assertFalse(coverage["playbook_plan"]["execution_authorized"])
 
+    def test_specialist_roster_lifecycle_and_no_execution_authority(self) -> None:
+        service = self.system["specialists"]
+        definitions = service.definitions()
+        self.assertEqual(len(definitions), 10)
+        self.assertTrue(all(not item["execution_authority"] for item in definitions))
+        self.system["recon"].run(
+            self.engagement.engagement_id, depth=ReconDepth.DEEP
+        )
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        assignments = service.assign_for_feature(
+            self.engagement.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            function_classes=["REST_API", "GRAPHQL"],
+            objective="Phase 8 specialist assignment.",
+        )
+        self.assertTrue(assignments)
+        ids = {item["specialist_id"] for item in assignments}
+        self.assertIn("AUTHZ_IDOR", ids)
+        self.assertIn("API_SECURITY", ids)
+        paused = service.set_state(
+            str(assignments[0]["assignment_id"]), state="PAUSED"
+        )
+        self.assertEqual(paused["state"], "PAUSED")
+        service.assert_no_execution_authority()
+        summary = self.system["dashboard"].summary(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(summary["specialists"]["assignments"])
+
     def test_playbook_source_validation_and_duplicate_detection(self) -> None:
         bad = self._content(
             sources=[{"source_id": "SRC-NOT-REGISTERED", "reference": "missing"}]

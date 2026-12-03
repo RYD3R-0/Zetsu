@@ -43,6 +43,15 @@ model provider, MCP, external research, or report submission was enabled.
   proposed, reviewed-but-unapproved, and deprecated versions do not enter
   trusted selection.
 
+### RA17 specialist roster integration
+
+`src/research_core/specialists.py` now implements the ten approved specialist
+roles with durable assignments, pause/resume/retire lifecycle, function-class
+selection, and explicit no-execution-authority enforcement. The Orchestrator
+assigns specialists during Feature Investigation; the dashboard exposes
+definitions and assignments. Assignments are metadata only; execution remains
+with the Orchestrator/Policy/Execution Engine.
+
 ### Additional Phase 8 class and operational work
 
 Phase 8 builds on the Phase 7 15-fixture class set and its cross-process
@@ -102,7 +111,7 @@ remains deferred.
 | K security and quality | PASS for tested local boundaries |
 | L real integration readiness | PARTIAL / blocked by policy |
 
-Final full suite: **343 passed in 1905.566 seconds, exit 0**
+Final full suite: **344 passed in 2071.621 seconds, exit 0** (`/tmp/zetsu-phase8-cont-final.log`).
 (`/tmp/zetsu-phase8-final.log`).
 
 Final state: **`NOT_READY_FOR_POST_MOCK_INTEGRATION`**. This report is not

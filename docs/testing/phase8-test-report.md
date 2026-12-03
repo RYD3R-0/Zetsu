@@ -8,14 +8,15 @@
 
 ## New tests
 
-`tests/test_phase8_playbooks.py` adds 3 tests:
+`tests/test_phase8_playbooks.py` adds 4 tests:
 
 1. Local source snapshot persistence/review and source-quality reporting.
 2. Approved Playbook selection and translation into ordered Test Plan steps and
    acceptance criteria; unapproved Playbook exclusion; no execution authority.
 3. Invalid source reference and duplicate Playbook content rejection.
+4. RA17 specialist roster assignment/lifecycle and no-execution-authority.
 
-Expected final inventory: 343 tests.
+Final inventory: 344 tests.
 
 ## Targeted results
 
@@ -31,14 +32,14 @@ Expected final inventory: 343 tests.
 
 Final clean run:
 
-- Tests run: 343
-- Passed: 343
+- Tests run: 344
+- Passed: 344
 - Failed: 0
 - Errors: 0
-- Runtime: 1905.566 seconds
+- Runtime: 2071.621 seconds
 - Exit code: 0
-- Log: `/tmp/zetsu-phase8-final.log`
-- Markers: `Ran 343 tests in 1905.566s`, `OK`, `EXIT:0`
+- Log: `/tmp/zetsu-phase8-cont-final.log`
+- Markers: `Ran 344 tests in 2071.621s`, `OK`, `EXIT:0`
 
 ## Test-quality notes
 

@@ -208,3 +208,10 @@ controls are not an OS boundary.
 | RA18/RA19, Playbook governance, taxonomy/coverage | Source-grounded Playbook lifecycle | v0.7 Playbooks; ADR-010; Phase 0 decisions | `playbooks.py`, `hunting.py` | PARTIAL | Source registry and local snapshots, lifecycle, integrity, Approver gate, Test Plan translation tested; no external source ingestion or auto-approved content |
 | SHE06, EE01–EE06 | Playbook methodology to Test Plan | v0.7 SHE06; v0.8 EE | `playbooks.py`, `hunting.py` | PARTIAL | Ordered steps and acceptance criteria stored; execution authority remains Policy/Execution Engine |
 | DA01–DA05, LS01–LS05 | Source provenance and knowledge separation | v0.8 DA/LS | `playbooks.py` | PARTIAL | Snapshot hash/provenance/review state; external content unavailable under Mock-Only |
+
+## Phase 8 specialist realization traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| RA17, OR01–OR07 | Specialist roster and assignment lifecycle | v0.7 RA17; v0.8 OR | `specialists.py`, `orchestrator.py`, `dashboard.py` | PARTIAL | Ten roles, durable assignments, pause/retire, function-class selection, no execution authority; deterministic role selection, not semantic agents |
+| RA18–RA20 | Advisory research and synthesis | v0.7 RA18–RA20 | `research_agents.py`, `research_synthesis.py` | PARTIAL | Existing advisory local fixtures; no external semantic provider |
