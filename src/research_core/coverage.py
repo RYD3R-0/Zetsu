@@ -156,7 +156,8 @@ _IMPLEMENTED = {
 
 for _subclass in (
     "INJ-01", "INJ-04", "SRF-01", "SRF-02", "SRF-03", "SRF-07",
-    "BRW-07", "MIS-04",
+    "BRW-07", "MIS-04", "INJ-06", "INJ-07", "INJ-08", "BRW-04", "BRW-01",
+    "MIS-02", "SRF-06",
 ):
     _IMPLEMENTED[_subclass] = {
         "claim_scope_defined": "INTEGRATION_TESTED",
@@ -181,6 +182,8 @@ CLAIM_CLASS_TO_SUBCLASSES = {
     "DESERIALIZATION": ("SRF-07",),
     "CACHE_POISONING": ("BRW-07",),
     "MISCONFIGURATION": ("MIS-04",),
+    "OPEN_REDIRECT": ("BRW-04",),
+    "CSRF": ("BRW-01",),
 }
 
 __all__ = [

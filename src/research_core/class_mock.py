@@ -98,7 +98,71 @@ CLASS_FIXTURES: dict[str, ClassFixture] = {
         observation="security_header_missing",
         impact="A required browser security header was absent.",
     ),
+    "command_injection": ClassFixture(
+        class_key="command_injection",
+        vulnerability_class="INJECTION",
+        subclass_id="INJ-06",
+        path="/synthetic/command",
+        payload="synthetic-command-marker",
+        observation="command_executed",
+        impact="A synthetic command marker reached an OS command execution path.",
+    ),
+    "ssti": ClassFixture(
+        class_key="ssti",
+        vulnerability_class="INJECTION",
+        subclass_id="INJ-07",
+        path="/synthetic/template",
+        payload="synthetic-template-expression",
+        observation="template_evaluated",
+        impact="A synthetic template expression was evaluated server-side.",
+    ),
+    "ldap_injection": ClassFixture(
+        class_key="ldap_injection",
+        vulnerability_class="INJECTION",
+        subclass_id="INJ-08",
+        path="/synthetic/ldap",
+        payload="synthetic-ldap-filter",
+        observation="filter_semantics_changed",
+        impact="Synthetic directory-filter semantics were altered by untrusted input.",
+    ),
+    "open_redirect": ClassFixture(
+        class_key="open_redirect",
+        vulnerability_class="OPEN_REDIRECT",
+        subclass_id="BRW-04",
+        path="/synthetic/redirect",
+        payload="https://synthetic.example.invalid/redirect-target",
+        observation="external_redirect_followed",
+        impact="A synthetic untrusted destination was accepted for redirection.",
+    ),
+    "csrf": ClassFixture(
+        class_key="csrf",
+        vulnerability_class="CSRF",
+        subclass_id="BRW-01",
+        path="/synthetic/csrf",
+        payload="synthetic-csrf-marker",
+        observation="state_change_without_token",
+        impact="A synthetic state change completed without an anti-CSRF token.",
+    ),
+    "debug_exposure": ClassFixture(
+        class_key="debug_exposure",
+        vulnerability_class="MISCONFIGURATION",
+        subclass_id="MIS-02",
+        path="/synthetic/debug",
+        payload="synthetic-debug-marker",
+        observation="debug_interface_exposed",
+        impact="A synthetic debug interface was reachable in the application context.",
+    ),
+    "parser_processing": ClassFixture(
+        class_key="parser_processing",
+        vulnerability_class="FILE_HANDLING",
+        subclass_id="SRF-06",
+        path="/synthetic/parser",
+        payload="synthetic-parser-metadata",
+        observation="parser_metadata_evaluated",
+        impact="Synthetic parser metadata was evaluated outside the safe metadata boundary.",
+    ),
 }
+
 
 
 def fixture_for(class_key: str) -> ClassFixture:
@@ -186,6 +250,20 @@ class SyntheticClassRuntime:
                     body["synthetic_object_type"] = "SyntheticGadget"
                 elif class_key == "cache_poisoning":
                     body["synthetic_victim_response"] = "poisoned"
+                elif class_key == "command_injection":
+                    body["synthetic_command_output"] = "synthetic-command-result"
+                elif class_key == "ssti":
+                    body["synthetic_template_output"] = "synthetic-template-result"
+                elif class_key == "ldap_injection":
+                    body["synthetic_directory_rows"] = ["synthetic-directory-row"]
+                elif class_key == "open_redirect":
+                    body["synthetic_location"] = "https://synthetic.example.invalid/redirect-target"
+                elif class_key == "csrf":
+                    body["synthetic_state_change"] = True
+                elif class_key == "debug_exposure":
+                    body["synthetic_debug_data"] = {"build": "synthetic", "trace": "fixture"}
+                elif class_key == "parser_processing":
+                    body["synthetic_parser_result"] = "metadata-evaluated"
         return RuntimeExchange(
             request={
                 "method": intent.method.upper(),

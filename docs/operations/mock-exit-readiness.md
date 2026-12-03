@@ -1,5 +1,11 @@
 # Mock-Exit Readiness Checklist (Phase 5 baseline)
 
+> **Phase 7 reassessment:** see
+> `docs/architecture/phase7-implementation-report.md` §K. Phase 7 expanded
+> class fixtures, cross-process cancellation, scheduler cancellation, health,
+> and operations. The final state remains
+> `NOT_READY_FOR_POST_MOCK_INTEGRATION`.
+>
 > **Phase 6 reassessment:** see
 > `docs/architecture/phase6-implementation-report.md` §12. Phase 6 adds
 > adapter-backed target execution, scheduler/notifications, cooperative

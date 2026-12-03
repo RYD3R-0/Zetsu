@@ -1018,13 +1018,13 @@ class StatefulPhase1Tests(unittest.TestCase):
             self.system["coverage"].get_vector("SRF-06")["vector"][
                 "mock_runtime_defined"
             ],
-            "NOT_IMPLEMENTED",
+            "INTEGRATION_TESTED",
         )
         with self.assertRaises(ValueError):
             self.system["coverage"].subclasses_for_claim_scope(
                 {
-                    "vulnerability_class": "FILE_HANDLING",
-                    "dimensions": {"subclass_ids": ["SRF-06"]},
+                    "vulnerability_class": "INJECTION",
+                    "dimensions": {"subclass_ids": ["INJ-02"]},
                 }
             )
         with self.assertRaises(ValueError):

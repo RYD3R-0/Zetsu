@@ -350,6 +350,8 @@ class MockOrchestrator:
                 "DESERIALIZATION",
                 "CACHE_POISONING",
                 "MISCONFIGURATION",
+                "OPEN_REDIRECT",
+                "CSRF",
             }
             scored = []
             for candidate_id in hypothesis_ids:
@@ -376,6 +378,8 @@ class MockOrchestrator:
                     "DESERIALIZATION": 10,
                     "CACHE_POISONING": 10,
                     "MISCONFIGURATION": 8,
+                    "OPEN_REDIRECT": 10,
+                    "CSRF": 10,
                 }.get(str(scope.get("vulnerability_class")), 0)
                 if str(
                     (scope.get("dimensions") or {}).get("api_surface", "")

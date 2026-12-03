@@ -194,6 +194,21 @@ class DurableSchedulerService:
         )
         if job is None:
             return {"claimed": False, "result": None}
+        if bool(job.get("cancel_requested")):
+            finished = self.store.finish_scheduler_job(
+                str(job["job_id"]),
+                state="CANCELLED",
+                result={"reason": "cancelled_before_execution"},
+            )
+            self.notifications.notify(
+                str(job["engagement_id"]),
+                event_type="SCHEDULER_JOB_CANCELLED",
+                title="Scheduled campaign cancelled",
+                body="Cancellation was requested before execution.",
+                severity="WARNING",
+                dedup_key=f"scheduler-cancelled:{job['job_id']}",
+            )
+            return {"claimed": True, "job": finished, "result": {"state": "CANCELLED"}}
         stop_heartbeat = threading.Event()
 
         def heartbeat() -> None:

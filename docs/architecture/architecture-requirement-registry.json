@@ -234,6 +234,163 @@
       ]
     }
   },
+  "phase7_work_packages": {
+    "WP0": {
+      "title": "Baseline and Phase 6 verification",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "docs/architecture/phase7-implementation-report.md"
+      ]
+    },
+    "WP1": {
+      "title": "Final-vision compliance and gap elimination",
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/architecture/architecture-requirement-registry.json"
+      ]
+    },
+    "WP2": {
+      "title": "Core orchestration completion",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/orchestrator.py",
+        "src/research_core/campaign_loop.py"
+      ]
+    },
+    "WP3": {
+      "title": "Recon and application understanding",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/recon.py",
+        "src/research_core/handoff.py"
+      ]
+    },
+    "WP4": {
+      "title": "Hunting engine completion",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/hunting.py",
+        "src/research_core/feature_review.py"
+      ]
+    },
+    "WP5": {
+      "title": "Security hypothesis engine completion",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/hypothesis_evolution.py",
+        "src/research_core/claim_integrity.py"
+      ]
+    },
+    "WP6": {
+      "title": "Semantic reasoning and specialist collaboration",
+      "status": "BLOCKED_BY_ACTIVE_POLICY",
+      "evidence": [
+        "src/research_core/provider_readiness.py"
+      ]
+    },
+    "WP7": {
+      "title": "Execution and adapter completion",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/execution.py",
+        "src/research_core/adapters.py"
+      ]
+    },
+    "WP8": {
+      "title": "Approved vulnerability-class coverage",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/class_mock.py",
+        "tests/test_phase6_integration.py"
+      ]
+    },
+    "WP9": {
+      "title": "Evidence, verification and finding quality",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/verification.py",
+        "src/research_core/reporting.py"
+      ]
+    },
+    "WP10": {
+      "title": "Memory, knowledge and learning",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/learning.py"
+      ]
+    },
+    "WP11": {
+      "title": "Accounts, identity and mailbox",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "src/research_core/mailbox.py",
+        "src/research_core/test_accounts.py"
+      ]
+    },
+    "WP12": {
+      "title": "Campaigns, scheduler and long-running autonomy",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/scheduler_service.py",
+        "src/research_core/cancellation.py"
+      ]
+    },
+    "WP13": {
+      "title": "Researcher application and usability",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/dashboard.py",
+        "src/research_core/web_ui.py",
+        "scripts/zetsu"
+      ]
+    },
+    "WP14": {
+      "title": "Reporting, impact and handoff",
+      "status": "PARTIAL",
+      "evidence": [
+        "src/research_core/reporting.py"
+      ]
+    },
+    "WP15": {
+      "title": "Product security, reliability and engineering quality",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/test_phase5_security.py",
+        "tests/test_phase7_integration.py"
+      ]
+    },
+    "WP16": {
+      "title": "Deployment and local operational readiness",
+      "status": "PARTIAL",
+      "evidence": [
+        "scripts/zetsu",
+        "src/research_core/health.py",
+        "docs/operations/phase7-operations.md"
+      ]
+    },
+    "WP17": {
+      "title": "Strict boundary and real integration preparation",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "src/research_core/adapters.py"
+      ]
+    },
+    "WP18": {
+      "title": "Full end-to-end product validation",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/test_full_mock_integration.py",
+        "tests/test_phase7_integration.py"
+      ]
+    },
+    "WP19": {
+      "title": "Performance and research-quality evaluation",
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/testing/phase7-research-quality.md"
+      ]
+    }
+  },
   "entries": [
     {
       "id": "ADP-01",

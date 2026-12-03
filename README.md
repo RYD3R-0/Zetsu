@@ -13,6 +13,19 @@ security tests against live systems.** All runtimes are deterministic local
 mocks. A policy `ALLOW` only permits a mock runtime operation; it is not live
 authorization.
 
+## Phase 7 realization additions
+
+- Fifteen safe synthetic class fixtures, including command injection, SSTI,
+  LDAP injection, open redirect, CSRF, debug exposure, and parser/processing.
+- Cross-process cancellation through the persisted operation store.
+- Two-process scheduler lease verification.
+- Local operational health command and `./scripts/zetsu` launcher.
+- Phase 7 operations and research-quality records.
+
+Phase 7 remains Mock-Only. See
+`docs/architecture/phase7-implementation-report.md` and
+`docs/testing/phase7-test-report.md`.
+
 ## Phase 6 realization additions
 
 - Mock target execution is now routed through the central adapter contract
@@ -85,7 +98,8 @@ do not point it at a Git-tracked location.
 ## Local controls and inspection
 
 ```bash
-PYTHONPATH=src python -m research_core engagement create \
+./scripts/zetsu health --data-dir /tmp/zetsu-local
+./scripts/zetsu engagement create \
   --name "Local review" \
   --scope-origin "https://app.example.test" \
   --source-reference "researcher-reviewed program scope" \

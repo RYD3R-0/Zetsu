@@ -259,6 +259,11 @@ class Store(ResearchStoreMixin):
                 "ALTER TABLE scheduler_jobs ADD COLUMN result_json "
                 "TEXT NOT NULL DEFAULT '{}'"
             )
+        if "cancel_requested" not in scheduler_columns:
+            connection.execute(
+                "ALTER TABLE scheduler_jobs ADD COLUMN cancel_requested "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
         test_account_columns = {
             row["name"]
             for row in connection.execute(

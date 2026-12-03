@@ -61,7 +61,7 @@ class ClassReadinessTests(unittest.TestCase):
         supported = self.readiness.status("AZ-01")
         self.assertTrue(supported["runtime_supported"])
         self.assertEqual(supported["readiness"], "MOCK_SUPPORTED")
-        unsupported = self.readiness.status("SRF-06")
+        unsupported = self.readiness.status("INJ-02")
         self.assertFalse(unsupported["runtime_supported"])
         self.assertEqual(unsupported["runtime"], "MISSING")
         observation = self.readiness.status("MIS-01")
@@ -78,7 +78,7 @@ class ClassReadinessTests(unittest.TestCase):
         self.assertEqual(statuses[0]["subclass_id"], "AZ-01")
         with self.assertRaises(UnsupportedVulnerabilityClass):
             self.readiness.require_scope(
-                {"dimensions": {"subclass_ids": ["SRF-06"]}}
+                {"dimensions": {"subclass_ids": ["INJ-02"]}}
             )
         with self.assertRaises(UnsupportedVulnerabilityClass):
             self.readiness.require_scope({"dimensions": {"subclass_ids": []}})
@@ -108,7 +108,7 @@ class ClassReadinessTests(unittest.TestCase):
                 "actor_context": "account-a",
                 "principal_context": "account-b",
                 "security_invariant": "fixture",
-                "subclass_ids": ["SRF-06"],
+                "subclass_ids": ["INJ-02"],
             },
             "required_dimensions": [
                 "feature",

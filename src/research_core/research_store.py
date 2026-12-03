@@ -5244,3 +5244,46 @@ class ResearchStoreMixin:
                 (notification_id,),
             ).fetchone()
         return dict(updated)  # type: ignore[return-value]
+
+    def request_scheduler_job_cancellation(
+        self,
+        job_id: str,
+        *,
+        requested_by: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        if not requested_by.strip() or not reason.strip():
+            raise ValueError("Scheduler cancellation requires a requester and reason")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Scheduler job does not exist")
+            if row["state"] in {"COMPLETED", "FAILED", "CANCELLED"}:
+                return dict(row)
+            next_state = (
+                "CANCELLED" if row["state"] in {"READY", "LEASED"} else row["state"]
+            )
+            connection.execute(
+                "UPDATE scheduler_jobs SET cancel_requested = 1, state = ?, "
+                "owner_id = CASE WHEN ? = 'CANCELLED' THEN NULL ELSE owner_id END, "
+                "lease_until = CASE WHEN ? = 'CANCELLED' THEN NULL ELSE lease_until END, "
+                "updated_at = ? WHERE job_id = ?",
+                (next_state, next_state, next_state, _now(), job_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "SCHEDULER_JOB_CANCELLATION_REQUESTED",
+                {
+                    "job_id": job_id,
+                    "requested_by": requested_by,
+                    "reason": reason,
+                    "state": next_state,
+                },
+            )
+            updated = connection.execute(
+                "SELECT * FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+        return dict(updated)  # type: ignore[return-value]

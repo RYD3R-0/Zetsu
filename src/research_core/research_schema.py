@@ -1289,6 +1289,7 @@ CREATE TABLE IF NOT EXISTS scheduler_jobs (
     max_attempts INTEGER NOT NULL DEFAULT 3,
     last_error TEXT,
     result_json TEXT NOT NULL DEFAULT '{}',
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
     dedup_key TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,

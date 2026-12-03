@@ -218,6 +218,13 @@ for _class_id in (
     "SRF-07",
     "BRW-07",
     "MIS-04",
+    "INJ-06",
+    "INJ-07",
+    "INJ-08",
+    "BRW-04",
+    "BRW-01",
+    "MIS-02",
+    "SRF-06",
 ):
     _SUPPORTED[_class_id] = {
         "reasoning": "PARTIAL",

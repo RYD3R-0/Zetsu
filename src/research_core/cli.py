@@ -149,6 +149,11 @@ def main(argv: list[str] | None = None) -> int:
     dashboard_export.add_argument("--output", required=True, type=Path)
     _add_data_dir(dashboard_export)
 
+    health_parser = subparsers.add_parser(
+        "health", help="check local application health and Mock-Only boundary"
+    )
+    _add_data_dir(health_parser)
+
     approvals_parser = subparsers.add_parser(
         "approvals", help="inspect and decide local approvals"
     )
@@ -402,6 +407,11 @@ def main(argv: list[str] | None = None) -> int:
     scheduler_run.add_argument("--owner", default="cli-scheduler")
     scheduler_run.add_argument("--lease-seconds", type=int, default=60)
     _add_data_dir(scheduler_run)
+    scheduler_cancel = scheduler_commands.add_parser("cancel")
+    scheduler_cancel.add_argument("job_id")
+    scheduler_cancel.add_argument("--by", default="local-researcher")
+    scheduler_cancel.add_argument("--reason", default="researcher cancellation")
+    _add_data_dir(scheduler_cancel)
 
     notification_parser = subparsers.add_parser(
         "notifications", help="persistent researcher notifications"
@@ -675,6 +685,15 @@ def main(argv: list[str] | None = None) -> int:
         return _run_events_command(store, args)
     if args.command == "dashboard":
         return _run_dashboard_command(store, args)
+    if args.command == "health":
+        from research_core.health import SystemHealthService
+        from research_core.factory import build_mock_system
+
+        system = build_mock_system(store, args.data_dir)
+        _print_json(
+            SystemHealthService(store, args.data_dir, system).summary()
+        )
+        return 0
     if args.command == "approvals":
         return _run_approvals_command(store, args)
     if args.command == "reports":
@@ -1380,6 +1399,14 @@ def _run_scheduler_command(store: Store, args: argparse.Namespace) -> int:
                 max_actions=args.max_actions,
                 total_action_budget=args.total_budget,
                 dedup_key=args.dedup_key,
+            )
+        )
+    elif args.scheduler_action == "cancel":
+        _print_json(
+            store.request_scheduler_job_cancellation(
+                args.job_id,
+                requested_by=args.by,
+                reason=args.reason,
             )
         )
     else:
