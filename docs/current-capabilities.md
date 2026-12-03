@@ -617,16 +617,20 @@ Intelligence Library, or authenticate a submission workflow.
 
 - No live HTTP, Browser, Tool, or Script execution.
 - No real target crawling, scanning, or network access.
-- Exact-origin scope only; wildcard, IP/CIDR, DNS, redirects, and program-page
-  parsing are absent.
+- Exact-origin, wildcard, and IP/CIDR scope rules exist; DNS resolution,
+  redirects, transport differentials, and full program-page parsing remain open.
 - Deterministic mock reasoning only; no independent model-driven Agent.
 - Verification/Critic criteria are not independently reasoned.
-- Dashboard is CLI/local-service only; no browser UI or authentication.
-- Evidence is plaintext in local owner-only storage; no encryption/key
-  management.
+- Local loopback browser control center, CLI, durable sessions, and CSRF exist;
+  notifications, external SSO, and multi-user deployment remain open.
+- Evidence is AES-256-GCM encrypted at rest with key rotation, encrypted
+  backup/restore, access audit, and missing-payload recovery; external key
+  custody remains open.
 - SQLite immutability is logical, not tamper-proof.
-- No full checkpoint restore, replay-safe recovery, or in-flight cancellation.
-- No production rate-limit windows or concurrency isolation.
+- Campaign/checkpoint recovery, bounded multi-round resume, and pre-dispatch/
+  pre-runtime cancellation exist; mid-effect live cancellation and continuous
+  cross-process scheduling remain partial.
+- Scheduler rate windows exist; live-network concurrency isolation remains open.
 - No OS-level egress enforcement.
 
 ## 8. Mock-Only Boundaries

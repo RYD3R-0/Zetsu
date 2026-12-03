@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 from research_core.capabilities import role_allows_method
+from research_core.graphql_protocol import (
+    GraphQLDocumentError,
+    validate_graphql_intent,
+)
 from research_core.domain import (
     EngagementState,
     OperationClass,
@@ -216,24 +220,49 @@ class PolicyEngine:
                 engagement.policy_version,
                 str(snapshot["snapshot_id"]),
             )
-        if method == "POST" and intent.operation_class is OperationClass.STATE_CHANGING:
+        if method == "POST" and target.path == "/graphql":
+            # GraphQL semantics are derived from the parsed operation document.
+            # Caller-supplied protocol/operation/field labels are consistency
+            # inputs only; a mutation can never be authorized as READ_ONLY.
+            try:
+                descriptor = validate_graphql_intent(intent)
+            except GraphQLDocumentError as exc:
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    f"GraphQL operation semantics are invalid or ambiguous: {exc}",
+                    scope_status,
+                    eligibility,
+                    engagement.policy_version,
+                    str(snapshot["snapshot_id"]),
+                )
+            if intent.operation_class is OperationClass.STATE_CHANGING:
+                return self._decision(
+                    PolicyOutcome.REQUIRE_APPROVAL,
+                    (
+                        "GraphQL mutation requires operation-specific approval; "
+                        f"parsed operation {descriptor.operation_type.value} "
+                        f"{descriptor.root_field}."
+                    ),
+                    scope_status,
+                    eligibility,
+                    engagement.policy_version,
+                    str(snapshot["snapshot_id"]),
+                )
             return self._decision(
-                PolicyOutcome.REQUIRE_APPROVAL,
-                "State-changing operation requires operation-specific approval; no approval executor exists.",
+                PolicyOutcome.ALLOW,
+                (
+                    "Exact scope match and a parsed read-only GraphQL Query "
+                    f"operation {descriptor.root_field}."
+                ),
                 scope_status,
                 eligibility,
                 engagement.policy_version,
                 str(snapshot["snapshot_id"]),
             )
-        if (
-            method == "POST"
-            and intent.operation_class is OperationClass.READ_ONLY
-            and intent.protocol == "GRAPHQL_QUERY"
-            and target.path == "/graphql"
-        ):
+        if method == "POST" and intent.operation_class is OperationClass.STATE_CHANGING:
             return self._decision(
-                PolicyOutcome.ALLOW,
-                "Exact scope match and an explicitly read-only GraphQL query intent.",
+                PolicyOutcome.REQUIRE_APPROVAL,
+                "State-changing operation requires operation-specific approval; no approval executor exists.",
                 scope_status,
                 eligibility,
                 engagement.policy_version,

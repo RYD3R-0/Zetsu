@@ -13,6 +13,24 @@ security tests against live systems.** All runtimes are deterministic local
 mocks. A policy `ALLOW` only permits a mock runtime operation; it is not live
 authorization.
 
+## Phase 5 stabilization additions
+
+- Canonical requirement registry:
+  `PYTHONPATH=src python3 scripts/architecture_registry.py --check`
+  (`docs/architecture/architecture-requirement-registry.json`).
+- Durable bounded campaign loop:
+  `python -m research_core campaign loop-run <engagement-id> --max-rounds 3`.
+- Adapter/Mock-Exit boundary:
+  `python -m research_core adapters health` and `adapters boundary`.
+- Synthetic mailbox and controlled accounts:
+  `python -m research_core mailbox list|aliases|accounts <engagement-id>`.
+- Disabled production adapters for target HTTP, DNS, browser, IMAP, account
+  provider, model provider, research, MCP, Evidence storage, program onboarding,
+  and report submission. None can execute external operations in this phase.
+
+See `docs/architecture/phase5-implementation-report.md` and
+`docs/operations/mock-exit-readiness.md`.
+
 ## Requirements
 
 - Python 3.12+

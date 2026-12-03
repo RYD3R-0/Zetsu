@@ -7,6 +7,10 @@ from dataclasses import dataclass, field
 from research_core.adaptive import AdaptiveInvestigationService
 from research_core.agent_runtime import AgentRuntime
 from research_core.claim_integrity import ConclusionVerificationService
+from research_core.class_readiness import (
+    ClassReadinessRegistry,
+    UnsupportedVulnerabilityClass,
+)
 from research_core.agents import AgentTaskManager
 from research_core.domain import EngagementState, OperationClass, OperationIntent
 from research_core.entities import AgentRole
@@ -51,7 +55,9 @@ class MockOrchestrator:
         coverage_evidence: object | None = None,
         sensitive_data: object | None = None,
         campaign: object | None = None,
+        campaign_loop: object | None = None,
         handoff: object | None = None,
+        class_readiness: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -69,7 +75,9 @@ class MockOrchestrator:
         self.coverage_evidence = coverage_evidence
         self.sensitive_data = sensitive_data
         self.campaign = campaign
+        self.campaign_loop = campaign_loop
         self.handoff = handoff
+        self.class_readiness = class_readiness
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -93,7 +101,12 @@ class MockOrchestrator:
             if isinstance(scope.get("dimensions"), dict)
             else {}
         )
-        if str(dimensions.get("operation", "READ_ONLY")) != "READ_ONLY":
+        from research_core.graphql_protocol import authoritative_claim_operation
+
+        authoritative_operation = authoritative_claim_operation(scope)
+        if authoritative_operation is None:
+            return {"status": "BLOCKED", "reason": "invalid_claim_execution_semantics"}
+        if authoritative_operation != "READ_ONLY":
             return {"status": "BLOCKED_REQUIRES_APPROVAL"}
         feature = self.store.get_feature(str(hypothesis["feature_id"]))
         if feature is None:
@@ -334,6 +347,11 @@ class MockOrchestrator:
                     score += 30
                 if str(scope.get("vulnerability_class")) in supported_classes:
                     score += 10
+                score += {
+                    "BUSINESS_LOGIC": 12,
+                    "FILE_HANDLING": 12,
+                    "AUTHENTICATION": 8,
+                }.get(str(scope.get("vulnerability_class")), 0)
                 if str(
                     (scope.get("dimensions") or {}).get("api_surface", "")
                     if isinstance(scope.get("dimensions"), dict)
@@ -346,9 +364,11 @@ class MockOrchestrator:
                     score += 10
                 if candidate["conclusion"] == "UNRESOLVED":
                     score += 5
-                scored.append((score, str(candidate_id)))
-            scored.sort(key=lambda pair: (-pair[0], pair[1]))
-            hypothesis_id = scored[0][1] if scored else str(hypothesis_ids[0])
+                scored.append(
+                    (score, str(candidate.get("title") or ""), str(candidate_id))
+                )
+            scored.sort(key=lambda pair: (-pair[0], pair[1], pair[2]))
+            hypothesis_id = scored[0][2] if scored else str(hypothesis_ids[0])
             selection_id = None
             playbook_guidance = []
             if self.playbooks is not None:
@@ -672,7 +692,15 @@ class MockOrchestrator:
             reassessment = adaptive.reassess(engagement_id)
             applied = adaptive.apply_safe_actions(engagement_id)
             campaign_result = None
-            if self.campaign is not None:
+            if self.campaign_loop is not None:
+                campaign_result = self.campaign_loop.run(
+                    engagement_id,
+                    execute_read_only_plan=self._execute_campaign_plan,
+                    max_rounds=3,
+                    max_actions=5,
+                    total_action_budget=15,
+                )
+            elif self.campaign is not None:
                 campaign_result = self.campaign.run_round(
                     engagement_id,
                     execute_read_only_plan=self._execute_campaign_plan,
@@ -980,6 +1008,19 @@ class MockOrchestrator:
                 ),
             )
             return None
+        if self.class_readiness is not None:
+            try:
+                self.class_readiness.require_scope(scope)
+            except UnsupportedVulnerabilityClass as exc:
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="INVALID_TEST",
+                    rationale=(
+                        "No approved class runtime exists for this claim; the "
+                        f"claim was not executed: {exc}"
+                    ),
+                )
+                return None
         vulnerability_class = str(scope.get("vulnerability_class", ""))
         scope_dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
         requested_operation = str(
@@ -1048,8 +1089,22 @@ class MockOrchestrator:
         extra_headers: list[tuple[str, str]] = []
         protocol = ""
         if str(scope_dimensions.get("api_surface", "")) == "GRAPHQL":
+            from research_core.graphql_protocol import graphql_document_for_scope
+
+            graphql_document = graphql_document_for_scope(scope)
+            if graphql_document is None:
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="BLOCKED_BY_POLICY",
+                    rationale=(
+                        "GraphQL claim semantics are invalid or inconsistent; "
+                        "the probe was refused before policy evaluation."
+                    ),
+                )
+                return None
             protocol = "GRAPHQL_QUERY"
             extra_headers = [
+                ("X-Mock-GraphQL-Query", graphql_document),
                 (
                     "X-Mock-GraphQL-Operation",
                     str(scope_dimensions.get("graphql_operation_type", "query")),

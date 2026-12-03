@@ -915,6 +915,72 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
             for item in summary.get("campaign_decisions", [])
         )
+        campaign_loop = summary.get("campaign_loop") or {}
+        campaign_loop_summary = {}
+        if isinstance(campaign_loop, dict) and campaign_loop.get("summary_json"):
+            try:
+                campaign_loop_summary = json.loads(
+                    str(campaign_loop["summary_json"])
+                )
+            except json.JSONDecodeError:
+                campaign_loop_summary = {}
+        campaign_loop_text = (
+            f"Loop: {html.escape(str(campaign_loop.get('loop_id', 'none')))}; "
+            f"state: {html.escape(str(campaign_loop.get('state', 'none')))}; "
+            f"rounds: {html.escape(str(campaign_loop_summary.get('rounds_run', 0)))}; "
+            f"actions: {html.escape(str(campaign_loop_summary.get('actions_used', 0)))}; "
+            f"stop: {html.escape(str(campaign_loop.get('stop_reason', 'none')))}."
+        )
+        in_flight_rows = "".join(
+            "<tr><td>{id}</td><td>{method}</td><td>{status}</td></tr>".format(
+                id=html.escape(str(item["operation_id"])),
+                method=html.escape(str(item.get("method", ""))),
+                status=html.escape(str(item.get("execution_status", ""))),
+            )
+            for item in summary.get("in_flight_operations", [])
+        )
+        adapter_rows = "".join(
+            "<tr><td>{id}</td><td>{category}</td><td>{mode}</td>"
+            "<td>{state}</td></tr>".format(
+                id=html.escape(str(item["adapter_id"])),
+                category=html.escape(str(item["category"])),
+                mode=html.escape(str(item["mode"])),
+                state=html.escape(str(item["state"])),
+            )
+            for item in summary.get("adapter_health", [])
+        )
+        mock_exit = summary.get("mock_exit_boundary") or {}
+        alias_rows = "".join(
+            "<tr><td>{address}</td><td>{purpose}</td><td>{active}</td></tr>".format(
+                address=html.escape(str(item["address"])),
+                purpose=html.escape(str(item["purpose"])),
+                active=html.escape(str(item["active"])),
+            )
+            for item in summary.get("mailbox_aliases", [])
+        )
+        mailbox_rows = "".join(
+            "<tr><td>{subject}</td><td>{kind}</td><td>{status}</td>"
+            "<td>{handle}</td><td>{issued}</td></tr>".format(
+                subject=html.escape(str(item["subject"])),
+                kind=html.escape(str(item["message_type"])),
+                status=html.escape(str(item["status"])),
+                handle=html.escape(str(item["secret_handle"])[:18]),
+                issued=html.escape(str(item["issued_at"])),
+            )
+            for item in summary.get("mailbox_messages", [])
+        )
+        test_account_rows = "".join(
+            "<tr><td>{label}</td><td>{role}</td><td>{state}</td>"
+            "<td>{email}</td></tr>".format(
+                label=html.escape(str(item["label"])),
+                role=html.escape(str(item["role"])),
+                state=html.escape(str(item["state"])),
+                email=html.escape(str(item.get("email", ""))),
+            )
+            for item in summary.get("test_accounts", [])
+        )
+        class_readiness = summary.get("class_readiness") or {}
+        provider_readiness = summary.get("provider_readiness") or {}
         workflow_rows = "".join(
             "<tr><td>{id}</td><td>{type}</td><td>{state}</td><td>{owner}</td>"
             "<td>{tenant}</td><td>v{version}</td><td><details><summary>State</summary>"
@@ -1179,6 +1245,34 @@ No live target is contacted. Raw Evidence is not displayed.
 <th>Executed</th><th>Applied</th><th>Blocked</th></tr>{campaign_rows}</table>
 <table><tr><th>Action</th><th>Target</th><th>Score</th><th>Status</th>
 <th>Rationale</th></tr>{campaign_decision_rows}</table>
+<h2>Bounded campaign loop</h2>
+<p>{campaign_loop_text}</p>
+<form method="post" action="/action">{hidden}<input type="hidden" name="action" value="command">
+<input type="hidden" name="command" value="campaign pause"><button>Pause campaign</button></form>
+<form method="post" action="/action">{hidden}<input type="hidden" name="action" value="command">
+<input type="hidden" name="command" value="campaign resume"><button>Resume campaign</button></form>
+<form method="post" action="/action">{hidden}<input type="hidden" name="action" value="command">
+<input type="hidden" name="command" value="campaign stop"><button>Stop campaign</button></form>
+<h3>In-flight operations</h3>
+<table><tr><th>Operation</th><th>Method</th><th>Status</th></tr>{in_flight_rows}</table>
+<h2>Adapters and Mock-Exit boundary</h2>
+<p>Mock-only: {html.escape(str(mock_exit.get('mock_only', True)))}; ready adapters:
+{html.escape(str(mock_exit.get('ready_adapters', [])))}; configured but disabled:
+{html.escape(str(mock_exit.get('configured_but_disabled', [])))}.</p>
+<table><tr><th>Adapter</th><th>Category</th><th>Mode</th><th>Health</th></tr>{adapter_rows}</table>
+<h2>Researcher identity and controlled mailbox</h2>
+<table><tr><th>Alias</th><th>Purpose</th><th>Active</th></tr>{alias_rows}</table>
+<table><tr><th>Message</th><th>Type</th><th>Status</th><th>Secret handle</th><th>Issued</th></tr>{mailbox_rows}</table>
+<h2>Controlled test accounts</h2>
+<table><tr><th>Label</th><th>Role</th><th>State</th><th>Approved alias</th></tr>{test_account_rows}</table>
+<h2>Class runtime readiness</h2>
+<p>Taxonomy classes: {html.escape(str(class_readiness.get('taxonomy_registered', 0)))}; runtime-supported:
+{html.escape(str(class_readiness.get('runtime_supported', 0)))}; unsupported:
+{html.escape(str(class_readiness.get('unsupported_count', 0)))}.</p>
+<h2>Provider readiness</h2>
+<p>Enabled provider: {html.escape(str(provider_readiness.get('enabled_provider', 'none')))}; external providers enabled:
+{html.escape(str(provider_readiness.get('external_providers_enabled', False)))}; execution authority:
+{html.escape(str(provider_readiness.get('execution_authority', False)))}.</p>
 <h2>Stateful workflow fixtures</h2>
 <table><tr><th>Resource</th><th>Type</th><th>State</th><th>Owner</th>
 <th>Tenant</th><th>Version</th><th>State data</th></tr>{workflow_rows}</table>

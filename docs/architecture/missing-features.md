@@ -258,3 +258,24 @@ Generated from `feature-implementation-matrix.md`. Total audited decisions: **26
 | VE05 | Vulnerability Chain Verification | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py; research_store.py |
 | VE06 | Verification Outcome Classification | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=verification.py |
 | ADR-003 | Local SQLite state and separate artifact directory | PARTIALLY_IMPLEMENTED | Functional=Partial; integration=Partially integrated; evidence=store.py; EvidenceStore |
+
+## Phase 5 additions and remaining gaps
+
+Phase 5 did not reclassify the base matrix rows as complete. It added the
+following implemented/partial foundations and kept the remaining gaps explicit:
+
+| Area | Phase 5 result | Still missing |
+|---|---|---|
+| WP-01 GraphQL authority | Operation semantics parsed from the document, mutation-as-query denied, claim/campaign/broker/runtime consistency enforced, adversarial tests added | Additional protocol-language coverage beyond the deterministic mock subset |
+| WP-02 requirement registry | 254 base architecture IDs + 14 ADRs represented; compound requirements atomized; prose-only subrequirements added; reproducible validator | Human semantic review of every narrative sentence remains an ongoing governance task |
+| WP-03 handoff | Persisted handoff is the planner input; stale/missing/invalid detection; decision provenance; Lead Evidence validation | Calibrated confidence and automatic handoff refresh |
+| WP-04 bounded autonomy | Multi-round loop, durable loop/campaign state, interrupted-round resume, stop conditions, in-flight reconciliation, researcher pause/resume/stop | Continuous cross-process scheduling and live mid-effect cancellation |
+| WP-05 identity/mailbox/accounts | Synthetic mailbox and full local lifecycle; disabled IMAP contract; secret handles and audit | Real mailbox/provider integrations |
+| WP-06 adapters | 13 categories with mock + disabled production contracts; central selection; fail-closed execution; no network imports | Authorized live adapter enablement |
+| WP-07 execution/evidence | Classification binding, cancellation/recovery visibility, missing Evidence payload recovery | Full encryption/key custody for external storage and mid-effect cancellation |
+| WP-08 classes | Explicit readiness matrix and fail-closed unsupported classes | Injection, XSS/DOM, SSRF, XXE, traversal, deserialization, misconfiguration, browser/protocol, cache/smuggling, cloud runtimes |
+| WP-09 providers | Context minimization, secret filtering, no authority, disabled external providers, specialist roster | Real model reasoning and external research |
+| WP-10 interface | Loop/in-flight/adapter/mailbox/account/class/provider views and campaign commands | Notifications, external SSO, multi-user deployment |
+
+The researcher-owned deferred decisions DDR-02, DDR-03, DDR-05, and DDR-07
+remain deferred. `RWA09` remains `DEFERRED_BY_RESEARCHER` in the registry.

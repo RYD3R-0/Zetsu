@@ -18,6 +18,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -25,6 +26,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from research_core.authority import operation_fingerprint
 from research_core.domain import OperationClass, OperationIntent, PolicyOutcome
 from research_core.egress import is_local_mock_destination
+from research_core.graphql_protocol import validate_graphql_intent
 from research_core.policy import PolicyEngine
 from research_core.store import Store
 
@@ -170,11 +172,18 @@ def _authorize(document, policy_for, private_key, public_key) -> dict[str, objec
         "operation_id": str(document["operation_id"]),
         "engagement_id": intent.engagement_id,
         "fingerprint": operation_fingerprint(intent),
+        "operation_class": intent.operation_class.value,
+        "protocol": intent.protocol,
         "policy_version": int(decision.policy_version or 0),
         "policy_snapshot_id": decision.policy_snapshot_id,
         "expires_at": int(time.time()) + _PERMIT_TTL_SECONDS,
         "public_key": public_key,
     }
+    if intent.method.upper() == "POST" and urlparse(intent.url).path == "/graphql":
+        descriptor = validate_graphql_intent(intent)
+        payload["graphql_operation_sha256"] = descriptor.document_sha256
+        payload["graphql_operation_type"] = descriptor.operation_type.value
+        payload["graphql_root_field"] = descriptor.root_field
     signature = private_key.sign(_canonical(payload))
     return {"permit": payload, "signature": _b64(signature), "public_key": public_key}
 

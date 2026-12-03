@@ -21,6 +21,20 @@ requirement; it identifies the remaining integration and contract gaps.
 | Concurrency breadth | `task_orchestrator.py`, `scheduler.py`, `events.py`, `agent_runtime.py` | Bounded task parallelism, serialized scheduling, SQLite event/task leases, persistent rate windows | No multi-engagement live-transport isolation; crashed RUNNING tasks need review |
 | Model-driven orchestration | `research_agents.py`, `orchestrator.py` | Methodology/blind-spot agents and context budgeting | Agents do not yet autonomously reprioritize the main pipeline |
 
+## Phase 5 integration update
+
+The following gaps changed in Phase 5:
+
+| Gap | Phase 5 state | Remaining gap |
+|---|---|---|
+| Recon-to-Hunting handoff | Planner consumes the latest persisted handoff, detects stale/invalid/missing records, traces decisions to `handoff_id`, filters features, surfaces unknowns, and validates Lead Evidence ownership | Handoff confidence calibration and automatic refresh after recon change |
+| In-flight cancellation | Pre-dispatch cooperative cancellation, in-flight reconciliation to `RECOVERY_REQUIRED`, explicit `UNABLE_TO_INTERRUPT` audit, and checkpoint visibility exist | Mid-effect interruption of a running external operation |
+| Bounded autonomy | `CampaignLoopService` runs multiple bounded rounds, enforces max rounds/budget/approval/handoff/no-progress/pause/kill-switch stops, persists loop/campaign state, and resumes interrupted rounds without replay | Cross-process continuous scheduler and researcher notification delivery |
+| Mailbox/account lifecycle | Explicit identities/aliases, synthetic mailbox, secret handles/audit, registration/verification/activation/profile/role/session/disable/cleanup, and disabled IMAP contract exist | Real IMAP/mailbox integration |
+| Adapter boundary | Every integration category has mock + disabled production contracts with central selection and fail-closed execution | Enabling an authorized live adapter |
+| Vulnerability-class readiness | Explicit per-subclass lifecycle readiness and fail-closed unsupported-class execution exist | Class runtimes for injection, XSS, SSRF, XXE, deserialization, browser/protocol, cache/smuggling, cloud |
+| Provider readiness | Context minimization, secret filtering, provenance/telemetry, fallback, no authority, and disabled external providers exist | Real provider integration and independent semantic reasoning |
+
 ## Integration conclusion
 
 The complete deterministic mock research loop is integrated. Extensive local

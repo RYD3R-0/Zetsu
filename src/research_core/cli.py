@@ -341,6 +341,46 @@ def main(argv: list[str] | None = None) -> int:
     campaign_run.add_argument("--max-actions", type=int, default=5)
     campaign_run.add_argument("--round", dest="round_number", type=int, default=2)
     _add_data_dir(campaign_run)
+    campaign_loop_status = campaign_commands.add_parser("loop-status")
+    campaign_loop_status.add_argument("engagement_id")
+    _add_data_dir(campaign_loop_status)
+    campaign_loop_run = campaign_commands.add_parser("loop-run")
+    campaign_loop_run.add_argument("engagement_id")
+    campaign_loop_run.add_argument("--max-rounds", type=int, default=3)
+    campaign_loop_run.add_argument("--max-actions", type=int, default=5)
+    campaign_loop_run.add_argument("--total-budget", type=int, default=15)
+    _add_data_dir(campaign_loop_run)
+    for loop_action in ("loop-pause", "loop-resume", "loop-stop"):
+        loop_parser = campaign_commands.add_parser(loop_action)
+        loop_parser.add_argument("engagement_id")
+        _add_data_dir(loop_parser)
+
+    adapter_parser = subparsers.add_parser(
+        "adapters", help="inspect adapter contracts and Mock-Only mode"
+    )
+    adapter_commands = adapter_parser.add_subparsers(
+        dest="adapter_action", required=True
+    )
+    adapter_health = adapter_commands.add_parser("health")
+    _add_data_dir(adapter_health)
+    adapter_boundary = adapter_commands.add_parser("boundary")
+    _add_data_dir(adapter_boundary)
+
+    mailbox_parser = subparsers.add_parser(
+        "mailbox", help="inspect approved aliases and synthetic mailbox metadata"
+    )
+    mailbox_commands = mailbox_parser.add_subparsers(
+        dest="mailbox_action", required=True
+    )
+    mailbox_list = mailbox_commands.add_parser("list")
+    mailbox_list.add_argument("engagement_id")
+    _add_data_dir(mailbox_list)
+    mailbox_aliases = mailbox_commands.add_parser("aliases")
+    mailbox_aliases.add_argument("engagement_id")
+    _add_data_dir(mailbox_aliases)
+    mailbox_accounts = mailbox_commands.add_parser("accounts")
+    mailbox_accounts.add_argument("engagement_id")
+    _add_data_dir(mailbox_accounts)
 
     auth_parser = subparsers.add_parser(
         "auth", help="inspect synthetic authentication and session state"
@@ -625,6 +665,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_handoff_command(store, args)
     if args.command == "campaign":
         return _run_campaign_command(store, args)
+    if args.command == "adapters":
+        return _run_adapter_command(store, args)
+    if args.command == "mailbox":
+        return _run_mailbox_command(store, args)
     if args.command == "auth":
         return _run_auth_command(store, args)
     if args.command == "api":
@@ -1209,10 +1253,45 @@ def _run_handoff_command(store: Store, args: argparse.Namespace) -> int:
 def _run_campaign_command(store: Store, args: argparse.Namespace) -> int:
     system = build_mock_system(store, args.data_dir)
     campaign = system["campaign"]
+    loop = system["campaign_loop"]
     if args.campaign_action == "list":
         _print_json(campaign.list_campaigns(args.engagement_id))
     elif args.campaign_action == "show":
         _print_json(campaign.decisions(args.campaign_id))
+    elif args.campaign_action == "loop-status":
+        _print_json(
+            {
+                "loop": store.latest_campaign_loop(args.engagement_id),
+                "campaigns": campaign.list_campaigns(args.engagement_id),
+                "in_flight_operations": store.list_in_flight_operations(
+                    args.engagement_id
+                ),
+            }
+        )
+    elif args.campaign_action == "loop-run":
+        _print_json(
+            loop.run(
+                args.engagement_id,
+                execute_read_only_plan=(
+                    system["orchestrator"]._execute_campaign_plan
+                ),
+                max_rounds=args.max_rounds,
+                max_actions=args.max_actions,
+                total_action_budget=args.total_budget,
+            )
+        )
+    elif args.campaign_action == "loop-pause":
+        _print_json(
+            loop.pause(args.engagement_id, reason="CLI researcher pause command.")
+        )
+    elif args.campaign_action == "loop-resume":
+        _print_json(
+            loop.resume(args.engagement_id, reason="CLI researcher resume command.")
+        )
+    elif args.campaign_action == "loop-stop":
+        _print_json(
+            loop.stop(args.engagement_id, reason="CLI researcher stop command.")
+        )
     else:
         _print_json(
             campaign.run_round(
@@ -1224,6 +1303,27 @@ def _run_campaign_command(store: Store, args: argparse.Namespace) -> int:
                 round_number=args.round_number,
             )
         )
+    return 0
+
+
+def _run_adapter_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    adapters = system["adapters"]
+    if args.adapter_action == "health":
+        _print_json(adapters.health())
+    else:
+        _print_json(adapters.assert_mock_only())
+    return 0
+
+
+def _run_mailbox_command(store: Store, args: argparse.Namespace) -> int:
+    system = build_mock_system(store, args.data_dir)
+    if args.mailbox_action == "list":
+        _print_json(system["mailbox"].list_messages(args.engagement_id))
+    elif args.mailbox_action == "aliases":
+        _print_json(system["identities"].list_aliases(args.engagement_id))
+    else:
+        _print_json(system["test_accounts"].list_accounts(args.engagement_id))
     return 0
 
 

@@ -47,8 +47,22 @@ class SignedPermit:
             raise PermissionError("Broker permit belongs to another Engagement")
         if self.payload["fingerprint"] != operation_fingerprint(intent):
             raise PermissionError("Broker permit does not match the intent")
+        if str(self.payload.get("operation_class", "")) != intent.operation_class.value:
+            raise PermissionError("Broker permit operation class does not match the intent")
         if int(self.payload["expires_at"]) < int(time.time()):
             raise PermissionError("Broker permit has expired")
+        if str(self.payload.get("graphql_operation_sha256", "")):
+            from urllib.parse import urlparse
+
+            from research_core.graphql_protocol import validate_graphql_intent
+
+            if intent.method.upper() != "POST" or urlparse(intent.url).path != "/graphql":
+                raise PermissionError("Broker permit classification is not applicable")
+            descriptor = validate_graphql_intent(intent)
+            if self.payload["graphql_operation_sha256"] != descriptor.document_sha256:
+                raise PermissionError(
+                    "Broker permit GraphQL classification does not match the intent"
+                )
 
 
 class BrokerClient:

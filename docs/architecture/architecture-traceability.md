@@ -175,3 +175,17 @@ controls are not an OS boundary.
 | LS01–LS06, ROI01–ROI07 | Learning-aware prioritization and outcome memory | v0.7 LS/ROI | `campaign.py`, `learning.py` | PARTIALLY_IMPLEMENTED | Learning boosts planner scores; no external model or public report ingestion |
 | RA32 | Vulnerability/Lead chaining | v0.7 RA32 | `research_synthesis.py`, `campaign.py` | PARTIALLY_IMPLEMENTED | Advisory chain review retained; no aggregate chain conclusion |
 | GI07, GI09, GI11 | Traceable, non-blind deep investigation | v0.8 GI | `campaign.py`, `handoff.py`, events | PARTIALLY_IMPLEMENTED | Persisted campaign decisions/events; quality/reportability still empirical |
+
+## Phase 5 stabilization and Mock-Exit traceability
+
+| Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|---|
+| EA03, EA05, EE01, EE10–EE11, GI02–GI03 | GraphQL/API authority classification | v0.7 EA; v0.8 EE | `graphql_protocol.py`, `policy.py`, `rest_graphql_mock.py`, `claim_integrity.py`, `broker_process.py` | PARTIALLY_IMPLEMENTED | Mutation-as-query closed; 12 adversarial tests; mock schema subset only |
+| D02, D07, D09, OR01–OR07, RR01–RR06 | Durable bounded autonomy and recovery | v0.7 D/OR; v0.8 RR | `campaign_loop.py`, `campaign.py`, `checkpoint.py` | PARTIALLY_IMPLEMENTED | Multi-round loop, budgets, stop conditions, resume, in-flight reconciliation; no cross-process scheduler or mid-effect cancellation |
+| RW54–RW55, RE12–RE14, HE02 | Recon Handoff as the planner contract | v0.7 Recon; v0.8 RE | `campaign.py`, `handoff.py` | PARTIALLY_IMPLEMENTED | Persisted handoff consumed, stale/missing/invalid detection, provenance and Lead Evidence checks; confidence calibration open |
+| RA11–RA12, RA15 | Researcher identity, mailbox, controlled account lifecycle | v0.7 §§2, RA11–RA15 | `mailbox.py`, `test_accounts.py` | PARTIALLY_IMPLEMENTED | Synthetic mailbox and full local lifecycle; real IMAP/provider disabled |
+| RA21, D06, EE02, RE07–RE10 | Production adapter boundary and disabled integrations | v0.7 D06/RA21; v0.8 EE02 | `adapters.py`, `adapter-architecture.md` | PARTIALLY_IMPLEMENTED | 13 categories with mock + disabled production contracts; existing mock target runtimes not yet wrapped |
+| EA01–EA02, EE13–EE15 | Evidence recovery and cancellation visibility | v0.7 EA; v0.8 EE | `evidence_backup.py`, `store.py`, `execution.py` | PARTIALLY_IMPLEMENTED | Missing-payload restore with no overwrite; pre-dispatch/pre-runtime cancellation; mid-effect live cancellation open |
+| AM01–AM05, CE01–CE04, RA18–RA20 | Provider/specialist reasoning readiness | v0.7 RA18–RA20; v0.8 AM/CE | `provider_readiness.py`, `providers.py`, `research_agents.py` | PARTIALLY_IMPLEMENTED | Context minimization, secret filtering, no authority, disabled external providers, advisory research; local deterministic only |
+| UI01–UI06, RA38–RA40 | Researcher operational control | v0.8 UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Loop/in-flight/adapter/mailbox/class/provider views and campaign controls; no notifications/SSO |
+| WP-02 registry | Canonical requirement traceability | Phase 5 | `architecture_registry.py`, registry JSON, `scripts/architecture_registry.py` | IMPLEMENTED | 254 base IDs + 14 ADRs; 349 entries; automated coverage; human semantic review remains |

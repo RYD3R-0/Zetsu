@@ -381,9 +381,12 @@ Test modules:
   rollback exist; embedding infrastructure and rollback UI are partial.
 - **Report writing:** draft generation and local reference research work; public
   report ingestion and the deferred detailed design remain open.
-- **Dashboard:** local service/CLI only; no browser-based UI or authentication.
-- **Reliability:** write-ahead operation history and recovery marking exist;
-  checkpoint restoration, idempotency keys, and full crash recovery are partial.
+- **Dashboard:** local service, loopback browser control center with durable
+  sessions/CSRF, and CLI; notifications and multi-user SSO remain open.
+- **Reliability:** write-ahead operation history, checkpoint restoration,
+  idempotency keys, bounded campaign resume, and in-flight recovery marking
+  exist; mid-effect live cancellation and continuous cross-process scheduling
+  remain partial.
 
 ## Blocked / deferred
 
@@ -399,11 +402,33 @@ These remain outside the current mock-only development phase.
 - The application-level capability authority is not an OS sandbox.
 - Direct Python callers can still invoke a runtime object directly; the current
   live-network risk is zero only because all runtimes are mock-only.
-- Policy decisions are not bound to immutable scope snapshots.
-- Caller-provided `READ_ONLY` is not independently proven semantically.
-- Raw Evidence is plaintext in local owner-only storage; no encryption or
-  key-management system is implemented.
+- Policy decisions are bound to the active snapshot and fail closed when it
+  changes; live immutable external scope sources remain open.
+- Caller-provided `READ_ONLY` is independently derived for GraphQL from the
+  parsed operation document; other future protocol semantics must be added the
+  same way.
+- Raw Evidence is encrypted at rest with AES-256-GCM, versioned key rotation,
+  encrypted backup/restore, access audit, and missing-payload recovery; external
+  key custody remains open.
 - SQLite triggers are logical protections and can be removed by a database
   writer.
 - Cross-Engagement Evidence ownership is enforced in application code, not by
   a composite database constraint.
+
+## Phase 5 update
+
+Phase 5 added a canonical requirement registry, GraphQL authority
+classification, Recon Handoff consumption by the planner, a durable bounded
+campaign loop with recovery controls, synthetic mailbox/account lifecycle,
+disabled production adapter contracts for all integration categories, Evidence
+payload recovery, class-runtime readiness, provider/specialist readiness, and
+expanded researcher controls.
+
+The authoritative implementation status is
+`docs/architecture/architecture-requirement-registry.json`. Phase 5 details are
+in `docs/architecture/phase5-implementation-report.md`. The current suite is
+expected to total 323 tests after Phase 5; the exact final result is recorded in
+`docs/testing/phase5-test-report.md`.
+
+The system remains Mock-Only. No live target, DNS, browser, mailbox, provider,
+MCP, research, or report-submission operation is enabled.

@@ -4721,3 +4721,248 @@ class ResearchStoreMixin:
                 (generalization_id,),
             ).fetchone()
         return dict(updated)  # type: ignore[return-value]
+
+    # Campaign durability -------------------------------------------------------
+    def list_campaigns(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM research_campaigns WHERE engagement_id = ? "
+                "ORDER BY round_number, created_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_campaign(self, campaign_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM research_campaigns WHERE campaign_id = ?",
+                (campaign_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def campaign_decisions(self, campaign_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM campaign_decisions WHERE campaign_id = ? "
+                "ORDER BY created_at, decision_id",
+                (campaign_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_campaign_loop(
+        self,
+        engagement_id: str,
+        *,
+        state: str,
+        budget: dict[str, Any],
+        summary: dict[str, Any] | None = None,
+        stop_reason: str | None = None,
+    ) -> dict[str, Any]:
+        loop_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO campaign_loops
+                    (loop_id, engagement_id, state, round_count, budget_json,
+                     summary_json, stop_reason, created_at, updated_at)
+                VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)
+                """,
+                (
+                    loop_id,
+                    engagement_id,
+                    state,
+                    _dump(budget),
+                    _dump(summary or {}),
+                    stop_reason,
+                    now,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "CAMPAIGN_LOOP_CREATED",
+                {"loop_id": loop_id, "state": state, "budget": budget},
+            )
+        return self.get_campaign_loop(loop_id)  # type: ignore[return-value]
+
+    def get_campaign_loop(self, loop_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM campaign_loops WHERE loop_id = ?",
+                (loop_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def latest_campaign_loop(self, engagement_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM campaign_loops WHERE engagement_id = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (engagement_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def update_campaign_loop(
+        self,
+        loop_id: str,
+        *,
+        state: str,
+        round_count: int,
+        summary: dict[str, Any],
+        stop_reason: str | None,
+    ) -> dict[str, Any]:
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM campaign_loops WHERE loop_id = ?",
+                (loop_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Campaign loop does not exist")
+            connection.execute(
+                """
+                UPDATE campaign_loops
+                SET state = ?, round_count = ?, summary_json = ?,
+                    stop_reason = ?, updated_at = ?
+                WHERE loop_id = ?
+                """,
+                (
+                    state,
+                    round_count,
+                    _dump(summary),
+                    stop_reason,
+                    now,
+                    loop_id,
+                ),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "CAMPAIGN_LOOP_UPDATED",
+                {
+                    "loop_id": loop_id,
+                    "state": state,
+                    "round_count": round_count,
+                    "stop_reason": stop_reason,
+                },
+            )
+        return self.get_campaign_loop(loop_id)  # type: ignore[return-value]
+
+    def request_operation_cancellation(
+        self,
+        operation_id: str,
+        *,
+        requested_by: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        if not requested_by.strip() or not reason.strip():
+            raise ValueError("Cancellation requires a requester and reason")
+        with self._connect(immediate=True) as connection:
+            operation = connection.execute(
+                "SELECT engagement_id, operation_id FROM execution_operations "
+                "WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if operation is None:
+                raise KeyError("Execution operation does not exist")
+            existing = connection.execute(
+                "SELECT * FROM operation_cancellations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if existing is not None:
+                return dict(existing)
+            cancellation_id = _id()
+            now = _now()
+            connection.execute(
+                """
+                INSERT INTO operation_cancellations
+                    (cancellation_id, operation_id, engagement_id, state,
+                     requested_by, reason, created_at, acknowledged_at)
+                VALUES (?, ?, ?, 'REQUESTED', ?, ?, ?, NULL)
+                """,
+                (
+                    cancellation_id,
+                    operation_id,
+                    operation["engagement_id"],
+                    requested_by,
+                    reason,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                operation["engagement_id"],
+                "OPERATION_CANCELLATION_REQUESTED",
+                {
+                    "operation_id": operation_id,
+                    "requested_by": requested_by,
+                    "reason": reason,
+                },
+            )
+        return self.get_operation_cancellation(operation_id)  # type: ignore[return-value]
+
+    def get_operation_cancellation(
+        self, operation_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM operation_cancellations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def is_operation_cancellation_requested(self, operation_id: str) -> bool:
+        row = self.get_operation_cancellation(operation_id)
+        return row is not None and row["state"] == "REQUESTED"
+
+    def acknowledge_operation_cancellation(
+        self, operation_id: str, *, state: str
+    ) -> None:
+        if state not in {"ACKNOWLEDGED", "UNABLE_TO_INTERRUPT"}:
+            raise ValueError("Unsupported cancellation acknowledgement state")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM operation_cancellations "
+                "WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if row is None:
+                return
+            connection.execute(
+                "UPDATE operation_cancellations SET state = ?, acknowledged_at = ? "
+                "WHERE operation_id = ?",
+                (state, _now(), operation_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "OPERATION_CANCELLATION_ACKNOWLEDGED",
+                {"operation_id": operation_id, "state": state},
+            )
+
+    def list_in_flight_operations(
+        self, engagement_id: str
+    ) -> list[dict[str, Any]]:
+        return [
+            operation
+            for operation in self.list_execution_operations(engagement_id)
+            if operation.get("execution_status") in {"PREPARED", "STARTED"}
+        ]
+
+    def mark_operation_recovery_required(
+        self, operation_id: str, *, reason: str
+    ) -> bool:
+        operation = self.get_execution_operation(operation_id)
+        if operation is None:
+            return False
+        if operation.get("execution_status") not in {"PREPARED", "STARTED"}:
+            return False
+        self.transition_execution(
+            operation_id,
+            expected_status=ExecutionStatus(str(operation["execution_status"])),
+            new_status=ExecutionStatus.RECOVERY_REQUIRED,
+            details={"reason": reason, "replayed": False},
+        )
+        return True

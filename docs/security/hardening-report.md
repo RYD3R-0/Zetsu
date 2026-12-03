@@ -617,3 +617,71 @@ stage; this is the remaining control-plane granularity limitation.
   non-loopback network primitive is the local `AF_UNIX` broker IPC in
   `broker_process.py`; the browser control center binds only to loopback and
   rejects non-loopback hosts.
+
+## Phase 5 security stabilization
+
+### Critical defect fixed: GraphQL mutation classified as read-only
+
+The prior audit demonstrated a `POST /graphql` `READ_ONLY` operation with
+`protocol="GRAPHQL_QUERY"` could execute the synthetic `updateProfile` mutation
+and change `USER` to `ADMIN`. Phase 5 removed the trust in caller-supplied
+operation metadata:
+
+- `src/research_core/graphql_protocol.py` parses the GraphQL document in the
+  trusted decision/execution path, validates root fields against the synthetic
+  schema, rejects ambiguous/multiple operations without a name, rejects
+  conflicting legacy headers, and binds a canonical document digest.
+- `src/research_core/policy.py` derives GraphQL semantics from the parsed
+  document. A mutation cannot enter the `READ_ONLY` path; a mutation requires
+  `STATE_CHANGING` and approval.
+- `src/research_core/rest_graphql_mock.py` executes only the parsed operation,
+  not caller-selected operation/field headers.
+- `src/research_core/claim_integrity.py` validates GraphQL claim semantics and
+  rejects a mutation described as `READ_ONLY`.
+- `src/research_core/campaign.py` and `orchestrator.py` validate the claim's
+  authoritative operation before executing a plan.
+- `src/research_core/broker_process.py` / `broker_client.py` bind operation
+  class and GraphQL document digest into the signed permit.
+
+### Additional Phase 5 hardening
+
+- Durable `CampaignLoopService` with explicit stop conditions, interrupted-round
+  resume, in-flight operation reconciliation, and no replay.
+- `operation_cancellations` with `REQUESTED`/`ACKNOWLEDGED`/
+  `UNABLE_TO_INTERRUPT` states and audit events.
+- Encrypted Evidence `restore_missing` never overwrites existing content and
+  reports conflicts.
+- Central adapter boundary for 13 integration categories: mock enabled, real
+  adapters disabled, no network imports, raw credentials rejected.
+- Synthetic mailbox secret handles, access audit, expiry/use enforcement, and a
+  disabled IMAP contract.
+- Provider context minimization, secret filtering, no execution authority,
+  disabled external providers, and a bounded specialist roster.
+- Planner consumes the persisted Recon Handoff and detects stale/missing/
+  invalid handoffs and invalid Lead Evidence.
+
+### Test evidence
+
+- `tests/test_phase5_security.py` — 12 adversarial GraphQL/authority tests.
+- `tests/test_phase5_registry.py` — 6 registry reconciliation tests.
+- `tests/test_phase5_handoff.py` — 7 handoff consumption tests.
+- `tests/test_phase5_loop.py` — 8 durable loop/recovery tests.
+- `tests/test_phase5_mailbox.py` — 6 identity/mailbox/account tests.
+- `tests/test_phase5_adapters.py` — 7 adapter boundary tests.
+- `tests/test_phase5_execution.py` — 4 execution/Evidence tests.
+- `tests/test_phase5_classes.py` — 4 class readiness tests.
+- `tests/test_phase5_providers.py` — 5 provider/specialist tests.
+- `tests/test_phase5_ui.py` — 4 interface/control tests.
+
+### Post-run regression corrections
+
+- Deep verification now checks baseline/alternate Evidence generically instead of
+  only the legacy access-control fixture keys, so REST/GraphQL findings verify
+  correctly.
+- Class readiness accepts legacy claim scopes that omit `subclass_ids` by
+  inferring a supported subclass from the vulnerability class and dimensions;
+  unsupported or unknown classes still fail closed.
+- Campaign planning refuses to create Test Plans for imprecise or unsupported
+  class scopes and records an advisory `REVIEW_HYPOTHESIS` instead.
+- Hypothesis plan selection includes a deterministic class-specificity priority
+  so business-logic and file-handling runtimes are exercised end to end.

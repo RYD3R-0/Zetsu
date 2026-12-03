@@ -1,5 +1,13 @@
 # Feature Implementation Matrix
 
+> **Phase 5 update:** The canonical, machine-readable source of truth is now
+> `docs/architecture/architecture-requirement-registry.json`, generated and
+> validated by `scripts/architecture_registry.py --write|--check`. The registry
+> keeps implementation, runtime, and governance dimensions separate, atomizes
+> compound requirements, and adds prose-only subrequirements. The matrix below
+> remains the historical base-row view for the original 254 architecture IDs and
+> 9 implementation ADRs; it is not the only requirement inventory.
+
 Generated from the cumulative v0.7/v0.8 decision headings plus table-only decisions. Total decision IDs: **254**.
 
 Statuses are audit statuses. Functional and integration dimensions are separate from test evidence. "None" means no behavioral test evidence was found, not that code is necessarily absent.

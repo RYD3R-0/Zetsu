@@ -64,6 +64,16 @@ class CheckpointService:
     def _build_state(self, source: Store, engagement_id: str) -> dict[str, object]:
         engagement = source.get_engagement(engagement_id)
         assert engagement is not None
+        with source._connect() as connection:
+            handoff_rows = [
+                dict(row)
+                for row in connection.execute(
+                    "SELECT handoff_id, recon_run_id, created_at "
+                    "FROM recon_handoffs WHERE engagement_id = ? "
+                    "ORDER BY created_at",
+                    (engagement_id,),
+                ).fetchall()
+            ]
         return {
             "engagement": {
                 "state": engagement.state.value,
@@ -127,6 +137,50 @@ class CheckpointService:
                     "artifact_path": item["artifact_path"],
                 }
                 for item in source.list_evidence(engagement_id)
+            ],
+            "campaigns": [
+                {
+                    "campaign_id": item["campaign_id"],
+                    "round_number": item["round_number"],
+                    "status": item["status"],
+                    "handoff_id": item.get("handoff_id"),
+                    "stop_reason": item.get("stop_reason"),
+                    "state": json.loads(str(item.get("state_json") or "{}")),
+                }
+                for item in source.list_campaigns(engagement_id)
+            ],
+            "campaign_decisions": [
+                {
+                    "decision_id": decision["decision_id"],
+                    "campaign_id": decision["campaign_id"],
+                    "action_type": decision["action_type"],
+                    "target_id": decision["target_id"],
+                    "status": decision["status"],
+                }
+                for campaign in source.list_campaigns(engagement_id)
+                for decision in source.campaign_decisions(
+                    str(campaign["campaign_id"])
+                )
+            ],
+            "campaign_loops": [
+                {
+                    "loop_id": item["loop_id"],
+                    "state": item["state"],
+                    "round_count": item["round_count"],
+                    "stop_reason": item["stop_reason"],
+                }
+                for item in [
+                    source.latest_campaign_loop(engagement_id)
+                ]
+                if item is not None
+            ],
+            "recon_handoffs": [
+                {
+                    "handoff_id": item["handoff_id"],
+                    "recon_run_id": item["recon_run_id"],
+                    "created_at": item["created_at"],
+                }
+                for item in handoff_rows
             ],
             "checkpoint_version": _CHECKPOINT_VERSION,
             "recovery_note": "Checkpoint is state metadata only; no operation may be replayed.",
@@ -357,6 +411,32 @@ class CheckpointService:
                     """,
                     (offset["consumer_name"], engagement_id, target, inspected["created_at"]),
                 )
+            verified_campaigns = 0
+            for campaign in state.get("campaigns", []):
+                row = connection.execute(
+                    "SELECT campaign_id, status FROM research_campaigns "
+                    "WHERE campaign_id = ? AND engagement_id = ?",
+                    (campaign["campaign_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append(
+                        {"type": "campaign", "id": campaign["campaign_id"]}
+                    )
+                else:
+                    verified_campaigns += 1
+            verified_handoffs = 0
+            for handoff in state.get("recon_handoffs", []):
+                row = connection.execute(
+                    "SELECT handoff_id FROM recon_handoffs "
+                    "WHERE handoff_id = ? AND engagement_id = ?",
+                    (handoff["handoff_id"], engagement_id),
+                ).fetchone()
+                if row is None:
+                    missing.append(
+                        {"type": "recon_handoff", "id": handoff["handoff_id"]}
+                    )
+                else:
+                    verified_handoffs += 1
             new_epoch = uuid.uuid4().hex
             connection.execute(
                 """
@@ -393,6 +473,8 @@ class CheckpointService:
             "restored_hypotheses": restored_hypotheses,
             "restored_dependencies": restored_dependencies,
             "offset_adjustments": offset_adjustments,
+            "verified_campaigns": verified_campaigns,
+            "verified_handoffs": verified_handoffs,
             "state_restored": state_restored,
             "post_checkpoint_progress": post_checkpoint_progress,
             "missing_records": missing,

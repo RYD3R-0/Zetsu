@@ -726,3 +726,34 @@ These are documented limitations, not confirmed implementation defects:
   profiles fail closed.
 - External providers, live DNS/Browser, external intelligence, and MCP are not
   available under Mock-Only.
+
+## Phase 5 defects
+
+### DEF-P5-01 — GraphQL mutation bypassed READ_ONLY classification (critical, fixed)
+
+- **Symptom:** A caller submitted `POST /graphql` as `READ_ONLY` with
+  `protocol=GRAPHQL_QUERY` and legacy headers selecting `mutation updateProfile`.
+  Policy allowed it and the synthetic account role changed from `USER` to
+  `ADMIN` without approval.
+- **Root cause:** Policy trusted caller-supplied operation/protocol metadata
+  instead of deriving semantics from the GraphQL document.
+- **Fix:** `graphql_protocol.py` parses/validates the operation document and
+  schema; policy, runtime, claim scope, campaign, orchestrator, and broker all
+  use the same validated classification. Mutation-as-query is denied.
+- **Regression tests:** `tests/test_phase5_security.py` (12 adversarial tests),
+  including forged headers, operation-name mismatch, malformed documents,
+  campaign misuse, approval bypass, and direct runtime dispatch.
+- **Residual:** the historical `OperationIntent.protocol` field remains but is
+  consistency-checked; governance should reconcile ADR-013.
+
+### Phase 5 limitation update
+
+The following prior limitations changed:
+
+- In-flight operations are now reconciled to `RECOVERY_REQUIRED` and audited;
+  pre-dispatch/pre-runtime cancellation is explicit. Mid-effect interruption of
+  a live external operation remains unsupported.
+- Checkpoints now include campaigns, campaign decisions, campaign loops, and
+  Recon Handoffs; missing campaign/handoff records are reported, not recreated.
+- Evidence payloads can be recovered from encrypted backup with hash verification
+  and no overwrite; full checkpoint-only payload reconstruction is not provided.

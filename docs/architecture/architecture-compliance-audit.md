@@ -178,3 +178,19 @@ research loop, security controls, crawling/analysis, orchestration, model
 adapters, and Evidence protections are tested. Remaining blockers are external
 or OS-level capabilities (kernel egress isolation, live DNS/Browser, external
 providers/intelligence, full restore/UI) rather than missing mock-local logic.
+
+## Phase 5 resolution update
+
+This audit's prior critical finding — GraphQL mutation execution through a
+`READ_ONLY`/`GRAPHQL_QUERY` classification — was fixed in Phase 5. Operation
+semantics are now parsed from the GraphQL document and shared by policy, claim,
+campaign, broker, and runtime. The original exploit returns `DENY` and the
+synthetic role remains `USER`.
+
+The Phase 5 canonical registry supersedes this audit's count-only view for
+future tracking: `docs/architecture/architecture-requirement-registry.json`
+contains 349 atomic entries derived from the 254 base IDs, 14 ADRs, compound
+decomposition, and prose-only subrequirements. The audit's remaining findings
+(live Recon/Browser, mailbox/IMAP, external providers/MCP, broad class runtimes,
+mid-effect cancellation, continuous scheduling, and human semantic review) are
+still open and are listed in `docs/architecture/phase5-implementation-report.md`.

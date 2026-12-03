@@ -11,6 +11,10 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
+from research_core.graphql_protocol import (
+    GraphQLDocumentError,
+    validate_graphql_claim_semantics,
+)
 from research_core.store import EvidenceStore, Store
 
 SCOPE_SCHEMA_VERSION = 1
@@ -1201,6 +1205,16 @@ def graphql_claim_scope(
 ) -> dict[str, object]:
     if mechanism not in {"object", "function", "property"}:
         raise ValueError("Unsupported GraphQL authorization claim mechanism")
+    try:
+        descriptor = validate_graphql_claim_semantics(
+            mechanism=mechanism,
+            operation_type=graphql_operation_type,
+            root_field=root_field,
+            operation_class=operation_class,
+        )
+    except GraphQLDocumentError as exc:
+        raise ValueError(f"Invalid GraphQL claim semantics: {exc}") from exc
+    operation_class = descriptor.operation_class.value
     default_subclass = {
         "object": "AZ-01",
         "function": "AZ-02",
@@ -1212,8 +1226,10 @@ def graphql_claim_scope(
         "operation": operation_class,
         "api_surface": "GRAPHQL",
         "graphql_mechanism": mechanism,
-        "graphql_operation_type": graphql_operation_type,
-        "graphql_root_field": root_field,
+        "graphql_operation_type": descriptor.operation_type.value,
+        "graphql_root_field": descriptor.root_field,
+        "graphql_document": descriptor.canonical_document,
+        "graphql_document_sha256": descriptor.document_sha256,
         "graphql_nested_path": nested_path,
         "object_owner": object_owner,
         "actor_context": actor,
@@ -1463,6 +1479,28 @@ def validate_claim_scope(scope: dict | None) -> dict[str, object]:
     reasons = []
     if missing:
         reasons.append("Missing required dimensions: " + ", ".join(missing))
+    if str(dimensions.get("api_surface", "")).upper() == "GRAPHQL":
+        try:
+            semantic = validate_graphql_claim_semantics(
+                mechanism=str(dimensions.get("graphql_mechanism", "")),
+                operation_type=str(dimensions.get("graphql_operation_type", "")),
+                root_field=str(dimensions.get("graphql_root_field", "")),
+                operation_class=str(dimensions.get("operation", "")),
+            )
+            declared_document = dimensions.get("graphql_document")
+            if declared_document is not None and str(declared_document).strip():
+                if str(declared_document).strip() != semantic.canonical_document:
+                    reasons.append(
+                        "GraphQL claim document does not match its operation semantics"
+                    )
+            declared_digest = dimensions.get("graphql_document_sha256")
+            if declared_digest is not None and str(declared_digest).strip():
+                if str(declared_digest) != semantic.document_sha256:
+                    reasons.append(
+                        "GraphQL claim document digest does not match its semantics"
+                    )
+        except GraphQLDocumentError as exc:
+            reasons.append(f"Invalid GraphQL claim semantics: {exc}")
     if scope.get("compound"):
         reasons.append("Claim is explicitly compound and requires decomposition")
     if len(endpoints) != 1:

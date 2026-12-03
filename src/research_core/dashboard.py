@@ -29,6 +29,12 @@ class DashboardService:
         sensitive_data: object | None = None,
         campaign: object | None = None,
         handoff: object | None = None,
+        campaign_loop: object | None = None,
+        mailbox: object | None = None,
+        test_accounts: object | None = None,
+        adapters: object | None = None,
+        class_readiness: object | None = None,
+        provider_readiness: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -44,6 +50,12 @@ class DashboardService:
         self.sensitive_data = sensitive_data
         self.campaign = campaign
         self.handoff = handoff
+        self.campaign_loop = campaign_loop
+        self.mailbox = mailbox
+        self.test_accounts = test_accounts
+        self.adapters = adapters
+        self.class_readiness = class_readiness
+        self.provider_readiness = provider_readiness
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -561,6 +573,47 @@ class DashboardService:
                 and self.campaign.list_campaigns(engagement_id)
                 else []
             ),
+            "campaign_loop": (
+                self.store.latest_campaign_loop(engagement_id)
+                if self.campaign_loop is not None
+                else None
+            ),
+            "in_flight_operations": self.store.list_in_flight_operations(
+                engagement_id
+            ),
+            "mailbox_aliases": (
+                self.mailbox.identities.list_aliases(engagement_id)
+                if self.mailbox is not None
+                else []
+            ),
+            "mailbox_messages": (
+                self.mailbox.list_messages(engagement_id)
+                if self.mailbox is not None
+                else []
+            ),
+            "test_accounts": (
+                self.test_accounts.list_accounts(engagement_id)
+                if self.test_accounts is not None
+                else []
+            ),
+            "adapter_health": (
+                self.adapters.health() if self.adapters is not None else []
+            ),
+            "mock_exit_boundary": (
+                self.adapters.assert_mock_only()
+                if self.adapters is not None
+                else {}
+            ),
+            "class_readiness": (
+                self.class_readiness.summary()
+                if self.class_readiness is not None
+                else {}
+            ),
+            "provider_readiness": (
+                self.provider_readiness.status()
+                if self.provider_readiness is not None
+                else {}
+            ),
             "learning_feedback": [
                 {
                     "feedback_id": item["feedback_id"],
@@ -801,6 +854,69 @@ credentials are not included in this export.</p>
         )
         if normalized == "status":
             return {"accepted": True, "result": self.summary(engagement_id)}
+        if normalized in {"campaign", "campaign status"}:
+            return {
+                "accepted": True,
+                "result": {
+                    "loop": self.store.latest_campaign_loop(engagement_id),
+                    "campaigns": [
+                        {
+                            "campaign_id": item["campaign_id"],
+                            "round_number": item["round_number"],
+                            "status": item["status"],
+                            "stop_reason": item.get("stop_reason"),
+                        }
+                        for item in self.store.list_campaigns(engagement_id)
+                    ],
+                    "in_flight_operations": self.store.list_in_flight_operations(
+                        engagement_id
+                    ),
+                },
+            }
+        if normalized in {"campaign pause", "pause campaign"}:
+            if self.campaign_loop is None:
+                return {"accepted": False, "reason": "Campaign loop is unavailable"}
+            return {
+                "accepted": True,
+                "result": self.campaign_loop.pause(
+                    engagement_id, reason="Researcher dashboard campaign pause command."
+                ),
+            }
+        if normalized in {"campaign resume", "resume campaign"}:
+            if self.campaign_loop is None:
+                return {"accepted": False, "reason": "Campaign loop is unavailable"}
+            return {
+                "accepted": True,
+                "result": self.campaign_loop.resume(
+                    engagement_id, reason="Researcher dashboard campaign resume command."
+                ),
+            }
+        if normalized in {"campaign stop", "stop campaign"}:
+            if self.campaign_loop is None:
+                return {"accepted": False, "reason": "Campaign loop is unavailable"}
+            return {
+                "accepted": True,
+                "result": self.campaign_loop.stop(
+                    engagement_id, reason="Researcher dashboard campaign stop command."
+                ),
+            }
+        if normalized.startswith("reprioritize "):
+            hypothesis_id = normalized.split(" ", 1)[1].strip()
+            hypothesis = self.store.get_hypothesis(hypothesis_id)
+            if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+                return {
+                    "accepted": False,
+                    "reason": "Hypothesis is not in this Engagement",
+                }
+            action = self.store.create_adaptive_action(
+                engagement_id,
+                action_type="REPRIORITIZE",
+                reference_id=hypothesis_id,
+                hypothesis_id=hypothesis_id,
+                rationale="Researcher-directed reprioritization.",
+                payload={"source": "researcher_command"},
+            )
+            return {"accepted": True, "result": action}
         if normalized == "pause":
             engagement = self.store.pause_engagement(
                 engagement_id, reason="Researcher dashboard pause command."

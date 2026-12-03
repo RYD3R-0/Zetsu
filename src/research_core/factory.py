@@ -3,6 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from research_core.adapters import (
+    AdapterCategory,
+    AdapterCallContext,
+    MockAdapter,
+    build_adapter_registry,
+)
 from research_core.access_control import EvidenceAccessController, PrincipalRegistry
 from research_core.agents import AgentTaskManager, ModelRegistry
 from research_core.agent_runtime import AgentRuntime
@@ -11,9 +17,11 @@ from research_core.approval_center import ApprovalCenter
 from research_core.auth_mock import SyntheticAuthDomain
 from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
+from research_core.class_readiness import ClassReadinessRegistry
 from research_core.coverage import CoverageRegistry
 from research_core.coverage_evidence import CoverageEvidenceService
 from research_core.campaign import ResearchCampaignService
+from research_core.campaign_loop import CampaignLoopService
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
 from research_core.discovery import DiscoveryService
@@ -37,11 +45,20 @@ from research_core.hypothesis_evolution import HypothesisEvolutionAdvisor
 from research_core.identity import ApprovalIdentityService, LocalIdentityAuthority
 from research_core.intervention import ResearcherInterventionService
 from research_core.learning import LearningAdvisor, LearningSystem, ReportOutcomeIntelligence
+from research_core.mailbox import (
+    ImapMailboxAdapter,
+    ResearcherIdentityService,
+    SyntheticMailbox,
+)
 from research_core.mock_targets import MockTargetRegistry
 from research_core.orchestrator import MockOrchestrator
 from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.playbooks import PlaybookRegistry
 from research_core.providers import ModelGateway
+from research_core.provider_readiness import (
+    ProviderReadinessService,
+    SpecialistRoster,
+)
 from research_core.research_agents import BlindSpotResearchAgent, MethodologyResearchAgent
 from research_core.research_synthesis import CrossAgentSynthesisService
 from research_core.readiness import ReconReadiness
@@ -68,7 +85,10 @@ from research_core.synthetic_data import SyntheticDataProvider
 from research_core.tiered_analysis import TieredAnalyzer
 from research_core.task_orchestrator import TaskOrchestrator
 from research_core.token_optimizer import TokenOptimizer
-from research_core.test_accounts import TestAccountManager
+from research_core.test_accounts import (
+    TestAccountLifecycleService,
+    TestAccountManager,
+)
 from research_core.traffic_analysis import TrafficAnalysis
 from research_core.verification import CriticEngine, VerificationEngine
 
@@ -84,6 +104,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     coverage = CoverageRegistry(store)
     coverage.seed_from_taxonomy()
     coverage_evidence = CoverageEvidenceService(store, evidence_store, coverage)
+    class_readiness = ClassReadinessRegistry(store)
     playbooks = PlaybookRegistry(store)
     playbooks.seed_initial_candidates()
     research_workflow = ResearchWorkflowService(store)
@@ -91,6 +112,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     gateway = RequestPolicyGateway(store, policy)
     token_optimizer = TokenOptimizer(enabled=True, max_context_tokens=512)
     model_gateway = ModelGateway(store, optimizer=token_optimizer)
+    provider_readiness = ProviderReadinessService(model_gateway)
+    specialist_roster = SpecialistRoster()
     review_agent = IndependentReviewAgent(store, model_gateway)
     principals = PrincipalRegistry()
     principals.register(
@@ -103,6 +126,90 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     approval_identity = ApprovalIdentityService(store, identity_authority)
     stateful = StatefulMockDomain(store)
     auth = SyntheticAuthDomain(store)
+    identities = ResearcherIdentityService(store)
+    mailbox = SyntheticMailbox(store, identities)
+    imap_adapter = ImapMailboxAdapter()
+    test_accounts = TestAccountManager(store)
+    test_account_lifecycle = TestAccountLifecycleService(
+        store, test_accounts, mailbox
+    )
+    adapters = build_adapter_registry(store)
+
+    def mailbox_adapter_handler(context, operation, payload):
+        if operation == "list_messages":
+            return {
+                "messages": mailbox.list_messages(
+                    context.engagement_id,
+                    alias_address=payload.get("alias_address"),
+                ),
+                "external_effect": False,
+            }
+        if operation == "consume_verification":
+            return {
+                "secret": mailbox.consume_verification(
+                    context.engagement_id,
+                    alias_address=str(payload.get("alias_address", "")),
+                    accessor=context.authorization_reference,
+                    purpose=context.purpose,
+                    kind=payload.get("kind"),
+                ),
+                "external_effect": False,
+            }
+        return {
+            "adapter": "synthetic-mailbox",
+            "operation": operation,
+            "external_effect": False,
+        }
+
+    def model_adapter_handler(context, operation, payload):
+        if operation == "complete":
+            return model_gateway.complete(
+                context.engagement_id,
+                task_type=str(payload.get("task_type", "planning")),
+                prompt=str(payload.get("prompt", "")),
+                context=payload.get("context") if isinstance(payload.get("context"), dict) else {},
+            )
+        return {
+            "adapter": "local-deterministic-model",
+            "operation": operation,
+            "external_effect": False,
+        }
+
+    def browser_adapter_handler(context, operation, payload):
+        return {
+            "adapter": "mock-browser",
+            "operation": operation,
+            "network": "not-used",
+            "external_effect": False,
+        }
+
+    adapters.register(
+        MockAdapter(
+            adapter_id="mock-mailbox-synthetic",
+            category=AdapterCategory.MAILBOX,
+            capabilities=("find_verification", "retrieve_link", "retrieve_otp"),
+            handler=mailbox_adapter_handler,
+        ),
+        default_mock=True,
+    )
+    adapters.register(
+        MockAdapter(
+            adapter_id="mock-model-local-deterministic",
+            category=AdapterCategory.MODEL_PROVIDER,
+            capabilities=("complete", "telemetry", "fallback"),
+            handler=model_adapter_handler,
+        ),
+        default_mock=True,
+    )
+    adapters.register(
+        MockAdapter(
+            adapter_id="mock-browser-synthetic",
+            category=AdapterCategory.BROWSER,
+            capabilities=("navigate", "capture_network", "session_isolation"),
+            handler=browser_adapter_handler,
+        ),
+        default_mock=True,
+    )
     authentication = MockAuthenticationRuntime(auth, secure=False)
     rest_api = MockRestApiRuntime(auth, stateful, secure=False)
     graphql = MockGraphQLRuntime(auth, stateful, secure=False)
@@ -156,7 +263,10 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         learning_advisor=learning_advisor,
         research_workflow=research_workflow,
         report_writer=reporting,
+        handoff=handoff,
+        class_readiness=class_readiness,
     )
+    campaign_loop = CampaignLoopService(store, campaign)
     dashboard_service = DashboardService(
         store,
         reporting,
@@ -172,6 +282,12 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         sensitive_data=sensitive_data,
         campaign=campaign,
         handoff=handoff,
+        campaign_loop=campaign_loop,
+        mailbox=mailbox,
+        test_accounts=test_accounts,
+        adapters=adapters,
+        class_readiness=class_readiness,
+        provider_readiness=provider_readiness,
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
@@ -196,6 +312,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         coverage_evidence=coverage_evidence,
         sensitive_data=sensitive_data,
         campaign=campaign,
+        campaign_loop=campaign_loop,
+        handoff=handoff,
+        class_readiness=class_readiness,
     )
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
@@ -323,7 +442,17 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "graphql": graphql,
         "sensitive_data": sensitive_data,
         "campaign": campaign,
+        "campaign_loop": campaign_loop,
         "handoff": handoff,
+        "identities": identities,
+        "mailbox": mailbox,
+        "imap_adapter": imap_adapter,
+        "test_accounts": test_accounts,
+        "test_account_lifecycle": test_account_lifecycle,
+        "adapters": adapters,
+        "class_readiness": class_readiness,
+        "provider_readiness": provider_readiness,
+        "specialist_roster": specialist_roster,
         "playbooks": playbooks,
         "research_workflow": research_workflow,
         "report_library": report_library,

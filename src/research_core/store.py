@@ -30,12 +30,14 @@ _ALLOWED_OPERATION_TRANSITIONS = {
         ExecutionStatus.STARTED,
         ExecutionStatus.BLOCKED_BY_POLICY,
         ExecutionStatus.CANCELLED,
+        ExecutionStatus.RECOVERY_REQUIRED,
     },
     ExecutionStatus.STARTED: {
         ExecutionStatus.COMPLETED,
         ExecutionStatus.EXECUTION_ERROR,
         ExecutionStatus.EVIDENCE_CAPTURE_FAILED,
         ExecutionStatus.RECOVERY_REQUIRED,
+        ExecutionStatus.CANCELLED,
     },
 }
 
@@ -245,6 +247,39 @@ class Store(ResearchStoreMixin):
             if column not in scope_columns:
                 connection.execute(
                     f"ALTER TABLE scope_rules ADD COLUMN {column} {definition}"
+                )
+        test_account_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(test_accounts)"
+            ).fetchall()
+        }
+        for column, definition in (
+            ("email", "TEXT NOT NULL DEFAULT ''"),
+            ("verified_at", "TEXT"),
+            ("profile_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ("registration_source", "TEXT NOT NULL DEFAULT 'SYNTHETIC_MAILBOX'"),
+            ("deleted_at", "TEXT"),
+        ):
+            if column not in test_account_columns:
+                connection.execute(
+                    f"ALTER TABLE test_accounts ADD COLUMN {column} {definition}"
+                )
+        campaign_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(research_campaigns)"
+            ).fetchall()
+        }
+        for column, definition in (
+            ("handoff_id", "TEXT"),
+            ("state_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ("stop_reason", "TEXT"),
+            ("updated_at", "TEXT"),
+        ):
+            if column not in campaign_columns:
+                connection.execute(
+                    f"ALTER TABLE research_campaigns ADD COLUMN {column} {definition}"
                 )
         active_rows = connection.execute(
             """
@@ -1363,6 +1398,64 @@ class EvidenceStore:
             metadata={**metadata, **transform_metadata},
         )
         return evidence_id, digest
+
+    def restore_payload(
+        self,
+        evidence_id: str,
+        *,
+        raw_bytes: bytes,
+        accessor: str = "evidence-recovery",
+        purpose: str = "missing-payload-recovery",
+    ) -> str:
+        """Restore a missing artifact for an existing record without rewriting metadata.
+
+        An existing artifact is never overwritten: it must already match the
+        recorded hash. This method refuses to change the Evidence record itself.
+        """
+        import hashlib
+
+        record = self.store.get_evidence(evidence_id)
+        if record is None:
+            raise KeyError("Evidence record does not exist")
+        digest = hashlib.sha256(raw_bytes).hexdigest()
+        if digest != record["sha256"]:
+            raise ValueError("Recovery payload does not match the Evidence hash")
+        relative = Path(str(record["artifact_path"]))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("Unsafe evidence artifact reference")
+        artifact = (self.root / relative).resolve()
+        if self.root not in artifact.parents:
+            raise ValueError("Evidence artifact escaped its storage root")
+        if artifact.exists():
+            existing = self.read_verified(
+                evidence_id, accessor=accessor, purpose=purpose
+            )
+            if hashlib.sha256(existing).hexdigest() != digest:
+                raise PermissionError("Existing Evidence artifact does not match")
+            return "ALREADY_PRESENT"
+        artifact.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _require_private_path(
+            artifact.parent, "Evidence Engagement directory", directory=True
+        )
+        stored_bytes, _ = self._encode_record(raw_bytes)
+        descriptor = os.open(
+            artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(stored_bytes)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            artifact.unlink(missing_ok=True)
+            raise
+        self.store.record_evidence_access(
+            evidence_id,
+            accessor=accessor,
+            purpose=purpose,
+            outcome="RESTORED_MISSING_ARTIFACT",
+        )
+        return "RESTORED"
 
     def read_verified(
         self,

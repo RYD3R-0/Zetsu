@@ -1,0 +1,510 @@
+"""Central adapter boundary for mock and future production integrations.
+
+Every integration category has a declared contract, a mock implementation, and
+a production-facing adapter that is disabled and fail-closed in this phase. The
+registry is the only selection point; individual agents, planners, runtimes,
+and dashboard code must not perform external I/O directly.
+
+No adapter in this module imports a network client or opens a connection.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from typing import Callable
+
+
+class AdapterMode(StrEnum):
+    MOCK_ENABLED = "MOCK_ENABLED"
+    REAL_ADAPTER_AVAILABLE_BUT_DISABLED = "REAL_ADAPTER_AVAILABLE_BUT_DISABLED"
+    REAL_ADAPTER_CONFIGURED = "REAL_ADAPTER_CONFIGURED"
+    REAL_ADAPTER_READY_FOR_AUTHORIZED_USE = "REAL_ADAPTER_READY_FOR_AUTHORIZED_USE"
+    DENIED = "DENIED"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+class AdapterCategory(StrEnum):
+    TARGET_HTTP = "TARGET_HTTP"
+    DNS = "DNS"
+    BROWSER = "BROWSER"
+    MAILBOX = "MAILBOX"
+    ACCOUNT_PROVIDER = "ACCOUNT_PROVIDER"
+    MODEL_PROVIDER = "MODEL_PROVIDER"
+    METHODOLOGY_RESEARCH = "METHODOLOGY_RESEARCH"
+    BLIND_SPOT_RESEARCH = "BLIND_SPOT_RESEARCH"
+    EXTERNAL_RESEARCH = "EXTERNAL_RESEARCH"
+    MCP = "MCP"
+    EVIDENCE_STORAGE = "EVIDENCE_STORAGE"
+    PROGRAM_ONBOARDING = "PROGRAM_ONBOARDING"
+    REPORT_SUBMISSION = "REPORT_SUBMISSION"
+
+
+class AdapterDenied(PermissionError):
+    pass
+
+
+class AdapterDisabled(RuntimeError):
+    pass
+
+
+class AdapterUnavailable(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class AdapterContract:
+    adapter_id: str
+    category: AdapterCategory
+    mode: AdapterMode
+    requires_network: bool
+    initialization: str
+    capabilities: tuple[str, ...]
+    authentication: str
+    operation_authorization: str
+    policy_integration: str
+    input_validation: str
+    resource_limits: str
+    timeout_and_cancellation: str
+    error_classification: tuple[str, ...]
+    retry_and_idempotency: str
+    evidence_capture: str
+    provenance: str
+    audit_logging: str
+    health_state: str
+    failure_isolation: str
+    context_requirements: str
+    safe_shutdown: str
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "adapter_id": self.adapter_id,
+            "category": self.category.value,
+            "mode": self.mode.value,
+            "requires_network": self.requires_network,
+            "initialization": self.initialization,
+            "capabilities": list(self.capabilities),
+            "authentication": self.authentication,
+            "operation_authorization": self.operation_authorization,
+            "policy_integration": self.policy_integration,
+            "input_validation": self.input_validation,
+            "resource_limits": self.resource_limits,
+            "timeout_and_cancellation": self.timeout_and_cancellation,
+            "error_classification": list(self.error_classification),
+            "retry_and_idempotency": self.retry_and_idempotency,
+            "evidence_capture": self.evidence_capture,
+            "provenance": self.provenance,
+            "audit_logging": self.audit_logging,
+            "health_state": self.health_state,
+            "failure_isolation": self.failure_isolation,
+            "context_requirements": self.context_requirements,
+            "safe_shutdown": self.safe_shutdown,
+        }
+
+
+@dataclass(frozen=True)
+class AdapterCallContext:
+    engagement_id: str
+    purpose: str
+    authorization_reference: str
+    session_id: str | None = None
+    policy_decision_id: str | None = None
+
+    def validate(self) -> None:
+        if not self.engagement_id.strip():
+            raise AdapterDenied("Adapter calls require an Engagement")
+        if not self.purpose.strip():
+            raise AdapterDenied("Adapter calls require a structured purpose")
+        if not self.authorization_reference.strip():
+            raise AdapterDenied("Adapter calls require an authorization reference")
+
+
+@dataclass(frozen=True)
+class AdapterResult:
+    adapter_id: str
+    status: str
+    data: dict[str, object] = field(default_factory=dict)
+    evidence_refs: tuple[str, ...] = ()
+    provenance: dict[str, object] = field(default_factory=dict)
+    external_effect: bool = False
+
+
+def _contract(
+    adapter_id: str,
+    category: AdapterCategory,
+    mode: AdapterMode,
+    *,
+    requires_network: bool,
+    capabilities: tuple[str, ...],
+) -> AdapterContract:
+    return AdapterContract(
+        adapter_id=adapter_id,
+        category=category,
+        mode=mode,
+        requires_network=requires_network,
+        initialization="validate configuration only; no connection in this phase",
+        capabilities=capabilities,
+        authentication="secret references only; values never enter adapter metadata",
+        operation_authorization="explicit AdapterCallContext with Engagement and authorization reference",
+        policy_integration="target traffic must pass RequestPolicyGateway and ExecutionEngine",
+        input_validation="typed operation and payload validation before invocation",
+        resource_limits="caller-supplied per-call limits; adapter cannot raise them",
+        timeout_and_cancellation="timeout required; cooperative cancellation token supported",
+        error_classification=(
+            "DENIED",
+            "DISABLED",
+            "UNAVAILABLE",
+            "INVALID_INPUT",
+            "TIMEOUT",
+            "EXECUTION_ERROR",
+        ),
+        retry_and_idempotency="idempotency key required for effectful operations; no blind retry",
+        evidence_capture="raw output is returned for Evidence persistence by the caller",
+        provenance="adapter id, mode, configuration digest, and call context",
+        audit_logging="central adapter audit event with redacted payload",
+        health_state="explicit health/readiness state",
+        failure_isolation="failure is returned to the caller; no fallback to a permissive adapter",
+        context_requirements="Engagement, purpose, authorization reference, optional session",
+        safe_shutdown="shutdown is explicit and idempotent",
+    )
+
+
+class BaseAdapter:
+    def __init__(
+        self,
+        *,
+        adapter_id: str,
+        category: AdapterCategory,
+        mode: AdapterMode,
+        requires_network: bool,
+        capabilities: tuple[str, ...],
+    ):
+        self.contract = _contract(
+            adapter_id,
+            category,
+            mode,
+            requires_network=requires_network,
+            capabilities=capabilities,
+        )
+        self._configured = False
+        self._shutdown = False
+
+    @property
+    def adapter_id(self) -> str:
+        return self.contract.adapter_id
+
+    @property
+    def category(self) -> AdapterCategory:
+        return self.contract.category
+
+    @property
+    def mode(self) -> AdapterMode:
+        return self.contract.mode
+
+    def initialize(self, config: dict[str, object] | None = None) -> dict[str, object]:
+        config = config or {}
+        if config.get("credentials_are_values"):
+            raise AdapterDenied(
+                "Adapter credentials must be secret references, not raw values"
+            )
+        self._configured = bool(config)
+        return {
+            "adapter_id": self.adapter_id,
+            "configured": self._configured,
+            "external_connection_opened": False,
+        }
+
+    def health(self) -> dict[str, object]:
+        return {
+            "adapter_id": self.adapter_id,
+            "category": self.category.value,
+            "mode": self.mode.value,
+            "configured": self._configured,
+            "state": "DISABLED" if self.contract.requires_network else "READY",
+        }
+
+    def execute(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object] | None = None,
+    ) -> AdapterResult:
+        context.validate()
+        if self._shutdown:
+            raise AdapterUnavailable("Adapter has been shut down")
+        if self.mode is not AdapterMode.MOCK_ENABLED:
+            raise AdapterDisabled(
+                f"Adapter {self.adapter_id} is {self.mode.value}; execution is fail-closed"
+            )
+        return self._execute_mock(context, operation=operation, payload=payload or {})
+
+    def _execute_mock(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object],
+    ) -> AdapterResult:
+        raise AdapterUnavailable("Mock adapter has no handler")
+
+    def shutdown(self) -> None:
+        self._shutdown = True
+
+
+class MockAdapter(BaseAdapter):
+    def __init__(
+        self,
+        *,
+        adapter_id: str,
+        category: AdapterCategory,
+        capabilities: tuple[str, ...],
+        handler: Callable[[AdapterCallContext, str, dict[str, object]], object]
+        | None = None,
+    ):
+        super().__init__(
+            adapter_id=adapter_id,
+            category=category,
+            mode=AdapterMode.MOCK_ENABLED,
+            requires_network=False,
+            capabilities=capabilities,
+        )
+        self._handler = handler
+
+    def _execute_mock(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object],
+    ) -> AdapterResult:
+        if self._handler is None:
+            data = {
+                "mock": True,
+                "operation": operation,
+                "message": "Synthetic adapter contract; no external operation performed.",
+            }
+        else:
+            result = self._handler(context, operation, payload)
+            data = result if isinstance(result, dict) else {"result": result}
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="MOCK_COMPLETED",
+            data=data,
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "engagement_id": context.engagement_id,
+                "authorization_reference": context.authorization_reference,
+                "external_effect": False,
+            },
+            external_effect=False,
+        )
+
+
+class DisabledProductionAdapter(BaseAdapter):
+    def __init__(
+        self,
+        *,
+        adapter_id: str,
+        category: AdapterCategory,
+        capabilities: tuple[str, ...],
+    ):
+        super().__init__(
+            adapter_id=adapter_id,
+            category=category,
+            mode=AdapterMode.REAL_ADAPTER_AVAILABLE_BUT_DISABLED,
+            requires_network=True,
+            capabilities=capabilities,
+        )
+
+    def initialize(self, config: dict[str, object] | None = None) -> dict[str, object]:
+        result = super().initialize(config)
+        if config:
+            self.contract = replace(
+                self.contract, mode=AdapterMode.REAL_ADAPTER_CONFIGURED
+            )
+        return {
+            **result,
+            "mode": self.mode.value,
+            "execution_permitted": False,
+        }
+
+    def authorize_for_authorized_use(
+        self, *, authorization_reference: str
+    ) -> None:
+        raise AdapterDenied(
+            "Authorized live adapter use is not permitted in the Strict Mock-Only phase"
+        )
+
+    def execute(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object] | None = None,
+    ) -> AdapterResult:
+        context.validate()
+        raise AdapterDisabled(
+            f"Adapter {self.adapter_id} is disabled; no external operation may occur"
+        )
+
+
+class AdapterRegistry:
+    def __init__(self, store: object | None = None):
+        self.store = store
+        self._adapters: dict[str, BaseAdapter] = {}
+        self._by_category: dict[AdapterCategory, list[str]] = {}
+        self._selected: dict[AdapterCategory, str] = {}
+
+    def register(
+        self, adapter: BaseAdapter, *, default_mock: bool = False
+    ) -> BaseAdapter:
+        self._adapters[adapter.adapter_id] = adapter
+        self._by_category.setdefault(adapter.category, []).append(adapter.adapter_id)
+        if default_mock and adapter.mode is AdapterMode.MOCK_ENABLED:
+            self._selected[adapter.category] = adapter.adapter_id
+        return adapter
+
+    def adapters(self) -> list[dict[str, object]]:
+        return [adapter.contract.as_dict() for adapter in self._adapters.values()]
+
+    def get(self, adapter_id: str) -> BaseAdapter:
+        adapter = self._adapters.get(adapter_id)
+        if adapter is None:
+            raise AdapterUnavailable(f"Unknown adapter: {adapter_id}")
+        return adapter
+
+    def selected(self, category: AdapterCategory | str) -> BaseAdapter:
+        normalized = AdapterCategory(category)
+        adapter_id = self._selected.get(normalized)
+        if adapter_id is None:
+            raise AdapterUnavailable(
+                f"No adapter is selected for category {normalized.value}"
+            )
+        return self.get(adapter_id)
+
+    def configure(
+        self,
+        adapter_id: str,
+        *,
+        config: dict[str, object] | None = None,
+        select: bool = False,
+    ) -> dict[str, object]:
+        adapter = self.get(adapter_id)
+        result = adapter.initialize(config)
+        if select:
+            if adapter.mode is not AdapterMode.MOCK_ENABLED:
+                raise AdapterDenied(
+                    "A non-mock adapter cannot be selected for execution in this phase"
+                )
+            self._selected[adapter.category] = adapter.adapter_id
+        return {
+            **result,
+            "selected": self._selected.get(adapter.category) == adapter.adapter_id,
+        }
+
+    def select_mock(self, category: AdapterCategory | str) -> BaseAdapter:
+        normalized = AdapterCategory(category)
+        for adapter_id in self._by_category.get(normalized, []):
+            adapter = self.get(adapter_id)
+            if adapter.mode is AdapterMode.MOCK_ENABLED:
+                self._selected[normalized] = adapter.adapter_id
+                return adapter
+        raise AdapterUnavailable(
+            f"No mock adapter exists for category {normalized.value}"
+        )
+
+    def execute(
+        self,
+        category: AdapterCategory | str,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object] | None = None,
+    ) -> AdapterResult:
+        adapter = self.selected(category)
+        result = adapter.execute(context, operation=operation, payload=payload)
+        if self.store is not None and hasattr(self.store, "publish_event"):
+            self.store.publish_event(
+                context.engagement_id,
+                event_type="ADAPTER_CALL_COMPLETED",
+                aggregate_type="adapter",
+                aggregate_id=adapter.adapter_id,
+                payload={
+                    "category": adapter.category.value,
+                    "adapter_id": adapter.adapter_id,
+                    "mode": adapter.mode.value,
+                    "operation": operation,
+                    "status": result.status,
+                    "external_effect": result.external_effect,
+                },
+            )
+        return result
+
+    def health(self) -> list[dict[str, object]]:
+        return [adapter.health() for adapter in self._adapters.values()]
+
+    def assert_mock_only(self) -> dict[str, object]:
+        configured_but_disabled = [
+            adapter.adapter_id
+            for adapter in self._adapters.values()
+            if adapter.mode is AdapterMode.REAL_ADAPTER_CONFIGURED
+        ]
+        ready = [
+            adapter.adapter_id
+            for adapter in self._adapters.values()
+            if adapter.mode is AdapterMode.REAL_ADAPTER_READY_FOR_AUTHORIZED_USE
+        ]
+        return {
+            "mock_only": not ready,
+            "external_ready": ready,
+            "configured_but_disabled": configured_but_disabled,
+            "ready_adapters": ready,
+            "default_selections_are_mock": all(
+                self.get(adapter_id).mode is AdapterMode.MOCK_ENABLED
+                for adapter_id in self._selected.values()
+            ),
+        }
+
+    def shutdown(self) -> None:
+        for adapter in self._adapters.values():
+            adapter.shutdown()
+
+
+def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
+    """Register a mock and a disabled production adapter for every category."""
+    registry = AdapterRegistry(store)
+    categories: dict[AdapterCategory, tuple[str, ...]] = {
+        AdapterCategory.TARGET_HTTP: ("request", "headers", "body"),
+        AdapterCategory.DNS: ("resolve", "records"),
+        AdapterCategory.BROWSER: ("navigate", "capture_network", "session_isolation"),
+        AdapterCategory.MAILBOX: ("find_verification", "retrieve_link", "retrieve_otp"),
+        AdapterCategory.ACCOUNT_PROVIDER: ("register", "verify", "rotate_session"),
+        AdapterCategory.MODEL_PROVIDER: ("complete", "telemetry", "fallback"),
+        AdapterCategory.METHODOLOGY_RESEARCH: ("research", "propose"),
+        AdapterCategory.BLIND_SPOT_RESEARCH: ("review", "propose"),
+        AdapterCategory.EXTERNAL_RESEARCH: ("search", "cite", "ingest"),
+        AdapterCategory.MCP: ("list_tools", "call_tool"),
+        AdapterCategory.EVIDENCE_STORAGE: ("store", "retrieve", "backup"),
+        AdapterCategory.PROGRAM_ONBOARDING: ("ingest_roe", "validate"),
+        AdapterCategory.REPORT_SUBMISSION: ("export", "submit"),
+    }
+    for category, capabilities in categories.items():
+        mock_id = f"mock-{category.value.lower().replace('_', '-')}"
+        real_id = f"real-{category.value.lower().replace('_', '-')}"
+        registry.register(
+            MockAdapter(
+                adapter_id=mock_id,
+                category=category,
+                capabilities=capabilities,
+            ),
+            default_mock=True,
+        )
+        registry.register(
+            DisabledProductionAdapter(
+                adapter_id=real_id,
+                category=category,
+                capabilities=capabilities,
+            )
+        )
+    return registry

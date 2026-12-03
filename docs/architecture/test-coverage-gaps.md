@@ -48,3 +48,16 @@ The matrix contains **263** audited decisions. **3** have no behavioral test evi
 - Mock discovery and static resolution with no authorization transfer, intelligence-only takeover indicators, non-submitting synthetic form plans, and batched tiered analysis.
 - Mock Recon, bounded mock crawling with per-account sessions and form discovery, browser traffic/WebSocket/SSE capture, deterministic traffic parsing, endpoint-template normalization, hypotheses, composite plans, pipeline execution, verification, chain verification, critic gating, feature review, drafts, learning, outcomes, task dependencies, dependency-aware and bounded-parallel task orchestration, event dispatch, readiness, manifest export, coverage, search, dashboard export, CLI, sandbox dispatch, model telemetry/fallback, usefulness-weighted context budgeting, methodology/blind-spot agents, synthetic test-account lifecycle, independent-review provenance, and report-library reference research.
 - These are deterministic mock/local properties; they do not establish OS network isolation, live network behavior, external model reasoning, DNS resolution, or full requirement compliance.
+
+## Phase 5 test coverage update
+
+Phase 5 adds **63** test functions across ten modules: 12 GraphQL/authority
+adversarial tests, 6 registry reconciliation tests, 7 handoff-consumption tests,
+8 durable loop/recovery tests, 6 mailbox/account tests, 7 adapter boundary tests,
+4 execution/Evidence tests, 4 class-readiness tests, 5 provider/specialist tests,
+and 4 interface/control tests. The expected full-suite total is **323**. The
+exact result is recorded in `docs/testing/phase5-test-report.md`.
+
+These tests do not change the base requirement coverage claim: taxonomy
+registration is still not runtime support, and the missing class runtimes listed
+in the registry remain unsupported and fail closed.

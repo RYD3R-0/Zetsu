@@ -14,6 +14,7 @@ from research_core.auth_mock import SyntheticAuthDomain
 from research_core.dispatch import require_dispatch_grant
 from research_core.domain import OperationIntent
 from research_core.execution import RuntimeExchange
+from research_core.graphql_protocol import validate_graphql_intent
 from research_core.stateful_mock import StatefulMockDomain
 
 
@@ -450,9 +451,13 @@ class MockGraphQLRuntime(_SharedApiContext):
         require_dispatch_grant()
         self.calls += 1
         headers = _headers(intent)
+        # Authoritative classification: parsed from the operation document and
+        # bound to this exact intent. Legacy headers below provide fixture
+        # arguments only; they cannot select a different operation type/field.
+        descriptor = validate_graphql_intent(intent)
         auth = self.resolve_auth(intent)
-        operation_type = headers.get("x-mock-graphql-operation", "query").lower()
-        root_field = headers.get("x-mock-graphql-field", "viewer").strip()
+        operation_type = descriptor.operation_type.value
+        root_field = descriptor.root_field
         nested_path = headers.get("x-mock-graphql-nested", "").strip()
         object_id = headers.get("x-mock-graphql-id", "").strip()
         property_name = headers.get("x-mock-graphql-property", "").strip()
@@ -467,6 +472,8 @@ class MockGraphQLRuntime(_SharedApiContext):
                 "graphql_root_field": root_field,
                 "graphql_nested_path": nested_path,
                 "graphql_operation": f"{operation_type}:{root_field}",
+                "graphql_document_sha256": descriptor.document_sha256,
+                "graphql_operation_source": descriptor.source,
                 "depth": depth,
                 "complexity": complexity,
                 "alias_count": alias_count,

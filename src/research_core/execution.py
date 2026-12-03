@@ -474,6 +474,20 @@ class ExecutionEngine:
             runtime_key=runtime_key,
         )
 
+    def request_cancellation(
+        self,
+        operation_id: str,
+        *,
+        requested_by: str,
+        reason: str,
+    ) -> dict[str, object]:
+        """Record a cooperative cancellation request for a persisted operation."""
+        return self.store.request_operation_cancellation(
+            operation_id,
+            requested_by=requested_by,
+            reason=reason,
+        )
+
     def _execute_allowed(
         self,
         operation_id: str,
@@ -492,6 +506,25 @@ class ExecutionEngine:
             reason=decision.reason,
             evidence_id=None,
         )
+
+        if self.store.is_operation_cancellation_requested(operation_id):
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.CANCELLED,
+                details={"reason": "Cooperative cancellation requested before dispatch"},
+            )
+            self.store.acknowledge_operation_cancellation(
+                operation_id, state="ACKNOWLEDGED"
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.CANCELLED,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message="Operation cancelled before dispatch; no runtime was invoked.",
+            )
 
         stop_generation = str(self.store.control_state()["updated_at"])
         try:
@@ -608,6 +641,24 @@ class ExecutionEngine:
             )
 
         runtime = self.runtimes.get(runtime_key, self.runtime)
+        if self.store.is_operation_cancellation_requested(operation_id):
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.STARTED,
+                new_status=ExecutionStatus.CANCELLED,
+                details={"reason": "Cooperative cancellation requested before runtime invocation"},
+            )
+            self.store.acknowledge_operation_cancellation(
+                operation_id, state="ACKNOWLEDGED"
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.CANCELLED,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message="Operation cancelled before runtime invocation.",
+            )
         self.store.transition_execution(
             operation_id,
             expected_status=ExecutionStatus.PREPARED,
@@ -669,6 +720,14 @@ class ExecutionEngine:
             runtime_status = ExecutionStatus.EXECUTION_ERROR
             message = "Runtime failed; error evidence was retained."
 
+        cancellation_during_runtime = self.store.is_operation_cancellation_requested(
+            operation_id
+        )
+        if cancellation_during_runtime:
+            self.store.acknowledge_operation_cancellation(
+                operation_id, state="UNABLE_TO_INTERRUPT"
+            )
+
         try:
             evidence_id, evidence_sha256 = self.evidence_store.save(
                 engagement_id=intent.engagement_id,
@@ -728,6 +787,7 @@ class ExecutionEngine:
                 "capability_id": capability.capability_id,
                 "egress_permit_id": egress_permit.permit_id,
                 "broker_permit_id": broker_permit_id,
+                "cancellation_requested_during_runtime": cancellation_during_runtime,
             },
         )
         return ExecutionResult(

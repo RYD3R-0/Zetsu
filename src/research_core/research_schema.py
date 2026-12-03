@@ -578,6 +578,11 @@ CREATE TABLE IF NOT EXISTS test_accounts (
     state TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    verified_at TEXT,
+    profile_json TEXT NOT NULL DEFAULT '{}',
+    registration_source TEXT NOT NULL DEFAULT 'SYNTHETIC_MAILBOX',
+    deleted_at TEXT,
     UNIQUE(engagement_id, label)
 );
 
@@ -585,6 +590,70 @@ CREATE TABLE IF NOT EXISTS test_account_permissions (
     account_id TEXT NOT NULL REFERENCES test_accounts(account_id),
     permission TEXT NOT NULL,
     PRIMARY KEY (account_id, permission)
+);
+
+CREATE TABLE IF NOT EXISTS test_account_lifecycle_events (
+    event_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS researcher_identities (
+    identity_id TEXT PRIMARY KEY,
+    principal_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(platform, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS researcher_aliases (
+    alias_id TEXT PRIMARY KEY,
+    identity_id TEXT NOT NULL REFERENCES researcher_identities(identity_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    address TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, address)
+);
+
+CREATE TABLE IF NOT EXISTS mailbox_messages (
+    message_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    alias_id TEXT NOT NULL,
+    to_address TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    message_type TEXT NOT NULL,
+    body_preview TEXT NOT NULL,
+    status TEXT NOT NULL,
+    secret_handle TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    issued_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS mailbox_secrets (
+    secret_handle TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    secret_value TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mailbox_access_events (
+    event_id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL,
+    secret_handle TEXT NOT NULL,
+    accessor TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS evidence_lifecycle (
@@ -1153,6 +1222,10 @@ CREATE TABLE IF NOT EXISTS research_campaigns (
     summary_json TEXT NOT NULL,
     created_at TEXT NOT NULL,
     completed_at TEXT,
+    handoff_id TEXT,
+    state_json TEXT NOT NULL DEFAULT '{}',
+    stop_reason TEXT,
+    updated_at TEXT,
     UNIQUE(engagement_id, round_number)
 );
 
@@ -1168,6 +1241,30 @@ CREATE TABLE IF NOT EXISTS campaign_decisions (
     status TEXT NOT NULL,
     detail_json TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS campaign_loops (
+    loop_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    round_count INTEGER NOT NULL,
+    budget_json TEXT NOT NULL,
+    summary_json TEXT NOT NULL,
+    stop_reason TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS operation_cancellations (
+    cancellation_id TEXT PRIMARY KEY,
+    operation_id TEXT NOT NULL,
+    engagement_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    requested_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    acknowledged_at TEXT,
+    UNIQUE(operation_id)
 );
 
 CREATE TABLE IF NOT EXISTS recon_handoffs (

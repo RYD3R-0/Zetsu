@@ -156,14 +156,42 @@ class VerificationEngine:
                 baseline_body = {}
                 alternate_body = {}
             checks["baseline_boundary_ok"] = (
+                baseline_body.get("authorized") is True
+                and baseline_body.get("cross_user_access") is False
+                and baseline_body.get("cross_tenant_access") is False
+                and baseline_body.get("data_exposed") is False
+            ) if "authorized" in baseline_body else (
                 baseline_body.get("simulated_boundary_failure") is False
             )
-            checks["alternate_boundary_failure"] = (
+            checks["alternate_boundary_failure"] = bool(
                 alternate_body.get("simulated_boundary_failure") is True
+                or alternate_body.get("cross_user_access") is True
+                or alternate_body.get("cross_tenant_access") is True
+                or alternate_body.get("data_exposed") is True
             )
-            checks["owner_mismatch"] = (
+            baseline_owner = (
                 baseline_body.get("record_owner")
-                != alternate_body.get("record_owner")
+                or baseline_body.get("object_owner")
+                or baseline_body.get("data", {}).get("id")
+                if isinstance(baseline_body.get("data"), dict)
+                else baseline_body.get("record_owner")
+                or baseline_body.get("object_owner")
+            )
+            alternate_actor = str(alternate_request.get("account_context", ""))
+            alternate_owner = (
+                alternate_body.get("record_owner")
+                or alternate_body.get("object_owner")
+                or alternate_body.get("data", {}).get("id")
+                if isinstance(alternate_body.get("data"), dict)
+                else alternate_body.get("record_owner")
+                or alternate_body.get("object_owner")
+            )
+            checks["owner_mismatch"] = bool(
+                baseline_owner
+                and (
+                    str(baseline_owner) != alternate_actor
+                    or str(alternate_owner) != alternate_actor
+                )
             )
             checks["deterministic_fixture"] = bool(
                 baseline_body.get("fixture") and alternate_body.get("fixture")

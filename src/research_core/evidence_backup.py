@@ -92,25 +92,9 @@ class EvidenceBackup:
         passphrase: str,
         target_engagement_id: str,
     ) -> dict[str, object]:
-        blob = Path(backup_path).read_bytes()
-        if not blob.startswith(_MAGIC):
-            raise ValueError("Unrecognized Evidence backup format")
-        payload = blob[len(_MAGIC):]
-        if len(payload) <= _SALT_BYTES + _NONCE_BYTES:
-            raise ValueError("Evidence backup is truncated")
-        salt = payload[:_SALT_BYTES]
-        nonce = payload[_SALT_BYTES:_SALT_BYTES + _NONCE_BYTES]
-        ciphertext = payload[_SALT_BYTES + _NONCE_BYTES:]
-        key = _derive(passphrase, salt)
-        try:
-            plaintext = AESGCM(key).decrypt(nonce, ciphertext, _MAGIC)
-        except Exception as exc:
-            raise ValueError("Evidence backup decryption failed") from exc
-        document = json.loads(plaintext.decode("utf-8"))
-        if document.get("format") != "zetsu-evidence-backup-v1":
-            raise ValueError("Unsupported Evidence backup version")
+        entries = self._decrypt_entries(backup_path, passphrase=passphrase)
         restored: list[str] = []
-        for entry in document.get("entries", []):
+        for entry in entries:
             raw = base64.b64decode(str(entry["payload"]))
             if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
                 raise ValueError("Evidence backup entry failed integrity verification")
@@ -129,3 +113,109 @@ class EvidenceBackup:
             "target_engagement_id": target_engagement_id,
             "integrity_verified": True,
         }
+
+    def restore_missing(
+        self,
+        backup_path: Path,
+        *,
+        passphrase: str,
+        target_engagement_id: str,
+    ) -> dict[str, object]:
+        """Restore only missing payloads; never overwrite or silently rewrite.
+
+        Existing Evidence with the same ID is verified against the backup hash.
+        A mismatch is reported as a conflict and left untouched.
+        """
+        entries = self._decrypt_entries(backup_path, passphrase=passphrase)
+        restored: list[dict[str, object]] = []
+        verified: list[str] = []
+        conflicts: list[dict[str, object]] = []
+        for entry in entries:
+            original_id = str(entry["evidence_id"])
+            raw = base64.b64decode(str(entry["payload"]))
+            digest = hashlib.sha256(raw).hexdigest()
+            if digest != entry["sha256"]:
+                raise ValueError("Evidence backup entry failed integrity verification")
+            existing = self.store.get_evidence(original_id)
+            if existing is not None:
+                try:
+                    local = self.evidence_store.read_verified(
+                        original_id,
+                        accessor="evidence-recovery",
+                        purpose="missing-payload-recovery",
+                    )
+                except FileNotFoundError:
+                    outcome = self.evidence_store.restore_payload(
+                        original_id,
+                        raw_bytes=raw,
+                        accessor="evidence-recovery",
+                        purpose="missing-payload-recovery",
+                    )
+                    restored.append(
+                        {
+                            "original_evidence_id": original_id,
+                            "evidence_id": original_id,
+                            "restore_outcome": outcome,
+                        }
+                    )
+                    continue
+                except (KeyError, ValueError):
+                    local = b""
+                if hashlib.sha256(local).hexdigest() != digest:
+                    conflicts.append(
+                        {
+                            "evidence_id": original_id,
+                            "reason": "LOCAL_CONTENT_MISMATCH",
+                            "overwritten": False,
+                        }
+                    )
+                else:
+                    verified.append(original_id)
+                continue
+            evidence_id, _ = self.evidence_store.save(
+                engagement_id=target_engagement_id,
+                evidence_type=str(entry["evidence_type"]),
+                raw_bytes=raw,
+                metadata={
+                    **entry.get("metadata", {}),
+                    "recovered_from_backup": True,
+                    "original_evidence_id": original_id,
+                },
+            )
+            restored.append(
+                {"original_evidence_id": original_id, "evidence_id": evidence_id}
+            )
+        return {
+            "restored": len(restored),
+            "restored_entries": restored,
+            "verified_existing": len(verified),
+            "conflicts": conflicts,
+            "overwrites_permitted": False,
+            "target_engagement_id": target_engagement_id,
+            "integrity_verified": True,
+        }
+
+    def _decrypt_entries(
+        self, backup_path: Path, *, passphrase: str
+    ) -> list[dict[str, object]]:
+        blob = Path(backup_path).read_bytes()
+        if not blob.startswith(_MAGIC):
+            raise ValueError("Unrecognized Evidence backup format")
+        payload = blob[len(_MAGIC):]
+        if len(payload) <= _SALT_BYTES + _NONCE_BYTES:
+            raise ValueError("Evidence backup is truncated")
+        salt = payload[:_SALT_BYTES]
+        nonce = payload[_SALT_BYTES:_SALT_BYTES + _NONCE_BYTES]
+        ciphertext = payload[_SALT_BYTES + _NONCE_BYTES:]
+        key = _derive(passphrase, salt)
+        try:
+            plaintext = AESGCM(key).decrypt(nonce, ciphertext, _MAGIC)
+        except Exception as exc:
+            raise ValueError("Evidence backup decryption failed") from exc
+        document = json.loads(plaintext.decode("utf-8"))
+        if document.get("format") != "zetsu-evidence-backup-v1":
+            raise ValueError("Unsupported Evidence backup version")
+        entries = document.get("entries")
+        if not isinstance(entries, list):
+            raise ValueError("Evidence backup has no entries")
+        return entries

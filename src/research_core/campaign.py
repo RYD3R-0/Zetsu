@@ -13,7 +13,9 @@ import uuid
 from datetime import datetime, timezone
 
 from research_core.adaptive import AdaptiveInvestigationService
+from research_core.claim_integrity import validate_claim_scope
 from research_core.entities import HypothesisLifecycle
+from research_core.graphql_protocol import authoritative_claim_operation
 from research_core.store import Store
 
 RUNTIME_SUBCLASS_HINTS = {
@@ -49,12 +51,84 @@ class ResearchPortfolioPlanner:
         coverage: object | None = None,
         learning_advisor: object | None = None,
         research_workflow: object | None = None,
+        handoff: object | None = None,
+        class_readiness: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
         self.coverage = coverage
         self.learning_advisor = learning_advisor
         self.research_workflow = research_workflow
+        self.handoff = handoff
+        self.class_readiness = class_readiness
+
+    def _handoff_context(self, engagement_id: str) -> dict[str, object]:
+        """Load the latest persisted Recon Handoff and assess freshness.
+
+        Planning consumes the persisted contract; it never rebuilds Recon data
+        independently. A handoff is ACTIVE only when it belongs to this
+        Engagement, uses the supported schema, and matches the latest recon run.
+        """
+        context: dict[str, object] = {
+            "status": "UNAVAILABLE",
+            "handoff_id": None,
+            "created_at": None,
+            "recon_run_id": None,
+            "payload": {},
+            "reason": "No Recon Handoff service is configured.",
+        }
+        if self.handoff is None:
+            return context
+        record = self.handoff.latest(engagement_id)
+        if record is None:
+            return {
+                **context,
+                "status": "MISSING",
+                "reason": "No persisted Recon Handoff exists for this Engagement.",
+            }
+        payload = record.get("handoff")
+        if not isinstance(payload, dict):
+            return {
+                **context,
+                "status": "INVALID",
+                "handoff_id": record.get("handoff_id"),
+                "reason": "Persisted handoff payload is not a structured object.",
+            }
+        context.update(
+            {
+                "handoff_id": record.get("handoff_id"),
+                "created_at": record.get("created_at"),
+                "recon_run_id": payload.get("recon_run_id"),
+                "payload": payload,
+                "status": "ACTIVE",
+                "reason": "",
+            }
+        )
+        if payload.get("schema_version") != 1:
+            context["status"] = "INVALID"
+            context["reason"] = "Unsupported Recon Handoff schema version."
+            return context
+        if payload.get("engagement_id") != engagement_id:
+            context["status"] = "INVALID"
+            context["reason"] = "Recon Handoff belongs to another Engagement."
+            return context
+        runs = self.store.list_recon_runs(engagement_id)
+        latest_run = str(runs[-1]["recon_run_id"]) if runs else None
+        if latest_run is not None and payload.get("recon_run_id") != latest_run:
+            context["status"] = "STALE"
+            context["reason"] = (
+                "Recon results changed after this handoff was produced."
+            )
+        return context
+
+    @staticmethod
+    def _handoff_detail(context: dict[str, object]) -> dict[str, object]:
+        return {
+            "handoff_id": context.get("handoff_id"),
+            "handoff_status": context.get("status"),
+            "handoff_created_at": context.get("created_at"),
+            "handoff_recon_run_id": context.get("recon_run_id"),
+        }
 
     def _feature_endpoints(self, feature: dict) -> list[dict]:
         try:
@@ -112,7 +186,40 @@ class ResearchPortfolioPlanner:
             raise KeyError("Engagement does not exist")
         if max_actions <= 0 or max_actions > 50:
             raise ValueError("Campaign action budget must be between 1 and 50")
+        handoff_context = self._handoff_context(engagement_id)
+        handoff_payload = (
+            handoff_context["payload"]
+            if isinstance(handoff_context.get("payload"), dict)
+            else {}
+        )
+        handoff_active = handoff_context["status"] == "ACTIVE"
+        handoff_gaps = {
+            str(item) for item in handoff_payload.get("coverage_gaps", [])
+        } if handoff_active else set()
+        handoff_unknowns = (
+            list(handoff_payload.get("unknowns", [])) if handoff_active else []
+        )
         features = self.store.list_features(engagement_id)
+        if handoff_active:
+            handoff_feature_ids = {
+                str(item.get("feature_id"))
+                for item in handoff_payload.get("features", [])
+                if isinstance(item, dict) and item.get("feature_id")
+            }
+            missing_features = handoff_feature_ids - {
+                str(item["feature_id"]) for item in features
+            }
+            for feature_id in sorted(missing_features):
+                handoff_unknowns.append(
+                    {
+                        "kind": "HANDOFF_FEATURE_NOT_FOUND",
+                        "feature_id": feature_id,
+                    }
+                )
+            features = [
+                item for item in features
+                if str(item["feature_id"]) in handoff_feature_ids
+            ]
         investigations = self.store.list_feature_investigations(engagement_id)
         hypotheses = self.store.list_hypotheses(engagement_id)
         plans = self.store.list_test_plans(engagement_id)
@@ -165,6 +272,11 @@ class ResearchPortfolioPlanner:
                     if str(item)
                 )
             coverage_gap, gap_ids = self._coverage_gap(subclasses)
+            handoff_boost = (
+                min(10.0, len(subclasses & handoff_gaps) * 3.0)
+                if handoff_gaps
+                else 0.0
+            )
             unresolved = [
                 item
                 for item in related_hypotheses
@@ -176,6 +288,7 @@ class ResearchPortfolioPlanner:
                 + (60.0 if investigation is not None and not related_hypotheses else 0.0)
                 + min(24.0, len(unresolved) * 6.0)
                 + coverage_gap
+                + handoff_boost
             )
             feature_scores.append(
                 {
@@ -229,6 +342,11 @@ class ResearchPortfolioPlanner:
                 str(item) for item in dimensions.get("subclass_ids", []) if str(item)
             }
             coverage_gap, gap_ids = self._coverage_gap(subclasses)
+            handoff_boost = (
+                min(10.0, len(subclasses & handoff_gaps) * 3.0)
+                if handoff_gaps
+                else 0.0
+            )
             boost, learning_titles = self._learning_boost(
                 engagement_id,
                 f"{hypothesis.get('title', '')} {hypothesis.get('claim', '')}",
@@ -240,6 +358,7 @@ class ResearchPortfolioPlanner:
                 + (25.0 if hypothesis_id not in planned else 0.0)
                 + (15.0 if not attempts_by_hypothesis.get(hypothesis_id) else 0.0)
                 + coverage_gap
+                + handoff_boost
                 + boost
             )
             latest = (attempts_by_hypothesis.get(hypothesis_id) or [None])[-1]
@@ -266,6 +385,34 @@ class ResearchPortfolioPlanner:
                         },
                     }
                 )
+            scope_ready = True
+            if scope:
+                validation = validate_claim_scope(scope)
+                if not validation["precise"]:
+                    scope_ready = False
+                if self.class_readiness is not None:
+                    try:
+                        self.class_readiness.require_scope(scope)
+                    except Exception:
+                        scope_ready = False
+            if not scope_ready:
+                decisions.append(
+                    {
+                        "action_type": "REVIEW_HYPOTHESIS",
+                        "target_type": "HYPOTHESIS",
+                        "target_id": hypothesis_id,
+                        "score": round(score + 5.0, 4),
+                        "rationale": (
+                            "Hypothesis does not bind a precise, runtime-supported "
+                            "class scope; no Test Plan may execute until resolved."
+                        ),
+                        "detail": {
+                            "reason": "unsupported_or_imprecise_claim_scope",
+                            "coverage_gaps": gap_ids,
+                        },
+                    }
+                )
+                continue
             if hypothesis_id not in planned and scope:
                 decisions.append(
                     {
@@ -279,14 +426,19 @@ class ResearchPortfolioPlanner:
                         "detail": {
                             "coverage_gaps": gap_ids,
                             "learning_titles": learning_titles,
-                            "operation": dimensions.get("operation", "READ_ONLY"),
+                            "operation": (
+                                authoritative_claim_operation(scope)
+                                or "STATE_CHANGING"
+                            ),
                         },
                     }
                 )
             for plan in plans_by_hypothesis.get(hypothesis_id, []):
                 if attempts_by_hypothesis.get(hypothesis_id):
                     continue
-                operation = str(dimensions.get("operation", "READ_ONLY"))
+                operation = (
+                    authoritative_claim_operation(scope) or "STATE_CHANGING"
+                )
                 decisions.append(
                     {
                         "action_type": (
@@ -389,6 +541,93 @@ class ResearchPortfolioPlanner:
                     }
                 )
 
+        handoff_detail = self._handoff_detail(handoff_context)
+        if handoff_context["status"] != "ACTIVE":
+            decisions.append(
+                {
+                    "action_type": "REFRESH_HANDOFF",
+                    "target_type": "ENGAGEMENT",
+                    "target_id": engagement_id,
+                    "score": 95.0 if handoff_context["status"] == "STALE" else 30.0,
+                    "rationale": (
+                        "Recon Handoff is stale or missing; planning inputs must be "
+                        "refreshed before handoff-derived recommendations are trusted."
+                    ),
+                    "detail": {
+                        "handoff_status": handoff_context["status"],
+                        "reason": handoff_context["reason"],
+                    },
+                }
+            )
+        handoff_recommended_features = {
+            str(item.get("feature_id"))
+            for item in (
+                handoff_payload.get("recommendations", [])
+                if handoff_active
+                else []
+            )
+            if isinstance(item, dict)
+            and item.get("action") == "OPEN_FEATURE_INVESTIGATION"
+            and item.get("feature_id")
+        }
+        for decision in decisions:
+            if (
+                decision["action_type"] == "OPEN_FEATURE_INVESTIGATION"
+                and str(decision["target_id"]) in handoff_recommended_features
+            ):
+                decision.setdefault("detail", {})["handoff_recommended"] = True
+        if handoff_active:
+            for lead in handoff_payload.get("leads", [])[:20]:
+                if not isinstance(lead, dict):
+                    continue
+                evidence_ids = lead.get("evidence_ids")
+                if not isinstance(evidence_ids, list):
+                    evidence_ids = []
+                valid: list[str] = []
+                invalid: list[str] = []
+                for evidence_id in evidence_ids:
+                    record = self.store.get_evidence(str(evidence_id))
+                    if (
+                        record is not None
+                        and record.get("engagement_id") == engagement_id
+                    ):
+                        valid.append(str(evidence_id))
+                    else:
+                        invalid.append(str(evidence_id))
+                if invalid:
+                    handoff_unknowns.append(
+                        {
+                            "kind": "HANDOFF_LEAD_EVIDENCE_INVALID",
+                            "lead_id": lead.get("lead_id"),
+                            "evidence_ids": invalid,
+                        }
+                    )
+                if not valid:
+                    continue
+                decisions.append(
+                    {
+                        "action_type": "REVIEW_LEAD",
+                        "target_type": "LEAD",
+                        "target_id": str(lead.get("lead_id")),
+                        "score": 55.0,
+                        "rationale": (
+                            "Recon Handoff Lead has Engagement-owned Evidence and "
+                            "requires advisory human or hypothesis review."
+                        ),
+                        "detail": {
+                            "category": lead.get("category"),
+                            "confidence": lead.get("confidence"),
+                            "evidence_ids": valid,
+                            "invalid_evidence_ids": invalid,
+                            "handoff_id": handoff_context.get("handoff_id"),
+                        },
+                    }
+                )
+        for decision in decisions:
+            decision["detail"] = {
+                **(decision.get("detail") or {}),
+                **handoff_detail,
+            }
         decisions.sort(key=lambda item: (-float(item["score"]), item["action_type"], item["target_id"]))
         selected = decisions[:max_actions]
         if not selected:
@@ -410,6 +649,29 @@ class ResearchPortfolioPlanner:
             "candidate_decisions": len(decisions),
             "budget": {"max_actions": max_actions},
             "advisory": True,
+            "handoff": {
+                "handoff_id": handoff_context.get("handoff_id"),
+                "status": handoff_context.get("status"),
+                "created_at": handoff_context.get("created_at"),
+                "reason": handoff_context.get("reason"),
+                "coverage_gaps": sorted(handoff_gaps),
+                "unknowns": handoff_unknowns[:50],
+                "auth_contexts": list(handoff_payload.get("auth_contexts", []))
+                if handoff_active
+                else [],
+                "endpoint_templates": len(
+                    handoff_payload.get("endpoint_templates", [])
+                    if handoff_active
+                    else []
+                ),
+                "leads": len(
+                    handoff_payload.get("leads", []) if handoff_active else []
+                ),
+                "provenance": handoff_payload.get("provenance")
+                if handoff_active
+                else None,
+            },
+            "handoff_inconsistencies": handoff_unknowns[:50],
             "note": "Decisions propose work; execution remains Orchestrator/policy controlled.",
         }
 
@@ -427,6 +689,8 @@ class ResearchCampaignService:
         learning_advisor: object | None = None,
         research_workflow: object | None = None,
         report_writer: object | None = None,
+        handoff: object | None = None,
+        class_readiness: object | None = None,
     ):
         self.store = store
         self.hypothesis_engine = hypothesis_engine
@@ -438,8 +702,23 @@ class ResearchCampaignService:
             coverage=coverage,
             learning_advisor=learning_advisor,
             research_workflow=research_workflow,
+            handoff=handoff,
+            class_readiness=class_readiness,
         )
         self.report_writer = report_writer
+
+    def _authoritative_plan_operation(
+        self, engagement_id: str, hypothesis_id: str
+    ) -> str | None:
+        """Resolve operation semantics from the persisted claim, not plan labels."""
+        hypothesis = self.store.get_hypothesis(str(hypothesis_id))
+        if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
+            return None
+        try:
+            scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        except json.JSONDecodeError:
+            return None
+        return authoritative_claim_operation(scope)
 
     def list_campaigns(self, engagement_id: str) -> list[dict[str, object]]:
         with self.store._connect() as connection:
@@ -453,6 +732,7 @@ class ResearchCampaignService:
             item = dict(row)
             item["budget"] = _load(str(item.pop("budget_json")))
             item["summary"] = _load(str(item.pop("summary_json")))
+            item["state"] = _load(str(item.pop("state_json", "{}") or "{}"))
             result.append(item)
         return result
 
@@ -494,80 +774,149 @@ class ResearchCampaignService:
         max_actions: int = 5,
         round_number: int = 1,
     ) -> dict[str, object]:
+        campaigns = self.list_campaigns(engagement_id)
+        if round_number is None:
+            round_number = max(
+                [int(item["round_number"]) for item in campaigns], default=0
+            ) + 1
         existing = [
             item
-            for item in self.list_campaigns(engagement_id)
+            for item in campaigns
             if int(item["round_number"]) == round_number
         ]
+        resumed = False
         if existing:
             campaign = existing[0]
-            return {
-                "campaign_id": campaign["campaign_id"],
-                "status": campaign["status"],
-                "duplicate": True,
-                "executed": 0,
-                "decisions": self.decisions(str(campaign["campaign_id"])),
-            }
-        plan = self.planner.plan(engagement_id, max_actions=max_actions)
-        campaign_id = str(uuid.uuid4())
-        now = _now()
-        decisions = []
-        with self.store._connect(immediate=True) as connection:
-            connection.execute(
-                """
-                INSERT INTO research_campaigns
-                    (campaign_id, engagement_id, round_number, status,
-                     budget_json, summary_json, created_at, completed_at)
-                VALUES (?, ?, ?, 'RUNNING', ?, '{}', ?, NULL)
-                """,
-                (
-                    campaign_id,
-                    engagement_id,
-                    round_number,
-                    _dump(plan["budget"]),
-                    now,
-                ),
+            campaign_id = str(campaign["campaign_id"])
+            if campaign["status"] == "COMPLETED":
+                return {
+                    "campaign_id": campaign_id,
+                    "status": campaign["status"],
+                    "duplicate": True,
+                    "executed": 0,
+                    "summary": campaign.get("summary", {}),
+                    "decisions": self.decisions(campaign_id),
+                }
+            if campaign["status"] not in {"RUNNING", "INTERRUPTED"}:
+                return {
+                    "campaign_id": campaign_id,
+                    "status": campaign["status"],
+                    "duplicate": True,
+                    "executed": 0,
+                    "summary": campaign.get("summary", {}),
+                    "decisions": self.decisions(campaign_id),
+                }
+            resumed = True
+            decisions = self.decisions(campaign_id)
+            state = campaign.get("state") or {}
+            plan = state.get("plan") if isinstance(state, dict) else None
+            if not isinstance(plan, dict):
+                plan = {
+                    "budget": campaign.get("budget", {"max_actions": max_actions}),
+                    "feature_scores": [],
+                    "handoff": state.get("handoff", {}) if isinstance(state, dict) else {},
+                    "handoff_inconsistencies": [],
+                }
+            with self.store._connect(immediate=True) as connection:
+                connection.execute(
+                    "UPDATE research_campaigns SET status = 'RUNNING', "
+                    "stop_reason = NULL, updated_at = ? WHERE campaign_id = ?",
+                    (_now(), campaign_id),
+                )
+            self.store.publish_event(
+                engagement_id,
+                event_type="RESEARCH_CAMPAIGN_RESUMED",
+                aggregate_type="engagement",
+                aggregate_id=engagement_id,
+                payload={
+                    "campaign_id": campaign_id,
+                    "round_number": round_number,
+                    "proposed": sum(
+                        1 for item in decisions if item["status"] == "PROPOSED"
+                    ),
+                },
             )
-            for decision in plan["decisions"]:
-                decision_id = str(uuid.uuid4())
-                decisions.append({**decision, "decision_id": decision_id})
+        else:
+            plan = self.planner.plan(engagement_id, max_actions=max_actions)
+            campaign_id = str(uuid.uuid4())
+            now = _now()
+            decisions = []
+            state = {
+                "plan": plan,
+                "handoff": plan.get("handoff", {}),
+                "handoff_inconsistencies": plan.get(
+                    "handoff_inconsistencies", []
+                ),
+            }
+            with self.store._connect(immediate=True) as connection:
                 connection.execute(
                     """
-                    INSERT INTO campaign_decisions
-                        (decision_id, campaign_id, engagement_id, action_type,
-                         target_type, target_id, score, rationale, status,
-                         detail_json, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PROPOSED', ?, ?)
+                    INSERT INTO research_campaigns
+                        (campaign_id, engagement_id, round_number, status,
+                         budget_json, summary_json, created_at, completed_at,
+                         handoff_id, state_json, stop_reason, updated_at)
+                    VALUES (?, ?, ?, 'RUNNING', ?, '{}', ?, NULL, ?, ?, NULL, ?)
                     """,
                     (
-                        decision_id,
                         campaign_id,
                         engagement_id,
-                        decision["action_type"],
-                        decision["target_type"],
-                        decision["target_id"],
-                        float(decision["score"]),
-                        decision["rationale"],
-                        _dump(decision.get("detail", {})),
+                        round_number,
+                        _dump(plan["budget"]),
+                        now,
+                        (plan.get("handoff") or {}).get("handoff_id"),
+                        _dump(state),
                         now,
                     ),
                 )
-        self.store.publish_event(
-            engagement_id,
-            event_type="RESEARCH_CAMPAIGN_PLANNED",
-            aggregate_type="engagement",
-            aggregate_id=engagement_id,
-            payload={
-                "campaign_id": campaign_id,
-                "decisions": len(decisions),
-                "budget": plan["budget"],
-                "advisory": True,
-            },
-        )
+                for decision in plan["decisions"]:
+                    decision_id = str(uuid.uuid4())
+                    decisions.append(
+                        {**decision, "decision_id": decision_id, "status": "PROPOSED"}
+                    )
+                    connection.execute(
+                        """
+                        INSERT INTO campaign_decisions
+                            (decision_id, campaign_id, engagement_id, action_type,
+                             target_type, target_id, score, rationale, status,
+                             detail_json, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PROPOSED', ?, ?)
+                        """,
+                        (
+                            decision_id,
+                            campaign_id,
+                            engagement_id,
+                            decision["action_type"],
+                            decision["target_type"],
+                            decision["target_id"],
+                            float(decision["score"]),
+                            decision["rationale"],
+                            _dump(decision.get("detail", {})),
+                            now,
+                        ),
+                    )
+            self.store.publish_event(
+                engagement_id,
+                event_type="RESEARCH_CAMPAIGN_PLANNED",
+                aggregate_type="engagement",
+                aggregate_id=engagement_id,
+                payload={
+                    "campaign_id": campaign_id,
+                    "decisions": len(decisions),
+                    "budget": plan["budget"],
+                    "advisory": True,
+                    "handoff_id": (plan.get("handoff") or {}).get("handoff_id"),
+                    "handoff_status": (plan.get("handoff") or {}).get("status"),
+                },
+            )
         applied = 0
         blocked = 0
         executed = 0
+        advisory = 0
+        processed = 0
         for decision in decisions:
+            if decision["status"] != "PROPOSED":
+                continue
+            processed += 1
             action = decision["action_type"]
             target_id = str(decision["target_id"])
             try:
@@ -606,29 +955,55 @@ class ResearchCampaignService:
                         decision.get("detail", {}).get("operation", "READ_ONLY")
                     )
                     if operation == "READ_ONLY" and execute_read_only_plan is not None:
-                        result = execute_read_only_plan(engagement_id, target_id)
-                        status = str(result.get("status", "APPLIED"))
-                        if status in {"SUPPORTED", "NOT_SUPPORTED", "INCONCLUSIVE"}:
-                            executed += 1
-                            self._set_decision(
-                                decision["decision_id"],
-                                status="APPLIED",
-                                detail={"result": result, "executed": True},
-                            )
-                        else:
+                        guard = self._authoritative_plan_operation(
+                            engagement_id, target_id
+                        )
+                        if guard != "READ_ONLY":
                             blocked += 1
                             self._set_decision(
                                 decision["decision_id"],
                                 status="BLOCKED",
-                                detail={"result": result},
+                                detail={
+                                    "reason": "claim_operation_semantics_mismatch",
+                                    "authoritative_operation": guard,
+                                },
                             )
+                        else:
+                            result = execute_read_only_plan(engagement_id, target_id)
+                            status = str(result.get("status", "APPLIED"))
+                            if status in {"SUPPORTED", "NOT_SUPPORTED", "INCONCLUSIVE"}:
+                                executed += 1
+                                self._set_decision(
+                                    decision["decision_id"],
+                                    status="APPLIED",
+                                    detail={"result": result, "executed": True},
+                                )
+                            else:
+                                blocked += 1
+                                self._set_decision(
+                                    decision["decision_id"],
+                                    status="BLOCKED",
+                                    detail={"result": result},
+                                )
                     else:
                         self._set_decision(
                             decision["decision_id"], status="ADVISORY"
                         )
+                        advisory += 1
                     applied += 1
                 elif action == "EXECUTE_READ_ONLY_PLAN":
-                    if execute_read_only_plan is None:
+                    guard = self._authoritative_plan_operation(engagement_id, target_id)
+                    if guard != "READ_ONLY":
+                        blocked += 1
+                        self._set_decision(
+                            decision["decision_id"],
+                            status="BLOCKED",
+                            detail={
+                                "reason": "claim_operation_semantics_mismatch",
+                                "authoritative_operation": guard,
+                            },
+                        )
+                    elif execute_read_only_plan is None:
                         self._set_decision(
                             decision["decision_id"],
                             status="ADVISORY",
@@ -636,6 +1011,7 @@ class ResearchCampaignService:
                                 "reason": "No authorized read-only probe executor supplied."
                             },
                         )
+                        advisory += 1
                     else:
                         result = execute_read_only_plan(engagement_id, target_id)
                         status = str(result.get("status", "APPLIED"))
@@ -659,6 +1035,8 @@ class ResearchCampaignService:
                     "RESEARCH_REVIEW",
                     "REVIEW_CHAIN",
                     "REVIEW_CONTRADICTION",
+                    "REVIEW_LEAD",
+                    "REFRESH_HANDOFF",
                 }:
                     if action == "REVIEW_HYPOTHESIS":
                         self.store.create_adaptive_action(
@@ -670,8 +1048,10 @@ class ResearchCampaignService:
                             payload=decision.get("detail", {}),
                         )
                     self._set_decision(decision["decision_id"], status="ADVISORY")
+                    advisory += 1
                 else:
                     self._set_decision(decision["decision_id"], status="ADVISORY")
+                    advisory += 1
             except Exception as exc:
                 blocked += 1
                 self._set_decision(
@@ -679,23 +1059,38 @@ class ResearchCampaignService:
                     status="BLOCKED",
                     detail={"error": type(exc).__name__, "message": str(exc)},
                 )
+        final_decisions = self.decisions(campaign_id)
+        if any(
+            item["action_type"] == "PLAN_REQUIRES_APPROVAL"
+            and item["status"] == "ADVISORY"
+            for item in final_decisions
+        ):
+            stop_reason = "APPROVAL_REQUIRED"
+        elif blocked > 0 and executed == 0 and applied == 0:
+            stop_reason = "BLOCKED"
+        elif executed == 0 and applied == 0 and advisory > 0:
+            stop_reason = "NO_EXECUTABLE_WORK"
+        else:
+            stop_reason = "ROUND_COMPLETE"
         summary = {
             "planned": len(decisions),
+            "processed": processed,
             "applied": applied,
             "executed": executed,
             "blocked": blocked,
-            "advisory": sum(
-                1
-                for item in self.decisions(campaign_id)
-                if item["status"] == "ADVISORY"
-            ),
-            "feature_scores": plan["feature_scores"],
+            "advisory": advisory,
+            "resumed": resumed,
+            "feature_scores": plan.get("feature_scores", []),
+            "handoff": plan.get("handoff", {}),
+            "handoff_inconsistencies": plan.get("handoff_inconsistencies", []),
+            "stop_reason": stop_reason,
         }
         with self.store._connect(immediate=True) as connection:
             connection.execute(
                 "UPDATE research_campaigns SET status = 'COMPLETED', "
-                "summary_json = ?, completed_at = ? WHERE campaign_id = ?",
-                (_dump(summary), _now(), campaign_id),
+                "summary_json = ?, completed_at = ?, stop_reason = ?, "
+                "updated_at = ? WHERE campaign_id = ?",
+                (_dump(summary), _now(), stop_reason, _now(), campaign_id),
             )
         self.store.publish_event(
             engagement_id,
@@ -708,6 +1103,8 @@ class ResearchCampaignService:
             "campaign_id": campaign_id,
             "status": "COMPLETED",
             "duplicate": False,
+            "resumed": resumed,
             "summary": summary,
             "decisions": self.decisions(campaign_id),
+            "stop_reason": stop_reason,
         }
