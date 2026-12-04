@@ -61,7 +61,7 @@ class WebControlCenter:
                 for key, value in (extra or {}).items():
                     self.send_header(key, value)
                 self.end_headers()
-                if getattr(self, "_head_only", False):
+                if getattr(self, "_suppress_body", False):
                     return
                 self.wfile.write(encoded)
 
@@ -117,6 +117,10 @@ class WebControlCenter:
                 return "zetsu_browser=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"
 
             def do_GET(self):
+                # HEAD reuses GET routing, but suppression must not leak into a
+                # later request on the same connection.
+                self._suppress_body = bool(getattr(self, "_head_only", False))
+                self._head_only = False
                 if not self._host_ok():
                     self._send(403, "Host rejected")
                     return

@@ -889,7 +889,7 @@ is still not a submitted report; report readiness is shown on each finding.</p>
             f"<td>{_ESC(str(item.get('verifier_kind', '')))}</td>"
             f"<td>{_ESC(str(item.get('guarantee', '')))}</td>"
             f"<td>{_ESC(str(item.get('rationale', ''))[:180])}</td>"
-            f"<td>{_ESC(', '.join(json.loads(str(item.get('evidence_ids_json') or '[]'))))}</td>"
+            f"<td>{_ESC(self._evidence_ids(item))}</td>"
             f"<td>{_ESC(str(item.get('created_at', '')))}</td></tr>"
             for item in verifications
         )
@@ -1087,6 +1087,16 @@ never simulated.</p>
             active="reports",
             session_id=session_id,
         )
+
+    @staticmethod
+    def _evidence_ids(item: dict[str, object]) -> str:
+        try:
+            values = json.loads(str(item.get("evidence_ids_json") or "[]"))
+        except (TypeError, ValueError):
+            return ""
+        if not isinstance(values, list):
+            return ""
+        return ", ".join(str(value) for value in values)
 
     def _coverage_run_control(
         self, summary: dict[str, object], csrf: str
