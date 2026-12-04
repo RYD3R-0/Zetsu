@@ -50,6 +50,40 @@ Precedence rules applied:
 - The registry, previous completion reports, and this audit are indexes and
   evidence summaries, not substitutes for the architecture text.
 
+The v0.8 Approval Register (§51) states that approval covers "responsibilities,
+principles, and behaviors" and explicitly **not** every detailed schema,
+threshold, API, state transition, or technology. Section 52 keeps integration
+contracts, report-writing detail, V1 scoping, and implementation contracts open.
+
+This audit therefore applies that boundary:
+
+- An approved behavior that is absent is a defect (`MISSING`/`PARTIAL`).
+- An open design detail that is not implemented is **not** counted as missing;
+  it is recorded as open, and the underlying behavior is classified on its own
+  evidence.
+- No schema, threshold, or contract was invented to make a row look complete.
+
+### Open design areas (not requirements)
+
+These are explicitly open in the approved documents. They are recorded so no
+reader mistakes their absence for an omission, and no implementation decision was
+invented to fill them.
+
+| Source | Open area | Audit treatment |
+|---|---|---|
+| v0.7 §4 | Detailed execution controls and thresholds | Behavior classified; thresholds not asserted |
+| v0.7 §6 | Investigation state machine details | State model implemented; detailed transition table open |
+| v0.7 §7 | Agent system details | Roster and advisory boundaries implemented; dynamic-agent contract open |
+| v0.7 §8 | Scheduling policy details | Serial scheduler with limits implemented; priority algorithm open |
+| v0.7 §9 | Model/provider and token controls | Registry, local model adapter, token optimizer implemented; provider contract open |
+| v0.7 §10 | Shared knowledge/event schemas | Persisted events/knowledge implemented; schema finalization open |
+| v0.7 §11 | Memory/learning details | Four layers implemented; retrieval/decay policy open |
+| v0.7 §12 | Evidence implementation details | Encrypted local store implemented; custody/rotation design open |
+| v0.7 §13 | Reporting flow details | Draft/readiness implemented; submission and platform detail open |
+| v0.7 RA11 | Identity/alias/mailbox details | Synthetic identities/mailbox implemented; IMAP detail open |
+| v0.7 RA42 | Final OS isolation | Same-UID process boundary only; OS isolation open |
+| v0.8 §52.1–52.5 | Integration contracts, report-writing design, V1 scoping, implementation contracts | Behaviors classified; contracts not invented |
+
 ## 3. System inventory
 
 The full component inventory is generated at
@@ -188,6 +222,9 @@ boundaries were re-verified rather than assumed.
   from earlier phases still pass.
 - No new network client, browser egress, provider, mailbox, MCP, cloud, or
   submission path was added.
+- Source scan: the only `socket` imports are the local AF_UNIX broker
+  (`broker_client.py`, `broker_process.py`); `web_ui.py` binds loopback only.
+  No target-facing HTTP/DNS/TLS client exists in the package.
 - External-effect adapters fail closed; the shared tool catalog still has no
   external MCP executor.
 - Console authorization: session ownership, identity binding, CSRF, same-origin,
@@ -223,8 +260,44 @@ boundaries were re-verified rather than assumed.
 
 ## 11. Test results
 
-VERIFICATION_PLACEHOLDER
+### Full suite
+
+- Command: `PYTHONPATH=src ./scripts/test.sh`
+- Tested code commit: **`a39b954`**
+- Result: **`Ran 472 tests in 3142.214s`, `OK`, exit 0**
+- Log: `/tmp/opencode/full-suite-phase10.log`
+- Previous baseline: 444 tests at `eb5a4fa`; this phase adds 28 tests
+  (`tests/test_phase10_audit.py`).
+
+### Targeted suites (all exit 0)
+
+| Scope | Tests | Runtime |
+|---|---|---|
+| Registry / adapters / Phase 5 UI / Phase 10 | 47 | 48.545s |
+| Phase 6 / Phase 7 / execution / stateful | 35 | 119.550s |
+| Phase 10 / adapters (after boundary fix) | 38 | 36.004s |
+
+### Other checks
+
+- `scripts/architecture_registry.py --check` → exit 0, 353 entries.
+- Ledger regeneration is deterministic; counts unchanged after the final code
+  commit.
+- Source scan found no target-facing network client; the only sockets are the
+  local AF_UNIX broker and the loopback HTTP server.
+- No live operation was attempted during any test.
 
 ## 12. Final state
 
-FINAL_STATE_PLACEHOLDER
+| Item | Value |
+|---|---|
+| Tested code commit | `a39b954` |
+| Branch | `main` |
+| Working tree | clean after the documentation commit |
+| Upstream | `origin/main`; ahead 35; nothing pushed |
+| Diff since `bac331f` | 13 files, ~2,800 insertions |
+| Modules / source lines | 101 / 50,411 |
+| Test files / test lines | 30 / 21,467 |
+| Registry | 353 entries, `--check` exit 0 |
+
+The documentation commit immediately follows the tested code commit and changes
+only audit/ledger documents; no code changed after the full-suite run.
