@@ -293,8 +293,8 @@ boundaries were re-verified rather than assumed.
 | Tested code commit | `a39b954` |
 | Branch | `main` |
 | Working tree | clean after the documentation commit |
-| Upstream | `origin/main`; ahead 35; nothing pushed |
-| Diff since `bac331f` | 13 files, ~2,800 insertions |
+| Upstream | `origin/main`; ahead 36; nothing pushed |
+| Diff since `bac331f` (tested code) | 12 files, +2,768/−199 |
 | Modules / source lines | 101 / 50,411 |
 | Test files / test lines | 30 / 21,467 |
 | Registry | 353 entries, `--check` exit 0 |
