@@ -19,6 +19,7 @@ from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
 from research_core.class_mock import SyntheticClassRuntime
 from research_core.class_readiness import ClassReadinessRegistry
+from research_core.class_coverage import ClassCoverageSweep
 from research_core.coverage import CoverageRegistry
 from research_core.coverage_evidence import CoverageEvidenceService
 from research_core.campaign import ResearchCampaignService
@@ -344,6 +345,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         provenance=provenance,
         lead_intelligence=lead_intelligence,
     )
+    class_coverage = ClassCoverageSweep(
+        store, orchestrator=orchestrator, class_readiness=class_readiness
+    )
     scheduler = DurableSchedulerService(
         store,
         campaign_loop,
@@ -470,6 +474,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "taxonomy": taxonomy,
         "coverage": coverage,
         "coverage_evidence": coverage_evidence,
+        "class_coverage": class_coverage,
         "stateful": stateful,
         "auth": auth,
         "authentication": authentication,

@@ -61,14 +61,34 @@ class ClassReadinessTests(unittest.TestCase):
         supported = self.readiness.status("AZ-01")
         self.assertTrue(supported["runtime_supported"])
         self.assertEqual(supported["readiness"], "MOCK_SUPPORTED")
-        unsupported = self.readiness.status("INJ-02")
+        # DOM XSS cannot be represented by a server-side fixture, so it is
+        # declared as explicitly non-representable rather than left as an
+        # unexplained "MISSING" runtime.
+        unsupported = self.readiness.status("INJ-03")
         self.assertFalse(unsupported["runtime_supported"])
         self.assertEqual(unsupported["runtime"], "MISSING")
+        self.assertEqual(unsupported["readiness"], "NOT_MOCK_REPRESENTABLE")
+        self.assertTrue(unsupported["reason"])
         observation = self.readiness.status("MIS-01")
         self.assertTrue(observation["runtime_supported"])
         self.assertEqual(observation["readiness"], "OBSERVATION_ONLY")
         with self.assertRaises(UnknownVulnerabilityClass):
             self.readiness.status("FAKE-99")
+
+    def test_every_declared_fixture_is_runtime_supported(self) -> None:
+        from research_core.class_mock import CLASS_FIXTURES
+
+        for class_key, fixture in CLASS_FIXTURES.items():
+            status = self.readiness.status(fixture.subclass_id)
+            self.assertTrue(status["runtime_supported"], class_key)
+            self.assertIn(status["runtime"], {"MOCK", "OBSERVATION_ONLY"}, class_key)
+
+    def test_every_unsupported_subclass_states_a_reason(self) -> None:
+        for status in self.readiness.all_statuses():
+            if status["runtime_supported"]:
+                continue
+            self.assertEqual(status["readiness"], "NOT_MOCK_REPRESENTABLE")
+            self.assertTrue(status["reason"], status["subclass_id"])
 
     def test_claim_scope_requires_an_approved_supported_subclass(self) -> None:
         scope = {
@@ -78,7 +98,7 @@ class ClassReadinessTests(unittest.TestCase):
         self.assertEqual(statuses[0]["subclass_id"], "AZ-01")
         with self.assertRaises(UnsupportedVulnerabilityClass):
             self.readiness.require_scope(
-                {"dimensions": {"subclass_ids": ["INJ-02"]}}
+                {"dimensions": {"subclass_ids": ["INJ-03"]}}
             )
         with self.assertRaises(UnsupportedVulnerabilityClass):
             self.readiness.require_scope({"dimensions": {"subclass_ids": []}})
@@ -108,7 +128,7 @@ class ClassReadinessTests(unittest.TestCase):
                 "actor_context": "account-a",
                 "principal_context": "account-b",
                 "security_invariant": "fixture",
-                "subclass_ids": ["INJ-02"],
+                "subclass_ids": ["INJ-03"],
             },
             "required_dimensions": [
                 "feature",

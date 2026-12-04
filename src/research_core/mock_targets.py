@@ -8,6 +8,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
+def _class_fixtures() -> dict:
+    """Local import keeps the fixture table as the single source of truth.
+
+    Importing inside the function avoids a module-level cycle: ``class_mock``
+    imports execution types, which import target types.
+    """
+    from research_core.class_mock import CLASS_FIXTURES
+
+    return CLASS_FIXTURES
+
+
 @dataclass(frozen=True)
 class MockEndpoint:
     path_template: str
@@ -242,22 +253,14 @@ def _default_targets() -> list[MockTarget]:
                             "Fixtures never open sockets, parse external entities, execute "
                             "commands, or launch a browser.",
                         ),
-                        endpoints=(
-                            MockEndpoint("/synthetic/sql", ("GET",), "CLASS_FIXTURE", class_key="sql_injection"),
-                            MockEndpoint("/synthetic/xss", ("GET",), "CLASS_FIXTURE", class_key="reflected_xss"),
-                            MockEndpoint("/synthetic/fetch", ("GET",), "CLASS_FIXTURE", class_key="ssrf"),
-                            MockEndpoint("/synthetic/xml", ("GET",), "CLASS_FIXTURE", class_key="xxe"),
-                            MockEndpoint("/synthetic/file", ("GET",), "CLASS_FIXTURE", class_key="path_traversal"),
-                            MockEndpoint("/synthetic/deserialize", ("GET",), "CLASS_FIXTURE", class_key="deserialization"),
-                            MockEndpoint("/synthetic/cache", ("GET",), "CLASS_FIXTURE", class_key="cache_poisoning"),
-                            MockEndpoint("/synthetic/headers", ("GET",), "CLASS_FIXTURE", class_key="security_header"),
-                            MockEndpoint("/synthetic/command", ("GET",), "CLASS_FIXTURE", class_key="command_injection"),
-                            MockEndpoint("/synthetic/template", ("GET",), "CLASS_FIXTURE", class_key="ssti"),
-                            MockEndpoint("/synthetic/ldap", ("GET",), "CLASS_FIXTURE", class_key="ldap_injection"),
-                            MockEndpoint("/synthetic/redirect", ("GET",), "CLASS_FIXTURE", class_key="open_redirect"),
-                            MockEndpoint("/synthetic/csrf", ("GET",), "CLASS_FIXTURE", class_key="csrf"),
-                            MockEndpoint("/synthetic/debug", ("GET",), "CLASS_FIXTURE", class_key="debug_exposure"),
-                            MockEndpoint("/synthetic/parser", ("GET",), "CLASS_FIXTURE", class_key="parser_processing"),
+                        endpoints=tuple(
+                            MockEndpoint(
+                                fixture.path,
+                                ("GET",),
+                                "CLASS_FIXTURE",
+                                class_key=class_key,
+                            )
+                            for class_key, fixture in _class_fixtures().items()
                         ),
                     ),
                     MockFeature(

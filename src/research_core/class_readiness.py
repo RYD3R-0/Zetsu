@@ -209,34 +209,89 @@ _SUPPORTED = {
     },
 }
 
-for _class_id in (
-    "INJ-01",
-    "INJ-04",
-    "SRF-01",
-    "SRF-02",
-    "SRF-03",
-    "SRF-07",
-    "BRW-07",
-    "MIS-04",
-    "INJ-06",
-    "INJ-07",
-    "INJ-08",
-    "BRW-04",
-    "BRW-01",
-    "MIS-02",
-    "SRF-06",
-):
-    _SUPPORTED[_class_id] = {
-        "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
-        "test_plan": "COMPLETE",
-        "runtime": "MOCK",
-        "evidence": "COMPLETE",
-        "verification": "COMPLETE",
-        "coverage": "PARTIAL",
-        "reporting": "PARTIAL",
-        "learning": "PARTIAL",
+# Subclasses that have no dedicated class fixture but are still exercised through
+# another deterministic mock runtime (REST/browser/file/graphql surfaces).
+_SUPPORTED_VIA_SHARED_RUNTIME = {
+    "AUTH-01",
+    "AUTH-03",
+    "AUTH-04",
+    "AUTH-05",
+    "AZ-01",
+    "AZ-02",
+    "AZ-04",
+    "AZ-05",
+    "AZ-06",
+    "BL-01",
+    "BL-03",
+    "BL-05",
+    "BL-06",
+    "SRF-04",
+    "SRF-05",
+}
+
+_MOCK_STAGES = {
+    "reasoning": "PARTIAL",
+    "claim_generation": "COMPLETE",
+    "test_plan": "COMPLETE",
+    "runtime": "MOCK",
+    "evidence": "COMPLETE",
+    "verification": "COMPLETE",
+    "coverage": "PARTIAL",
+    "reporting": "PARTIAL",
+    "learning": "PARTIAL",
+}
+
+for _class_id in _SUPPORTED_VIA_SHARED_RUNTIME:
+    _SUPPORTED[_class_id] = dict(_MOCK_STAGES)
+
+# Every class fixture is a declared runtime path by construction. Deriving the
+# readiness entry from the fixture table makes the two lists impossible to drift:
+# adding a fixture without a readiness entry (or the reverse) can no longer happen
+# silently, and ``tests/test_phase8_class_coverage.py`` asserts the invariant.
+def _fixture_supported_subclasses() -> dict[str, str]:
+    from research_core.class_mock import CLASS_FIXTURES
+
+    return {
+        fixture.subclass_id: class_key
+        for class_key, fixture in CLASS_FIXTURES.items()
     }
+
+
+FIXTURE_SUBCLASSES = _fixture_supported_subclasses()
+
+for _subclass_id in FIXTURE_SUBCLASSES:
+    # ``MIS-01`` is intentionally observation-only: the fixture demonstrates a
+    # disclosure observation, not an executable security-control decision.
+    if _subclass_id in _SUPPORTED and _SUPPORTED[_subclass_id]["runtime"] != "MOCK":
+        continue
+    _SUPPORTED[_subclass_id] = dict(_MOCK_STAGES)
+
+# Subclasses whose semantics cannot be exercised without transport-level,
+# browser-execution, or live-cloud capability. They are declared explicitly with a
+# reason instead of silently reporting an unexplained "MISSING" runtime, so the
+# gap is documented in the registry rather than hidden.
+NOT_MOCK_REPRESENTABLE: dict[str, str] = {
+    "INJ-03": (
+        "DOM XSS needs real client-side source-to-sink execution in a browser "
+        "engine; a server fixture cannot demonstrate the client flow."
+    ),
+    "INJ-10": (
+        "Client-side data-flow/browser-API violations need a live DOM and browser "
+        "API surface, not a server-side fixture."
+    ),
+    "BRW-03": (
+        "Clickjacking needs a browser to frame the victim origin; header presence "
+        "alone does not demonstrate UI redress."
+    ),
+    "BRW-05": (
+        "HTTP request smuggling needs a real front-end/back-end HTTP parser pair; "
+        "a local fixture cannot create the parsing disagreement."
+    ),
+    "MIS-03": (
+        "Cloud/storage permission state must be read from a live provider control "
+        "plane; no local fixture can attest real bucket policy."
+    ),
+}
 
 
 class ClassReadinessRegistry:
@@ -298,6 +353,7 @@ class ClassReadinessRegistry:
             )
         stages = _SUPPORTED.get(identifier)
         if stages is None:
+            reason = NOT_MOCK_REPRESENTABLE.get(identifier)
             return {
                 "subclass_id": identifier,
                 "taxonomy_registered": True,
@@ -311,13 +367,25 @@ class ClassReadinessRegistry:
                 "reporting": "MISSING",
                 "learning": "MISSING",
                 "runtime_supported": False,
-                "readiness": "UNSUPPORTED",
+                "readiness": (
+                    "NOT_MOCK_REPRESENTABLE" if reason else "UNSUPPORTED"
+                ),
+                "reason": reason or (
+                    "No deterministic mock execution path is declared for this "
+                    "subclass."
+                ),
             }
         return {
             "subclass_id": identifier,
             "taxonomy_registered": True,
             **stages,
             "runtime_supported": True,
+            "reason": (
+                "Deterministic class fixture: "
+                f"{FIXTURE_SUBCLASSES[identifier]}"
+                if identifier in FIXTURE_SUBCLASSES
+                else "Deterministic shared mock runtime."
+            ),
             "readiness": (
                 "OBSERVATION_ONLY"
                 if stages["runtime"] == "OBSERVATION_ONLY"
@@ -375,6 +443,11 @@ class ClassReadinessRegistry:
                 if item["readiness"] == "OBSERVATION_ONLY"
             ],
             "unsupported": unsupported,
+            "not_mock_representable": [
+                item["subclass_id"]
+                for item in statuses
+                if item["readiness"] == "NOT_MOCK_REPRESENTABLE"
+            ],
             "taxonomy_registered": len(statuses),
             "runtime_supported": len(supported),
             "unsupported_count": len(unsupported),

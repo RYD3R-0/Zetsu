@@ -1024,14 +1024,14 @@ class StatefulPhase1Tests(unittest.TestCase):
             self.system["coverage"].subclasses_for_claim_scope(
                 {
                     "vulnerability_class": "INJECTION",
-                    "dimensions": {"subclass_ids": ["INJ-02"]},
+                    "dimensions": {"subclass_ids": ["INJ-03"]},
                 }
             )
         with self.assertRaises(ValueError):
             self.system["coverage"].subclasses_for_claim_scope(
                 {
-                    "vulnerability_class": "BUSINESS_LOGIC",
-                    "dimensions": {"subclass_ids": ["BL-02"]},
+                    "vulnerability_class": "BROWSER_SECURITY",
+                    "dimensions": {"subclass_ids": ["BRW-05"]},
                 }
             )
         with self.assertRaises(ValueError):

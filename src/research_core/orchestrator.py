@@ -97,9 +97,14 @@ class MockOrchestrator:
         )
 
     def _execute_campaign_plan(
-        self, engagement_id: str, hypothesis_id: str
+        self, engagement_id: str, hypothesis_id: str, *, draft_report: bool = True
     ) -> dict[str, object]:
-        """Execute one read-only campaign plan through the authorized probe path."""
+        """Execute one read-only campaign plan through the authorized probe path.
+
+        ``draft_report`` is false for pure coverage sweeps: they must prove the
+        execution/verification/coverage chain without creating a report per class,
+        which would flood the researcher queue with duplicate drafts.
+        """
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
             return {"status": "BLOCKED", "reason": "hypothesis_not_found"}
@@ -206,7 +211,7 @@ class MockOrchestrator:
             report_id = None
             if critic["outcome"] == "NO_OBJECTION":
                 self.store.set_finding_qualification(finding_id, "REPORTABLE")
-                if self.report_writer is not None:
+                if draft_report and self.report_writer is not None:
                     try:
                         report = self.report_writer.draft(finding_id)
                         self.store.set_report_lifecycle(
@@ -231,15 +236,18 @@ class MockOrchestrator:
                             )
                     except Exception:
                         report_id = None
-                if report_id is not None:
-                    finding = self.store.get_finding(finding_id)
-                    if finding is not None:
-                        self.learning.record_verified_finding(
-                            engagement_id=engagement_id,
-                            finding_id=finding_id,
-                            evidence_ids=evidence_ids,
-                            impact=str(finding["impact"]),
-                        )
+                # Learning consumes the verified finding, not the report draft:
+                # a qualified, independently verified conclusion is learnable even
+                # when no report is requested (class-coverage sweeps) or drafting
+                # failed.
+                finding = self.store.get_finding(finding_id)
+                if finding is not None:
+                    self.learning.record_verified_finding(
+                        engagement_id=engagement_id,
+                        finding_id=finding_id,
+                        evidence_ids=evidence_ids,
+                        impact=str(finding["impact"]),
+                    )
             return {
                 "status": "SUPPORTED",
                 "test_plan_id": plan["test_plan_id"],

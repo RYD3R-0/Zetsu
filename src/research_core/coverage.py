@@ -169,6 +169,31 @@ for _subclass in (
         "negative_verification_supported": "MOCK_TESTED",
     }
 
+# Every declared class fixture has a *defined* runtime path (claim scope, plan,
+# evaluator, runtime). It is deliberately not reported as orchestrator-integrated
+# or as verification-proven here: those capabilities are only earned through a
+# real execute -> verify -> coverage chain, which the class-coverage sweep records
+# as Evidence-backed transitions. Existing entries are never overwritten, so a
+# class that is already integrated or verified keeps its earned status.
+def _fixture_subclasses() -> set[str]:
+    from research_core.class_mock import CLASS_FIXTURES
+
+    return {fixture.subclass_id for fixture in CLASS_FIXTURES.values()}
+
+
+for _subclass in _fixture_subclasses():
+    _IMPLEMENTED.setdefault(
+        _subclass,
+        {
+            "claim_scope_defined": "INTEGRATION_TESTED",
+            "evidence_evaluator_defined": "INTEGRATION_TESTED",
+            "test_plan_defined": "INTEGRATION_TESTED",
+            "mock_runtime_defined": "INTEGRATION_TESTED",
+            "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+            "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+        },
+    )
+
 CLAIM_CLASS_TO_SUBCLASSES = {
     "BROKEN_ACCESS_CONTROL": ("AZ-01",),
     "ACCESS_CONTROL": ("AZ-01",),

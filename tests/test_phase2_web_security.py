@@ -1427,13 +1427,21 @@ class Phase2WebSecurityTests(unittest.TestCase):
         self.assertIn("GET /api/rest/admin/users", output.getvalue())
 
     def test_coverage_guards_for_unsupported_auth_and_api_subclasses(self) -> None:
-        with self.assertRaises(ValueError):
-            self.system["coverage"].subclasses_for_claim_scope(
-                {
-                    "vulnerability_class": "AUTHENTICATION",
-                    "dimensions": {"subclass_ids": ["AUTH-06"]},
-                }
-            )
+        # Guards must still reject subclasses with no approved runtime. AUTH-06 and
+        # AZ-03 now have deterministic fixtures, so the guard is asserted against
+        # subclasses that remain genuinely not mock-representable, and a supported
+        # subclass is asserted to be accepted so the guard is not dead.
+        for family, unsupported in (
+            ("INJECTION", "INJ-03"),
+            ("BROWSER", "BRW-05"),
+        ):
+            with self.assertRaises(ValueError):
+                self.system["coverage"].subclasses_for_claim_scope(
+                    {
+                        "vulnerability_class": family,
+                        "dimensions": {"subclass_ids": [unsupported]},
+                    }
+                )
         with self.assertRaises(ValueError):
             self.system["coverage"].subclasses_for_claim_scope(
                 {
@@ -1441,13 +1449,15 @@ class Phase2WebSecurityTests(unittest.TestCase):
                     "dimensions": {"subclass_ids": ["SRF-04"]},
                 }
             )
-        with self.assertRaises(ValueError):
+        self.assertEqual(
             self.system["coverage"].subclasses_for_claim_scope(
                 {
                     "vulnerability_class": "BROKEN_ACCESS_CONTROL",
                     "dimensions": {"subclass_ids": ["AZ-03"]},
                 }
-            )
+            ),
+            ["AZ-03"],
+        )
 
     def test_orchestrator_generates_and_executes_rest_graphql_claims(self) -> None:
         summary = self.system["orchestrator"].run_mock_engagement(

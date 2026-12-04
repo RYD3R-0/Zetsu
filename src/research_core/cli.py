@@ -243,6 +243,15 @@ def main(argv: list[str] | None = None) -> int:
     coverage_parser.add_argument("engagement_id")
     _add_data_dir(coverage_parser)
 
+    class_coverage_parser = subparsers.add_parser(
+        "class-coverage", help="drive every representable subclass through the runtime"
+    )
+    class_coverage_parser.add_argument("engagement_id")
+    class_coverage_parser.add_argument(
+        "--class-key", action="append", dest="class_keys"
+    )
+    _add_data_dir(class_coverage_parser)
+
     knowledge_parser = subparsers.add_parser(
         "knowledge", help="retrieve Engagement-scoped learning records"
     )
@@ -710,6 +719,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_assets_command(store, args)
     if args.command == "coverage":
         return _run_coverage_command(store, args)
+    if args.command == "class-coverage":
+        return _run_class_coverage_command(store, args)
     if args.command == "knowledge":
         return _run_knowledge_command(store, args)
     if args.command == "evidence":
@@ -1068,6 +1079,24 @@ def _run_coverage_command(store: Store, args: argparse.Namespace) -> int:
 
     _print_json(CoverageService(store).report(args.engagement_id))
     return 0
+
+
+def _run_class_coverage_command(store: Store, args: argparse.Namespace) -> int:
+    """Drive every representable vulnerability subclass through its real runtime.
+
+    This is the command-path proof for subclass-level coverage: each class gets a
+    precise claim, a Test Plan, an Attempt, execution, Evidence, independent
+    verification, a conclusion, and a coverage update. Idempotent: a re-run
+    reports the existing outcome instead of re-executing.
+    """
+    from research_core.factory import build_mock_system
+
+    system = build_mock_system(store, args.data_dir)
+    result = system["class_coverage"].run(
+        args.engagement_id, class_keys=args.class_keys
+    )
+    _print_json(result)
+    return 0 if result["classes_not_completed"] == 0 else 1
 
 
 def _run_web_command(store: Store, args: argparse.Namespace) -> int:
