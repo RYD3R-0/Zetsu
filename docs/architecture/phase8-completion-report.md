@@ -245,6 +245,8 @@ remaining 48% is uniform work.
 ## 9. Commits
 
 ```
+fad98b6 Record final full-suite result and consolidated Phase 8 completion report
+642106e Audit attempts to use tools outside the shared catalog
 d1318e3 Report class-coverage denial as JSON instead of a traceback
 85eaaf6 Reconcile Phase 8 documentation with waves 1-5 and add attempt-retention regression test
 4163659 Make D06 external intelligence fail closed and correct its registry state
