@@ -480,6 +480,18 @@ class WebControlCenter:
                 self._head_only = True
                 self.do_GET()
 
+            def do_OPTIONS(self):
+                # There is no cross-origin support: answer the local preflight
+                # with the allowed methods and deliberately omit CORS headers.
+                if not self._host_ok():
+                    self._send(403, "Host rejected")
+                    return
+                self._send(
+                    204,
+                    "",
+                    extra={"Allow": "GET, HEAD, POST, OPTIONS"},
+                )
+
             def do_POST(self):
                 if not self._host_ok():
                     self._send(403, "Host rejected")

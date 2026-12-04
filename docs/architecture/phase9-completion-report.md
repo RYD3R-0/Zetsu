@@ -225,7 +225,7 @@ Full-suite result for final tree: see §7.
 | Branch | `main` |
 | Working tree | clean after the documentation commit |
 | Upstream | `origin/main`; ahead, nothing pushed |
-| Files changed since `e8171b3` | 13, +3,707/−52 |
+| Files changed since `e8171b3` | 13, +3,749/−52 (at `bac331f`); the tested code commit `eb5a4fa` is +3,707/−52 |
 | Modules | 101 (added `app_pages.py`, `engagement_console.py`) |
 | Source LOC | 50,304 |
 | Test LOC | 20,572 |

@@ -488,6 +488,41 @@ def _disabled_mcp_handler(
     )
 
 
+def _disabled_external_effect_handler(
+    context: AdapterCallContext,
+    operation: str,
+    payload: dict[str, object],
+) -> object:
+    """An external effect that is not implemented must not report success.
+
+    The local equivalents (local Evidence storage, synthetic accounts, local
+    Program records) are implemented elsewhere. This adapter category names an
+    *external* integration that does not exist in the Strict Mock-Only phase.
+    """
+    raise AdapterDisabled(
+        "This adapter category has no external executor in the Strict Mock-Only "
+        "phase. The local equivalent is implemented separately; no external "
+        "operation was performed and none is simulated as successful"
+    )
+
+
+def _disabled_report_submission_handler(
+    context: AdapterCallContext,
+    operation: str,
+    payload: dict[str, object],
+) -> object:
+    """Report submission is prohibited in the Strict Mock-Only phase.
+
+    A generic mock success here would let a caller record a submission that never
+    happened. The export path is local, but submission is not implemented.
+    """
+    raise AdapterDisabled(
+        "Report submission is unavailable in the Strict Mock-Only phase; only "
+        "local report drafting, revision, and readiness are implemented. No "
+        "export was submitted and no external system was contacted"
+    )
+
+
 def _disabled_external_research_handler(
     context: AdapterCallContext,
     operation: str,
@@ -534,6 +569,10 @@ def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
         disabled_mocks = {
             AdapterCategory.MCP: _disabled_mcp_handler,
             AdapterCategory.EXTERNAL_RESEARCH: _disabled_external_research_handler,
+            AdapterCategory.REPORT_SUBMISSION: _disabled_report_submission_handler,
+            AdapterCategory.EVIDENCE_STORAGE: _disabled_external_effect_handler,
+            AdapterCategory.ACCOUNT_PROVIDER: _disabled_external_effect_handler,
+            AdapterCategory.PROGRAM_ONBOARDING: _disabled_external_effect_handler,
         }
         registry.register(
             MockAdapter(

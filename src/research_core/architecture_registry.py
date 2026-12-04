@@ -212,6 +212,35 @@ _ATOMIC_SPLITS: dict[str, list[tuple[str, str, str]]] = {
 }
 
 # Atomic requirements that have no standalone ID in the approved prose.
+_SUPPLEMENTAL_TESTS: dict[str, list[str]] = {
+    "ADP-01": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-02": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-03": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-04": ["test_mock_mailbox_adapter_uses_explicit_secret_handles"],
+    "ADP-05": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-06": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-07": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-08": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-09": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-10": ["test_mcp_adapter_category_cannot_fabricate_success"],
+    "ADP-11": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-12": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-13": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "CLS-INJ": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-XSS": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-SSRF": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-XXE": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-TRAV": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-DESER": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-MIS": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-BRW": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-CACHE": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-CLOUD": ["test_observation_is_deterministic"],
+    "MOCK-01": ["test_mock_only_assertion_and_default_selection"],
+    "MOCK-02": ["test_real_adapter_configuration_cannot_enable_execution"],
+    "MOCK-03": ["test_mock_adapter_executes_through_contract"],
+}
+
 SUPPLEMENTAL_REQUIREMENTS = [
     {
         "id": "ADP-01",
@@ -1136,7 +1165,7 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                 "runtime_status": supplemental["runtime"],
                 "governance_status": supplemental["governance"],
                 "evidence": list(supplemental["evidence"]),
-                "tests": [],
+                "tests": list(_SUPPLEMENTAL_TESTS.get(identifier, [])),
                 "dependencies": list(supplemental["dependencies"]),
                 "remaining_work": supplemental["remaining"],
                 "matrix_reported_status": "SUPPLEMENTAL",
@@ -1194,6 +1223,17 @@ def _line_of_anchor(text: str, anchor: str) -> int:
     return 1
 
 
+def _test_function_names(root: Path) -> set[str]:
+    names: set[str] = set()
+    tests_dir = root / "tests"
+    if not tests_dir.exists():
+        return names
+    pattern = re.compile(r"^\s*def (test_[A-Za-z0-9_]+)\(", re.M)
+    for path in sorted(tests_dir.glob("test_*.py")):
+        names.update(pattern.findall(path.read_text(encoding="utf-8")))
+    return names
+
+
 def validate_registry(registry: dict, root: Path | None = None) -> list[str]:
     root = Path(root or Path(__file__).resolve().parents[2])
     issues: list[str] = []
@@ -1241,6 +1281,22 @@ def validate_registry(registry: dict, root: Path | None = None) -> list[str]:
             issues.append(f"{identifier}: superseded entry lacks a replacement ID")
         if not str(entry.get("behavior", "")).strip():
             issues.append(f"{identifier}: missing required behavior")
+
+    test_names = _test_function_names(root)
+    for entry in entries:
+        for reference in entry.get("tests") or []:
+            token = str(reference).strip()
+            if not token:
+                continue
+            if not re.fullmatch(r"test_[A-Za-z0-9_]+", token):
+                issues.append(
+                    f"{entry.get('id')}: test reference is not a test function: "
+                    f"{token!r}"
+                )
+            elif token not in test_names:
+                issues.append(
+                    f"{entry.get('id')}: test reference does not exist: {token}"
+                )
 
     matrix = _matrix_rows(_read(root, MATRIX))
     for identifier in matrix:

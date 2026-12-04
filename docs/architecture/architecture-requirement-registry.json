@@ -410,7 +410,9 @@
         "src/research_core/adapters.py",
         "tests/test_phase5_adapters.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "EE01",
         "EE10",
@@ -437,7 +439,9 @@
         "src/research_core/adapters.py",
         "tests/test_phase5_adapters.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RA02",
         "RA18"
@@ -463,7 +467,9 @@
         "src/research_core/adapters.py",
         "tests/test_phase5_adapters.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RE07",
         "RE09",
@@ -491,7 +497,9 @@
         "src/research_core/mailbox.py",
         "tests/test_phase5_mailbox.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_mock_mailbox_adapter_uses_explicit_secret_handles"
+      ],
       "dependencies": [
         "RA11",
         "RA12"
@@ -518,7 +526,9 @@
         "src/research_core/mailbox.py",
         "tests/test_phase5_mailbox.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RA12",
         "RA15"
@@ -545,7 +555,9 @@
         "src/research_core/providers.py",
         "tests/test_phase5_adapters.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "AM01",
         "AM03",
@@ -572,7 +584,9 @@
         "src/research_core/adapters.py",
         "src/research_core/methodology_research.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RA18",
         "RA20"
@@ -598,7 +612,9 @@
         "src/research_core/adapters.py",
         "src/research_core/research_synthesis.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RA19",
         "RA20"
@@ -624,7 +640,9 @@
         "src/research_core/adapters.py",
         "src/research_core/report_library.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RWA03",
         "RWA04"
@@ -652,7 +670,9 @@
         "tests/test_phase5_adapters.py",
         "tests/test_ra21_tool_catalog.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_mcp_adapter_category_cannot_fabricate_success"
+      ],
       "dependencies": [
         "RA21"
       ],
@@ -677,7 +697,9 @@
         "src/research_core/adapters.py",
         "src/research_core/evidence_backup.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "EA01",
         "EA02"
@@ -703,7 +725,9 @@
         "src/research_core/adapters.py",
         "src/research_core/policy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "EA04",
         "EA06"
@@ -729,7 +753,9 @@
         "src/research_core/adapters.py",
         "src/research_core/reporting.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_every_category_has_mock_and_disabled_production_contract"
+      ],
       "dependencies": [
         "RWA01",
         "RWA07"
@@ -1301,7 +1327,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "RE07",
         "ADP-03"
@@ -1326,7 +1354,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "EE01",
         "ODD-02"
@@ -1353,7 +1383,9 @@
         "src/research_core/class_readiness.py",
         "tests/test_cls_cloud.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_observation_is_deterministic"
+      ],
       "dependencies": [
         "RA07",
         "ADP-02"
@@ -1378,7 +1410,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "SRF-06"
       ],
@@ -1403,7 +1437,9 @@
         "src/research_core/taxonomy.py",
         "src/research_core/coverage.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "SHE01",
         "EE02"
@@ -1429,7 +1465,9 @@
         "src/research_core/sensitive_data.py",
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "EA07"
       ],
@@ -1453,7 +1491,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "EE01",
         "EE02"
@@ -1478,7 +1518,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "SHE01"
       ],
@@ -1502,7 +1544,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "RE07",
         "EE02"
@@ -1527,7 +1571,9 @@
       "evidence": [
         "src/research_core/taxonomy.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_each_approved_class_fixture_executes_and_verifies"
+      ],
       "dependencies": [
         "SRF-06"
       ],
@@ -1552,8 +1598,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "None recorded for this requirement.",
@@ -1755,8 +1803,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -1780,8 +1830,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -1805,8 +1857,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -1830,9 +1884,7 @@
         "Requires external black-box/authenticated/source-assisted intelligence",
         "Mock-Only prohibits external sources"
       ],
-      "tests": [
-        "None"
-      ],
+      "tests": [],
       "dependencies": [],
       "remaining_work": "Requires researcher-approved external intelligence sources and an authorized live collection adapter. Local methodology research is a synthetic advisory fixture and is explicitly not external research or application Evidence.",
       "matrix_reported_status": "BLOCKED_BY_ENVIRONMENT",
@@ -1855,8 +1907,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
         "test_campaign_planner_retains_chain_and_contradiction_reviews"
       ],
       "dependencies": [],
@@ -1910,8 +1964,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
         "test_portfolio_scores_coverage_and_reports_explainable_decisions"
       ],
       "dependencies": [],
@@ -1936,8 +1992,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -1961,8 +2019,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -1986,8 +2046,10 @@
         "docs/architecture + implemented subset"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -2489,7 +2551,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -2521,7 +2585,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -2555,7 +2621,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -2589,7 +2657,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -2623,7 +2693,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -2657,7 +2729,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -2691,7 +2765,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -2723,7 +2799,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -2755,7 +2833,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -2787,7 +2867,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*"
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -2818,7 +2900,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -2850,7 +2934,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*"
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -2909,7 +2995,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_login_enumeration_and_mfa_boundaries",
         "test_session_rotation_fixation_logout_expiry_and_concurrency"
       ],
@@ -2942,7 +3030,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*"
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -2973,7 +3063,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_test_plan_rejects_untrusted_playbook_guidance",
         "test_state_changing_workflow_requires_real_approval"
       ],
@@ -3006,7 +3098,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_test_plan_rejects_untrusted_playbook_guidance",
         "test_state_changing_workflow_requires_real_approval"
       ],
@@ -3041,7 +3135,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_test_plan_rejects_untrusted_playbook_guidance",
         "test_state_changing_workflow_requires_real_approval"
       ],
@@ -3076,7 +3172,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_test_plan_rejects_untrusted_playbook_guidance",
         "test_state_changing_workflow_requires_real_approval"
       ],
@@ -3148,7 +3246,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -3180,7 +3280,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -3214,7 +3316,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -3248,7 +3352,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -3282,7 +3388,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [
@@ -3316,7 +3424,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*"
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3347,7 +3457,9 @@
         "test_in_scope_read_only_operation_reaches_only_mock_runtime",
         "test_write_ahead_state_is_persisted_before_runtime_entry",
         "test_state_changing_operation_requires_approved_consumed_approval",
-        "test_scheduler_*",
+        "test_execution_records_capability_broker_and_classification",
+        "test_scheduler_enforces_queue_limit_and_stop_conditions",
+        "test_signed_approval_identity_and_role_enforcement",
         "test_orchestrator_uses_class_specific_runtimes_end_to_end"
       ],
       "dependencies": [],
@@ -3534,9 +3646,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3560,9 +3675,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3586,9 +3704,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3612,9 +3733,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3638,9 +3762,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3664,9 +3791,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3690,9 +3820,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)",
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay",
         "test_playbook_integrity_lifecycle_and_trusted_selection",
         "test_overlays_are_engagement_isolated_and_global_immutable",
         "test_approved_guidance_and_verified_coverage_are_traceable",
@@ -3723,9 +3856,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3749,9 +3885,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)",
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay",
         "test_playbook_integrity_lifecycle_and_trusted_selection",
         "test_overlays_are_engagement_isolated_and_global_immutable",
         "test_approved_guidance_and_verified_coverage_are_traceable",
@@ -3782,9 +3921,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -3808,9 +3950,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)",
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay",
         "test_approved_guidance_and_verified_coverage_are_traceable",
         "test_stateful_file_claim_and_unsupported_subclass_guard",
         "test_coverage_guards_for_unsupported_auth_and_api_subclasses",
@@ -3838,9 +3983,12 @@
         "cross-cutting modules"
       ],
       "tests": [
-        "test_foundation.py",
-        "test_mock_pipeline.py",
-        "test_operations.py (cross-cutting subset)"
+        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
+        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
+        "test_program_onboarding_and_recon_build_asset_and_application_map",
+        "test_cli_full_demo_runs_complete_mock_pipeline",
+        "test_event_dispatcher_advances_durable_offset",
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -4309,7 +4457,9 @@
         "src/research_core/adapters.py",
         "tests/test_phase5_adapters.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_mock_only_assertion_and_default_selection"
+      ],
       "dependencies": [
         "EE01"
       ],
@@ -4334,7 +4484,9 @@
         "src/research_core/adapters.py",
         "tests/test_phase5_adapters.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_real_adapter_configuration_cannot_enable_execution"
+      ],
       "dependencies": [
         "ADP-01",
         "ADP-04",
@@ -4363,7 +4515,9 @@
         "src/research_core/execution.py",
         "src/research_core/dispatch.py"
       ],
-      "tests": [],
+      "tests": [
+        "test_mock_adapter_executes_through_contract"
+      ],
       "dependencies": [
         "EE01",
         "EE10"
@@ -7432,7 +7586,8 @@
       "tests": [
         "test_recovery_marks_started_operations_without_replay",
         "test_checkpoint_records_state_without_replay",
-        "test_checkpoint_recovery_and_idempotency_limits (integrity/version checks)",
+        "test_checkpoint_records_state_without_replay",
+        "test_checkpoint_restore_is_metadata_only",
         "test_checkpoint_live_state_restore_is_safe_and_idempotent",
         "test_checkpoint_restore_from_fresh_process"
       ],
@@ -7589,7 +7744,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_program_onboarding_and_recon_build_asset_and_application_map"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -7642,7 +7797,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_checkpoint_records_state_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -7671,7 +7826,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_pause_resume_and_awaiting_researcher_states_gate_execution"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -7700,7 +7855,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_recon_readiness_and_dashboard_export"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -7729,7 +7884,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_recon_planner_applies_depth_budgets_and_port_policy"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -7878,7 +8033,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_planner_consumes_persisted_handoff_and_records_provenance"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8003,7 +8158,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_program_onboarding_and_recon_build_asset_and_application_map"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8347,7 +8502,6 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only",
         "test_login_enumeration_and_mfa_boundaries",
         "test_session_rotation_fixation_logout_expiry_and_concurrency"
       ],
@@ -8554,7 +8708,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_mock_crawler_records_out_of_scope_as_denied"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8607,7 +8761,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_sensitive_data_context_redaction_and_isolation"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8685,7 +8839,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_planner_consumes_persisted_handoff_and_records_provenance"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8714,7 +8868,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_rest_bola_claim_and_token_redaction"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8767,7 +8921,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_invalid_lead_evidence_cannot_become_trusted"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8796,7 +8950,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_program_onboarding_and_recon_build_asset_and_application_map"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8825,7 +8979,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_missing_handoff_information_remains_explicit"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8853,8 +9007,7 @@
       ],
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
-        "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_coverage_report_surfaces_visible_gaps"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8883,7 +9036,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_recon_readiness_and_dashboard_export"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8912,7 +9065,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_adaptive_investigation_advisor_recommends_next_actions"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8965,8 +9118,8 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only",
-        "test_recon_handoff_contract_and_views"
+        "test_recon_handoff_contract_and_views",
+        "test_planner_consumes_persisted_handoff_and_records_provenance"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -8995,7 +9148,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_task_orchestrator_runs_dependency_chain"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -9024,7 +9177,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_planner_consumes_persisted_handoff_and_records_provenance"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -9053,7 +9206,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_recovery_marks_started_operations_without_replay"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -9106,7 +9259,7 @@
       "tests": [
         "test_relationship_graph_search_and_evidence_access_audit",
         "test_coverage_report_surfaces_visible_gaps",
-        "partial tests only"
+        "test_recon_readiness_and_dashboard_export"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -9361,7 +9514,6 @@
         "research_store.py"
       ],
       "tests": [
-        "None",
         "test_report_revision_history_preserves_versions",
         "test_local_report_profiles_validate_and_persist",
         "test_browser_report_readiness_comparison_and_learning_explanation"
@@ -9389,7 +9541,6 @@
         "research_store.py"
       ],
       "tests": [
-        "None",
         "test_report_revision_history_preserves_versions",
         "test_local_report_profiles_validate_and_persist",
         "test_browser_report_readiness_comparison_and_learning_explanation"
