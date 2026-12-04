@@ -20,6 +20,7 @@ from research_core.claim_integrity import ConclusionVerificationService
 from research_core.class_mock import SyntheticClassRuntime
 from research_core.class_readiness import ClassReadinessRegistry
 from research_core.class_coverage import ClassCoverageSweep
+from research_core.cloud_observation import CloudObservationService
 from research_core.coverage import CoverageRegistry
 from research_core.coverage_evidence import CoverageEvidenceService
 from research_core.campaign import ResearchCampaignService
@@ -146,6 +147,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     adapters = build_adapter_registry(store)
     tool_catalog = build_shared_tool_catalog(store, evidence_store=evidence_store)
+    cloud_observation = CloudObservationService(store, evidence_store)
 
     def mailbox_adapter_handler(context, operation, payload):
         if operation == "list_messages":
@@ -497,6 +499,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "test_account_lifecycle": test_account_lifecycle,
         "adapters": adapters,
         "tool_catalog": tool_catalog,
+        "cloud_observation": cloud_observation,
         "class_readiness": class_readiness,
         "provider_readiness": provider_readiness,
         "specialist_roster": specialist_roster,

@@ -207,6 +207,21 @@ _SUPPORTED = {
         "reporting": "PARTIAL",
         "learning": "PARTIAL",
     },
+    # MIS-03 observation-only: a synthetic storage-policy document is evaluated
+    # deterministically and stored as Evidence. Live provider inventory is not
+    # implemented and fails closed, so the *observation* layer is mock-representable
+    # while the *collection* layer is not.
+    "MIS-03": {
+        "reasoning": "PARTIAL",
+        "claim_generation": "PARTIAL",
+        "test_plan": "COMPLETE",
+        "runtime": "OBSERVATION_ONLY",
+        "evidence": "COMPLETE",
+        "verification": "PARTIAL",
+        "coverage": "PARTIAL",
+        "reporting": "PARTIAL",
+        "learning": "PARTIAL",
+    },
 }
 
 # Subclasses that have no dedicated class fixture but are still exercised through
@@ -286,10 +301,6 @@ NOT_MOCK_REPRESENTABLE: dict[str, str] = {
     "BRW-05": (
         "HTTP request smuggling needs a real front-end/back-end HTTP parser pair; "
         "a local fixture cannot create the parsing disagreement."
-    ),
-    "MIS-03": (
-        "Cloud/storage permission state must be read from a live provider control "
-        "plane; no local fixture can attest real bucket policy."
     ),
 }
 
@@ -375,22 +386,25 @@ class ClassReadinessRegistry:
                     "subclass."
                 ),
             }
+        observation_only = stages["runtime"] == "OBSERVATION_ONLY"
         return {
             "subclass_id": identifier,
             "taxonomy_registered": True,
             **stages,
             "runtime_supported": True,
             "reason": (
-                "Deterministic class fixture: "
-                f"{FIXTURE_SUBCLASSES[identifier]}"
-                if identifier in FIXTURE_SUBCLASSES
-                else "Deterministic shared mock runtime."
+                "Local observation layer only: a synthetic input is evaluated "
+                "deterministically and stored as Evidence, while live collection "
+                "remains blocked. "
+                if observation_only
+                else (
+                    "Deterministic class fixture: "
+                    f"{FIXTURE_SUBCLASSES[identifier]}"
+                    if identifier in FIXTURE_SUBCLASSES
+                    else "Deterministic shared mock runtime."
+                )
             ),
-            "readiness": (
-                "OBSERVATION_ONLY"
-                if stages["runtime"] == "OBSERVATION_ONLY"
-                else "MOCK_SUPPORTED"
-            ),
+            "readiness": "OBSERVATION_ONLY" if observation_only else "MOCK_SUPPORTED",
         }
 
     def require_scope(self, scope: dict | None) -> list[dict[str, object]]:
