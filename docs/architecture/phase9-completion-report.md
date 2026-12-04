@@ -170,7 +170,33 @@ Full-suite result for final tree: see §7.
 
 ## 7. Verification
 
-FINAL_VERIFICATION_PLACEHOLDER
+### Full suite
+
+- Command: `./scripts/test.sh` (`PYTHONPATH=src`)
+- Result: **`Ran 444 tests in 3039.181s`, `OK`, exit 0**
+- Previous Phase 8 baseline: 413 tests. The delta is the 31 new Phase 9 tests.
+- Log: `/tmp/opencode/full-suite-phase9-final.log`
+
+### Targeted suites before the full run (all exit 0)
+
+| Scope | Tests | Runtime |
+|---|---|---|
+| Phase 9 application + Phase 5 UI | 35 | 111.159s |
+| Operations / phase0 / phase5 UI | 78 | 1304.653s |
+| Campaign / Lead Intelligence / Feature Review | 25 | 129.366s |
+| Stateful / execution / phase6 / phase7 | 35 | 122.826s |
+| Browser report/merge/split/lifecycle integration | 3 | 153.777s |
+
+### Other checks
+
+- `scripts/architecture_registry.py --check` → exit 0, 353 entries.
+- `zetsu full-demo` → exit 0; the pipeline still produces its 10 findings and
+  10 reports with the new console wired in.
+- Live walkthrough over loopback HTTP: every page returned 200 with exactly one
+  shell header, one `<main>`, the navigation, and a well-formed document; the
+  finding page linked its drafted report.
+- Mock-Only boundary: no new module imports a network client; the only external
+  MCP entry remains non-callable.
 
 ## 8. Remaining limitations and next work
 
@@ -190,3 +216,19 @@ FINAL_VERIFICATION_PLACEHOLDER
   open.
 - The next highest-value work is a reviewed live-adapter design (with safety
   review), semantic review assistance, and multi-user session/role hardening.
+
+## 9. Final repository state
+
+| Item | Value |
+|---|---|
+| Tested code commit | `eb5a4fa` |
+| Branch | `main` |
+| Working tree | clean after the documentation commit |
+| Upstream | `origin/main`; ahead, nothing pushed |
+| Files changed since `e8171b3` | 13, +3,707/−52 |
+| Modules | 101 (added `app_pages.py`, `engagement_console.py`) |
+| Source LOC | 50,304 |
+| Test LOC | 20,572 |
+
+The documentation commit follows the tested code commit; no code changed after
+the full-suite run.
