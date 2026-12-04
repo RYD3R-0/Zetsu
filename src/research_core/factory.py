@@ -27,6 +27,8 @@ from research_core.campaign import ResearchCampaignService
 from research_core.campaign_loop import CampaignLoopService
 from research_core.crawler import MockCrawler
 from research_core.dashboard import DashboardService
+from research_core.engagement_console import EngagementConsoleService
+from research_core.health import SystemHealthService
 from research_core.discovery import DiscoveryService
 from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
 from research_core.evidence_backup import EvidenceBackup
@@ -321,6 +323,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
     )
+    engagement_console = EngagementConsoleService(store, identity_authority)
     registry = MockTargetRegistry()
     recon = ReconEngine(store, evidence_store, registry)
     feature_reviewer = FeatureReviewer(store, evidence_store, review_agent)
@@ -349,6 +352,10 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         provenance=provenance,
         lead_intelligence=lead_intelligence,
     )
+    # The bounded campaign command is driven by the Orchestrator's plan executor;
+    # wiring it here keeps a single control plane instead of a second runner.
+    dashboard_service.orchestrator = orchestrator
+    dashboard_service.handoff = handoff
     class_coverage = ClassCoverageSweep(
         store, orchestrator=orchestrator, class_readiness=class_readiness
     )
@@ -415,7 +422,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     }.items():
         agent_runtime.register(task_type, handler)
 
-    return {
+    system: dict[str, object] = {
         "store": store,
         "evidence": evidence_store,
         "policy": policy,
@@ -434,6 +441,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "feature_reviewer": feature_reviewer,
         "dashboard": dashboard_service,
         "researcher_sessions": researcher_sessions,
+        "engagement_console": engagement_console,
         "agents": agent_manager,
         "agent_runtime": agent_runtime,
         "task_orchestrator": task_orchestrator,
@@ -513,3 +521,5 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "discovery": DiscoveryService(store),
         "test_accounts": TestAccountManager(store),
     }
+    system["health"] = SystemHealthService(store, data_dir, system)
+    return system

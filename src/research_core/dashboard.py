@@ -950,6 +950,30 @@ credentials are not included in this export.</p>
             except (KeyError, ValueError) as exc:
                 return {"accepted": False, "reason": str(exc)}
             return {"accepted": True, "result": result}
+        if normalized in {"handoff", "handoff build", "prepare handoff"}:
+            handoff = getattr(self, "handoff", None)
+            if handoff is None:
+                return {"accepted": False, "reason": "Recon handoff is unavailable"}
+            return {"accepted": True, "result": handoff.build(engagement_id)}
+        if normalized in {"campaign run", "run campaign"}:
+            if self.campaign_loop is None:
+                return {"accepted": False, "reason": "Campaign loop is unavailable"}
+            orchestrator = getattr(self, "orchestrator", None)
+            if orchestrator is None:
+                return {
+                    "accepted": False,
+                    "reason": "The bounded campaign loop needs the Orchestrator; "
+                    "no plan executor is wired",
+                }
+            return {
+                "accepted": True,
+                "result": self.campaign_loop.run(
+                    engagement_id,
+                    execute_read_only_plan=orchestrator._execute_campaign_plan,
+                    max_rounds=1,
+                    max_actions=3,
+                ),
+            }
         if normalized in {"campaign pause", "pause campaign"}:
             if self.campaign_loop is None:
                 return {"accepted": False, "reason": "Campaign loop is unavailable"}
@@ -1007,6 +1031,11 @@ credentials are not included in this export.</p>
         if normalized == "await-researcher":
             engagement = self.store.await_researcher(
                 engagement_id, reason="Researcher requested awaiting state."
+            )
+            return {"accepted": True, "state": engagement.state.value}
+        if normalized == "complete":
+            engagement = self.store.complete_engagement(
+                engagement_id, reason="Researcher completed the Engagement."
             )
             return {"accepted": True, "state": engagement.state.value}
         if normalized == "approvals":

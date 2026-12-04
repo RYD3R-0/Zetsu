@@ -1,0 +1,1546 @@
+"""Researcher application pages: one coherent console over the real services.
+
+Every page here is a view over persisted state and calls only existing service
+methods. Nothing is simulated: a button exists only if the backing operation
+exists and is allowed in the Strict Mock-Only phase.
+
+The module deliberately keeps rendering separate from routing. ``web_ui``
+resolves the session and authorization context; this module turns that context
+plus persisted state into HTML.
+"""
+from __future__ import annotations
+
+import html
+import json
+from typing import Iterable
+
+from research_core.store import Store
+
+_ESC = html.escape
+
+NAV: tuple[tuple[str, str, str], ...] = (
+    ("overview", "Overview", "/overview"),
+    ("engagements", "Engagements", "/engagements"),
+    ("investigations", "Investigations", "/investigations"),
+    ("features", "Features", "/features"),
+    ("hypotheses", "Hypotheses", "/hypotheses"),
+    ("findings", "Findings", "/findings"),
+    ("evidence", "Evidence", "/evidence"),
+    ("reports", "Reports", "/reports"),
+    ("coverage", "Coverage", "/coverage"),
+    ("governance", "Governance", "/governance"),
+    ("operations", "Operations", "/operations"),
+    ("audit", "Audit", "/audit"),
+)
+
+_STYLE = """
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;
+background:#f7f8fa;color:#1c2128}
+a{color:#0b5cad;text-decoration:none}a:hover{text-decoration:underline}
+.app-header{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;
+padding:.7rem 1.2rem;background:#111a24;color:#eef3f8}
+.app-header .brand{font-weight:700;font-size:1.05rem;letter-spacing:.02em}
+.app-header .brand a{color:#fff}
+.app-header .tag{font-size:.7rem;border:1px solid #6b7a8c;border-radius:999px;
+padding:.1rem .45rem;margin-left:.45rem;color:#cfe0f2}
+.app-header .eng{font-size:.85rem;color:#c6d3e0}
+.app-header .session{margin-left:auto;font-size:.78rem;color:#9fb0c2}
+.app-header .session a{color:#9fd0ff}
+nav.tabs{display:flex;gap:.1rem;flex-wrap:wrap;padding:0 1rem;background:#1b2733;
+border-bottom:1px solid #2c3b4c}
+nav.tabs a{color:#c6d3e0;padding:.55rem .8rem;font-size:.86rem;
+border-bottom:2px solid transparent}
+nav.tabs a.active{color:#fff;border-bottom-color:#4da3ff;background:#223140}
+main{max-width:1180px;margin:1.2rem auto;padding:0 1rem 3rem}
+h1{font-size:1.35rem;margin:.4rem 0 1rem}
+h2{font-size:1.05rem;margin:1.6rem 0 .5rem}
+h3{font-size:.95rem;margin:1rem 0 .35rem}
+.banner{background:#fff8e1;border:1px solid #e0c56b;border-radius:6px;
+padding:.55rem .8rem;font-size:.85rem;margin-bottom:1rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));
+gap:.7rem;margin:.6rem 0}
+.card{background:#fff;border:1px solid #dde3ea;border-radius:8px;padding:.7rem .8rem}
+.card .n{font-size:1.5rem;font-weight:700;line-height:1.1}
+.card .k{font-size:.74rem;text-transform:uppercase;letter-spacing:.04em;
+color:#5b6875}
+.card .note{font-size:.75rem;color:#6b7887;margin-top:.25rem}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:.85rem;
+border:1px solid #dde3ea;border-radius:6px;overflow:hidden}
+th,td{border-bottom:1px solid #e6ebf0;padding:.45rem .55rem;text-align:left;
+vertical-align:top}
+th{background:#eef2f6;font-size:.76rem;text-transform:uppercase;
+letter-spacing:.03em;color:#4b5967}
+tr:last-child td{border-bottom:none}
+td form{display:inline;margin:0}
+input,select,textarea{font:inherit;font-size:.82rem;padding:.28rem .4rem;
+border:1px solid #c6cfd9;border-radius:4px;background:#fff}
+button{font:inherit;font-size:.8rem;padding:.3rem .65rem;border-radius:5px;
+border:1px solid #1d63a8;background:#1d63a8;color:#fff;cursor:pointer}
+button.secondary{background:#fff;color:#1d63a8}
+button.danger{background:#a83232;border-color:#a83232}
+pre{background:#f3f5f8;border:1px solid #e0e5eb;border-radius:6px;padding:.6rem;
+overflow:auto;font-size:.78rem;white-space:pre-wrap}
+details{margin:.3rem 0}
+.pill{display:inline-block;border-radius:999px;padding:.08rem .5rem;
+font-size:.72rem;font-weight:600;border:1px solid transparent}
+.pill.ACTIVE{background:#e3f6e8;color:#1c6b34;border-color:#b8e2c4}
+.pill.PAUSED,.pill.AWAITING_RESEARCHER{background:#fff3d6;color:#7a5a09;
+border-color:#ecd48a}
+.pill.DRAFT{background:#eceff3;color:#4b5967;border-color:#d3dae2}
+.pill.COMPLETED{background:#e6ecf6;color:#2b4a77;border-color:#c3d3ea}
+.muted{color:#6b7887;font-size:.8rem}
+.ok{color:#1c6b34}.bad{color:#a83232}.warn{color:#8a6100}
+.toolbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.4rem 0}
+.inline-form{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+footer{max-width:1180px;margin:0 auto;padding:0 1rem 2rem;color:#7a8794;
+font-size:.74rem}
+.empty{background:#fff;border:1px dashed #cfd8e2;border-radius:8px;
+padding:1rem;color:#6b7887;font-size:.86rem}
+"""
+
+
+def layout(
+    title: str,
+    body: str,
+    *,
+    engagement: dict[str, object] | None,
+    active: str,
+    session_id: str,
+    notice: str = "",
+    error: str = "",
+) -> str:
+    links = "".join(
+        f'<a href="{href}"'
+        + (' class="active"' if key == active else "")
+        + f'>{_ESC(label)}</a>'
+        for key, label, href in NAV
+    )
+    if engagement is not None:
+        eng_summary = (
+            f'{_ESC(str(engagement.get("name", "")))} &middot; '
+            f'<span class="pill {_ESC(str(engagement.get("state", "")))}">'
+            f'{_ESC(str(engagement.get("state", "")))}</span> &middot; '
+            f'policy v{_ESC(str(engagement.get("policy_version", "")))}'
+        )
+    else:
+        eng_summary = "No Engagement selected"
+    notice_html = (
+        f'<div class="banner ok">{_ESC(notice)}</div>' if notice else ""
+    )
+    error_html = (
+        f'<div class="banner bad" role="alert">{_ESC(error)}</div>' if error else ""
+    )
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{_ESC(title)} — Zetsu</title><style>{_STYLE}</style></head><body>
+<header class="app-header">
+<div class="brand"><a href="/overview">Zetsu</a><span class="tag">MOCK-ONLY</span></div>
+<div class="eng">{eng_summary}</div>
+<div class="session">session {_ESC(session_id[:8])} &middot;
+<a href="/logout">Log out</a></div>
+</header>
+<nav class="tabs">{links}</nav>
+<main>{notice_html}{error_html}{body}</main>
+<footer>Zetsu loopback Mock-Only control center. No live target, provider,
+mailbox, MCP, cloud, or submission operation is enabled. Raw Evidence bytes are
+never rendered here; use the protected Evidence viewer.</footer>
+</body></html>"""
+
+
+def error_page(
+    status: int,
+    message: str,
+    *,
+    engagement: dict[str, object] | None = None,
+    session_id: str = "",
+) -> str:
+    body = f"""<h1>{_ESC('Not found' if status == 404 else 'Request rejected')}</h1>
+<div class="empty">{_ESC(message)}</div>
+<p><a href="/overview">Return to the overview</a></p>"""
+    return layout(
+        f"{status}", body, engagement=engagement, active="", session_id=session_id
+    )
+
+
+def message_page(
+    title: str,
+    message: str,
+    *,
+    engagement: dict[str, object] | None,
+    session_id: str,
+    back: str = "/overview",
+    back_label: str = "Back",
+) -> str:
+    body = f"""<h1>{_ESC(title)}</h1>
+<div class="empty">{_ESC(message)}</div>
+<p><a href="{_ESC(back)}">{_ESC(back_label)}</a></p>"""
+    return layout(
+        title, body, engagement=engagement, active="", session_id=session_id
+    )
+
+
+def _pill(state: str) -> str:
+    return f'<span class="pill {_ESC(state)}">{_ESC(state)}</span>'
+
+
+def _table(headers: Iterable[str], rows: Iterable[str], empty: str) -> str:
+    body = "".join(rows)
+    if not body:
+        return f'<div class="empty">{_ESC(empty)}</div>'
+    head = "".join(f"<th>{_ESC(item)}</th>" for item in headers)
+    return f"<table><tr>{head}</tr>{body}</table>"
+
+
+def _count_card(number: object, label: str, note: str = "", href: str = "") -> str:
+    inner = (
+        f'<div class="n">{_ESC(str(number))}</div>'
+        f'<div class="k">{_ESC(label)}</div>'
+        + (f'<div class="note">{_ESC(note)}</div>' if note else "")
+    )
+    if href:
+        inner = f'<a href="{_ESC(href)}">{inner}</a>'
+    return f'<div class="card">{inner}</div>'
+
+
+class AppPages:
+    def __init__(self, system: dict[str, object], store: Store):
+        self.system = system
+        self.store = store
+
+    # -- shared context -----------------------------------------------------
+    def _nav_context(
+        self, summary: dict[str, object]
+    ) -> dict[str, object] | None:
+        engagement = summary.get("engagement")
+        return engagement if isinstance(engagement, dict) else None
+
+    # -- overview -----------------------------------------------------------
+    def overview(
+        self,
+        summary: dict[str, object],
+        *,
+        csrf: str,
+        session_id: str,
+        notice: str = "",
+        error: str = "",
+    ) -> str:
+        engagement = self._nav_context(summary)
+        state = str((engagement or {}).get("state", ""))
+        counts = summary.get("counts", {})
+        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+
+        pending_approvals = summary.get("pending_approvals") or []
+        objections = summary.get("open_objections") or []
+        actions = summary.get("adaptive_actions") or []
+        needs = [
+            item
+            for item in summary.get("research_needs") or []
+            if item.get("status") == "PROPOSED"
+        ]
+        recoveries = summary.get("recovery_tasks") or []
+        review_attention = [
+            item
+            for item in summary.get("investigation_details") or []
+            if item.get("review_outcome") in
+            {None, "REQUIRES_FURTHER_INVESTIGATION", "UNDERSTANDING_INVALID"}
+        ]
+        readiness_gaps = [
+            item
+            for item in summary.get("report_details") or []
+            if not (item.get("readiness") or {}).get("ready", False)
+        ]
+
+        action_rows = []
+        if pending_approvals:
+            action_rows.append(
+                f"<tr><td>Execution approvals</td><td>{len(pending_approvals)} "
+                "pending</td><td><a href=\"/governance\">Review approvals</a></td></tr>"
+            )
+        if objections:
+            action_rows.append(
+                f"<tr><td>Critic objections</td><td>{len(objections)} open</td>"
+                "<td><a href=\"/governance\">Resolve</a></td></tr>"
+            )
+        if actions:
+            action_rows.append(
+                f"<tr><td>Hypothesis proposals</td><td>{len(actions)} proposed</td>"
+                "<td><a href=\"/hypotheses\">Review proposals</a></td></tr>"
+            )
+        if needs:
+            action_rows.append(
+                f"<tr><td>Research needs</td><td>{len(needs)} proposed</td>"
+                "<td><a href=\"/operations\">View research needs</a></td></tr>"
+            )
+        if recoveries:
+            action_rows.append(
+                f"<tr><td>Recovery</td><td>{len(recoveries)} task(s)</td>"
+                "<td><a href=\"/operations\">Inspect recovery</a></td></tr>"
+            )
+        if review_attention:
+            action_rows.append(
+                "<tr><td>Feature review</td>"
+                f"<td>{len(review_attention)} investigation(s) without a "
+                "closing review</td>"
+                "<td><a href=\"/investigations\">Review investigations</a></td></tr>"
+            )
+        if readiness_gaps:
+            action_rows.append(
+                "<tr><td>Report readiness</td>"
+                f"<td>{len(readiness_gaps)} report(s) not ready</td>"
+                "<td><a href=\"/reports\">Inspect reports</a></td></tr>"
+            )
+        action_html = _table(
+            ("Area", "Needs attention", "Next step"),
+            action_rows,
+            "No researcher action is pending.",
+        )
+
+        funnel = [
+            ("Assets", counts.get("assets", 0), "/features"),
+            ("Applications", counts.get("applications", 0), "/features"),
+            ("Features", counts.get("features", 0), "/features"),
+            ("Investigations", counts.get("investigations", 0), "/investigations"),
+            ("Hypotheses", counts.get("hypotheses", 0), "/hypotheses"),
+            ("Test plans", len(summary.get("test_plan_details") or []), "/hypotheses"),
+            ("Attempts", len(summary.get("attempt_details") or []), "/hypotheses"),
+            ("Evidence", counts.get("evidence", 0), "/evidence"),
+            ("Findings", counts.get("findings", 0), "/findings"),
+            ("Reports", counts.get("reports", 0), "/reports"),
+        ]
+        funnel_rows = "".join(
+            f'<tr><td><a href="{href}">{_ESC(label)}</a></td>'
+            f"<td>{_ESC(str(value))}</td></tr>"
+            for label, value, href in funnel
+        )
+        funnel_html = _table(("Stage", "Records"), [funnel_rows], "No data yet.")
+
+        readiness = summary.get("class_readiness") or {}
+        coverage_cards = "".join(
+            [
+                _count_card(
+                    len(readiness.get("supported") or []),
+                    "Class runtimes",
+                    "deterministic fixtures and shared runtimes",
+                    "/coverage",
+                ),
+                _count_card(
+                    len(readiness.get("observation_only") or []),
+                    "Observation only",
+                    "no executable control decision",
+                    "/coverage",
+                ),
+                _count_card(
+                    len(readiness.get("not_mock_representable") or []),
+                    "Not representable",
+                    "declared with a reason",
+                    "/coverage",
+                ),
+                _count_card(
+                    len(summary.get("lead_lifecycle") or []),
+                    "Leads",
+                    "observation → verified → hypothesis",
+                    "/findings",
+                ),
+            ]
+        )
+
+        controls = []
+        if state in {"ACTIVE", "PAUSED", "AWAITING_RESEARCHER"}:
+            for label, command, style in (
+                ("Pause", "pause", ""),
+                ("Resume", "resume", ""),
+                ("Await researcher", "await-researcher", "secondary"),
+                ("Complete", "complete", "danger"),
+            ):
+                if (label == "Resume" and state == "ACTIVE") or (
+                    label == "Pause" and state != "ACTIVE"
+                ):
+                    continue
+                if label == "Complete" and state == "DRAFT":
+                    continue
+                controls.append(
+                    f'<form method="post" action="/action" class="inline-form">'
+                    f'{hidden}<input type="hidden" name="action" value="command">'
+                    f'<input type="hidden" name="command" value="{command}">'
+                    f'<button class="{style}">{label}</button></form>'
+                )
+        if state == "DRAFT":
+            controls.append(
+                '<a href="/engagements">Activate this draft Engagement</a>'
+            )
+        controls_html = (
+            '<div class="toolbar">' + "".join(controls) + "</div>"
+            if controls
+            else '<p class="muted">No lifecycle action is available in this state.</p>'
+        )
+
+        events = summary.get("recent_system_events") or []
+        event_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('occurred_at', '')))}</td>"
+            f"<td>{_ESC(str(item.get('event_type', '')))}</td>"
+            f"<td>{_ESC(str(item.get('aggregate', '')))}</td></tr>"
+            for item in reversed(events)
+        )
+        events_html = _table(
+            ("When", "Event", "Aggregate"), [event_rows], "No events recorded."
+        )
+
+        review_rows = "".join(
+            f"<tr><td><a href=\"/investigation?investigation_id={_ESC(str(item['investigation_id']))}\">"
+            f"{_ESC(str(item.get('feature_name') or item.get('feature_id')))}</a></td>"
+            f"<td>{_ESC(str(item.get('state', '')))}</td>"
+            f"<td>{_ESC(str(item.get('review_outcome') or 'not reviewed'))}</td>"
+            f"<td>{_ESC(str(item.get('hypothesis_count', 0)))}</td></tr>"
+            for item in summary.get("investigation_details") or []
+        )
+        review_html = _table(
+            ("Feature", "State", "Review", "Hypotheses"),
+            [review_rows],
+            "No investigations yet.",
+        )
+
+        body = f"""<h1>Research overview</h1>
+<p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
+— {_ESC(state)}. Everything below is derived from persisted local state.</p>
+<h2>Action required</h2>{action_html}
+<h2>Workflow</h2>{funnel_html}
+<h2>Coverage</h2><div class="cards">{coverage_cards}</div>
+<h2>Engagement controls</h2>{controls_html}
+<h2>Investigations</h2>{review_html}
+<h2>Recent activity</h2>{events_html}"""
+        return layout(
+            "Overview",
+            body,
+            engagement=engagement,
+            active="overview",
+            session_id=session_id,
+            notice=notice,
+            error=error,
+        )
+
+    # -- engagements --------------------------------------------------------
+    def engagements(
+        self,
+        *,
+        csrf: str,
+        session_id: str,
+        engagement: dict[str, object] | None,
+        rows: list[dict[str, object]],
+        current_id: str,
+        can_switch: bool,
+        notice: str = "",
+        error: str = "",
+    ) -> str:
+        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+        table_rows = []
+        for item in rows:
+            scope = "; ".join(
+                f"{rule['origin']}{rule['path_prefix']}"
+                + (" (excluded)" if rule.get("excluded") else "")
+                for rule in item.get("scope_rules", [])
+            ) or "no scope"
+            current = item["engagement_id"] == current_id
+            actions = []
+            if current:
+                actions.append('<span class="muted">current</span>')
+            elif can_switch:
+                actions.append(
+                    f'<form method="post" action="/action">{hidden}'
+                    '<input type="hidden" name="action" value="switch-engagement">'
+                    f'<input type="hidden" name="engagement_id" '
+                    f'value="{_ESC(str(item["engagement_id"]))}">'
+                    "<button class=\"secondary\">Open</button></form>"
+                )
+            if item["state"] == "DRAFT":
+                actions.append(
+                    f'<form method="post" action="/action" class="inline-form">'
+                    f'{hidden}<input type="hidden" name="action" '
+                    'value="activate-engagement">'
+                    f'<input type="hidden" name="engagement_id" '
+                    f'value="{_ESC(str(item["engagement_id"]))}">'
+                    '<input name="confirmation" size="10" '
+                    'placeholder="type ACTIVATE"><button>Activate</button></form>'
+                )
+            table_rows.append(
+                f"<tr><td>{_ESC(str(item['name']))}"
+                + (' <strong>(current)</strong>' if current else "")
+                + f"</td><td>{_pill(str(item['state']))}</td>"
+                f"<td>v{_ESC(str(item['policy_version']))}</td>"
+                f"<td>{_ESC(scope)}</td>"
+                f"<td>{_ESC(str(item.get('created_at', '')))}</td>"
+                f"<td>{''.join(actions)}</td></tr>"
+            )
+        table = _table(
+            (
+                "Engagement",
+                "State",
+                "Policy",
+                "Scope",
+                "Created",
+                "Action",
+            ),
+            table_rows,
+            "No Engagements are visible to this identity.",
+        )
+        program = self.store.get_program_for_engagement(current_id) if current_id else None
+        if program is None:
+            program_html = f"""<p class="muted">This Engagement has no Program or
+Rules of Engagement. Recon can still run, but program-specific requirements are
+not enforced.</p>
+<form method="post" action="/action">{hidden}
+<input type="hidden" name="action" value="onboard-program">
+<div class="toolbar"><label>Program name <input name="program_name" size="30" required></label>
+<label>Platform <input name="platform" value="local-fixture" size="14" required></label>
+<label>Source reference <input name="source_reference" size="24" required></label></div>
+<label>Rules of Engagement (JSON object)<br>
+<textarea name="roe" rows="3" cols="70">{{}}</textarea></label>
+<div class="toolbar"><label><input type="checkbox" name="approve_program" value="yes">
+Approve now (approver identity required)</label>
+<button>Onboard Program</button></div></form>"""
+        else:
+            program_html = (
+                f"<p>Program <strong>{_ESC(str(program.get('name', '')))}</strong> on "
+                f"{_ESC(str(program.get('platform', '')))} — state "
+                f"{_pill(str(program.get('state', '')))}. Provenance: "
+                f"{_ESC(str(program.get('source_reference', '')))}.</p>"
+            )
+            if program.get("state") == "REVIEW":
+                program_html += (
+                    f'<form method="post" action="/action" class="inline-form">'
+                    f'{hidden}<input type="hidden" name="action" '
+                    'value="approve-program">'
+                    f'<input type="hidden" name="program_id" '
+                    f'value="{_ESC(str(program["program_id"]))}">'
+                    "<button>Approve Program</button></form>"
+                )
+        body = f"""<h1>Engagements</h1>
+<p class="muted">Strict target focus allows one active Engagement at a time.
+Scope rules are exact origins; exclusions, wildcards, and CIDR rules are created
+through the reviewed CLI/API path, not this form.</p>
+<h2>Inventory</h2>{table}
+<h2>Program and Rules of Engagement</h2>{program_html}
+<h2>Create an Engagement</h2>
+<form method="post" action="/action">
+{hidden}<input type="hidden" name="action" value="create-engagement">
+<div class="toolbar"><label>Name
+<input name="name" size="40" required></label></div>
+<label>Scope origins (one exact origin per line, e.g.
+<code>https://app.example.test</code>)<br>
+<textarea name="scope" rows="4" cols="70" required></textarea></label>
+<div class="toolbar"><label><input type="checkbox" name="activate" value="yes">
+Create as active</label>
+<label>Confirmation <input name="confirmation" size="12"
+placeholder="type ACTIVATE"></label>
+<button>Create Engagement</button></div>
+</form>
+<p class="muted">Creating as active requires typing ACTIVATE. Activation sets the
+policy snapshot from this scope and keeps the single-active-Engagement rule.</p>"""
+        return layout(
+            "Engagements",
+            body,
+            engagement=engagement,
+            active="engagements",
+            session_id=session_id,
+            notice=notice,
+            error=error,
+        )
+
+    # -- investigations -----------------------------------------------------
+    def investigations(
+        self,
+        summary: dict[str, object],
+        *,
+        session_id: str,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        rows = "".join(
+            f"<tr><td><a href=\"/investigation?investigation_id="
+            f"{_ESC(str(item['investigation_id']))}\">"
+            f"{_ESC(str(item.get('feature_name') or item.get('feature_id')))}</a></td>"
+            f"<td>{_ESC(str(item.get('state', '')))}</td>"
+            f"<td>{_ESC(str(item.get('review_outcome') or 'not reviewed'))}</td>"
+            f"<td>{_ESC(str(item.get('hypothesis_count', 0)))}</td>"
+            f"<td>{_ESC(str(item.get('open_proposals', 0)))}</td>"
+            f"<td>"
+            f"{len(item.get('review_history') or [])} review(s)"
+            f" &middot; <a href=\"/learning?investigation_id="
+            f"{_ESC(str(item['investigation_id']))}\">learning</a></td></tr>"
+            for item in summary.get("investigation_details") or []
+        )
+        table = _table(
+            (
+                "Feature",
+                "State",
+                "Review outcome",
+                "Hypotheses",
+                "Open proposals",
+                "History",
+            ),
+            [rows],
+            "No Feature Investigations yet. Run Recon, then start an investigation.",
+        )
+        body = f"""<h1>Investigations</h1>
+<p class="muted">Each investigation binds one Feature to its model, hypotheses,
+tests, and review checkpoint. The review outcome is separate from the
+operational state.</p>
+{table}"""
+        return layout(
+            "Investigations",
+            body,
+            engagement=engagement,
+            active="investigations",
+            session_id=session_id,
+        )
+
+    # -- features -----------------------------------------------------------
+    def features(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        features = self.store.list_features(engagement_id) if engagement_id else []
+        investigations = {
+            str(item["feature_id"]): item
+            for item in self.store.list_feature_investigations(engagement_id)
+        }
+        hypotheses = self.store.list_hypotheses(engagement_id)
+        rows = []
+        for feature in features:
+            feature_id = str(feature["feature_id"])
+            investigation = investigations.get(feature_id)
+            hypothesis_count = sum(
+                1
+                for item in hypotheses
+                if str(item["feature_id"]) == feature_id
+            )
+            rows.append(
+                f"<tr><td><a href=\"/feature?feature_id={_ESC(feature_id)}\">"
+                f"{_ESC(str(feature['name']))}</a></td>"
+                f"<td>{_ESC(str(feature.get('description', '')))}</td>"
+                f"<td>{_ESC(investigation['state'] if investigation else 'not started')}</td>"
+                f"<td>{hypothesis_count}</td>"
+                f"<td>{_ESC(str(feature.get('created_at', '')))}</td></tr>"
+            )
+        table = _table(
+            ("Feature", "Description", "Investigation", "Hypotheses", "Recorded"),
+            rows,
+            "No features discovered. Run Recon for this Engagement first.",
+        )
+        body = f"""<h1>Features</h1>
+<p class="muted">Features are the application map produced by Recon. Each one
+carries the Evidence record that describes its endpoints and assumptions.</p>
+{table}"""
+        return layout(
+            "Features",
+            body,
+            engagement=engagement,
+            active="features",
+            session_id=session_id,
+        )
+
+    def feature(
+        self,
+        summary: dict[str, object],
+        *,
+        feature_id: str,
+        session_id: str,
+        csrf: str,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        feature = self.store.get_feature(feature_id)
+        if feature is None or str(feature["engagement_id"]) != engagement_id:
+            raise KeyError("Feature is not in this Engagement")
+        application = next(
+            (
+                item
+                for item in self.store.list_applications(engagement_id)
+                if str(item["application_id"]) == str(feature["application_id"])
+            ),
+            None,
+        )
+        evidence = self.store.get_evidence(str(feature["evidence_id"]))
+        payload: dict[str, object] = {}
+        endpoints: list[dict[str, object]] = []
+        assumptions: list[str] = []
+        if evidence is not None:
+            try:
+                record = json.loads(
+                    self.system["evidence"].read_verified(str(evidence["evidence_id"]))
+                )
+                payload = record if isinstance(record, dict) else {}
+                endpoints = [
+                    item
+                    for item in payload.get("endpoints", [])
+                    if isinstance(item, dict)
+                ]
+                assumptions = [
+                    str(item) for item in payload.get("security_assumptions", [])
+                ]
+            except Exception as exc:
+                payload = {"error": type(exc).__name__}
+        investigation = self.store.get_feature_investigation_by_feature(feature_id)
+        hypotheses = [
+            item
+            for item in self.store.list_hypotheses(engagement_id)
+            if str(item["feature_id"]) == feature_id
+        ]
+        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+
+        endpoint_rows = "".join(
+            f"<tr><td><code>{_ESC(str(item.get('path_template', '')))}</code></td>"
+            f"<td>{_ESC(', '.join(str(m) for m in item.get('methods', [])))}</td>"
+            f"<td>{_ESC(str(item.get('function_class', '')))}</td>"
+            f"<td>{_ESC(str(item.get('security_notes', '')))}</td></tr>"
+            for item in endpoints
+        )
+        assumptions_html = (
+            "<ul>"
+            + "".join(f"<li>{_ESC(item)}</li>" for item in assumptions)
+            + "</ul>"
+            if assumptions
+            else '<p class="muted">No security assumptions recorded.</p>'
+        )
+        hypothesis_rows = "".join(
+            f"<tr><td><a href=\"/hypothesis?hypothesis_id={_ESC(str(item['hypothesis_id']))}\">"
+            f"{_ESC(str(item['title']))}</a></td>"
+            f"<td>{_ESC(str(item['lifecycle']))}</td>"
+            f"<td>{_ESC(str(item['conclusion']))}</td>"
+            f"<td>{_ESC(str(item['confidence']))}</td></tr>"
+            for item in hypotheses
+        )
+        action_html = ""
+        if investigation is None:
+            action_html = (
+                f'<form method="post" action="/action">{hidden}'
+                '<input type="hidden" name="action" value="command">'
+                '<input type="hidden" name="command" value="status">'
+                "<button>Refresh state</button></form>"
+                '<p class="muted">Investigation start is driven by the Orchestrator '
+                "campaign; this page reports persisted state and does not create a "
+                "second control path.</p>"
+            )
+        else:
+            action_html = (
+                f'<a href="/investigation?investigation_id='
+                f'{_ESC(str(investigation["investigation_id"]))}">'
+                "Open investigation</a>"
+            )
+        body = f"""<h1>{_ESC(str(feature['name']))}</h1>
+<p class="muted">Application: {_ESC(str((application or {}).get('name', '')))}.</p>
+<p>{_ESC(str(feature.get('description', '')))}</p>
+<h2>Endpoints</h2>
+{_table(("Path", "Methods", "Function class", "Notes"), [endpoint_rows],
+        "No endpoints recorded in this Feature Evidence.")}
+<h2>Security assumptions</h2>{assumptions_html}
+<h2>Evidence</h2>
+{_table(("Evidence", "Type", "SHA-256", "Bytes"), [
+    f"<tr><td><a href=\"/evidence?evidence_id={_ESC(str(feature['evidence_id']))}\">"
+    f"{_ESC(str(feature['evidence_id'])[:8])}</a></td>"
+    f"<td>{_ESC(str((evidence or {}).get('evidence_type', '')))}</td>"
+    f"<td><code>{_ESC(str((evidence or {}).get('sha256', ''))[:16])}</code></td>"
+    f"<td>{_ESC(str((evidence or {}).get('byte_length', '')))}</td></tr>"
+], "No Evidence linked.")}
+<h2>Hypotheses</h2>
+{_table(("Title", "Lifecycle", "Conclusion", "Confidence"), [hypothesis_rows],
+        "No hypotheses for this feature yet.")}
+<h2>Investigation</h2><p>{action_html}</p>"""
+        return layout(
+            "Feature",
+            body,
+            engagement=engagement,
+            active="features",
+            session_id=session_id,
+        )
+
+    # -- hypotheses ---------------------------------------------------------
+    def hypotheses(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        rows = "".join(
+            f"<tr><td><a href=\"/hypothesis?hypothesis_id={_ESC(str(item['hypothesis_id']))}\">"
+            f"{_ESC(str(item['title']))}</a></td>"
+            f"<td>{_ESC(str(item['claim'])[:140])}</td>"
+            f"<td>{_ESC(str(item['mode']))}</td>"
+            f"<td>{_ESC(str(item['confidence']))}</td>"
+            f"<td>{_ESC(str(item['lifecycle']))}</td>"
+            f"<td>{_ESC(str(item['conclusion']))}</td></tr>"
+            for item in summary.get("hypothesis_details") or []
+        )
+        proposal_rows = "".join(
+            f"<tr><td>{_ESC(str(item['action_type']))}</td>"
+            f"<td>{_ESC(str(item.get('status', 'PROPOSED')))}</td>"
+            f"<td>{_ESC(str(item.get('rationale', '')))}</td></tr>"
+            for item in summary.get("adaptive_actions") or []
+        )
+        lineage_rows = "".join(
+            f"<tr><td>{_ESC(str(item['source'])[:8])}</td>"
+            f"<td>{_ESC(str(item['target'])[:8])}</td>"
+            f"<td>{_ESC(str(item['relationship']))}</td>"
+            f"<td>{_ESC(str(item['rationale']))}</td></tr>"
+            for item in summary.get("hypothesis_lineage") or []
+        )
+        body = f"""<h1>Hypotheses</h1>
+<p class="muted">A hypothesis is a testable claim with a lifecycle state and a
+conclusion. The two are never the same field.</p>
+{_table(("Title", "Claim", "Mode", "Confidence", "Lifecycle", "Conclusion"),
+        [rows], "No hypotheses yet.")}
+<h2>Proposals</h2>
+{_table(("Type", "Status", "Rationale"), [proposal_rows],
+        "No split/merge/revise proposals are open.")}
+<h2>Lineage</h2>
+{_table(("Source", "Target", "Relationship", "Rationale"), [lineage_rows],
+        "No derived hypotheses.")}"""
+        return layout(
+            "Hypotheses",
+            body,
+            engagement=engagement,
+            active="hypotheses",
+            session_id=session_id,
+        )
+
+    # -- findings -----------------------------------------------------------
+    def findings(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        readiness = {
+            str(item["report_id"]): item
+            for item in summary.get("report_details") or []
+        }
+        reports_by_finding: dict[str, list[dict[str, object]]] = {}
+        for report in summary.get("report_details") or []:
+            reports_by_finding.setdefault(
+                str(report.get("finding_id", "")), []
+            ).append(report)
+        rows = []
+        for item in summary.get("finding_details") or []:
+            finding_id = str(item["finding_id"])
+            linked = reports_by_finding.get(finding_id, [])
+            report_cell = (
+                "<br>".join(
+                    f'<a href="/report?report_id={_ESC(str(r["report_id"]))}">'
+                    f"{_ESC(str(r['lifecycle']))}</a>"
+                    for r in linked
+                )
+                or '<span class="muted">no report</span>'
+            )
+            rows.append(
+                f"<tr><td><a href=\"/finding?finding_id={_ESC(finding_id)}\">"
+                f"{_ESC(str(item['title']))}</a></td>"
+                f"<td>{_ESC(str(item['vulnerability_class']))}</td>"
+                f"<td>{_ESC(str(item['qualification']))}</td>"
+                f"<td>{report_cell}</td></tr>"
+            )
+        body = f"""<h1>Findings</h1>
+<p class="muted">A finding is a claim that passed deterministic verification. It
+is still not a submitted report; report readiness is shown on each finding.</p>
+{_table(("Finding", "Class", "Qualification", "Report"), rows,
+        "No findings yet.")}"""
+        return layout(
+            "Findings",
+            body,
+            engagement=engagement,
+            active="findings",
+            session_id=session_id,
+        )
+
+    def finding(
+        self,
+        summary: dict[str, object],
+        *,
+        finding_id: str,
+        session_id: str,
+        csrf: str = "",
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        finding = self.store.get_finding(finding_id)
+        if finding is None or str(finding["engagement_id"]) != engagement_id:
+            raise KeyError("Finding is not in this Engagement")
+        hypothesis = (
+            self.store.get_hypothesis(str(finding["hypothesis_id"]))
+            if finding.get("hypothesis_id")
+            else None
+        )
+        reports = [
+            item
+            for item in self.store.list_reports(engagement_id)
+            if str(item.get("finding_id", "")) == finding_id
+        ]
+        verifications = self.store.list_verifications(finding_id)
+        objections = self.store.list_critic_reviews(finding_id)
+        leads = [
+            item
+            for item in self.store.list_leads(engagement_id)
+            if str(item.get("finding_id") or "") == finding_id
+        ]
+        readiness = None
+        try:
+            readiness = self.system["reporting"].readiness(finding_id)
+        except Exception:
+            readiness = None
+
+        verification_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('outcome', '')))}</td>"
+            f"<td>{_ESC(str(item.get('verifier_kind', '')))}</td>"
+            f"<td>{_ESC(str(item.get('guarantee', '')))}</td>"
+            f"<td>{_ESC(str(item.get('rationale', ''))[:180])}</td>"
+            f"<td>{_ESC(', '.join(json.loads(str(item.get('evidence_ids_json') or '[]'))))}</td>"
+            f"<td>{_ESC(str(item.get('created_at', '')))}</td></tr>"
+            for item in verifications
+        )
+        objection_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('outcome', '')))}</td>"
+            f"<td>{_ESC(str(item.get('objection', '')))}</td>"
+            f"<td>{_ESC(str(item.get('created_at', '')))}</td></tr>"
+            for item in objections
+        )
+        report_rows = "".join(
+            f"<tr><td><a href=\"/report?report_id={_ESC(str(item['report_id']))}\">"
+            f"{_ESC(str(item['title']))}</a></td>"
+            f"<td>{_ESC(str(item['lifecycle']))}</td>"
+            f"<td>{_ESC(str(item.get('profile', 'default')))}</td></tr>"
+            for item in reports
+        )
+        lead_rows = "".join(
+            f"<tr><td>{_ESC(str(item['title']))}</td>"
+            f"<td>{_ESC(str(item['lead_lifecycle']))}</td>"
+            f"<td>{_ESC(str(item.get('updated_at', '')))}</td></tr>"
+            for item in leads
+        )
+        checks = (readiness or {}).get("checks") or {}
+        check_rows = "".join(
+            f"<tr><td>{_ESC(str(name))}</td>"
+            f"<td class=\"{'ok' if value else 'bad'}\">{_ESC(str(value))}</td></tr>"
+            for name, value in checks.items()
+        )
+        hypothesis_html = (
+            f'<a href="/hypothesis?hypothesis_id={_ESC(str(hypothesis["hypothesis_id"]))}">'
+            f"{_ESC(str(hypothesis['title']))}</a>"
+            if hypothesis
+            else '<span class="muted">no linked hypothesis</span>'
+        )
+        draft_action = ""
+        if not reports and readiness and readiness.get("ready"):
+            draft_action = (
+                f'<form method="post" action="/action" class="inline-form">'
+                f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+                '<input type="hidden" name="action" value="draft-report">'
+                f'<input type="hidden" name="finding_id" value="{_ESC(finding_id)}">'
+                '<select name="profile"><option>default</option>'
+                "<option>concise</option><option>detailed</option></select>"
+                "<button>Draft report</button></form>"
+            )
+        elif not reports:
+            draft_action = (
+                '<p class="muted">A report cannot be drafted until every readiness '
+                "check passes.</p>"
+            )
+        body = f"""<h1>{_ESC(str(finding['title']))}</h1>
+<p class="muted">Class {_ESC(str(finding['vulnerability_class']))} &middot;
+qualification {_ESC(str(finding['qualification']))} &middot;
+recorded {_ESC(str(finding.get('created_at', '')))}</p>
+<h2>Impact</h2><p>{_ESC(str(finding.get('impact', '')))}</p>
+<h2>Hypothesis</h2><p>{hypothesis_html}</p>
+<h2>Verification</h2>
+{_table(("Outcome", "Verifier", "Guarantee", "Rationale", "Evidence", "When"),
+        [verification_rows], "No independent verification records.")}
+<h2>Critic review</h2>
+{_table(("Outcome", "Objection", "When"), [objection_rows],
+        "No critic review recorded for this finding.")}
+<h2>Report readiness</h2>
+{_table(("Check", "Passed"), [check_rows], "Readiness unavailable.")}
+<h2>Reports</h2>
+{_table(("Title", "Lifecycle", "Profile"), [report_rows],
+        "No report drafted. Drafting is a reporting action, not automatic.")}
+{draft_action}
+<h2>Leads</h2>
+{_table(("Lead", "Lifecycle", "Updated"), [lead_rows], "No linked Lead.")}"""
+        return layout(
+            "Finding",
+            body,
+            engagement=engagement,
+            active="findings",
+            session_id=session_id,
+        )
+
+    # -- evidence -----------------------------------------------------------
+    def evidence(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        rows = "".join(
+            f"<tr><td><a href=\"/evidence?evidence_id={_ESC(str(item['evidence_id']))}\">"
+            f"{_ESC(str(item['evidence_id'])[:8])}</a></td>"
+            f"<td>{_ESC(str(item['evidence_type']))}</td>"
+            f"<td><code>{_ESC(str(item['sha256'])[:16])}</code></td>"
+            f"<td>{_ESC(str(item['byte_length']))}</td>"
+            f"<td>{_ESC(str(item.get('captured_at', '')))}</td></tr>"
+            for item in summary.get("evidence_details") or []
+        )
+        body = f"""<h1>Evidence</h1>
+<p class="muted">Hashes detect corruption and integrity drift. They are not a
+proof of authenticity. Raw bytes are available only through the protected
+Evidence viewer, never in this console.</p>
+{_table(("Evidence", "Type", "SHA-256", "Bytes", "Captured"), [rows],
+        "No Evidence recorded.")}"""
+        return layout(
+            "Evidence",
+            body,
+            engagement=engagement,
+            active="evidence",
+            session_id=session_id,
+        )
+
+    def evidence_detail(
+        self,
+        summary: dict[str, object],
+        *,
+        evidence_id: str,
+        session_id: str,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        record = self.store.get_evidence(evidence_id)
+        if record is None or str(record["engagement_id"]) != engagement_id:
+            raise KeyError("Evidence is not in this Engagement")
+        access = self.store.list_evidence_access(evidence_id)
+        lifecycle = self.store.get_evidence_lifecycle(evidence_id)
+        coverage = self.system.get("coverage")
+        links = []
+        if coverage is not None:
+            links = [
+                item
+                for item in coverage.list_evidence_links(engagement_id=engagement_id)
+                if str(item.get("evidence_id", "")) == evidence_id
+            ]
+        access_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('accessor', '')))}</td>"
+            f"<td>{_ESC(str(item.get('purpose', '')))}</td>"
+            f"<td>{_ESC(str(item.get('outcome', '')))}</td>"
+            f"<td>{_ESC(str(item.get('accessed_at', '')))}</td></tr>"
+            for item in access[-20:]
+        )
+        link_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('subclass_id', '')))}</td>"
+            f"<td>{_ESC(str(item.get('capability', '')))}</td>"
+            f"<td>{_ESC(str(item.get('linked_at', '')))}</td></tr>"
+            for item in links
+        )
+        lifecycle_html = (
+            f"<p>{_ESC(str(lifecycle.get('state', '')))} "
+            f"({_ESC(str(lifecycle.get('updated_at', '')))}): "
+            f"{_ESC(str(lifecycle.get('reason', '')))}</p>"
+            if lifecycle
+            else '<p class="muted">No lifecycle record.</p>'
+        )
+        body = f"""<h1>Evidence {_ESC(str(evidence_id)[:8])}</h1>
+<p class="muted">{_ESC(str(record['evidence_type']))} &middot;
+{_ESC(str(record['byte_length']))} bytes &middot;
+captured {_ESC(str(record.get('captured_at', '')))}</p>
+<h2>Integrity</h2><p><code>{_ESC(str(record['sha256']))}</code></p>
+<h2>Lifecycle</h2>{lifecycle_html}
+<h2>Coverage links</h2>
+{_table(("Subclass", "Capability", "Linked"), [link_rows],
+        "No coverage links.")}
+<h2>Access history</h2>
+{_table(("Accessor", "Purpose", "Outcome", "When"), [access_rows],
+        "No access recorded.")}"""
+        return layout(
+            "Evidence",
+            body,
+            engagement=engagement,
+            active="evidence",
+            session_id=session_id,
+        )
+
+    # -- reports ------------------------------------------------------------
+    def reports(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        rows = "".join(
+            f"<tr><td><a href=\"/report?report_id={_ESC(str(item['report_id']))}\">"
+            f"{_ESC(str(item['title']))}</a></td>"
+            f"<td>{_ESC(str(item['lifecycle']))}</td>"
+            f"<td>{_ESC(str(item.get('profile', 'default')))}</td>"
+            f"<td class=\"{'ok' if (item.get('readiness') or {}).get('ready') else 'warn'}\">"
+            f"{_ESC(str((item.get('readiness') or {}).get('ready', 'unknown')))}</td>"
+            f"<td>{_ESC(', '.join((item.get('profile_validation') or {}).get('missing', [])) or 'none')}</td>"
+            f"<td>{_ESC(str(item.get('revision_count', 1)))}</td></tr>"
+            for item in summary.get("report_details") or []
+        )
+        body = f"""<h1>Reports</h1>
+<p class="muted">Drafting, preflight, revision, and readiness are local
+operations. Submission remains disabled in the Strict Mock-Only phase and is
+never simulated.</p>
+{_table(("Report", "Lifecycle", "Profile", "Ready", "Missing sections", "Revisions"),
+        [rows], "No reports drafted.")}"""
+        return layout(
+            "Reports",
+            body,
+            engagement=engagement,
+            active="reports",
+            session_id=session_id,
+        )
+
+    def _coverage_run_control(
+        self, summary: dict[str, object], csrf: str
+    ) -> str:
+        from research_core.class_mock import CLASS_FIXTURES
+
+        engagement = self._nav_context(summary) or {}
+        state = str(engagement.get("state", ""))
+        if state != "ACTIVE":
+            return (
+                '<p class="muted">A fixture run requires an ACTIVE Engagement. '
+                f"Current state: {_ESC(state or 'unknown')}.</p>"
+            )
+        options = "".join(
+            f'<option value="{_ESC(key)}">{_ESC(key)} '
+            f"({_ESC(fixture.subclass_id)})</option>"
+            for key, fixture in sorted(CLASS_FIXTURES.items())
+        )
+        return (
+            '<p class="muted">A run executes one deterministic class fixture '
+            "through the Orchestrator, Execution Engine, Evidence, and "
+            "verification path. It creates a finding; it does not draft a "
+            "report.</p>"
+            f'<form method="post" action="/action" class="inline-form">'
+            f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+            '<input type="hidden" name="action" value="run-class-fixture">'
+            f"<select name=\"class_key\">{options}</select>"
+            "<button>Run selected fixture</button></form>"
+        )
+
+    # -- coverage -----------------------------------------------------------
+    def coverage(
+        self,
+        summary: dict[str, object],
+        *,
+        session_id: str,
+        csrf: str = "",
+    ) -> str:
+        engagement = self._nav_context(summary)
+        readiness = summary.get("class_readiness") or {}
+        vectors = {
+            str(item["subclass_id"]): item
+            for item in summary.get("coverage_vectors") or []
+        }
+        taxonomy = summary.get("taxonomy_summary") or {}
+        cards = "".join(
+            [
+                _count_card(
+                    taxonomy.get("VULNERABILITY_CLASS", 0), "Taxonomy subclasses"
+                ),
+                _count_card(
+                    len(readiness.get("supported") or []), "Runtime supported"
+                ),
+                _count_card(
+                    len(readiness.get("observation_only") or []), "Observation only"
+                ),
+                _count_card(
+                    len(readiness.get("not_mock_representable") or []),
+                    "Not representable",
+                ),
+            ]
+        )
+
+        def vector_cell(subclass_id: str) -> str:
+            item = vectors.get(subclass_id)
+            if item is None:
+                return '<span class="muted">no vector</span>'
+            vector = item.get("vector") or {}
+            positive = str(vector.get("positive_verification_supported", ""))
+            mock_runtime = str(vector.get("mock_runtime_defined", ""))
+            return (
+                f"runtime {_ESC(mock_runtime)} &middot; positive {_ESC(positive)}"
+            )
+
+        supported_rows = "".join(
+            f"<tr><td>{_ESC(subclass_id)}</td><td>{vector_cell(subclass_id)}</td></tr>"
+            for subclass_id in readiness.get("supported") or []
+        )
+        observation_rows = "".join(
+            f"<tr><td>{_ESC(subclass_id)}</td><td>{vector_cell(subclass_id)}</td></tr>"
+            for subclass_id in readiness.get("observation_only") or []
+        )
+        gaps = readiness.get("not_mock_representable") or []
+        registry = self.system.get("class_readiness")
+        gap_rows = ""
+        for subclass_id in gaps:
+            reason = ""
+            if registry is not None:
+                try:
+                    reason = str(registry.status(str(subclass_id)).get("reason") or "")
+                except Exception:
+                    reason = ""
+            gap_rows += (
+                f"<tr><td>{_ESC(str(subclass_id))}</td><td>"
+                f"{_ESC(reason or 'Declared not representable without a live capability.')}"
+                "</td></tr>"
+            )
+        body = f"""<h1>Coverage</h1>
+<p class="muted">Capability claims come from verified executions, not from this
+table. A vector that says NOT_IMPLEMENTED is a declared gap, not a failure that
+the console can fix by clicking.</p>
+<div class="cards">{cards}</div>
+<h2>Run a fixture</h2>
+{self._coverage_run_control(summary, csrf)}
+<h2>Runtime-supported subclasses</h2>
+{_table(("Subclass", "Vector"), [supported_rows], "No runtime-supported subclasses.")}
+<h2>Observation only</h2>
+{_table(("Subclass", "Vector"), [observation_rows], "None.")}
+<h2>Not mock-representable</h2>
+{_table(("Subclass", "Reason"), [gap_rows], "None.")}"""
+        return layout(
+            "Coverage",
+            body,
+            engagement=engagement,
+            active="coverage",
+            session_id=session_id,
+        )
+
+    # -- governance ---------------------------------------------------------
+    def governance(
+        self,
+        summary: dict[str, object],
+        *,
+        csrf: str,
+        session_id: str,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+        approvals = "".join(
+            f"<tr><td><code>{_ESC(str(item['approval_id'])[:8])}</code></td>"
+            f"<td>v{_ESC(str(item['policy_version']))}</td>"
+            f"<td>{_ESC(str(item['expires_at']))}</td>"
+            f"<td><form method=\"post\" action=\"/action\">{hidden}"
+            '<input type="hidden" name="action" value="approve">'
+            f'<input type="hidden" name="approval_id" value="{_ESC(str(item["approval_id"]))}">'
+            "<button>Approve</button></form>"
+            f"<form method=\"post\" action=\"/action\">{hidden}"
+            '<input type="hidden" name="action" value="reject">'
+            f'<input type="hidden" name="approval_id" value="{_ESC(str(item["approval_id"]))}">'
+            '<button class="secondary">Reject</button></form></td></tr>'
+            for item in summary.get("pending_approvals") or []
+        )
+        playbooks = []
+        for item in summary.get("playbooks") or []:
+            status = str(item.get("status", ""))
+            targets = {
+                "DRAFT": ("PROPOSED", "Submit for review"),
+                "PROPOSED": ("REVIEWED", "Mark reviewed"),
+                "REVIEWED": ("APPROVED", "Approve"),
+                "DEPRECATED": ("PROPOSED", "Re-propose"),
+            }
+            transition = ""
+            if status in targets:
+                target, label = targets[status]
+                transition = (
+                    f'<form method="post" action="/action" class="inline-form">'
+                    f'{hidden}<input type="hidden" name="action" value="playbook-transition">'
+                    f'<input type="hidden" name="playbook_id" value="{_ESC(str(item["playbook_id"]))}">'
+                    f'<input type="hidden" name="version" value="{_ESC(str(item["version"]))}">'
+                    f'<input type="hidden" name="target_status" value="{target}">'
+                    '<input name="rationale" placeholder="Rationale" size="16">'
+                    f"<button>{label}</button></form>"
+                )
+            if status not in {"DEPRECATED", "REJECTED"}:
+                transition += (
+                    f'<form method="post" action="/action" class="inline-form">'
+                    f'{hidden}<input type="hidden" name="action" value="playbook-reject">'
+                    f'<input type="hidden" name="playbook_id" value="{_ESC(str(item["playbook_id"]))}">'
+                    f'<input type="hidden" name="version" value="{_ESC(str(item["version"]))}">'
+                    '<input name="rationale" placeholder="Reason" size="12">'
+                    '<button class="secondary">Reject</button></form>'
+                )
+            playbooks.append(
+                f"<tr><td>{_ESC(str(item['title']))}<br>"
+                f"<span class=\"muted\">{_ESC(str(item['playbook_id']))}</span></td>"
+                f"<td>{_pill(status)}</td>"
+                f"<td>v{_ESC(str(item['version']))}</td>"
+                f"<td><code>{_ESC(str(item.get('content_hash', ''))[:12])}</code></td>"
+                f"<td>{transition or '<span class=\"muted\">no action</span>'}</td></tr>"
+            )
+        objections = "".join(
+            f"<tr><td>{_ESC(str(item['category']))}</td>"
+            f"<td>{_ESC(str(item['claim']))}</td>"
+            f"<td>{_ESC(str(item['reason']))}</td>"
+            f"<td><form method=\"post\" action=\"/action\" class=\"inline-form\">{hidden}"
+            '<input type="hidden" name="action" value="resolve-objection">'
+            f'<input type="hidden" name="objection_id" value="{_ESC(str(item["objection_id"]))}">'
+            '<input name="resolution" placeholder="Resolution"><button>Resolve</button>'
+            "</form></td></tr>"
+            for item in summary.get("open_objections") or []
+        )
+        actions = []
+        for item in summary.get("adaptive_actions") or []:
+            common = (
+                f'<form method="post" action="/action" class="inline-form">{hidden}'
+                f'<input type="hidden" name="action_id" value="{_ESC(str(item["action_id"]))}">'
+            )
+            if item["action_type"] == "SPLIT_PROPOSAL":
+                form = (
+                    common
+                    + '<input type="hidden" name="action" value="split-action">'
+                    '<input name="child1_title" placeholder="Child 1 title" size="12">'
+                    '<input name="child1_claim" placeholder="Child 1 claim" size="16">'
+                    '<input name="child2_title" placeholder="Child 2 title" size="12">'
+                    '<input name="child2_claim" placeholder="Child 2 claim" size="16">'
+                    '<input name="rationale" placeholder="Rationale" size="12">'
+                    "<button>Split</button></form>"
+                )
+            elif item["action_type"] == "MERGE_PROPOSAL":
+                form = (
+                    common
+                    + '<input type="hidden" name="action" value="merge-action">'
+                    '<input name="merge_title" placeholder="Merged title" size="14">'
+                    '<input name="merge_claim" placeholder="Merged claim" size="18">'
+                    '<input name="merge_confidence" value="MEDIUM" size="7">'
+                    '<input name="rationale" placeholder="Rationale" size="12">'
+                    "<button>Merge</button></form>"
+                )
+            else:
+                form = (
+                    common
+                    + '<input type="hidden" name="action" value="revise-action">'
+                    '<input name="claim" placeholder="Narrowed claim" size="18">'
+                    '<input name="confidence" value="MEDIUM" size="7">'
+                    '<input name="rationale" placeholder="Rationale" size="12">'
+                    "<button>Revise</button></form>"
+                )
+            actions.append(
+                f"<tr><td>{_ESC(str(item['action_type']))}</td>"
+                f"<td>{_ESC(str(item.get('status', 'PROPOSED')))}</td>"
+                f"<td>{_ESC(str(item.get('rationale', '')))}</td>"
+                f"<td>{form}</td></tr>"
+            )
+        tools = []
+        catalog = self.system.get("tool_catalog")
+        if catalog is not None:
+            for tool in catalog.catalog():
+                tools.append(
+                    f"<tr><td><code>{_ESC(str(tool['tool_name']))}</code></td>"
+                    f"<td>{_ESC(str(tool['kind']))}</td>"
+                    f"<td>{_ESC(str(tool['risk']))}</td>"
+                    f"<td>{'yes' if tool['requires_network'] else 'no'}</td>"
+                    f"<td>{'yes' if tool['callable'] else 'no'}</td></tr>"
+                )
+        snapshot = None
+        if engagement_id:
+            snapshot = self.store.get_active_policy_snapshot(engagement_id)
+        snapshot_html = (
+            f"<p>Active policy version {_ESC(str(snapshot.get('policy_version', '')))}, "
+            f"snapshot {_ESC(str(snapshot.get('snapshot_id', ''))[:8])}, created "
+            f"{_ESC(str(snapshot.get('created_at', '')))}.</p>"
+            if snapshot
+            else '<p class="muted">No active policy snapshot (draft Engagement).</p>'
+        )
+        body = f"""<h1>Governance</h1>
+<p class="muted">Approvals, Playbook review, critic objections, and hypothesis
+proposals are researcher decisions. The console never auto-approves.</p>
+<h2>Pending execution approvals</h2>
+{_table(("Approval", "Policy", "Expires", "Decision"), [approvals],
+        "No pending approvals.")}
+<h2>Playbook review</h2>
+{_table(("Playbook", "Status", "Version", "Hash", "Action"), playbooks,
+        "No Playbooks registered.")}
+<h2>Critic objections</h2>
+{_table(("Category", "Claim", "Reason", "Resolution"), [objections],
+        "No open objections.")}
+<h2>Hypothesis proposals</h2>
+{_table(("Type", "Status", "Rationale", "Apply"), actions,
+        "No open proposals.")}
+<h2>Shared tool catalog</h2>
+{_table(("Tool", "Kind", "Risk", "Network", "Callable"), tools,
+        "No tool catalog.")}
+<h2>Policy</h2>{snapshot_html}"""
+        return layout(
+            "Governance",
+            body,
+            engagement=engagement,
+            active="governance",
+            session_id=session_id,
+        )
+
+    # -- operations ---------------------------------------------------------
+    def operations(
+        self,
+        summary: dict[str, object],
+        *,
+        csrf: str,
+        session_id: str,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+        health = {}
+        try:
+            health = self.system["health"].summary()
+        except Exception:
+            health = {"status": "UNKNOWN", "checks": {}}
+        health_rows = "".join(
+            f"<tr><td>{_ESC(str(name))}</td>"
+            f"<td class=\"{'ok' if item.get('status') == 'PASS' else 'warn' if item.get('status') == 'WARN' else 'bad'}\">"
+            f"{_ESC(str(item.get('status', '')))}</td>"
+            f"<td>{_ESC(str({k: v for k, v in item.items() if k != 'status'}))}</td></tr>"
+            for name, item in (health.get("checks") or {}).items()
+        )
+        adapters = self.system.get("adapters")
+        boundary = adapters.assert_mock_only() if adapters is not None else {}
+        scheduler = summary.get("scheduler") or {}
+        notifications = summary.get("notifications") or {}
+        notification_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('category', '')))}</td>"
+            f"<td>{_ESC(str(item.get('message', '')))}</td>"
+            f"<td>{_ESC(str(item.get('created_at', '')))}</td>"
+            f"<td><form method=\"post\" action=\"/action\">{hidden}"
+            '<input type="hidden" name="action" value="command">'
+            f'<input type="hidden" name="command" '
+            f'value="acknowledge-notification {_ESC(str(item.get("notification_id", "")))}">'
+            "<button>Dismiss</button></form></td></tr>"
+            for item in notifications.get("recent") or []
+        )
+        recovery_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('task_type', '')))}</td>"
+            f"<td>{_ESC(str(item.get('state', '')))}</td></tr>"
+            for item in summary.get("recovery_tasks") or []
+        )
+        campaign_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('campaign_id', ''))[:8])}</td>"
+            f"<td>{_ESC(str(item.get('round_number', '')))}</td>"
+            f"<td>{_ESC(str(item.get('status', '')))}</td>"
+            f"<td>{_ESC(str(item.get('stop_reason') or ''))}</td></tr>"
+            for item in summary.get("campaigns") or []
+        )
+        in_flight = summary.get("in_flight_operations") or []
+        needs_rows = "".join(
+            f"<tr><td>{_ESC(str(item['question']))}</td>"
+            f"<td>{_ESC(str(item['trigger']))}</td>"
+            f"<td>{_ESC(str(item['status']))}</td></tr>"
+            for item in summary.get("research_needs") or []
+        )
+        handoff = summary.get("recon_handoff") or {}
+        handoff_state = str(handoff.get("status") or "NOT_READY")
+        controls = (
+            f'<form method="post" action="/action" class="inline-form">{hidden}'
+            '<input type="hidden" name="action" value="command">'
+            '<input type="hidden" name="command" value="handoff build">'
+            "<button>Prepare Recon handoff</button></form>"
+            f'<form method="post" action="/action" class="inline-form">{hidden}'
+            '<input type="hidden" name="action" value="command">'
+            '<input type="hidden" name="command" value="campaign run">'
+            "<button>Run one bounded round</button></form>"
+            f'<form method="post" action="/action" class="inline-form">{hidden}'
+            '<input type="hidden" name="action" value="command">'
+            '<input type="hidden" name="command" value="campaign pause">'
+            "<button class=\"secondary\">Pause campaign</button></form>"
+            f'<form method="post" action="/action" class="inline-form">{hidden}'
+            '<input type="hidden" name="action" value="command">'
+            '<input type="hidden" name="command" value="campaign resume">'
+            '<button class="secondary">Resume campaign</button></form>'
+            f'<form method="post" action="/action" class="inline-form">{hidden}'
+            '<input type="hidden" name="action" value="command">'
+            '<input type="hidden" name="command" value="campaign stop">'
+            '<button class="danger">Stop campaign</button></form>'
+        )
+        body = f"""<h1>Operations</h1>
+<p class="muted">Local services only. No live transport, provider, mailbox, MCP,
+or cloud operation is enabled.</p>
+<h2>Health</h2>
+<p>Overall: <strong class=\"{'ok' if health.get('status') == 'PASS' else 'warn'}\">"
+{_ESC(str(health.get('status', 'UNKNOWN')))}</strong></p>
+{_table(("Check", "Status", "Detail"), [health_rows], "No health checks.")}
+<h2>Mock-Only boundary</h2>
+<p>mock_only: <strong>{_ESC(str(boundary.get('mock_only', 'unknown')))}</strong>
+&middot; ready adapters: {_ESC(str(boundary.get('ready_adapters', [])))}</p>
+<h2>Campaign</h2>
+<p class="muted">Recon handoff: <strong>{_ESC(handoff_state)}</strong>.
+A bounded round requires an ACTIVE handoff, an ACTIVE Engagement, and no pending
+approvals.</p>
+<div class="toolbar">{controls}</div>
+{_table(("Campaign", "Round", "Status", "Stop reason"), [campaign_rows],
+        "No campaigns.")}
+<p class="muted">In-flight operations: {len(in_flight)}.</p>
+<h2>Scheduler</h2>
+<p class="muted">ready {_ESC(str(scheduler.get('ready', 0)))} &middot;
+leased {_ESC(str(scheduler.get('leased', 0)))} &middot;
+failed {_ESC(str(scheduler.get('failed', 0)))} &middot;
+jobs {_ESC(str(len(scheduler.get('jobs') or [])))}</p>
+<h2>Notifications</h2>
+{_table(("Category", "Message", "Created", "Action"), [notification_rows],
+        "No notifications.")}
+<h2>Recovery</h2>
+{_table(("Task", "State"), [recovery_rows], "No interrupted tasks.")}
+<h2>Research needs</h2>
+{_table(("Question", "Trigger", "Status"), [needs_rows],
+        "No research needs detected.")}"""
+        return layout(
+            "Operations",
+            body,
+            engagement=engagement,
+            active="operations",
+            session_id=session_id,
+        )
+
+    # -- audit --------------------------------------------------------------
+    def audit(
+        self,
+        summary: dict[str, object],
+        *,
+        session_id: str,
+        page: int = 1,
+        page_size: int = 40,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        audits = list(reversed(self.store.list_events(engagement_id)))
+        systems = list(reversed(self.store.list_system_events(engagement_id)))
+        page = max(1, page)
+        start = (page - 1) * page_size
+        window = audits[start : start + page_size]
+        audit_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('occurred_at', '')))}</td>"
+            f"<td>{_ESC(str(item.get('event_type', '')))}</td>"
+            f"<td><details><summary>details</summary><pre>"
+            f"{_ESC(json.dumps(json.loads(str(item['details_json'])), indent=2, default=str))}"
+            "</pre></details></td></tr>"
+            for item in window
+        )
+        pages = max(1, (len(audits) + page_size - 1) // page_size)
+        pager = []
+        if page > 1:
+            pager.append(f'<a href="/audit?page={page - 1}">&larr; newer</a>')
+        pager.append(f"Page {page} of {pages} — {len(audits)} audit events")
+        if page < pages:
+            pager.append(f'<a href="/audit?page={page + 1}">older &rarr;</a>')
+        system_rows = "".join(
+            f"<tr><td>{_ESC(str(item.get('occurred_at', '')))}</td>"
+            f"<td>{_ESC(str(item.get('event_type', '')))}</td>"
+            f"<td>{_ESC(str(item.get('aggregate_type', '')))}:"
+            f"{_ESC(str(item.get('aggregate_id', ''))[:12])}</td></tr>"
+            for item in systems[:page_size]
+        )
+        body = f"""<h1>Audit</h1>
+<p class="muted">Audit events are append-only application records. They are not
+cryptographically tamper-proof; they detect drift through ordering and hashes on
+the linked Evidence, not through a separate ledger.</p>
+<p class="toolbar">{' &middot; '.join(pager)}</p>
+{_table(("When", "Event", "Details"), [audit_rows], "No audit events.")}
+<h2>Recent system events</h2>
+{_table(("When", "Event", "Aggregate"), [system_rows], "No system events.")}"""
+        return layout(
+            "Audit",
+            body,
+            engagement=engagement,
+            active="audit",
+            session_id=session_id,
+        )
+
+
+__all__ = ["AppPages", "NAV", "error_page", "layout", "message_page"]

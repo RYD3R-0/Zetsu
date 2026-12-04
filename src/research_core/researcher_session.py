@@ -169,3 +169,40 @@ class ResearcherSessionService:
             session_id, state="CLOSED", context=context
         )
         return {"session_id": session_id, "state": updated["state"]}
+
+    def switch_engagement(
+        self,
+        session_id: str,
+        *,
+        token: str,
+        engagement_id: str,
+        reason: str = "Researcher switched engagement in the console.",
+    ) -> dict[str, object]:
+        """Rebind this durable session to another Engagement.
+
+        An identity token that is itself bound to one Engagement cannot be used
+        to reach another; that is a scope boundary, not a UI preference. An
+        unbound researcher/approver token may switch. The previous Engagement is
+        left untouched, so pausing or completing it remains an explicit action.
+        """
+        session = self.store.get_researcher_session(session_id)
+        if session is None:
+            raise KeyError("Researcher session does not exist")
+        claims = self._claims(
+            token,
+            engagement_id,
+            principal_id=str(session["principal_id"]),
+        )
+        updated = self.store.rebind_researcher_session(
+            session_id,
+            engagement_id=engagement_id,
+            principal_id=claims.principal_id,
+            reason=reason,
+        )
+        return {
+            "session_id": session_id,
+            "engagement_id": updated["engagement_id"],
+            "principal_id": claims.principal_id,
+            "state": updated["state"],
+            "previous_engagement_id": session["engagement_id"],
+        }

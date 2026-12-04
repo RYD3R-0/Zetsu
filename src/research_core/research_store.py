@@ -833,6 +833,68 @@ class ResearchStoreMixin:
             )
         return self.get_researcher_session(session_id)  # type: ignore[return-value]
 
+    def rebind_researcher_session(
+        self,
+        session_id: str,
+        *,
+        engagement_id: str,
+        principal_id: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Move an active durable session to another Engagement.
+
+        The session owner and the target Engagement are re-checked inside the
+        write transaction, so a stale read cannot rebind a closed session or a
+        session owned by another principal. The command history stays with the
+        original Engagement rows; only the binding changes.
+        """
+        if not reason.strip():
+            raise ValueError("A session rebind reason is required")
+        with self._connect(immediate=True) as connection:
+            session = connection.execute(
+                "SELECT engagement_id, principal_id, state FROM researcher_sessions "
+                "WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if session is None:
+                raise KeyError("Researcher session does not exist")
+            if session["state"] != "ACTIVE":
+                raise ValueError("Researcher session is not active")
+            if str(session["principal_id"]) != principal_id:
+                raise PermissionError("Identity does not own this researcher session")
+            target = connection.execute(
+                "SELECT lifecycle_state FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+            if target is None:
+                raise ValueError("Target Engagement does not exist")
+            previous = str(session["engagement_id"])
+            if previous == engagement_id:
+                return dict(
+                    connection.execute(
+                        "SELECT * FROM researcher_sessions WHERE session_id = ?",
+                        (session_id,),
+                    ).fetchone()
+                )
+            connection.execute(
+                "UPDATE researcher_sessions SET engagement_id = ?, updated_at = ? "
+                "WHERE session_id = ?",
+                (engagement_id, _now(), session_id),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "RESEARCHER_SESSION_REBOUND",
+                {
+                    "session_id": session_id,
+                    "principal_id": principal_id,
+                    "from_engagement_id": previous,
+                    "to_engagement_id": engagement_id,
+                    "reason": reason.strip(),
+                },
+            )
+        return self.get_researcher_session(session_id)  # type: ignore[return-value]
+
     def create_researcher_command(
         self,
         session_id: str,

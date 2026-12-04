@@ -9,10 +9,23 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from research_core.app_pages import AppPages, error_page
 from research_core.store import Store
 
 _SESSION_TTL = 8 * 60 * 60
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def pages_context(center: "WebControlCenter", engagement_id: str) -> dict | None:
+    """Minimal engagement view for an error page header."""
+    engagement = center.store.get_engagement(engagement_id)
+    if engagement is None:
+        return None
+    return {
+        "name": engagement.name,
+        "state": engagement.state.value,
+        "policy_version": engagement.policy_version,
+    }
 
 
 class WebControlCenter:
@@ -48,6 +61,8 @@ class WebControlCenter:
                 for key, value in (extra or {}).items():
                     self.send_header(key, value)
                 self.end_headers()
+                if getattr(self, "_head_only", False):
+                    return
                 self.wfile.write(encoded)
 
             def _host_ok(self):
@@ -123,6 +138,30 @@ class WebControlCenter:
                         },
                     )
                     return
+                if path in {"/health", "/healthz"}:
+                    try:
+                        health = center.system["health"].summary()
+                        adapters = center.system.get("adapters")
+                        boundary = (
+                            adapters.assert_mock_only() if adapters is not None else {}
+                        )
+                        payload = {
+                            "status": health.get("status", "UNKNOWN"),
+                            "mock_only": bool(boundary.get("mock_only", False)),
+                            "external_ready": boundary.get("ready_adapters", []),
+                        }
+                        self._send(
+                            200,
+                            json.dumps(payload),
+                            "application/json",
+                        )
+                    except Exception:
+                        self._send(
+                            503,
+                            '{"status":"ERROR"}',
+                            "application/json",
+                        )
+                    return
                 if path == "/api/state":
                     if session is None:
                         self._send(
@@ -165,6 +204,7 @@ class WebControlCenter:
                             query.get("from", ""),
                             query.get("to", ""),
                             csrf,
+                            session_id=str(session["session_id"]),
                         )
                     except (KeyError, ValueError, PermissionError) as exc:
                         self._send(404, html.escape(f"Report unavailable: {exc}"))
@@ -174,7 +214,10 @@ class WebControlCenter:
                 if path == "/hypothesis":
                     try:
                         body = center._hypothesis_page(
-                            engagement_id, query.get("hypothesis_id", ""), csrf
+                            engagement_id,
+                            query.get("hypothesis_id", ""),
+                            csrf,
+                            session_id=str(session["session_id"]),
                         )
                     except (KeyError, ValueError, PermissionError) as exc:
                         self._send(404, html.escape(f"Hypothesis unavailable: {exc}"))
@@ -187,6 +230,7 @@ class WebControlCenter:
                             engagement_id,
                             query.get("investigation_id", ""),
                             csrf,
+                            session_id=str(session["session_id"]),
                         )
                     except (KeyError, ValueError, PermissionError) as exc:
                         self._send(
@@ -202,21 +246,221 @@ class WebControlCenter:
                             query.get("investigation_id", ""),
                             query.get("hypothesis_id", ""),
                             csrf,
+                            session_id=str(session["session_id"]),
                         )
                     except (KeyError, ValueError, PermissionError) as exc:
                         self._send(404, html.escape(f"Learning view unavailable: {exc}"))
                         return
                     self._send(200, body)
                     return
-                summary = center.system["dashboard"].summary(engagement_id)
+                pages = AppPages(center.system, center.store)
+                notice = (query.get("notice") or "")[:200]
+                error = (query.get("error") or "")[:200]
+                session_id = str(session["session_id"])
+                summary = None
+
+                def current_summary():
+                    nonlocal summary
+                    if summary is None:
+                        summary = center.system["dashboard"].summary(engagement_id)
+                    return summary
+
+                try:
+                    if path == "/overview":
+                        self._send(
+                            200,
+                            pages.overview(
+                                current_summary(),
+                                csrf=csrf,
+                                session_id=session_id,
+                                notice=notice,
+                                error=error,
+                            ),
+                        )
+                        return
+                    if path == "/engagements":
+                        claims = center.system["identity_authority"].verify(
+                            str(session["token"])
+                        )
+                        rows = center.system["engagement_console"].visible_engagements(
+                            str(session["token"])
+                        )
+                        self._send(
+                            200,
+                            pages.engagements(
+                                csrf=csrf,
+                                session_id=session_id,
+                                engagement=pages._nav_context(current_summary()),
+                                rows=rows,
+                                current_id=engagement_id,
+                                can_switch=claims.engagement_id is None,
+                                notice=notice,
+                                error=error,
+                            ),
+                        )
+                        return
+                    if path == "/investigations":
+                        self._send(
+                            200,
+                            pages.investigations(
+                                current_summary(), session_id=session_id
+                            ),
+                        )
+                        return
+                    if path == "/features":
+                        self._send(
+                            200,
+                            pages.features(current_summary(), session_id=session_id),
+                        )
+                        return
+                    if path == "/feature":
+                        self._send(
+                            200,
+                            pages.feature(
+                                current_summary(),
+                                feature_id=query.get("feature_id", ""),
+                                session_id=session_id,
+                                csrf=csrf,
+                            ),
+                        )
+                        return
+                    if path == "/hypotheses":
+                        self._send(
+                            200,
+                            pages.hypotheses(
+                                current_summary(), session_id=session_id
+                            ),
+                        )
+                        return
+                    if path == "/findings":
+                        self._send(
+                            200,
+                            pages.findings(current_summary(), session_id=session_id),
+                        )
+                        return
+                    if path == "/finding":
+                        self._send(
+                            200,
+                            pages.finding(
+                                current_summary(),
+                                finding_id=query.get("finding_id", ""),
+                                session_id=session_id,
+                                csrf=csrf,
+                            ),
+                        )
+                        return
+                    if path == "/evidence":
+                        evidence_id = query.get("evidence_id", "")
+                        self._send(
+                            200,
+                            pages.evidence_detail(
+                                current_summary(),
+                                evidence_id=evidence_id,
+                                session_id=session_id,
+                            )
+                            if evidence_id
+                            else pages.evidence(
+                                current_summary(), session_id=session_id
+                            ),
+                        )
+                        return
+                    if path == "/reports":
+                        self._send(
+                            200,
+                            pages.reports(current_summary(), session_id=session_id),
+                        )
+                        return
+                    if path == "/coverage":
+                        self._send(
+                            200,
+                            pages.coverage(
+                                current_summary(),
+                                session_id=session_id,
+                                csrf=csrf,
+                            ),
+                        )
+                        return
+                    if path == "/governance":
+                        self._send(
+                            200,
+                            pages.governance(
+                                current_summary(), csrf=csrf, session_id=session_id
+                            ),
+                        )
+                        return
+                    if path == "/operations":
+                        self._send(
+                            200,
+                            pages.operations(
+                                current_summary(), csrf=csrf, session_id=session_id
+                            ),
+                        )
+                        return
+                    if path == "/audit":
+                        try:
+                            page_number = int(query.get("page", "1"))
+                        except ValueError:
+                            page_number = 1
+                        self._send(
+                            200,
+                            pages.audit(
+                                current_summary(),
+                                session_id=session_id,
+                                page=page_number,
+                            ),
+                        )
+                        return
+                except (KeyError, ValueError, PermissionError) as exc:
+                    self._send(
+                        404,
+                        error_page(
+                            404,
+                            f"View unavailable: {exc}",
+                            engagement=pages_context(center, engagement_id),
+                            session_id=session_id,
+                        ),
+                    )
+                    return
+                except Exception as exc:  # noqa: BLE001 - the console must not drop a connection
+                    center.store.record_event(
+                        engagement_id,
+                        "CONSOLE_VIEW_FAILED",
+                        {"path": path, "error_class": type(exc).__name__},
+                    )
+                    self._send(
+                        500,
+                        error_page(
+                            500,
+                            f"The view failed locally: {type(exc).__name__}. "
+                            "No operation was executed.",
+                            engagement=pages_context(center, engagement_id),
+                            session_id=session_id,
+                        ),
+                    )
+                    return
+                if path != "/":
+                    self._send(
+                        404,
+                        error_page(
+                            404,
+                            f"No console page exists at {path}.",
+                            engagement=pages_context(center, engagement_id),
+                            session_id=session_id,
+                        ),
+                    )
+                    return
                 self._send(
                     200,
                     center._render(
-                        summary,
-                        str(session["session_id"]),
+                        current_summary(),
+                        session_id,
                         csrf,
                     ),
                 )
+
+            def do_HEAD(self):
+                self._head_only = True
+                self.do_GET()
 
             def do_POST(self):
                 if not self._host_ok():
@@ -225,7 +469,15 @@ class WebControlCenter:
                 if not self._origin_ok():
                     self._send(403, "Origin rejected")
                     return
-                length = int(self.headers.get("Content-Length", "0"))
+                raw_length = self.headers.get("Content-Length", "0")
+                try:
+                    length = int(raw_length)
+                except (TypeError, ValueError):
+                    self._send(400, "Malformed Content-Length")
+                    return
+                if length < 0 or length > 1_048_576:
+                    self._send(413, "Request body is too large")
+                    return
                 body = self.rfile.read(length).decode("utf-8", errors="replace")
                 form = {key: values[-1] for key, values in parse_qs(body).items()}
                 if self.path == "/login":
@@ -277,6 +529,78 @@ class WebControlCenter:
                     return
                 engagement_id = str(record["engagement_id"])
                 token = str(session["token"])
+                console = center.system["engagement_console"]
+                if form.get("action") in {
+                    "create-engagement",
+                    "switch-engagement",
+                    "activate-engagement",
+                    "onboard-program",
+                    "approve-program",
+                }:
+                    action = form.get("action")
+                    try:
+                        if action == "create-engagement":
+                            created = console.create(
+                                token,
+                                name=form.get("name", ""),
+                                scope_text=form.get("scope", ""),
+                                activate=form.get("activate") == "yes",
+                                confirmation=form.get("confirmation", ""),
+                            )
+                            location = (
+                                "/engagements?notice=Engagement+created"
+                                + ("+and+activated" if created["activated"] else "")
+                            )
+                        elif action == "switch-engagement":
+                            center.system["researcher_sessions"].switch_engagement(
+                                str(session["session_id"]),
+                                token=token,
+                                engagement_id=form.get("engagement_id", ""),
+                            )
+                            location = "/overview?notice=Switched+Engagement"
+                        elif action == "onboard-program":
+                            onboarded = console.onboard_program(
+                                token,
+                                engagement_id=engagement_id,
+                                name=form.get("program_name", ""),
+                                platform=form.get("platform", ""),
+                                source_reference=form.get("source_reference", ""),
+                                roe_json=form.get("roe", "{}"),
+                                approve=form.get("approve_program") == "yes",
+                            )
+                            location = (
+                                "/engagements?notice=Program+onboarded+as+"
+                                + str(onboarded["state"]).lower()
+                            )
+                        elif action == "approve-program":
+                            console.approve_program(
+                                token,
+                                engagement_id=engagement_id,
+                                program_id=form.get("program_id", ""),
+                            )
+                            location = "/engagements?notice=Program+approved"
+                        else:
+                            console.activate_draft(
+                                token,
+                                engagement_id=(
+                                    form.get("engagement_id") or engagement_id
+                                ),
+                                confirmation=form.get("confirmation", ""),
+                            )
+                            location = "/engagements?notice=Engagement+activated"
+                    except Exception as exc:
+                        self._send(
+                            400,
+                            error_page(
+                                400,
+                                f"{type(exc).__name__}: {exc}",
+                                engagement=pages_context(center, engagement_id),
+                                session_id=str(session["session_id"]),
+                            ),
+                        )
+                        return
+                    self._send(303, "", extra={"Location": location})
+                    return
                 if form.get("action") == "preflight-report":
                     report_id = form.get("report_id", "")
                     report = center.store.get_report(report_id)
@@ -292,8 +616,11 @@ class WebControlCenter:
                     except Exception as exc:
                         self._send(
                             400,
-                            html.escape(
-                                f"Preflight rejected: {type(exc).__name__}: {exc}"
+                            error_page(
+                                400,
+                                f"Preflight rejected: {type(exc).__name__}: {exc}",
+                                engagement=pages_context(center, engagement_id),
+                                session_id=str(session["session_id"]),
                             ),
                         )
                         return
@@ -317,8 +644,11 @@ class WebControlCenter:
                     except Exception as exc:
                         self._send(
                             400,
-                            html.escape(
-                                f"Action rejected: {type(exc).__name__}: {exc}"
+                            error_page(
+                                400,
+                                f"Action rejected: {type(exc).__name__}: {exc}",
+                                engagement=pages_context(center, engagement_id),
+                                session_id=str(session["session_id"]),
                             ),
                         )
                         return
@@ -337,10 +667,19 @@ class WebControlCenter:
                 except Exception as exc:
                     self._send(
                         400,
-                        html.escape(f"Action rejected: {type(exc).__name__}: {exc}"),
+                        error_page(
+                            400,
+                            f"Action rejected: {type(exc).__name__}: {exc}",
+                            engagement=pages_context(center, engagement_id),
+                            session_id=str(session["session_id"]),
+                        ),
                     )
                     return
-                self._send(303, "", extra={"Location": "/"})
+                destination = {
+                    "run-class-fixture": "/coverage?notice=Fixture+run+completed",
+                    "draft-report": "/reports?notice=Report+drafted+as+a+draft",
+                }.get(str(form.get("action")), "/")
+                self._send(303, "", extra={"Location": destination})
 
         return ThreadingHTTPServer((host, port), Handler)
 
@@ -389,6 +728,28 @@ class WebControlCenter:
                 reason=form.get("reason", ""),
                 investigation_id=form.get("investigation_id") or None,
                 hypothesis_id=form.get("hypothesis_id") or None,
+            )
+            return
+        if action == "run-class-fixture":
+            class_key = form.get("class_key", "")
+            if not class_key:
+                raise ValueError("No class fixture was selected")
+            result = self.system["class_coverage"].run(
+                engagement_id, class_keys=[class_key]
+            )
+            if result["classes_not_completed"]:
+                raise ValueError(
+                    "Fixture run did not complete: "
+                    + ", ".join(result["classes_not_completed"])
+                )
+            return
+        if action == "draft-report":
+            finding_id = form.get("finding_id", "")
+            finding = self.store.get_finding(finding_id)
+            if finding is None or finding["engagement_id"] != engagement_id:
+                raise PermissionError("Finding is not in this Engagement")
+            self.system["reporting"].draft(
+                finding_id, profile=form.get("profile") or "default"
             )
             return
         if action == "revise-report":
@@ -493,16 +854,34 @@ class WebControlCenter:
         raise ValueError("Unsupported browser action")
 
     # Rendering -----------------------------------------------------------------
-    @staticmethod
-    def _layout(title: str, body: str) -> str:
-        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>{html.escape(title)}</title><style>body{{font-family:system-ui;margin:2rem}}
-table{{border-collapse:collapse}}th,td{{border:1px solid #bbb;padding:.3rem .5rem;
-text-align:left;vertical-align:top}}pre{{background:#f6f6f6;padding:.5rem;
-overflow:auto}}details{{margin:.3rem 0}}.banner{{background:#fff3cd;
-padding:.6rem;border:1px solid #d4a72c}}del{{background:#ffd7d7}}
-ins{{background:#d7ffd7;text-decoration:none}}.word-diff{{max-width:42rem;
-white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
+    def _engagement_view(self, engagement_id: str) -> dict[str, object] | None:
+        engagement = self.store.get_engagement(engagement_id)
+        if engagement is None:
+            return None
+        return {
+            "name": engagement.name,
+            "state": engagement.state.value,
+            "policy_version": engagement.policy_version,
+        }
+
+    def _layout(
+        self,
+        title: str,
+        body: str,
+        *,
+        engagement: dict[str, object] | None = None,
+        session_id: str = "",
+        active: str = "",
+    ) -> str:
+        from research_core.app_pages import layout as app_layout
+
+        return app_layout(
+            title,
+            body,
+            engagement=engagement,
+            active=active,
+            session_id=session_id,
+        )
 
     def _render(self, summary: dict, session_id: str, csrf: str) -> str:
         hidden = f'<input type="hidden" name="csrf" value="{html.escape(csrf)}">'
@@ -1209,10 +1588,10 @@ white-space:pre-wrap}}</style></head><body>{body}</body></html>"""
             )
         tree_html = "".join(tree_parts) or "<p>No investigations.</p>"
         body = f"""
-<h1>Zetsu — loopback Mock-Only control center</h1>
-<p class="banner">Session {html.escape(session_id)} — authenticated local actions only.
-No live target is contacted. Raw Evidence is not displayed.
-<a href="/logout">Log out</a></p>
+<h1>All recorded state</h1>
+<p class="muted">Aggregate view of every section for this Engagement. Focused
+views are in the navigation above; this page remains the single-page fallback.
+Session {html.escape(session_id)}.</p>
 <table>{counts}</table>
 <h2>Investigation tree</h2>{tree_html}
 <h2>Investigations</h2><table><tr><th>Feature</th><th>State</th><th>Review</th>
@@ -1341,7 +1720,13 @@ No live target is contacted. Raw Evidence is not displayed.
 <form method="post" action="/action">{hidden}<input type="hidden" name="action" value="close-session">
 <button>Close durable session</button></form>
 """
-        return self._layout("Zetsu control center", body)
+        return self._layout(
+            "Overview — all recorded state",
+            body,
+            engagement=summary.get("engagement"),
+            session_id=session_id,
+            active="overview",
+        )
 
     def _learning_page(
         self,
@@ -1349,6 +1734,7 @@ No live target is contacted. Raw Evidence is not displayed.
         investigation_id: str,
         hypothesis_id: str,
         csrf: str,
+        session_id: str = "",
     ) -> str:
         result = self.system["learning_advisor"].contextual_recommend(
             engagement_id,
@@ -1437,10 +1823,20 @@ No live target is contacted. Raw Evidence is not displayed.
 <th>Explanation</th><th>Impact preview</th><th>Feedback</th></tr>{recommendation_rows}</table>
 <h2>Outcome advice</h2><ul>{outcome_advice}</ul>
 """
-        return self._layout("Contextual learning", body)
+        return self._layout(
+            "Contextual learning",
+            body,
+            engagement=self._engagement_view(engagement_id),
+            session_id=session_id,
+            active="investigations",
+        )
 
     def _investigation_page(
-        self, engagement_id: str, investigation_id: str, csrf: str
+        self,
+        engagement_id: str,
+        investigation_id: str,
+        csrf: str,
+        session_id: str = "",
     ) -> str:
         investigation = self.store.get_feature_investigation(investigation_id)
         if (
@@ -1614,7 +2010,11 @@ Open contextual learning recommendations</a></p>
 <th>Rationale</th></tr>{lineage}</table>
 """
         return self._layout(
-            f"Investigation {(feature or {}).get('name', investigation_id)}", body
+            f"Investigation {(feature or {}).get('name', investigation_id)}",
+            body,
+            engagement=self._engagement_view(engagement_id),
+            session_id=session_id,
+            active="investigations",
         )
 
     def _report_page(
@@ -1625,6 +2025,7 @@ Open contextual learning recommendations</a></p>
         to_version: str,
         csrf: str,
         preflight: dict | None = None,
+        session_id: str = "",
     ) -> str:
         report = self.store.get_report(report_id)
         if report is None or report["engagement_id"] != engagement_id:
@@ -1752,10 +2153,20 @@ From <input name="from" size="4"> To <input name="to" size="4">
 {preflight_html}
 {revise_form}
 """
-        return self._layout(f"Report {status['title']}", body)
+        return self._layout(
+            f"Report {status['title']}",
+            body,
+            engagement=self._engagement_view(engagement_id),
+            session_id=session_id,
+            active="reports",
+        )
 
     def _hypothesis_page(
-        self, engagement_id: str, hypothesis_id: str, csrf: str
+        self,
+        engagement_id: str,
+        hypothesis_id: str,
+        csrf: str,
+        session_id: str = "",
     ) -> str:
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
@@ -1890,7 +2301,13 @@ From <input name="from" size="4"> To <input name="to" size="4">
 <h2>Lineage involving this hypothesis</h2><table><tr><th>Source</th><th>Target</th>
 <th>Relationship</th><th>Rationale</th></tr>{lineage}</table>
 """
-        return self._layout(f"Hypothesis {hypothesis['title']}", body)
+        return self._layout(
+            f"Hypothesis {hypothesis['title']}",
+            body,
+            engagement=self._engagement_view(engagement_id),
+            session_id=session_id,
+            active="hypotheses",
+        )
 
     @staticmethod
     def _inline_diff(segments: list[dict]) -> str:
