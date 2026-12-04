@@ -258,7 +258,7 @@ Registry generated with `scripts/architecture_registry.py --write`;
 | Tree | Result |
 |---|---|
 | All five waves committed (`4163659`) | `Ran 411 tests in 3007.772s`, `OK`, exit 0 |
-| Final tree (`HEAD`) | recorded in the consolidated report; run after the CLI denial fix and the two added regression tests |
+| Final tree (`642106e`, code identical to final `HEAD`) | `Ran 413 tests in 3201.853s`, `OK`, exit 0 |
 
 The `411` run included every wave 1–5 code change. It was superseded only because
 two regression tests were added afterwards (attempt retention, CLI denial

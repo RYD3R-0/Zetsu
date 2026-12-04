@@ -285,8 +285,10 @@ remains deferred.
 | K security and quality | PASS for tested local boundaries |
 | L real integration readiness | PARTIAL / blocked by policy |
 
-Final full suite: pending clean final run; expected inventory 359.
-(`/tmp/zetsu-phase8-final.log`).
+Final full suite: `Ran 411 tests in 3007.772s`, `OK`, exit 0 at `4163659`. Two
+regression tests were added afterwards; the final tree was re-run in full and the
+result is recorded in
+[`phase8-completion-report.md`](phase8-completion-report.md) §12.
 
 Final state: **`NOT_READY_FOR_POST_MOCK_INTEGRATION`**. This report is not
 permission for live testing.

@@ -29,8 +29,8 @@ is made.
 |---|---|---|
 | HEAD | `5aae84f` | see §9 |
 | Modules | 96 | 99 |
-| Source LOC | ~46,300 | 47,856 |
-| Test LOC | ~17,900 | 19,572 |
+| Source LOC | ~46,300 | 47,895 |
+| Test LOC | ~17,900 | 19,595 |
 | Test files | 27 | 28 |
 | Registry entries | 353 (partially stale) | 353, reconciled |
 | Full suite | 349 passed | see §12 |
@@ -255,8 +255,9 @@ c5cb85c Add local cloud/storage observation for MIS-03 (CLS-CLOUD)
 03c3dff Implement HE04/HE05 independent review checkpoint and harden Lead lifecycle
 ```
 
-Twenty commits since the Phase 8 start (`5aae84f`), 52 files changed,
-+7,997/−332 lines including tests and docs. Nothing was pushed, rebased, or
+Every commit since the Phase 8 start (`5aae84f`) is listed by
+`git log --oneline 5aae84f..HEAD`; the range spans 53 files with roughly
++8,400/−330 lines including tests and docs. Nothing was pushed, rebased, or
 force-pushed.
 
 ## 10. What is genuinely still not done
@@ -292,3 +293,58 @@ The full architectural vision is not complete, because its remaining parts are
 either prohibited in this phase (live integrations, external intelligence) or
 require capabilities the phase cannot provide (semantic reasoning, OS isolation,
 live cloud inventory). Those gaps are declared, not hidden.
+
+## 12. Verification evidence
+
+### Full suite
+
+| Run | Tree | Result |
+|---|---|---|
+| All five waves (`4163659`) | code | `Ran 411 tests in 3007.772s`, `OK`, exit 0 |
+| Final tree (`642106e`) | code identical to final `HEAD` (only docs added after) | `Ran 413 tests in 3201.853s`, `OK`, exit 0 |
+
+### Targeted suites (all exit 0)
+
+| Scope | Tests | Runtime |
+|---|---|---|
+| Phase 8 sweep / coverage / classes / campaign / integration | 76 | 459.867s |
+| Operations / feature review / Lead / pipeline / knowledge / phase0 | 107 | 1433.850s |
+| RA21 catalog + adapter boundary | 22 | 12.125s |
+| Campaign / phase6 / phase7 / class coverage | 30 | 208.319s |
+| Classes / stateful / pipeline / knowledge | 35 | 160.746s |
+| Registry / adapters / RA21 / CLS-CLOUD / classes / coverage | 55 | 37.914s |
+| Feature review / class sweep / RA21 / adapters / registry / CLS-CLOUD | 63 | 130.574s |
+
+### Registry and boundary checks
+
+- `scripts/architecture_registry.py --check` → exit 0, 353 entries.
+- `test_committed_registry_matches_generator` passes, so the committed JSON is
+  the generator's output, not hand-edited.
+- `assert_mock_only()` reports `mock_only: true` with three executable local
+  tools and no executor for `mcp:external`.
+- New modules contain no network client imports (checked for `socket`,
+  `requests`, `urllib`, `http.client`, `aiohttp`, `ssl`, `boto3`,
+  `google.cloud`, `azure.`).
+
+### Mutation checks
+
+Two fixes were verified by reintroducing the defect and confirming the test
+fails:
+
+- Attempt grouping: restoring last-wins makes
+  `test_all_attempts_for_a_hypothesis_are_retained` fail on
+  `disproven_claims_have_conclusive_attempt`.
+- The earlier class-coverage guard was verified by running the sweep against an
+  Engagement left `AWAITING_RESEARCHER`; the CLI now reports `DENIED` and exits 1.
+
+### Reproducing the live sweep proof
+
+```sh
+mkdir -m 700 /tmp/sweep-proof
+# create + activate an Engagement, approve a Program, run Recon,
+# then:
+python -m research_core.cli class-coverage <engagement_id> --data-dir /tmp/sweep-proof
+```
+
+Expected: 32 requested, 32 completed, all `CONFIRMED`, 32 findings, 0 reports,
+and an unchanged attempt count on re-run.
