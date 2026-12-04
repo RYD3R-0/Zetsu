@@ -9,6 +9,18 @@
 | ZETSU-DEF-005 | High | Task repair classification (`agent_runtime.py`) | Fixed, regression-tested |
 | ZETSU-DEF-006 | High | Report reference rendering (`reporting.py`) | Fixed, regression-tested |
 | ZETSU-DEF-007 | High | Evidence-operation receipts (`evidence_hypothesis.py`) | Fixed, regression-tested |
+| ZETSU-DEF-038 | Medium | Feature review state (`research_store.py`) | Fixed, regression-tested |
+| ZETSU-DEF-039 | High | Feature review provenance (`feature_review.py`) | Fixed, regression-tested |
+| ZETSU-DEF-040 | Low | Feature review gap detection (`feature_review.py`) | Fixed, regression-tested |
+| ZETSU-DEF-041 | High | Hypothesis attempt grouping (`research_store.py`) | Fixed, regression-tested |
+| ZETSU-DEF-042 | High | Claim integrity (`claim_integrity.py`, `orchestrator.py`) | Fixed, regression-tested |
+| ZETSU-DEF-043 | Medium | Adaptive follow-up (`adaptive.py`) | Fixed, regression-tested |
+| ZETSU-DEF-044 | Medium | Feature state declaration (`feature_review.py`) | Fixed, regression-tested |
+| ZETSU-DEF-045 | Medium | Advisory proposals (`research_schema.py`, `orchestrator.py`) | Fixed, regression-tested |
+| ZETSU-DEF-046 | High | Event dispatcher batch (`research_store.py`) | Fixed, regression-tested |
+| ZETSU-DEF-047 | High | MCP adapter (`adapters.py`) | Fixed, regression-tested |
+| ZETSU-DEF-048 | High | External-research adapter (`adapters.py`) | Fixed, regression-tested |
+| ZETSU-DEF-049 | Medium | Class readiness (`class_readiness.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -757,3 +769,167 @@ The following prior limitations changed:
   Recon Handoffs; missing campaign/handoff records are reported, not recreated.
 - Evidence payloads can be recovered from encrypted backup with hash verification
   and no overwrite; full checkpoint-only payload reconstruction is not provided.
+
+## Phase 8 Wave 1 — audit defects
+
+These nine defects were found by a code-level audit of Phase 8 behaviour. They
+had previously been recorded as limitations; they are now fixed and asserted
+against, so the old behaviour cannot silently return.
+
+### ZETSU-DEF-038 — Feature review state and operational state shared one column
+
+- **Severity:** Medium
+- **Requirement area:** HE05, RA24 (lifecycle ≠ conclusion).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Phase 8 audit of the Feature Review checkpoint.
+- **Reproduction:** Record a review outcome and read back the investigation. Both
+  the lifecycle state and the review outcome were stored in `state`.
+- **Impact:** A review outcome could be read as a lifecycle state, so gap
+  detection and downstream transitions could misfire.
+- **Fix:** `review_outcome` is a separate column; `state` is mapped through
+  `_OPERATIONAL_STATE_BY_REVIEW_OUTCOME`; gap detection is keyed on a missing
+  `review_outcome`.
+- **Regression test:** `tests/test_phase8_feature_review.py`.
+
+### ZETSU-DEF-039 — Reconstruction claimed semantic independence it did not have
+
+- **Severity:** High
+- **Requirement area:** HE04.
+- **Affected component:** `src/research_core/feature_review.py`.
+- **Discovery:** Phase 8 audit; the review was described as "independent" while
+  reading the same Evidence with a second deterministic code path.
+- **Impact:** Overstated the strength of the review. A reviewer could believe the
+  reconstruction was semantically independent of the Feature Model.
+- **Fix:** `reconstruction_independence` reports
+  `DETERMINISTIC_SEPARATE_CODE_PATH_SAME_EVIDENCE_BASIS` and the limitation is
+  stated in the report and traceability docs.
+- **Regression test:** `tests/test_phase8_feature_review.py`.
+
+### ZETSU-DEF-040 — Unreachable branch in feature-review gap detection
+
+- **Severity:** Low
+- **Requirement area:** HE05.
+- **Affected component:** `src/research_core/feature_review.py`.
+- **Discovery:** Phase 8 audit.
+- **Impact:** A gap the code appeared to detect was never actually reported.
+- **Fix:** The dead branch was replaced with the intended check.
+- **Regression test:** `tests/test_phase8_feature_review.py`.
+
+### ZETSU-DEF-041 — Hypothesis attempts collapsed to last-wins
+
+- **Severity:** High
+- **Requirement area:** HE01, EE04 (plan/attempt separation).
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Phase 8 audit of the conclusion path.
+- **Reproduction:** Create two attempts for one hypothesis and read them back;
+  only the last attempt was visible.
+- **Impact:** A `CONFIRMED`/`DISPROVEN` conclusion could be justified by whichever
+  attempt happened to be written last, discarding contradicting evidence.
+- **Fix:** Attempts are grouped per hypothesis (`dict[str, list[...]]`).
+- **Regression test:** `tests/test_phase8_feature_review.py`
+  (`test_all_attempts_for_a_hypothesis_are_retained`).
+
+### ZETSU-DEF-042 — DISPROVEN accepted without a conclusive attempt
+
+- **Severity:** High
+- **Requirement area:** HE02, RA24.
+- **Affected component:** `src/research_core/claim_integrity.py`,
+  `src/research_core/orchestrator.py`.
+- **Discovery:** Phase 8 audit.
+- **Impact:** A hypothesis could be dismissed without any attempt that actually
+  disproved it, silently narrowing real coverage.
+- **Fix:** Such claims are flagged, a `REOPEN` proposal is recorded, and the flag
+  `disproven_claims_have_conclusive_attempt` is reported. Blocked/invalid
+  attempts are recorded as unknowns rather than treated as disproof.
+- **Regression test:** `tests/test_phase8_feature_review.py`.
+
+### ZETSU-DEF-043 — Duplicate unconsumed follow-up emitter
+
+- **Severity:** Medium
+- **Requirement area:** HE03 (reassessment/reopening).
+- **Affected component:** `src/research_core/adaptive.py`.
+- **Impact:** A second `CONTINUE_FEATURE` action was emitted and never consumed,
+  so adaptive follow-up could be silently dropped.
+- **Fix:** The duplicate emitter was removed; the single consumed path remains.
+- **Regression test:** `tests/test_phase8_feature_review.py`.
+
+### ZETSU-DEF-044 — REOPENED was not a declared feature state
+
+- **Severity:** Medium
+- **Requirement area:** HE05.
+- **Affected component:** `src/research_core/feature_review.py`.
+- **Impact:** A persisted state existed that the declaration did not contain, so
+  state validation was incomplete.
+- **Fix:** `REOPENED` was added to `FeatureState` and persisted states are asserted
+  against the declaration.
+- **Regression test:** `tests/test_phase8_feature_review.py`.
+
+### ZETSU-DEF-045 — Advisory proposals had no durable home
+
+- **Severity:** Medium
+- **Requirement area:** HE02.
+- **Affected component:** `src/research_core/research_schema.py`,
+  `src/research_core/orchestrator.py`.
+- **Impact:** `HYPOTHESIS`/`REOPEN` proposals were produced and discarded.
+- **Fix:** Proposals persist in `proposals_json` (schema + migration) and are never
+  auto-created as hypotheses.
+- **Regression test:** `tests/test_phase8_feature_review.py`,
+  `tests/test_phase8_lead_intelligence.py`.
+
+### ZETSU-DEF-046 — Event dispatcher batch starved tail lifecycle events
+
+- **Severity:** High
+- **Requirement area:** OR01, RR.
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Observed while adding per-feature review provenance.
+- **Reproduction:** Publish 150 events, then a lifecycle event such as
+  `ENGAGEMENT_AWAITING_RESEARCHER`; dispatch once with the previous default batch
+  of 100 and the tail event is never delivered.
+- **Impact:** The Orchestrator could stall with a healthy backlog, leaving an
+  Engagement in the wrong state.
+- **Fix:** `DEFAULT_DISPATCH_LIMIT = 1000`, still bounded.
+- **Regression test:** `test_operations.py` regression test.
+
+## Phase 8 Wave 3–5 — boundary defects
+
+### ZETSU-DEF-047 — MCP adapter fabricated a successful call
+
+- **Severity:** High
+- **Requirement area:** RA21, ADP-10.
+- **Affected component:** `src/research_core/adapters.py`.
+- **Discovery:** Implementing the shared tool catalog; the mock MCP adapter had no
+  handler and therefore returned `MOCK_COMPLETED` for `call_tool`.
+- **Impact:** A real route around RA21 central authorization: a caller could claim
+  an MCP tool had been called when nothing was authorized or audited.
+- **Fix:** The MCP category has a handler that raises `AdapterDisabled`, and the
+  external MCP tool in the catalog has no executor by construction.
+- **Regression tests:** `tests/test_ra21_tool_catalog.py`,
+  `tests/test_phase5_adapters.py`.
+
+### ZETSU-DEF-048 — External-research adapter fabricated intelligence
+
+- **Severity:** High
+- **Requirement area:** D06.
+- **Affected component:** `src/research_core/adapters.py`.
+- **Discovery:** Wave 5 D06 review.
+- **Impact:** `search`/`cite`/`ingest` returned a generic mock success, which would
+  let the system record external research that never happened and treat it as
+  source intelligence.
+- **Fix:** The adapter refuses all three operations, emits no completion event, and
+  the registry prose states the refusal.
+- **Regression tests:** `tests/test_phase5_adapters.py` (`FailClosedCategoryTests`).
+
+### ZETSU-DEF-049 — Readiness claimed cloud capability or hid a representable one
+
+- **Severity:** Medium
+- **Requirement area:** MIS-03, CLS-CLOUD.
+- **Affected component:** `src/research_core/class_readiness.py`.
+- **Discovery:** Wave 4.
+- **Impact:** `MIS-03` was declared `NOT_MOCK_REPRESENTABLE`, which was only half
+  true. The observation decision is deterministic; only the live collection is
+  not. The declaration understated what was testable and left the real boundary
+  unexplained.
+- **Fix:** `MIS-03` is `OBSERVATION_ONLY` with an explicit reason naming both
+  layers; executable claim coverage remains `NOT_IMPLEMENTED` so an observation is
+  never counted as a tested control decision.
+- **Regression test:** `tests/test_cls_cloud.py`.

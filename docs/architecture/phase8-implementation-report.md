@@ -141,8 +141,87 @@ Key behaviors:
   duplicate events and never reopen a closed Lead.
 - **Dashboard visibility**: lead rows expose lifecycle and linked hypotheses.
 
-### Additional Phase 8 class and operational work
+### Wave 1 — nine audit defects fixed
 
+The Phase 8 architecture audit found nine defects that earlier reports had
+recorded as limitations. They were fixed:
+
+| Defect | Fix |
+|---|---|
+| `state` conflated with `review_outcome` | Separated via `_OPERATIONAL_STATE_BY_REVIEW_OUTCOME`; gap detection re-keyed on missing `review_outcome` |
+| Reconstruction claimed independence it did not have | Reports `DETERMINISTIC_SEPARATE_CODE_PATH_SAME_EVIDENCE_BASIS`; semantic independence is explicitly not claimed |
+| Dead feature-review gap branch | Replaced with the intended check |
+| Attempts collapsed to last-wins | Grouped per hypothesis (`dict[str, list[...]]`) |
+| `DISPROVEN` without a conclusive attempt | Flagged, `REOPEN` proposed, `disproven_claims_have_conclusive_attempt` recorded; blocked/invalid attempts recorded as unknowns |
+| Duplicate unconsumed `CONTINUE_FEATURE` emitter | Removed from `adaptive.py` |
+| `REOPENED` not a declared state | Added to `FeatureState`; persisted states asserted |
+| Advisory proposals had no durable home | Persisted in `proposals_json` (schema + migration); never auto-created |
+| Dispatcher starvation | Default batch raised to `DEFAULT_DISPATCH_LIMIT = 1000` with a 150-event regression test |
+
+### Wave 2 — subclass-level class runtime coverage
+
+`class_mock.py` now holds 32 `ClassFixture` entries with data-driven
+`evidence`/`secure_control` fields, so adding a subclass is a pure-data change.
+`mock_targets.py` generates its endpoints from that same table.
+
+`class_coverage.py` adds `ClassCoverageSweep`, which drives each fixture through
+claim scope → Test Plan → Attempt → `ExecutionEngine` → Evidence →
+`VerificationEngine` → conclusion → coverage update → learning. It refuses to run
+unless the Engagement is `ACTIVE` and policy-approved, is idempotent
+(`ALREADY_ATTEMPTED`), and only reuses a Hypothesis whose stored scope actually
+matches the fixture. CLI: `class-coverage <engagement_id> [--class-key ...]`,
+exit 1 when anything is incomplete.
+
+Verified on this tree: all 32 fixtures produce `CONFIRMED` with coverage-vector
+advancement and 32 findings with 0 reports; all 32 produce `NOT_SUPPORTED` under
+`secure=True`. A fail-closed proof was run against an Engagement left
+`AWAITING_RESEARCHER`.
+
+Readiness and coverage are derived, not hand-listed: `class_readiness.py` builds
+`_SUPPORTED` from `FIXTURE_SUBCLASSES`, adds 15
+`_SUPPORTED_VIA_SHARED_RUNTIME` entries, and declares the genuinely
+non-representable subclasses with a stated reason (`INJ-03` DOM XSS, `INJ-10`
+client-side data flow, `BRW-03` clickjacking, `BRW-05` HTTP smuggling).
+`coverage.py` seeds `_IMPLEMENTED` from the fixture table using `setdefault`, so a
+seeded vector can never claim `orchestrator_integrated`/`MOCK_TESTED` from
+declaration alone; only a real execute→verify→coverage chain advances it.
+
+### Wave 3 — RA21 shared tool/MCP catalog
+
+`tool_catalog.py` implements the RA21 decision: a *shared* catalog with central
+enforcement, not unrestricted execution.
+
+- Contracts and executors are fixed at construction; a caller cannot supply a
+  store, a handler, a permission grant, or a network client through payload.
+- Each call is authorized against the Engagement's existence, the declared
+  permission set, and the tool's declared arguments; undeclared arguments are
+  rejected.
+- Every call or denial writes one append-only audit event and one system event;
+  audit records argument *shape*, never values.
+- `feature_lookup`, `coverage_lookup`, and `evidence_digest` genuinely execute
+  against local state.
+- The external MCP tool has no executor by construction, and the MCP adapter
+  category now denies instead of fabricating a mock success.
+- Exposed as `tools list|call|boundary`.
+
+### Wave 4 — CLS-CLOUD / MIS-03 observation layer
+
+`cloud_observation.py` evaluates a synthetic local storage-policy document
+deterministically (public read, public write, anonymous principals, wildcard
+actions, Deny handling) and stores the observation as verifiable Evidence with
+`network_request_sent=false`. `MIS-03` moved from "not mock-representable" to
+`OBSERVATION_ONLY` with an explicit reason: the *observation* is representable,
+the *live collection* is not. Executable claim coverage still refuses to treat an
+observation as a tested control decision, and `live_inventory` fails closed.
+
+### Wave 5 — truthful D06 blocked state
+
+The external-research adapter previously returned a generic `MOCK_COMPLETED`
+success for `search`/`cite`/`ingest`. That was a real loophole: the system could
+record research that never happened and treat it as source intelligence. It now
+refuses all three operations, emits no completion event, and the registry prose
+states the refusal rather than implying the capability works. The local
+methodology agent remains a synthetic advisory fixture, never external research.
 
 ## 3. Registry reconciliation
 
@@ -151,8 +230,8 @@ registry's governance count was lower. Phase 8 adds explicit registry entries
 for DDR-02, DDR-03, DDR-05, DDR-07, and RWA09. The registry now contains:
 
 - 353 entries
-- 18 COMPLETE, 329 PARTIAL, 6 MISSING
-- 201 local-real, 131 synthetic/mock, 16 disabled, 5 blocked
+- 18 COMPLETE, 334 PARTIAL, 1 MISSING
+- 204 local-real, 132 synthetic/mock, 16 disabled, 1 blocked (D06)
 - 347 approved, 6 researcher-deferred entries (five decisions; RWA09 has a
   deferred child entry)
 
@@ -175,10 +254,17 @@ remains deferred.
   must be supplied under an authorized source-ingestion workflow.
 - No Playbook is auto-approved. The seed candidates remain untrusted until a
   researcher approves them.
-- Full approved class coverage, genuine semantic reasoning, live adapters,
-  OS-level isolation, and production service supervision remain incomplete.
+- Genuine semantic reasoning, live adapters, OS-level isolation, and production
+  service supervision remain incomplete.
 - Human semantic registry review remains open.
 - DDR-02/03/05/07 and RWA09 remain researcher-owned.
+- Four subclasses remain genuinely not mock-representable and are declared as
+  such with reasons: `INJ-03` (DOM XSS), `INJ-10` (client-side data flow),
+  `BRW-03` (clickjacking), `BRW-05` (HTTP request smuggling).
+- `MIS-01` and `MIS-03` are `OBSERVATION_ONLY`: a disclosure/storage-policy
+  observation is representable, a tested control decision is not.
+- RA21's external MCP execution and D06's external intelligence both remain
+  blocked; only their fail-closed contracts exist.
 
 ## 6. Gate assessment
 

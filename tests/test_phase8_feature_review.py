@@ -384,6 +384,130 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             [item["kind"] for item in review["proposals"]],
         )
 
+    def test_all_attempts_for_a_hypothesis_are_retained(self) -> None:
+        """A conclusive attempt must not be hidden by a later invalid one.
+
+        ZETSU-DEF-041: attempts were collapsed to last-wins, so a hypothesis
+        with a real NOT_SUPPORTED attempt followed by an invalid attempt was
+        reviewed as if only the invalid attempt existed. That is the silent
+        UNRESOLVED path this project forbids.
+        """
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": self._evidence_assumptions(),
+                "endpoints": self._evidence_endpoints(),
+            },
+        )
+        investigation_id = str(investigation["investigation_id"])
+        hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=investigation_id,
+            title="Multiple attempt fixture",
+            claim="A synthetic claim tested twice with different outcomes.",
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[self.evidence_id],
+            rationale="Attempt grouping fixture.",
+            claim_scope={
+                "schema_version": 1,
+                "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+                "dimensions": {
+                    "feature": str(self.feature["name"]),
+                    "endpoint": {
+                        "path_template": "/api/rest/accounts/{id}",
+                        "methods": ["GET"],
+                    },
+                    "operation": "READ_ONLY",
+                    "api_surface": "REST",
+                    "actor_context": "account-a",
+                    "principal_context": "account-b",
+                    "security_invariant": "fixture",
+                    "subclass_ids": ["AZ-01"],
+                    "attempts": 2,
+                },
+                "required_dimensions": [
+                    "feature",
+                    "endpoint",
+                    "operation",
+                    "api_surface",
+                    "actor_context",
+                    "principal_context",
+                    "security_invariant",
+                    "subclass_ids",
+                ],
+            },
+        )
+        hypothesis_id = str(hypothesis["hypothesis_id"])
+        plan = self.store.create_test_plan(
+            self.engagement.engagement_id,
+            hypothesis_id=hypothesis_id,
+            objective="Exercise both outcomes.",
+            baseline="Synthetic baseline.",
+            variations=["Synthetic variation."],
+            success_criteria="Marker observed.",
+            failure_criteria="Marker absent.",
+            evidence_requirements="One Evidence record per attempt.",
+        )
+        plan_id = str(plan["test_plan_id"])
+        conclusive = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=plan_id,
+            hypothesis_id=hypothesis_id,
+            account_context="account-a",
+            notes="conclusive attempt",
+        )
+        self.store.complete_test_attempt(
+            str(conclusive["test_attempt_id"]),
+            "NOT_SUPPORTED",
+            evidence_ids=[self.evidence_id],
+        )
+        # Written after the conclusive attempt: under last-wins this one hid it.
+        invalid = self.store.create_test_attempt(
+            self.engagement.engagement_id,
+            test_plan_id=plan_id,
+            hypothesis_id=hypothesis_id,
+            account_context="account-b",
+            notes="invalid attempt",
+        )
+        self.store.complete_test_attempt(
+            str(invalid["test_attempt_id"]), "INVALID_TEST"
+        )
+        retained = [
+            item
+            for item in self.store.list_test_attempts(self.engagement.engagement_id)
+            if item["hypothesis_id"] == hypothesis_id
+        ]
+        self.assertEqual(
+            sorted(str(item["result"]) for item in retained),
+            ["INVALID_TEST", "NOT_SUPPORTED"],
+        )
+        self.store.update_hypothesis(
+            hypothesis_id,
+            lifecycle="CONCLUDED",
+            conclusion="DISPROVEN",
+            rationale="Synthetic disproof backed by the conclusive attempt.",
+        )
+        review = self.system["feature_reviewer"].review(investigation_id)
+        # A real NOT_SUPPORTED attempt supports the disproof even though a later
+        # attempt was invalid; the invalid attempt is still surfaced as unknown.
+        self.assertTrue(review["checks"]["disproven_claims_have_conclusive_attempt"])
+        self.assertFalse(
+            any(
+                gap.startswith("DISPROVEN claim lacks a conclusive attempt")
+                for gap in review["gaps"]
+            )
+        )
+        self.assertTrue(
+            any(
+                "invalid, blocked, or" in unknown
+                for unknown in review["unknowns"]
+            ),
+            review["unknowns"],
+        )
+
     def test_persisted_investigation_states_are_declared(self) -> None:
         from research_core.entities import FeatureState
 

@@ -184,7 +184,7 @@ controls are not an OS boundary.
 | D02, D07, D09, OR01–OR07, RR01–RR06 | Durable bounded autonomy and recovery | v0.7 D/OR; v0.8 RR | `campaign_loop.py`, `campaign.py`, `checkpoint.py` | PARTIALLY_IMPLEMENTED | Multi-round loop, budgets, stop conditions, resume, in-flight reconciliation; no cross-process scheduler or mid-effect cancellation |
 | RW54–RW55, RE12–RE14, HE02 | Recon Handoff as the planner contract | v0.7 Recon; v0.8 RE | `campaign.py`, `handoff.py` | PARTIALLY_IMPLEMENTED | Persisted handoff consumed, stale/missing/invalid detection, provenance and Lead Evidence checks; confidence calibration open |
 | RA11–RA12, RA15 | Researcher identity, mailbox, controlled account lifecycle | v0.7 §§2, RA11–RA15 | `mailbox.py`, `test_accounts.py` | PARTIALLY_IMPLEMENTED | Synthetic mailbox and full local lifecycle; real IMAP/provider disabled |
-| RA21, D06, EE02, RE07–RE10 | Production adapter boundary and disabled integrations | v0.7 D06/RA21; v0.8 EE02 | `adapters.py`, `adapter-architecture.md` | PARTIALLY_IMPLEMENTED | 13 categories with mock + disabled production contracts; existing mock target runtimes not yet wrapped |
+| RA21, D06, EE02, RE07–RE10 | Production adapter boundary and disabled integrations | v0.7 D06/RA21; v0.8 EE02 | `adapters.py`, `tool_catalog.py`, `adapter-architecture.md` | PARTIALLY_IMPLEMENTED | 13 categories with mock + disabled production contracts; RA21 shared catalog is real local code, D06 and MCP refuse rather than fabricate a result |
 | EA01–EA02, EE13–EE15 | Evidence recovery and cancellation visibility | v0.7 EA; v0.8 EE | `evidence_backup.py`, `store.py`, `execution.py` | PARTIALLY_IMPLEMENTED | Missing-payload restore with no overwrite; pre-dispatch/pre-runtime cancellation; mid-effect live cancellation open |
 | AM01–AM05, CE01–CE04, RA18–RA20 | Provider/specialist reasoning readiness | v0.7 RA18–RA20; v0.8 AM/CE | `provider_readiness.py`, `providers.py`, `research_agents.py` | PARTIALLY_IMPLEMENTED | Context minimization, secret filtering, no authority, disabled external providers, advisory research; local deterministic only |
 | UI01–UI06, RA38–RA40 | Researcher operational control | v0.8 UI | `dashboard.py`, `web_ui.py`, `cli.py` | PARTIALLY_IMPLEMENTED | Loop/in-flight/adapter/mailbox/class/provider views and campaign controls; no notifications/SSO |
@@ -228,3 +228,44 @@ controls are not an OS boundary.
 | Decision IDs | Requirement | Source | Implementation | Status | Tests / limitations |
 |---|---|---|---|---|---|
 | LL (Lead Intelligence) | Observation → verified lead → hypothesis → confirmed vulnerability → reportable finding, with non-reportable outcomes | v0.8 Lead/learning model | `lead_intelligence.py`, `research_store.transition_lead_lifecycle`, `lead_hypotheses`, `lead_hypothesis_events`, `lead_lifecycle_events` | PARTIAL | Lifecycle state separate from investigation outcome; multiple-Hypothesis reuse retained on reopen; decision-time Evidence integrity/ownership; append-only history with Evidence digests; deterministic idempotency for Orchestrator replay; a Lead never proves a vulnerability. No external Lead-intelligence source ingestion |
+
+## Phase 8 Wave 1 — defect remediation traceability
+
+Nine defects found by the Phase 8 architecture audit were fixed rather than
+documented as limitations.
+
+| Defect | Requirement | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|
+| Review state conflated with operational state | HE05 / RA24 | `research_store.py` (`_OPERATIONAL_STATE_BY_REVIEW_OUTCOME`) | COMPLETE | `state` and `review_outcome` are separate columns; gap detection is keyed on a missing `review_outcome` |
+| Feature model reconstruction claimed false independence | HE04 | `feature_review.py` (`reconstruction_independence`) | COMPLETE | Reports `DETERMINISTIC_SEPARATE_CODE_PATH_SAME_EVIDENCE_BASIS`; semantic independence is explicitly not claimed |
+| Dead feature-review gap branch | HE05 | `feature_review.py` | COMPLETE | Branch now performs the intended check instead of being unreachable |
+| Attempts collapsed to last-wins | HE01 | `research_store.py` | COMPLETE | Attempts are grouped per hypothesis (`dict[str, list[...]]`) |
+| `DISPROVEN` without a conclusive attempt | HE02 / RA24 | `claim_integrity.py`, `orchestrator.py` | COMPLETE | Flagged, `REOPEN` proposed, and `disproven_claims_have_conclusive_attempt` recorded; blocked/invalid attempts become unknowns |
+| Unconsumed duplicate follow-up emitter | HE03 | `adaptive.py` | COMPLETE | Duplicate `CONTINUE_FEATURE` emission removed |
+| `REOPENED` not a declared feature state | HE05 | `feature_review.py` | COMPLETE | `REOPENED` added and persisted states asserted against the declaration |
+| Advisory proposals had no durable home | HE02 | `research_schema.py`, `orchestrator.py` (`proposals_json`) | COMPLETE | Proposals are persisted and never auto-created |
+| Dispatcher starvation | OR01 / reliability | `research_store.py` (`DEFAULT_DISPATCH_LIMIT = 1000`) | COMPLETE | Regression test drains a 150-event backlog in one dispatch |
+
+## Phase 8 Wave 2 — subclass-level class coverage
+
+| Decision IDs | Requirement | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|
+| D01, CLS-* | Exact subclass-level class coverage from valid execution and verification | `class_mock.py` (`CLASS_FIXTURES`, 32 entries), `class_coverage.py` (`ClassCoverageSweep`), `class_readiness.py`, `coverage.py`, `mock_targets.py`, CLI `class-coverage` | PARTIAL | Every fixture runs end to end (claim scope → Test Plan → Attempt → ExecutionEngine → Evidence → VerificationEngine → conclusion → coverage → learning) and is positively and negatively verified. 32 of the taxonomy's subclasses have a fixture; 15 use a shared runtime; 4 are declared `NOT_MOCK_REPRESENTABLE` with a reason (`INJ-03`, `INJ-10`, `BRW-03`, `BRW-05`). Readiness and coverage tables derive from the fixture table so they cannot drift. Static coverage vectors are capability claims, not per-Engagement proof |
+
+## Phase 8 Wave 3 — RA21 shared tool/MCP catalog
+
+| Decision IDs | Requirement | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|
+| RA21, ADP-10 | Shared tool/MCP availability under central enforcement | `tool_catalog.py` (`SharedToolCatalog`), `adapters.py`, `factory.py`, CLI `tools` | PARTIAL | Contracts and executors are fixed at construction; each call is authorized against the Engagement and declared permissions; undeclared arguments are rejected; every call or denial writes one audit and one system event; audit records argument shape, not values. Local read-only tools (`feature_lookup`, `coverage_lookup`, `evidence_digest`) genuinely execute. The external MCP tool has no executor by construction and the MCP adapter category denies. No central semantic approval workflow, no external MCP execution |
+
+## Phase 8 Wave 4 — CLS-CLOUD / MIS-03 observation layer
+
+| Decision IDs | Requirement | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|
+| MIS-03, CLS-CLOUD | Over-broad cloud/storage permissions | `cloud_observation.py` (`CloudObservationService`, `observe_storage_policy`), `class_readiness.py` | PARTIAL | A synthetic local storage-policy document is evaluated deterministically (public read/write, anonymous principals, Deny handling) and stored as verifiable Evidence with `network_request_sent=false`. `MIS-03` is `OBSERVATION_ONLY` with an explicit reason; executable claim coverage still refuses to treat an observation as a tested control decision. Live provider inventory fails closed with no adapter registered |
+
+## Phase 8 Wave 5 — truthful D06 blocked state
+
+| Decision IDs | Requirement | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|
+| D06 | External black-box/authenticated/source-assisted intelligence | `adapters.py` (`_disabled_external_research_handler`), `architecture_registry.py` | BLOCKED (truthful) | The external-research adapter refuses `search`/`cite`/`ingest` instead of returning a fabricated mock success, and emits no completion event. Registry prose states the refusal rather than implying the capability works. The local methodology agent remains a synthetic advisory fixture, never external research or application Evidence |
