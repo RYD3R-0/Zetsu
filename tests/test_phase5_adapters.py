@@ -201,3 +201,82 @@ class AdapterBoundaryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailClosedCategoryTests(unittest.TestCase):
+    """Categories with no legitimate synthetic behaviour must refuse, not fake."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        self.engagement = self.store.create_engagement(
+            "d06-fail-closed",
+            [
+                ScopeRule.from_origin(
+                    "https://app.example.test", source_reference="d06 fail closed"
+                )
+            ],
+        )
+        self.store.activate_engagement(
+            self.engagement.engagement_id,
+            f"ACTIVATE {self.engagement.engagement_id}",
+        )
+        self.system = build_mock_system(self.store, self.root)
+        self.registry = self.system["adapters"]
+        self.context = AdapterCallContext(
+            engagement_id=self.engagement.engagement_id,
+            purpose="d06 external research refusal",
+            authorization_reference="local-test-authorization",
+        )
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def test_external_research_adapter_refuses_all_operations(self) -> None:
+        for operation in ("search", "cite", "ingest"):
+            with self.assertRaises(AdapterDisabled) as raised:
+                self.registry.execute(
+                    AdapterCategory.EXTERNAL_RESEARCH,
+                    self.context,
+                    operation=operation,
+                    payload={"query": "synthetic"},
+                )
+            self.assertIn("Strict Mock-Only", str(raised.exception))
+        events = [
+            item
+            for item in self.store.list_system_events(
+                self.engagement.engagement_id
+            )
+            if item["event_type"] == "ADAPTER_CALL_COMPLETED"
+        ]
+        self.assertEqual(events, [])
+
+    def test_mcp_adapter_refuses_all_operations(self) -> None:
+        for operation in ("list_tools", "call_tool"):
+            with self.assertRaises(AdapterDisabled):
+                self.registry.execute(
+                    AdapterCategory.MCP,
+                    self.context,
+                    operation=operation,
+                    payload={"tool_name": "synthetic"},
+                )
+
+    def test_refusing_categories_are_not_reported_as_ready_mocks(self) -> None:
+        for category in (
+            AdapterCategory.EXTERNAL_RESEARCH,
+            AdapterCategory.MCP,
+        ):
+            probe = AdapterCallContext(
+                engagement_id=self.engagement.engagement_id,
+                purpose="readiness probe",
+                authorization_reference="local-test-authorization",
+            )
+            with self.assertRaises(AdapterDisabled):
+                self.registry.execute(category, probe, operation="probe")
+        # A category with a real synthetic runtime still answers, so the
+        # refusals above are specific rather than a global outage.
+        result = self.registry.execute(
+            AdapterCategory.DNS, self.context, operation="resolve"
+        )
+        self.assertEqual(result.status, "MOCK_COMPLETED")

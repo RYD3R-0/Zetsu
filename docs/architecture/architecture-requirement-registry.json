@@ -641,20 +641,22 @@
       "source_document": "docs/architecture/v0.7_architecture.md",
       "source_section": "4. Multi-Agent Architecture and Intelligence Roles",
       "source_line": 922,
-      "behavior": "An MCP adapter contract requires central authorization and remains disabled.",
+      "behavior": "A shared internal tool/MCP catalog enforces central authorization and audit for every tool call; the external MCP tool has no executor and remains disabled.",
       "owner": "adapters",
       "implementation_completeness": "PARTIAL",
       "runtime_status": "DISABLED",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/adapters.py",
-        "tests/test_phase5_adapters.py"
+        "src/research_core/tool_catalog.py",
+        "tests/test_phase5_adapters.py",
+        "tests/test_ra21_tool_catalog.py"
       ],
       "tests": [],
       "dependencies": [
         "RA21"
       ],
-      "remaining_work": "Researcher approval for MCP execution.",
+      "remaining_work": "Researcher approval for external MCP acquisition and execution; no external executor exists in this phase.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null
     },
@@ -1341,20 +1343,22 @@
       "source_document": "docs/architecture/v0.7_architecture.md",
       "source_section": "17. Build Principles and Invariants",
       "source_line": 1,
-      "behavior": "Cloud/infrastructure classes remain taxonomy-only until authorized live cloud adapters exist.",
+      "behavior": "Cloud/storage permission observation is available over synthetic local policy documents and stored as Evidence; live provider inventory remains disabled and fails closed.",
       "owner": "class-runtimes",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "DISABLED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
-        "src/research_core/taxonomy.py"
+        "src/research_core/cloud_observation.py",
+        "src/research_core/class_readiness.py",
+        "tests/test_cls_cloud.py"
       ],
       "tests": [],
       "dependencies": [
         "RA07",
         "ADP-02"
       ],
-      "remaining_work": "Cloud inventory and metadata Evidence.",
+      "remaining_work": "Live cloud inventory and provider metadata Evidence require an authorized provider adapter that does not exist in this phase.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null
     },
@@ -1817,7 +1821,7 @@
       "source_document": "docs/architecture/feature-implementation-matrix.md",
       "source_section": "Feature Implementation Matrix",
       "source_line": 1,
-      "behavior": "Black-box, authenticated, source-assisted, external intelligence sources",
+      "behavior": "External black-box, authenticated, source-assisted and external intelligence collection is unavailable: no approved external source exists, and the external-research adapter refuses instead of fabricating a result.",
       "owner": "main-orchestrator",
       "implementation_completeness": "MISSING",
       "runtime_status": "BLOCKED",
@@ -1830,7 +1834,7 @@
         "None"
       ],
       "dependencies": [],
-      "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
+      "remaining_work": "Requires researcher-approved external intelligence sources and an authorized live collection adapter. Local methodology research is a synthetic advisory fixture and is explicitly not external research or application Evidence.",
       "matrix_reported_status": "BLOCKED_BY_ENVIRONMENT",
       "replacement_id": null
     },
@@ -5821,19 +5825,22 @@
       "source_line": 922,
       "behavior": "Shared Tool/MCP Availability",
       "owner": "research-agent-roster",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "BLOCKED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "Requires external shared MCP/tool infrastructure",
-        "not available in Mock-Only phase"
+        "tool_catalog.py",
+        "adapters.py"
       ],
       "tests": [
-        "None"
+        "test_local_read_only_tools_execute_and_are_audited",
+        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_external_mcp_call_is_disabled_and_has_no_executor",
+        "test_mcp_adapter_category_cannot_fabricate_success"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
-      "matrix_reported_status": "BLOCKED_BY_ENVIRONMENT",
+      "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
     {
@@ -5846,21 +5853,24 @@
       "source_line": 922,
       "behavior": "A shared tool/MCP adapter contract exists.",
       "owner": "adapters",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "BLOCKED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "Requires external shared MCP/tool infrastructure",
-        "not available in Mock-Only phase"
+        "tool_catalog.py",
+        "adapters.py"
       ],
       "tests": [
-        "None"
+        "test_local_read_only_tools_execute_and_are_audited",
+        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_external_mcp_call_is_disabled_and_has_no_executor",
+        "test_mcp_adapter_category_cannot_fabricate_success"
       ],
       "dependencies": [
         "RA21"
       ],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
-      "matrix_reported_status": "BLOCKED_BY_ENVIRONMENT",
+      "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
     {
@@ -5873,21 +5883,24 @@
       "source_line": 922,
       "behavior": "MCP calls require central authorization and audit.",
       "owner": "adapters",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "BLOCKED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "Requires external shared MCP/tool infrastructure",
-        "not available in Mock-Only phase"
+        "tool_catalog.py",
+        "adapters.py"
       ],
       "tests": [
-        "None"
+        "test_local_read_only_tools_execute_and_are_audited",
+        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_external_mcp_call_is_disabled_and_has_no_executor",
+        "test_mcp_adapter_category_cannot_fabricate_success"
       ],
       "dependencies": [
         "RA21"
       ],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
-      "matrix_reported_status": "BLOCKED_BY_ENVIRONMENT",
+      "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
     {
@@ -5900,21 +5913,24 @@
       "source_line": 922,
       "behavior": "MCP remains disabled by default and cannot execute externally in this phase.",
       "owner": "adapters",
-      "implementation_completeness": "MISSING",
-      "runtime_status": "BLOCKED",
+      "implementation_completeness": "PARTIAL",
+      "runtime_status": "DISABLED",
       "governance_status": "APPROVED",
       "evidence": [
-        "Requires external shared MCP/tool infrastructure",
-        "not available in Mock-Only phase"
+        "tool_catalog.py",
+        "adapters.py"
       ],
       "tests": [
-        "None"
+        "test_local_read_only_tools_execute_and_are_audited",
+        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_external_mcp_call_is_disabled_and_has_no_executor",
+        "test_mcp_adapter_category_cannot_fabricate_success"
       ],
       "dependencies": [
         "RA21"
       ],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
-      "matrix_reported_status": "BLOCKED_BY_ENVIRONMENT",
+      "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
     {
@@ -10348,14 +10364,14 @@
   "counts": {
     "implementation_completeness": {
       "COMPLETE": 18,
-      "MISSING": 6,
-      "PARTIAL": 329
+      "MISSING": 1,
+      "PARTIAL": 334
     },
     "runtime_status": {
-      "BLOCKED": 5,
+      "BLOCKED": 1,
       "DISABLED": 16,
-      "LOCAL_REAL_IMPLEMENTATION": 201,
-      "SYNTHETIC_OR_MOCK": 131
+      "LOCAL_REAL_IMPLEMENTATION": 204,
+      "SYNTHETIC_OR_MOCK": 132
     },
     "governance_status": {
       "APPROVED": 347,

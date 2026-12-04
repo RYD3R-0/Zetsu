@@ -73,8 +73,35 @@ _SYNTHETIC_RUNTIME_IDS = {
     "API_SURFACE",
     "FILE_SURFACE",
 }
-_BLOCKED_IDS = {"D06", "RA21"}
+_BLOCKED_IDS = {"D06"}
 _DEFERRED_IDS = {"RWA09"}
+
+# An atomic child can have a narrower runtime than its parent. RA21.03 is the
+# "MCP stays disabled" requirement: the parent catalog is real local code, but
+# that specific behaviour is a deliberate, enforced disablement.
+_ATOMIC_RUNTIME_OVERRIDES: dict[str, str] = {
+    "RA21.03": "DISABLED",
+}
+
+# Per-requirement prose that must stay truthful even though the matrix row is the
+# historical base view. Only used where the generic text would misrepresent the
+# actual state.
+_ENTRY_TEXT_OVERRIDES: dict[str, dict[str, str]] = {
+    "D06": {
+        "behavior": (
+            "External black-box, authenticated, source-assisted and external "
+            "intelligence collection is unavailable: no approved external source "
+            "exists, and the external-research adapter refuses instead of "
+            "fabricating a result."
+        ),
+        "remaining_work": (
+            "Requires researcher-approved external intelligence sources and an "
+            "authorized live collection adapter. Local methodology research is a "
+            "synthetic advisory fixture and is explicitly not external research or "
+            "application Evidence."
+        ),
+    },
+}
 
 _OWNER_BY_PREFIX = {
     "D": "main-orchestrator",
@@ -553,7 +580,7 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "behavior": "Cloud/storage permission observation is available over synthetic local policy documents and stored as Evidence; live provider inventory remains disabled and fails closed.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "OBSERVATION_ONLY",
+        "runtime": "SYNTHETIC_OR_MOCK",
         "governance": "APPROVED",
         "evidence": [
             "src/research_core/cloud_observation.py",
@@ -957,12 +984,16 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
             "matrix_reported_status": row["reported_status"],
             "replacement_id": None,
         }
+        entry.update(_ENTRY_TEXT_OVERRIDES.get(identifier, {}))
         entries.append(entry)
         seen.add(identifier)
         for suffix, behavior, owner in _ATOMIC_SPLITS.get(identifier, []):
             child_id = f"{identifier}.{suffix}"
             if child_id in seen:
                 raise ValueError(f"Duplicate atomic requirement ID: {child_id}")
+            child_runtime = _ATOMIC_RUNTIME_OVERRIDES.get(
+                child_id, _runtime_for(identifier, implementation)
+            )
             entries.append(
                 {
                     "id": child_id,
@@ -975,7 +1006,7 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                     "behavior": behavior,
                     "owner": owner,
                     "implementation_completeness": implementation,
-                    "runtime_status": _runtime_for(identifier, implementation),
+                    "runtime_status": child_runtime,
                     "governance_status": _governance_for(identifier),
                     "evidence": entry["evidence"],
                     "tests": entry["tests"],

@@ -37,8 +37,12 @@ execution, egress brokering, encrypted Evidence, bounded crawling, and the local
 model/report-library adapters.
 
 **Blocked/deferred note:** `D06` (external black-box/source-assisted
-intelligence) and `RA21` (shared external MCP/tool infrastructure) are
-`BLOCKED_BY_ENVIRONMENT` because Mock-Only prohibits those external connections.
+intelligence) is `BLOCKED_BY_ENVIRONMENT` because Mock-Only prohibits external
+sources; the external-research adapter now refuses explicitly instead of
+returning a fabricated success. `RA21` (shared tool/MCP availability) is
+`PARTIALLY_IMPLEMENTED`: a shared catalog with central per-Engagement
+authorization, audited local executable tools, and a structurally disabled
+external MCP tool exists.
 Live execution and kernel-level network isolation remain blocked cross-cutting
 capabilities. `RWA09` (detailed Report Writing design) is `DEFERRED` by the
 approved architecture.

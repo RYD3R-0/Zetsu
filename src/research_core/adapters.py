@@ -488,6 +488,26 @@ def _disabled_mcp_handler(
     )
 
 
+def _disabled_external_research_handler(
+    context: AdapterCallContext,
+    operation: str,
+    payload: dict[str, object],
+) -> object:
+    """D06 external intelligence cannot be obtained in this phase.
+
+    A generic mock success here would be worse than a denial: it would let the
+    system record "research" that never happened and treat it as source
+    intelligence. No external research source exists, so the adapter refuses and
+    says so explicitly instead of emitting synthetic "findings".
+    """
+    raise AdapterDisabled(
+        "External black-box, authenticated, and source-assisted intelligence is "
+        "unavailable in the Strict Mock-Only phase; D06 remains blocked. Use the "
+        "local advisory methodology agent, whose output is a synthetic fixture and "
+        "is never external research or application Evidence"
+    )
+
+
 def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
     """Register a mock and a disabled production adapter for every category."""
     registry = AdapterRegistry(store)
@@ -509,6 +529,12 @@ def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
     for category, capabilities in categories.items():
         mock_id = f"mock-{category.value.lower().replace('_', '-')}"
         real_id = f"real-{category.value.lower().replace('_', '-')}"
+        # Categories whose mock adapter has no legitimate synthetic behaviour in
+        # this phase must refuse rather than return a fabricated success.
+        disabled_mocks = {
+            AdapterCategory.MCP: _disabled_mcp_handler,
+            AdapterCategory.EXTERNAL_RESEARCH: _disabled_external_research_handler,
+        }
         registry.register(
             MockAdapter(
                 adapter_id=mock_id,
@@ -518,9 +544,7 @@ def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
                 # must pass the shared tool catalog's central authorization, and
                 # that catalog has no external executor in this phase. Returning a
                 # generic mock success here would be a way around RA21.
-                handler=(
-                    _disabled_mcp_handler if category is AdapterCategory.MCP else None
-                ),
+                handler=disabled_mocks.get(category),
             ),
             default_mock=True,
         )

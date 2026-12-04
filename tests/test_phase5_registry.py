@@ -73,9 +73,18 @@ class ArchitectureRegistryTests(unittest.TestCase):
         deferred = self.registry["deferred_researcher_decisions"]
         for identifier in ("DDR-02", "DDR-03", "DDR-05", "DDR-07"):
             self.assertIn(identifier, deferred)
-        blocked = entries["RA21"]
+        blocked = entries["D06"]
         self.assertEqual(blocked["runtime_status"], "BLOCKED")
         self.assertEqual(blocked["governance_status"], "APPROVED")
+        self.assertIn("refuses instead of fabricating", blocked["behavior"])
+        # RA21 is no longer blocked: the shared catalog and its local executors
+        # exist, while the external MCP tool remains structurally disabled.
+        shared_tools = entries["RA21"]
+        self.assertEqual(shared_tools["runtime_status"], "LOCAL_REAL_IMPLEMENTATION")
+        self.assertEqual(shared_tools["implementation_completeness"], "PARTIAL")
+        self.assertEqual(shared_tools["governance_status"], "APPROVED")
+        # The "MCP remains disabled" child is narrower than its parent.
+        self.assertEqual(entries["RA21.03"]["runtime_status"], "DISABLED")
 
     def test_validator_rejects_duplicate_and_unreplaced_superseded_entries(self) -> None:
         broken = copy.deepcopy(self.registry)
