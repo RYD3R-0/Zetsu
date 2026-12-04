@@ -117,7 +117,7 @@ Targeted result at `7750a56`: 107 passed (1433.850s) across
 
 ## Wave 2 — class coverage tests
 
-`tests/test_phase8_class_sweep.py` (9 tests):
+`tests/test_phase8_class_sweep.py` (10 tests):
 
 1. Full sweep: every fixture ends `CONFIRMED` with vector advancement.
 2. A sweep produces findings but drafts no reports.
@@ -127,7 +127,9 @@ Targeted result at `7750a56`: 107 passed (1433.850s) across
 6. A decoy Hypothesis scoped to another subclass is not reused.
 7. CLI `class-coverage` exit codes.
 8. Fail-closed on a non-`ACTIVE` Engagement.
-9. Fail-closed when Recon is missing.
+9. A denial is reported as JSON (`status: DENIED`, `sweep_executed: false`, exit
+   1) rather than an uncaught traceback, and consumes no attempts.
+10. Fail-closed when Recon is missing.
 
 `tests/test_phase8_class_coverage.py` (7 tests): taxonomy/fixture/readiness/
 coverage declarations agree; every declared fixture is runtime-supported;
@@ -138,10 +140,24 @@ blocks the live payload.
 genuinely non-representable `INJ-03`/`BRW-05`, and now also asserts `AZ-03` is
 accepted (it is covered via the shared runtime).
 
-Verified sweep results on this tree: 32/32 fixtures `CONFIRMED` with coverage
-advancement, 32 findings, 0 reports; 32/32 `NOT_SUPPORTED` under `secure=True`.
-Live CLI proofs on `/tmp/opencode/zc6`, `zc7`; `zc5` proved fail-closed while
-`AWAITING_RESEARCHER`.
+Clean live sweep on the final tree (`/tmp/opencode/sweep-proof`, fresh
+Engagement, Recon only, no prior pipeline):
+
+| Measurement | Value |
+|---|---|
+| Findings and reports before the sweep | 0 and 0 |
+| Classes requested / completed / not completed | 32 / 32 / 0 |
+| Conclusions | `CONFIRMED`: 32 |
+| Statuses | `SUPPORTED`: 32 |
+| Positive verification advance | `MOCK_TESTED`: 17, `INTEGRATION_TESTED`: 15 |
+| Findings after the sweep | 32 |
+| Reports after the sweep | 0 |
+| Second run | exit 0, 32 completed, still 32 attempts (idempotent) |
+
+Negative direction is covered by `test_secure_runtime_blocks_every_fixture`
+(32/32 `NOT_SUPPORTED` under `secure=True`). Fail-closed CLI behaviour was
+reproduced live on an `AWAITING_RESEARCHER` Engagement: `status: DENIED`,
+`sweep_executed: false`, exit 1, no traceback.
 
 Wave 2 targeted runs:
 
@@ -236,11 +252,16 @@ Targeted run: 64 passed (53.141s) across `test_phase5_classes`,
 Registry generated with `scripts/architecture_registry.py --write`;
 `--check` exits 0 with 353 entries.
 
-## Final full-suite result (this increment)
+## Full-suite results observed during this increment
 
-See the consolidated report for the exact final run. The full suite was started
-on the final tree after all five waves were committed; the previous verified
-full-suite run was 349 passed in 2174.517s, exit 0 at `025ec37`.
+| Tree | Result |
+|---|---|
+| All five waves committed (`4163659`) | `Ran 411 tests in 3007.772s`, `OK`, exit 0 |
+| Final tree (`HEAD`) | recorded in the consolidated report; run after the CLI denial fix and the two added regression tests |
+
+The `411` run included every wave 1–5 code change. It was superseded only because
+two regression tests were added afterwards (attempt retention, CLI denial
+output), so the final tree was re-run in full.
 
 ## Test-quality notes (waves 1–5)
 

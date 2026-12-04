@@ -1113,9 +1113,22 @@ def _run_class_coverage_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.factory import build_mock_system
 
     system = build_mock_system(store, args.data_dir)
-    result = system["class_coverage"].run(
-        args.engagement_id, class_keys=args.class_keys
-    )
+    try:
+        result = system["class_coverage"].run(
+            args.engagement_id, class_keys=args.class_keys
+        )
+    except PermissionError as exc:
+        # Fail closed with a readable denial instead of a traceback. No sweep was
+        # attempted, so this must not be reported as a coverage result.
+        _print_json(
+            {
+                "status": "DENIED",
+                "reason": str(exc),
+                "classes_not_completed": [],
+                "sweep_executed": False,
+            }
+        )
+        return 1
     _print_json(result)
     return 0 if result["classes_not_completed"] == 0 else 1
 

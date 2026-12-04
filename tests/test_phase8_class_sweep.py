@@ -222,6 +222,36 @@ class ClassCoverageSweepTests(unittest.TestCase):
             len(self.store.list_test_attempts(self.engagement.engagement_id)), before
         )
 
+    def test_sweep_denial_is_reported_as_json_not_a_traceback(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        self.store.await_researcher(
+            self.engagement.engagement_id, reason="phase8 sweep wait"
+        )
+        before = len(self.store.list_test_attempts(self.engagement.engagement_id))
+        output = StringIO()
+        with redirect_stdout(output):
+            code = main(
+                [
+                    "class-coverage",
+                    self.engagement.engagement_id,
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 1)
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["status"], "DENIED")
+        self.assertFalse(payload["sweep_executed"])
+        self.assertIn("AWAITING_RESEARCHER", payload["reason"])
+        # A denied sweep must not create or consume attempts.
+        self.assertEqual(
+            len(self.store.list_test_attempts(self.engagement.engagement_id)), before
+        )
+
     def test_sweep_requires_the_class_fixture_feature(self) -> None:
         fresh = tempfile.TemporaryDirectory()
         self.addCleanup(fresh.cleanup)
