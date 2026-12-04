@@ -380,6 +380,25 @@ def main(argv: list[str] | None = None) -> int:
     adapter_boundary = adapter_commands.add_parser("boundary")
     _add_data_dir(adapter_boundary)
 
+    tools_parser = subparsers.add_parser(
+        "tools", help="inspect and call the shared tool/MCP catalog (RA21)"
+    )
+    tools_commands = tools_parser.add_subparsers(
+        dest="tools_action", required=True
+    )
+    tools_list = tools_commands.add_parser("list")
+    _add_data_dir(tools_list)
+    tools_boundary = tools_commands.add_parser("boundary")
+    _add_data_dir(tools_boundary)
+    tools_call = tools_commands.add_parser("call")
+    tools_call.add_argument("engagement_id")
+    tools_call.add_argument("tool_name")
+    tools_call.add_argument("--permission", action="append", dest="permissions")
+    tools_call.add_argument(
+        "--argument", action="append", dest="arguments", default=[]
+    )
+    _add_data_dir(tools_call)
+
     mailbox_parser = subparsers.add_parser(
         "mailbox", help="inspect approved aliases and synthetic mailbox metadata"
     )
@@ -733,6 +752,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_campaign_command(store, args)
     if args.command == "adapters":
         return _run_adapter_command(store, args)
+    if args.command == "tools":
+        return _run_tools_command(store, args)
     if args.command == "mailbox":
         return _run_mailbox_command(store, args)
     if args.command == "scheduler":
@@ -1401,6 +1422,66 @@ def _run_adapter_command(store: Store, args: argparse.Namespace) -> int:
         _print_json(adapters.health())
     else:
         _print_json(adapters.assert_mock_only())
+    return 0
+
+
+def _run_tools_command(store: Store, args: argparse.Namespace) -> int:
+    """Inspect and call the shared tool/MCP catalog.
+
+    A tool call here is the same central path a specialist or agent uses: the
+    catalog authorizes, executes a local read-only tool, and audits. External MCP
+    stays disabled, so a denial is reported rather than converted to success.
+    """
+    from research_core.tool_catalog import ToolCall, ToolDenied, ToolDisabled
+
+    system = build_mock_system(store, args.data_dir)
+    catalog = system["tool_catalog"]
+    if args.tools_action == "list":
+        _print_json(catalog.catalog())
+        return 0
+    if args.tools_action == "boundary":
+        _print_json(catalog.assert_mock_only())
+        return 0
+    arguments: dict[str, object] = {}
+    for item in args.arguments or []:
+        if "=" not in item:
+            _print_json({"error": "arguments must be KEY=VALUE", "argument": item})
+            return 2
+        key, value = item.split("=", 1)
+        arguments[key] = value
+    try:
+        result = catalog.call(
+            ToolCall(
+                engagement_id=args.engagement_id,
+                tool_name=args.tool_name,
+                purpose="researcher console tool call",
+                authorization_reference="researcher-console",
+                granted_permissions=frozenset(args.permissions or ()),
+                arguments=arguments,
+            )
+        )
+    except ToolDisabled as exc:
+        # Audit the denial shape, then report it. Never fabricate a result.
+        _print_json(
+            {
+                "status": "DISABLED",
+                "tool_name": args.tool_name,
+                "reason": str(exc),
+                "external_effect": False,
+            }
+        )
+        return 1
+    except ToolDenied as exc:
+        _print_json({"status": "DENIED", "tool_name": args.tool_name, "reason": str(exc)})
+        return 1
+    _print_json(
+        {
+            "status": result.status,
+            "tool_name": result.tool_name,
+            "data": result.data,
+            "external_effect": result.external_effect,
+        }
+    )
     return 0
 
 

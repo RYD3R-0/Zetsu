@@ -95,6 +95,7 @@ from research_core.synthetic_data import SyntheticDataProvider
 from research_core.tiered_analysis import TieredAnalyzer
 from research_core.task_orchestrator import TaskOrchestrator
 from research_core.token_optimizer import TokenOptimizer
+from research_core.tool_catalog import build_shared_tool_catalog
 from research_core.test_accounts import (
     TestAccountLifecycleService,
     TestAccountManager,
@@ -144,6 +145,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         store, test_accounts, mailbox
     )
     adapters = build_adapter_registry(store)
+    tool_catalog = build_shared_tool_catalog(store, evidence_store=evidence_store)
 
     def mailbox_adapter_handler(context, operation, payload):
         if operation == "list_messages":
@@ -494,6 +496,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "test_accounts": test_accounts,
         "test_account_lifecycle": test_account_lifecycle,
         "adapters": adapters,
+        "tool_catalog": tool_catalog,
         "class_readiness": class_readiness,
         "provider_readiness": provider_readiness,
         "specialist_roster": specialist_roster,

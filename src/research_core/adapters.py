@@ -471,6 +471,23 @@ class AdapterRegistry:
             adapter.shutdown()
 
 
+def _disabled_mcp_handler(
+    context: AdapterCallContext,
+    operation: str,
+    payload: dict[str, object],
+) -> object:
+    """The MCP adapter category cannot execute; it only reports its refusal.
+
+    RA21 keeps MCP under central tool-catalog authorization. The catalog holds no
+    external executor in the Strict Mock-Only phase, so the adapter must deny
+    rather than fabricate a successful mock MCP result.
+    """
+    raise AdapterDisabled(
+        "The MCP adapter category has no external executor; call the shared tool "
+        "catalog, whose MCP tool remains disabled until researcher approval"
+    )
+
+
 def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
     """Register a mock and a disabled production adapter for every category."""
     registry = AdapterRegistry(store)
@@ -497,6 +514,13 @@ def build_adapter_registry(store: object | None = None) -> AdapterRegistry:
                 adapter_id=mock_id,
                 category=category,
                 capabilities=capabilities,
+                # MCP is never an execution route of its own: external MCP calls
+                # must pass the shared tool catalog's central authorization, and
+                # that catalog has no external executor in this phase. Returning a
+                # generic mock success here would be a way around RA21.
+                handler=(
+                    _disabled_mcp_handler if category is AdapterCategory.MCP else None
+                ),
             ),
             default_mock=True,
         )
