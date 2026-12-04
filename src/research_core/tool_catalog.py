@@ -155,7 +155,15 @@ class SharedToolCatalog:
             call.engagement_id
         ) is None:
             raise ToolDenied("Tool calls require an existing Engagement")
-        contract = self.get(call.tool_name)
+        contract = self._contracts.get(call.tool_name)
+        if contract is None:
+            # Attempting a tool that is not in the catalog is exactly what central
+            # enforcement must record. There is still a real Engagement to anchor
+            # the audit event, so this cannot be dropped.
+            self._audit_unknown_tool(call)
+            raise ToolDenied(
+                f"Unknown tool is not in the shared catalog: {call.tool_name}"
+            )
         if contract.kind is not ToolKind.LOCAL:
             self._record_denial(
                 call,
@@ -200,10 +208,14 @@ class SharedToolCatalog:
         except Exception as exc:
             audit["outcome"] = "ERROR"
             audit["error_class"] = type(exc).__name__
-            self._record(call.engagement_id, "TOOL_CALL_FAILED", contract, audit)
+            self._record(
+                call.engagement_id, "TOOL_CALL_FAILED", contract.tool_name, audit
+            )
             raise
         audit["outcome"] = "SUCCEEDED"
-        self._record(call.engagement_id, "TOOL_CALL_COMPLETED", contract, audit)
+        self._record(
+            call.engagement_id, "TOOL_CALL_COMPLETED", contract.tool_name, audit
+        )
         return ToolResult(
             tool_name=contract.tool_name,
             status="COMPLETED",
@@ -217,7 +229,12 @@ class SharedToolCatalog:
         call.validate()
         if self.store.get_engagement(call.engagement_id) is None:
             raise ToolDenied("Tool calls require an existing Engagement")
-        contract = self.get(call.tool_name)
+        contract = self._contracts.get(call.tool_name)
+        if contract is None:
+            self._audit_unknown_tool(call)
+            raise ToolDenied(
+                f"Unknown tool is not in the shared catalog: {call.tool_name}"
+            )
         if contract.kind is not ToolKind.EXTERNAL_MCP:
             raise ToolDenied(f"{contract.tool_name} is not an external MCP tool")
         self._record_denial(call, contract, "external_mcp_disabled_in_mock_only_phase")
@@ -256,13 +273,35 @@ class SharedToolCatalog:
             "executable_tools": sorted(self._handlers),
         }
 
+    def _audit_unknown_tool(self, call: ToolCall) -> None:
+        """Record attempted use of a name that is not in the catalog.
+
+        An unknown name is not a tool, so there is no contract to describe it, but
+        the attempt is security-relevant and the Engagement exists. Silently
+        raising would leave an unaudited attempt to reach outside the catalog.
+        """
+        self._record(
+            call.engagement_id,
+            "TOOL_CALL_DENIED",
+            call.tool_name,
+            {
+                "tool_name": call.tool_name,
+                "kind": "UNKNOWN",
+                "engagement_id": call.engagement_id,
+                "authorization_reference": call.authorization_reference,
+                "arguments": _argument_shape(call.arguments),
+                "outcome": "DENIED",
+                "reason": "unknown_tool",
+            },
+        )
+
     def _record_denial(
         self, call: ToolCall, contract: ToolContract, reason: str
     ) -> None:
         self._record(
             call.engagement_id,
             "TOOL_CALL_DENIED",
-            contract,
+            contract.tool_name,
             {
                 "tool_name": contract.tool_name,
                 "kind": contract.kind.value,
@@ -278,7 +317,7 @@ class SharedToolCatalog:
         self,
         engagement_id: str,
         event_type: str,
-        contract: ToolContract,
+        tool_name: str,
         audit: dict[str, object],
     ) -> None:
         if hasattr(self.store, "record_event"):
@@ -288,7 +327,7 @@ class SharedToolCatalog:
                 engagement_id,
                 event_type=event_type,
                 aggregate_type="tool",
-                aggregate_id=contract.tool_name,
+                aggregate_id=tool_name,
                 payload=audit,
             )
 

@@ -117,9 +117,32 @@ class SharedToolCatalogTests(unittest.TestCase):
             json.loads(denials[0]["details_json"])["reason"], "missing_permissions"
         )
 
-    def test_unknown_tool_is_denied(self) -> None:
+    def test_unknown_tool_is_denied_and_audited(self) -> None:
         with self.assertRaises(ToolDenied):
             self.catalog.call(self._call("not_a_tool"))
+        # An attempt to use a name outside the catalog is itself auditable: the
+        # Engagement exists, so dropping the record would hide an attempted
+        # reach outside central enforcement.
+        denials = [
+            item
+            for item in self.store.list_events(self.engagement.engagement_id)
+            if item["event_type"] == "TOOL_CALL_DENIED"
+        ]
+        self.assertEqual(len(denials), 1)
+        details = json.loads(denials[0]["details_json"])
+        self.assertEqual(details["tool_name"], "not_a_tool")
+        self.assertEqual(details["kind"], "UNKNOWN")
+        self.assertEqual(details["reason"], "unknown_tool")
+        self.assertEqual(details["outcome"], "DENIED")
+        # The explicit MCP entry point records the same denial shape.
+        with self.assertRaises(ToolDenied):
+            self.catalog.call_mcp(self._call("not_a_tool_either"))
+        reasons = [
+            json.loads(item["details_json"])["reason"]
+            for item in self.store.list_events(self.engagement.engagement_id)
+            if item["event_type"] == "TOOL_CALL_DENIED"
+        ]
+        self.assertEqual(reasons.count("unknown_tool"), 2)
 
     def test_undeclared_arguments_are_rejected(self) -> None:
         with self.assertRaises(ToolDenied):

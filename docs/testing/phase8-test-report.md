@@ -175,7 +175,8 @@ Wave 2 targeted runs:
    record contains argument keys but not values.
 2. Missing permission is denied centrally and audited with
    `reason=missing_permissions`.
-3. Unknown tool is denied.
+3. Unknown tool is denied **and** audited (`kind: UNKNOWN`,
+   `reason: unknown_tool`) through both entry points.
 4. Undeclared arguments are rejected (a caller cannot inject `_store`).
 5. External MCP call through both `call` and `call_mcp` is disabled; denials are
    audited.

@@ -195,9 +195,11 @@ enforcement, not unrestricted execution.
   store, a handler, a permission grant, or a network client through payload.
 - Each call is authorized against the Engagement's existence, the declared
   permission set, and the tool's declared arguments; undeclared arguments are
-  rejected.
-- Every call or denial writes one append-only audit event and one system event;
-  audit records argument *shape*, never values.
+  rejected, and an unknown tool name is denied and audited rather than silently
+  raised.
+- Every call and every denial writes one append-only audit event and one system
+  event, including attempted use of a name outside the catalog
+  (`reason: unknown_tool`); audit records argument *shape*, never values.
 - `feature_lookup`, `coverage_lookup`, and `evidence_digest` genuinely execute
   against local state.
 - The external MCP tool has no executor by construction, and the MCP adapter

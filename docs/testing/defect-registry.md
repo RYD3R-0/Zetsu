@@ -21,6 +21,7 @@
 | ZETSU-DEF-047 | High | MCP adapter (`adapters.py`) | Fixed, regression-tested |
 | ZETSU-DEF-048 | High | External-research adapter (`adapters.py`) | Fixed, regression-tested |
 | ZETSU-DEF-049 | Medium | Class readiness (`class_readiness.py`) | Fixed, regression-tested |
+| ZETSU-DEF-050 | Medium | Tool catalog (`tool_catalog.py`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -933,3 +934,24 @@ against, so the old behaviour cannot silently return.
   layers; executable claim coverage remains `NOT_IMPLEMENTED` so an observation is
   never counted as a tested control decision.
 - **Regression test:** `tests/test_cls_cloud.py`.
+
+### ZETSU-DEF-050 — Unknown tool attempts were denied without an audit record
+
+- **Severity:** Medium
+- **Requirement area:** RA21 (central enforcement and audit).
+- **Affected component:** `src/research_core/tool_catalog.py`.
+- **Discovery:** Writing the completion report; the claim "every call and denial
+  is audited" did not hold for a name that is not in the catalog.
+- **Reproduction:** Call a tool name that is not registered. The call raised
+  `ToolDenied` before any audit write, so an attempt to reach outside the shared
+  catalog left no trace.
+- **Impact:** A caller probing for unregistered capability would not appear in the
+  audit trail, which is the opposite of what central enforcement is for.
+- **Fix:** Unknown names are recorded as `TOOL_CALL_DENIED` with
+  `kind: UNKNOWN` and `reason: unknown_tool`, through both the local and the
+  explicit MCP entry point. A malformed call context or non-existent Engagement is
+  still rejected before audit, because there is no legitimate record to anchor to.
+- **Regression test:** `test_unknown_tool_is_denied_and_audited` in
+  `tests/test_ra21_tool_catalog.py`.
+- **Residual:** Audit rows live in the same SQLite database as the rest of the
+  system; they are append-only by convention, not tamper-proof.
