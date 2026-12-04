@@ -269,3 +269,14 @@ documented as limitations.
 | Decision IDs | Requirement | Implementation | Status | Tests / limitations |
 |---|---|---|---|---|
 | D06 | External black-box/authenticated/source-assisted intelligence | `adapters.py` (`_disabled_external_research_handler`), `architecture_registry.py` | BLOCKED (truthful) | The external-research adapter refuses `search`/`cite`/`ingest` instead of returning a fabricated mock success, and emits no completion event. Registry prose states the refusal rather than implying the capability works. The local methodology agent remains a synthetic advisory fixture, never external research or application Evidence |
+
+## Phase 9 researcher-application traceability
+
+| Decision IDs | Requirement | Implementation | Status | Tests / limitations |
+|---|---|---|---|---|
+| UI01–UI03 | Engagement and investigation visibility, approvals, command intake | `app_pages.py`, `web_ui.py`, `engagement_console.py`, `dashboard.py` | PARTIAL | Navigation shell and focused pages over persisted state; approvals and Playbook review are acted on from Governance; unknown paths 404; view failures audited. No multi-user/SSO |
+| UI04–UI05 | Researcher intervention and decision explainability | `app_pages.py`, `web_ui.py` | PARTIAL | Proposals, objections, findings with verification rationale/Evidence IDs, coverage gap reasons, and audit detail; all advisory decisions remain researcher-driven |
+| UI06 | Session continuity | `researcher_session.py`, `research_store.py` (`rebind_researcher_session`) | PARTIAL | Durable sessions can move between Engagements under identity binding with an audit event; no cross-process session store |
+| RA11/RA12 | Engagement and Program management | `engagement_console.py`, `research_store.py` | PARTIAL | Validated exact-origin scope creation, confirmation-gated activation, Program/ROE onboarding with approver-only approval; wildcard/CIDR/exclusion rules remain CLI/API-only |
+| CLS-* | Class coverage visibility and single-fixture execution | `app_pages.py`, `class_coverage.py` | PARTIAL | One selected fixture runs through the real execution/verification path from Coverage; no bulk sweep |
+| D02 | Bounded autonomy from the console | `dashboard.py` (`campaign run`), `campaign_loop.py` | PARTIAL | One bounded round per explicit action through the Orchestrator plan executor; not continuous autonomy |

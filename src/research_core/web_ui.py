@@ -410,7 +410,18 @@ class WebControlCenter:
                             ),
                         )
                         return
-                except (KeyError, ValueError, PermissionError) as exc:
+                except PermissionError as exc:
+                    self._send(
+                        403,
+                        error_page(
+                            403,
+                            f"Not permitted: {exc}",
+                            engagement=pages_context(center, engagement_id),
+                            session_id=session_id,
+                        ),
+                    )
+                    return
+                except (KeyError, ValueError) as exc:
                     self._send(
                         404,
                         error_page(
@@ -422,11 +433,14 @@ class WebControlCenter:
                     )
                     return
                 except Exception as exc:  # noqa: BLE001 - the console must not drop a connection
-                    center.store.record_event(
-                        engagement_id,
-                        "CONSOLE_VIEW_FAILED",
-                        {"path": path, "error_class": type(exc).__name__},
-                    )
+                    try:
+                        center.store.record_event(
+                            engagement_id,
+                            "CONSOLE_VIEW_FAILED",
+                            {"path": path, "error_class": type(exc).__name__},
+                        )
+                    except Exception:
+                        pass
                     self._send(
                         500,
                         error_page(

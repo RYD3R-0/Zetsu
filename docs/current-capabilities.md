@@ -777,7 +777,7 @@ register here. A row never implies more than its evidence supports.
 | DA01–DA06 | Unified data | PARTIALLY_IMPLEMENTED | Tables, foreign keys, audit, graph/search; no full graph query |
 | RR01–RR06 | Reliability/recovery | PARTIALLY_IMPLEMENTED | Write-ahead/recovery/idempotency/cancellation/serialized scheduler/checkpoint metadata; no replay restore |
 | AM01–AM05 | Agent/model management | PARTIALLY_IMPLEMENTED | Registry/task runtime/provider gateway/telemetry/fallback/local deterministic adapter; no external provider |
-| UI01–UI06 | Researcher interface | PARTIALLY_IMPLEMENTED | CLI/static HTML; no live dashboard/auth |
+| UI01–UI06 | Researcher interface | PARTIALLY_IMPLEMENTED | Loopback authenticated console with navigation, overview, engagement management, workflow pages, coverage, governance, operations, and audit; identity-bound durable sessions and CSRF; no multi-user, SSO, or live deployment |
 | EL01–EL06 | Engagement lifecycle | PARTIALLY_IMPLEMENTED | State transitions/orchestration; no full event lifecycle |
 | STF01–STF03 | Strict target focus | PARTIALLY_IMPLEMENTED | One active Engagement; awaiting state |
 | RWA01–RWA08 | Report writing | PARTIALLY_IMPLEMENTED | Draft/readiness/local reference library; no public-report ingestion or submission |

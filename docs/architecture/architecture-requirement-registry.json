@@ -9940,7 +9940,10 @@
       "governance_status": "APPROVED",
       "evidence": [
         "cli.py",
-        "dashboard.py"
+        "dashboard.py",
+        "web_ui.py",
+        "app_pages.py",
+        "engagement_console.py"
       ],
       "tests": [
         "test_cli_creates_draft_and_requires_explicit_activation_confirmation",
@@ -9967,7 +9970,15 @@
         "test_playbook_integrity_lifecycle_and_trusted_selection",
         "test_overlays_are_engagement_isolated_and_global_immutable",
         "test_stateful_dashboard_cli_and_cross_engagement_isolation",
-        "test_researcher_interface_and_cli_phase2_views"
+        "test_researcher_interface_and_cli_phase2_views",
+        "test_every_page_is_reachable_with_the_shell_and_one_active_tab",
+        "test_unknown_page_returns_a_404_instead_of_the_dashboard",
+        "test_overview_surfaces_real_action_items",
+        "test_create_draft_then_activate_requires_the_word",
+        "test_switching_rebinds_the_session_and_is_audited",
+        "test_finding_drafts_a_report_that_appears_in_reports",
+        "test_fixture_run_runs_from_the_coverage_page",
+        "test_audit_page_paginates_and_escapes_details"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -9989,7 +10000,10 @@
       "governance_status": "APPROVED",
       "evidence": [
         "cli.py",
-        "dashboard.py"
+        "dashboard.py",
+        "web_ui.py",
+        "app_pages.py",
+        "engagement_console.py"
       ],
       "tests": [
         "test_cli_creates_draft_and_requires_explicit_activation_confirmation",
@@ -10010,7 +10024,15 @@
         "test_browser_report_readiness_comparison_and_learning_explanation",
         "test_contextual_learning_recommendation_uses_investigation_context",
         "test_feature_review_gap_history_is_persisted_and_exposed",
-        "test_feature_review_comparison_tracks_gap_resolution"
+        "test_feature_review_comparison_tracks_gap_resolution",
+        "test_every_page_is_reachable_with_the_shell_and_one_active_tab",
+        "test_unknown_page_returns_a_404_instead_of_the_dashboard",
+        "test_overview_surfaces_real_action_items",
+        "test_create_draft_then_activate_requires_the_word",
+        "test_switching_rebinds_the_session_and_is_audited",
+        "test_finding_drafts_a_report_that_appears_in_reports",
+        "test_fixture_run_runs_from_the_coverage_page",
+        "test_audit_page_paginates_and_escapes_details"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -10032,7 +10054,10 @@
       "governance_status": "APPROVED",
       "evidence": [
         "cli.py",
-        "dashboard.py"
+        "dashboard.py",
+        "web_ui.py",
+        "app_pages.py",
+        "engagement_console.py"
       ],
       "tests": [
         "test_cli_creates_draft_and_requires_explicit_activation_confirmation",
@@ -10057,7 +10082,15 @@
         "test_playbook_integrity_lifecycle_and_trusted_selection",
         "test_overlays_are_engagement_isolated_and_global_immutable",
         "test_stateful_dashboard_cli_and_cross_engagement_isolation",
-        "test_researcher_interface_and_cli_phase2_views"
+        "test_researcher_interface_and_cli_phase2_views",
+        "test_every_page_is_reachable_with_the_shell_and_one_active_tab",
+        "test_unknown_page_returns_a_404_instead_of_the_dashboard",
+        "test_overview_surfaces_real_action_items",
+        "test_create_draft_then_activate_requires_the_word",
+        "test_switching_rebinds_the_session_and_is_audited",
+        "test_finding_drafts_a_report_that_appears_in_reports",
+        "test_fixture_run_runs_from_the_coverage_page",
+        "test_audit_page_paginates_and_escapes_details"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -10079,7 +10112,10 @@
       "governance_status": "APPROVED",
       "evidence": [
         "cli.py",
-        "dashboard.py"
+        "dashboard.py",
+        "web_ui.py",
+        "app_pages.py",
+        "engagement_console.py"
       ],
       "tests": [
         "test_cli_creates_draft_and_requires_explicit_activation_confirmation",
@@ -10104,7 +10140,15 @@
         "test_playbook_integrity_lifecycle_and_trusted_selection",
         "test_overlays_are_engagement_isolated_and_global_immutable",
         "test_stateful_dashboard_cli_and_cross_engagement_isolation",
-        "test_researcher_interface_and_cli_phase2_views"
+        "test_researcher_interface_and_cli_phase2_views",
+        "test_every_page_is_reachable_with_the_shell_and_one_active_tab",
+        "test_unknown_page_returns_a_404_instead_of_the_dashboard",
+        "test_overview_surfaces_real_action_items",
+        "test_create_draft_then_activate_requires_the_word",
+        "test_switching_rebinds_the_session_and_is_audited",
+        "test_finding_drafts_a_report_that_appears_in_reports",
+        "test_fixture_run_runs_from_the_coverage_page",
+        "test_audit_page_paginates_and_escapes_details"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -10126,7 +10170,10 @@
       "governance_status": "APPROVED",
       "evidence": [
         "cli.py",
-        "dashboard.py"
+        "dashboard.py",
+        "web_ui.py",
+        "app_pages.py",
+        "engagement_console.py"
       ],
       "tests": [
         "test_cli_creates_draft_and_requires_explicit_activation_confirmation",
@@ -10147,7 +10194,15 @@
         "test_browser_report_readiness_comparison_and_learning_explanation",
         "test_contextual_learning_recommendation_uses_investigation_context",
         "test_feature_review_gap_history_is_persisted_and_exposed",
-        "test_feature_review_comparison_tracks_gap_resolution"
+        "test_feature_review_comparison_tracks_gap_resolution",
+        "test_every_page_is_reachable_with_the_shell_and_one_active_tab",
+        "test_unknown_page_returns_a_404_instead_of_the_dashboard",
+        "test_overview_surfaces_real_action_items",
+        "test_create_draft_then_activate_requires_the_word",
+        "test_switching_rebinds_the_session_and_is_audited",
+        "test_finding_drafts_a_report_that_appears_in_reports",
+        "test_fixture_run_runs_from_the_coverage_page",
+        "test_audit_page_paginates_and_escapes_details"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
@@ -10169,7 +10224,10 @@
       "governance_status": "APPROVED",
       "evidence": [
         "cli.py",
-        "dashboard.py"
+        "dashboard.py",
+        "web_ui.py",
+        "app_pages.py",
+        "engagement_console.py"
       ],
       "tests": [
         "test_cli_creates_draft_and_requires_explicit_activation_confirmation",
@@ -10190,7 +10248,15 @@
         "test_browser_report_readiness_comparison_and_learning_explanation",
         "test_contextual_learning_recommendation_uses_investigation_context",
         "test_feature_review_gap_history_is_persisted_and_exposed",
-        "test_feature_review_comparison_tracks_gap_resolution"
+        "test_feature_review_comparison_tracks_gap_resolution",
+        "test_every_page_is_reachable_with_the_shell_and_one_active_tab",
+        "test_unknown_page_returns_a_404_instead_of_the_dashboard",
+        "test_overview_surfaces_real_action_items",
+        "test_create_draft_then_activate_requires_the_word",
+        "test_switching_rebinds_the_session_and_is_audited",
+        "test_finding_drafts_a_report_that_appears_in_reports",
+        "test_fixture_run_runs_from_the_coverage_page",
+        "test_audit_page_paginates_and_escapes_details"
       ],
       "dependencies": [],
       "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",

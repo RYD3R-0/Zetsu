@@ -1504,11 +1504,18 @@ jobs {_ESC(str(len(scheduler.get('jobs') or [])))}</p>
         page = max(1, page)
         start = (page - 1) * page_size
         window = audits[start : start + page_size]
+        def _details(item: dict[str, object]) -> str:
+            try:
+                parsed = json.loads(str(item.get("details_json") or "{}"))
+            except (TypeError, ValueError):
+                parsed = {"unparsed": str(item.get("details_json") or "")}
+            return json.dumps(parsed, indent=2, default=str, sort_keys=True)
+
         audit_rows = "".join(
             f"<tr><td>{_ESC(str(item.get('occurred_at', '')))}</td>"
             f"<td>{_ESC(str(item.get('event_type', '')))}</td>"
             f"<td><details><summary>details</summary><pre>"
-            f"{_ESC(json.dumps(json.loads(str(item['details_json'])), indent=2, default=str))}"
+            f"{_ESC(_details(item))}"
             "</pre></details></td></tr>"
             for item in window
         )
