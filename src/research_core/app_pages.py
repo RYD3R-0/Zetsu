@@ -687,8 +687,6 @@ carries the Evidence record that describes its endpoints and assumptions.</p>
             for item in self.store.list_hypotheses(engagement_id)
             if str(item["feature_id"]) == feature_id
         ]
-        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
-
         endpoint_rows = "".join(
             f"<tr><td><code>{_ESC(str(item.get('path_template', '')))}</code></td>"
             f"<td>{_ESC(', '.join(str(m) for m in item.get('methods', [])))}</td>"
@@ -713,14 +711,14 @@ carries the Evidence record that describes its endpoints and assumptions.</p>
         )
         action_html = ""
         if investigation is None:
+            # No button here: starting an investigation is an Orchestrator
+            # campaign action, and a "refresh" control that only redirected would
+            # be a decorative control.
             action_html = (
-                f'<form method="post" action="/action">{hidden}'
-                '<input type="hidden" name="action" value="command">'
-                '<input type="hidden" name="command" value="status">'
-                "<button>Refresh state</button></form>"
-                '<p class="muted">Investigation start is driven by the Orchestrator '
-                "campaign; this page reports persisted state and does not create a "
-                "second control path.</p>"
+                '<p class="muted">No investigation has been started for this feature. '
+                "The Orchestrator starts investigations during a campaign round. "
+                '<a href="/operations">Prepare the Recon handoff and run a bounded '
+                "round</a>.</p>"
             )
         else:
             action_html = (
