@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from research_core.claim_integrity import validate_claim_scope
 from research_core.domain import (
     ExecutionStatus,
     OperationClass,
@@ -141,11 +142,20 @@ class MockPipelineTests(unittest.TestCase):
         self.assertTrue(
             all(item["mode"] == "RELATIONSHIP" for item in composite)
         )
-        plan = self.hypotheses.create_test_plan(
-            self.engagement.engagement_id, composite[0]["hypothesis_id"]
+        # Composite candidates deliberately carry an imprecise cross-feature
+        # scope and are preserved as NEEDS_CONTEXT, so planning must be refused
+        # rather than producing a plan that can never be concluded.
+        with self.assertRaisesRegex(ValueError, "needs context"):
+            self.hypotheses.create_test_plan(
+                self.engagement.engagement_id, composite[0]["hypothesis_id"]
+            )
+        persisted = self.store.get_hypothesis(
+            str(composite[0]["hypothesis_id"])
         )
-        variations = json.loads(plan["variations_json"])
-        self.assertGreaterEqual(len(variations), 3)
+        self.assertEqual(persisted["lifecycle"], "NEEDS_CONTEXT")
+        scope = json.loads(str(persisted["claim_scope_json"]))
+        self.assertTrue(scope["unresolved_cases"])
+        self.assertFalse(validate_claim_scope(scope)["precise"])
 
     def test_quick_recon_limits_feature_coverage(self) -> None:
         from research_core.entities import ReconDepth
@@ -198,11 +208,21 @@ class MockPipelineTests(unittest.TestCase):
                 {str(item["mode"]) for item in generated}
             )
         )
+        # A Test Plan requires a precise claim scope; the generic baseline
+        # candidates are compound feature-wide claims, so select an
+        # endpoint-specific candidate here.
+        hypothesis = next(
+            item
+            for item in generated
+            if validate_claim_scope(
+                json.loads(str(item.get("claim_scope_json") or "{}"))
+            )["precise"]
+        )
         plan = self.hypotheses.create_test_plan(
-            self.engagement.engagement_id, generated[0]["hypothesis_id"]
+            self.engagement.engagement_id, hypothesis["hypothesis_id"]
         )
         self.assertTrue(plan["objective"])
-        versions = self.store.list_hypothesis_versions(generated[0]["hypothesis_id"])
+        versions = self.store.list_hypothesis_versions(hypothesis["hypothesis_id"])
         self.assertGreaterEqual(len(versions), 2)
         self.assertEqual(recon.assets, 2)
 

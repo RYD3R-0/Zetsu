@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from research_core.domain import ScopeRule
+from research_core.domain import ScopeRule, scope_ambiguities
 from research_core.identity import IdentityDenied, LocalIdentityAuthority
 from research_core.store import Store
 
@@ -47,6 +47,25 @@ class EngagementConsoleService:
                 raise ValueError(
                     f"Line {line_number}: exclusions are not created from the "
                     "console; use the reviewed CLI/API path"
+                )
+            # Ambiguity is rejected here, at the human boundary, before a rule
+            # is constructed. ScopeRule.from_origin keeps accepting the same
+            # spellings it always did for the reviewed CLI/API path.
+            reasons = scope_ambiguities(line)
+            if reasons:
+                hint = ""
+                if any(
+                    reason.startswith("Scope origin includes a ")
+                    for reason in reasons
+                ):
+                    hint = (
+                        " A scope rule is an origin prefix, so it must not "
+                        "include a path, query, or fragment."
+                    )
+                raise ValueError(
+                    f"Line {line_number}: ambiguous scope origin. "
+                    + " ".join(reasons)
+                    + hint
                 )
             try:
                 rule = ScopeRule.from_origin(line, source_reference="researcher-console")

@@ -12,6 +12,10 @@ from research_core.domain import ScopeRule
 from research_core.entities import HypothesisGenerationMode, ReconDepth
 from research_core.factory import build_mock_system
 from research_core.store import Store
+from research_core.verification_writer import (
+    TEST_FIXTURE,
+    verification_writer,
+)
 
 
 class KnowledgeWorkflowTests(unittest.TestCase):
@@ -91,6 +95,22 @@ class KnowledgeWorkflowTests(unittest.TestCase):
             rationale="Knowledge workflow fixture.",
             claim_scope=scope,
         )
+        # A CONFIRMED conclusion requires a recorded conclusion verification
+        # (DEF-059). This test is about claim-scope overlap, not the conclusion
+        # guard, so the fixture records one rather than bypassing the rule.
+        if conclusion == "CONFIRMED":
+            with verification_writer(TEST_FIXTURE):
+                self.store.record_conclusion_verification(
+                    str(hypothesis["hypothesis_id"]),
+                    engagement_id=self.engagement.engagement_id,
+                    attempt_ids=[],
+                    scope=scope,
+                    evidence_mapping={"attempts": []},
+                    outcome="VERIFIED_POSITIVE",
+                    rationale="Knowledge workflow fixture verification.",
+                    verifier_kind="DETERMINISTIC_CLAIM_REVIEW",
+                    provider="local-claim-fixture",
+                )
         self.store.conclude_hypothesis(
             str(hypothesis["hypothesis_id"]),
             conclusion=conclusion,
@@ -487,11 +507,18 @@ class KnowledgeWorkflowTests(unittest.TestCase):
             "execution_authorized": False,
             "guidance": {"methodology": ["Fabricated step"]},
         }
-        self.system["hypothesis"].create_test_plan(
-            self.engagement.engagement_id,
-            str(hypothesis["hypothesis_id"]),
-            playbook_guidance=[base],
-        )
+        # An unregistered Playbook id cannot pass validation at all.
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            self.system["hypothesis"].create_test_plan(
+                self.engagement.engagement_id,
+                str(hypothesis["hypothesis_id"]),
+                playbook_guidance=[base],
+            )
+        # Flag tampering is *normalized*, not rejected: the resolver rebuilds
+        # guidance from the stored approved version and pins
+        # advisory_only=True / execution_authorized=False. Asserting a raise
+        # here would only re-test the unknown-id check above, so these cases are
+        # exercised against a real approved version below.
         content = self.playbooks.latest_version("PB-AZ-01-IDOR")
         from research_core.playbooks import CONTENT_FIELDS
 
@@ -505,12 +532,27 @@ class KnowledgeWorkflowTests(unittest.TestCase):
             self.playbooks.create(
                 "PB-GLOBAL-CONTAMINATION", candidate, actor="fixture"
             )
-        for forged in (
-            {**base, "advisory_only": False},
-            {**base, "execution_authorized": True},
-            {**base, "content_hash": ""},
+        # A real approved id with a mismatched hash is rejected outright. The
+        # seeded version is DRAFT, so approve it first: approval is checked
+        # before the hash, and the hash check is the property under test here.
+        for status, role in (
+            ("PROPOSED", "AUTHOR"),
+            ("REVIEWED", "REVIEWER"),
+            ("APPROVED", "APPROVER"),
         ):
-            with self.assertRaises(ValueError):
+            self.playbooks.transition(
+                "PB-AZ-01-IDOR",
+                1,
+                status,
+                actor="knowledge-fixture",
+                role=role,
+                rationale="Hash rejection fixture.",
+            )
+        for forged in (
+            {**base, "playbook_id": "PB-AZ-01-IDOR", "content_hash": ""},
+            {**base, "playbook_id": "PB-AZ-01-IDOR", "content_hash": "b" * 64},
+        ):
+            with self.assertRaisesRegex(ValueError, "hash does not match"):
                 self.system["hypothesis"].create_test_plan(
                     self.engagement.engagement_id,
                     str(hypothesis["hypothesis_id"]),

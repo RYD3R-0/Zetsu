@@ -81,6 +81,7 @@ class ModelGateway:
         "security_assumptions",
         "verification_rationale",
         "critic_objection",
+        "available_evidence_ids",
     }
 
     def __init__(

@@ -103,11 +103,18 @@ class AdaptiveInvestigationService:
             key = str(attempt["hypothesis_id"])
             attempt_counts[key] = attempt_counts.get(key, 0) + 1
         scored = []
+        context_blocked = []
         for hypothesis in hypotheses:
-            if hypothesis["lifecycle"] in {
+            lifecycle = str(hypothesis["lifecycle"])
+            if lifecycle in {
                 HypothesisLifecycle.CONCLUDED.value,
-                "CONCLUDED",
+                HypothesisLifecycle.NEEDS_CONTEXT.value,
+                HypothesisLifecycle.DRAFT.value,
+                HypothesisLifecycle.BLOCKED.value,
+                HypothesisLifecycle.DEFERRED.value,
             }:
+                if lifecycle == HypothesisLifecycle.NEEDS_CONTEXT.value:
+                    context_blocked.append(str(hypothesis["hypothesis_id"]))
                 continue
             hypothesis_id = str(hypothesis["hypothesis_id"])
             quality_item = quality.get(hypothesis_id, {})
@@ -143,11 +150,13 @@ class AdaptiveInvestigationService:
         selected = scored[:limit]
         unexplored = [item for item in scored if item["attempts"] == 0]
         if unexplored and not any(item["attempts"] == 0 for item in selected):
-            selected[-1] = unexplored[0]
+            selected[-1] = max(unexplored, key=lambda item: item["score"])
+        selected.sort(key=lambda item: (-item["score"], item["hypothesis_id"]))
         return {
             "engagement_id": engagement_id,
             "allocation": selected,
             "candidate_count": len(scored),
+            "context_blocked": context_blocked,
             "starvation_prevented": bool(
                 unexplored and any(item["attempts"] == 0 for item in selected)
             ),
@@ -269,7 +278,7 @@ class AdaptiveInvestigationService:
         hypothesis_id: str | None = None,
         payload: dict[str, object] | None = None,
     ) -> dict[str, object]:
-        existing = self.store.find_adaptive_action(
+        existing = self.store.find_any_adaptive_action(
             engagement_id, action_type, reference_id
         )
         if existing is not None:

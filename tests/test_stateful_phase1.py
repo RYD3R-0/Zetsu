@@ -23,6 +23,10 @@ from research_core.execution import (
 )
 from research_core.factory import build_mock_system
 from research_core.store import Store
+from research_core.verification_writer import (
+    TEST_FIXTURE,
+    verification_writer,
+)
 
 
 class StatefulPhase1Tests(unittest.TestCase):
@@ -227,12 +231,13 @@ class StatefulPhase1Tests(unittest.TestCase):
             vulnerability_class=str(scope.get("vulnerability_class", "BUSINESS_LOGIC")),
             impact="Stateful synthetic boundary failure.",
         )
-        self.store.create_verification(
-            str(finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Independent deterministic stateful fixture verification.",
-            evidence_ids=evidence_ids,
-        )
+        with verification_writer(TEST_FIXTURE):
+                    self.store.create_verification(
+                str(finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Independent deterministic stateful fixture verification.",
+                evidence_ids=evidence_ids,
+            )
         verification = self.system["conclusion_verifier"].verify(
             str(hypothesis["hypothesis_id"])
         )

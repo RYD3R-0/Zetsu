@@ -187,6 +187,14 @@ class FeatureReviewer:
             if finding_id
             else None
         )
+        if finding_id and (
+            finding is None or str(finding["engagement_id"]) != engagement_id
+        ):
+            raise ValueError("Finding is not in this Engagement")
+        if finding is not None and str(finding.get("hypothesis_id")) not in {
+            item["hypothesis_id"] for item in claims
+        }:
+            raise ValueError("Finding is not linked to this investigation")
         verification_refs = []
         if finding is not None:
             for item in self.store.list_verifications(str(finding["finding_id"])):
@@ -199,6 +207,8 @@ class FeatureReviewer:
                 )
         for evidence_id in evidence_ids or []:
             record = self.store.get_evidence(str(evidence_id))
+            if record is not None and str(record["engagement_id"]) != engagement_id:
+                raise ValueError("Evidence is not in this Engagement")
             if record is None:
                 verification_refs.append(
                     {"evidence_id": str(evidence_id), "error": "missing"}
@@ -216,27 +226,35 @@ class FeatureReviewer:
         gaps: list[str] = []
         gaps.extend(comparison["gaps"])
         unknowns = list(reconstruction["unknowns"])
-        # v0.7 34.5/34.7: a DISPROVEN claim must rest on a conclusive attempt.
-        # Invalid, blocked, erroring, or inconclusive attempts contradict
-        # nothing, so treating them as disproof would be the silent
-        # UNRESOLVED -> DISPROVEN conversion the specification forbids.
-        conclusive_results = {"SUPPORTED", "NOT_SUPPORTED"}
+        # Re-evaluate concluded claims using the claim-scoped verifier. A bare
+        # attempt label cannot establish relevance, integrity or independence.
+        from research_core.claim_integrity import ConclusionVerificationService
+
+        conclusion_verifier = ConclusionVerificationService(
+            self.store, self.evidence_store
+        )
         for claim_ref in claims:
-            if claim_ref["conclusion"] != "DISPROVEN":
+            conclusion = claim_ref["conclusion"]
+            if conclusion not in {"CONFIRMED", "DISPROVEN"}:
                 continue
-            claim_attempts = attempts.get(claim_ref["hypothesis_id"], [])
-            if not any(
-                str(item.get("result") or "") in conclusive_results
-                for item in claim_attempts
-            ):
+            try:
+                verified = conclusion_verifier.verify(
+                    claim_ref["hypothesis_id"], persist=False
+                )
+                actual = str(verified["outcome"])
+            except (KeyError, ValueError, TypeError, OSError) as exc:
+                actual = "VERIFICATION_ERROR"
+                unknowns.append(f"Conclusion verification failed: {type(exc).__name__}")
+            expected = "VERIFIED_NEGATIVE" if conclusion == "DISPROVEN" else "VERIFIED_POSITIVE"
+            if actual != expected:
                 gaps.append(
-                    "DISPROVEN claim lacks a conclusive attempt: "
+                    f"{conclusion} claim lacks a conclusive attempt: "
                     f"{claim_ref['hypothesis_id']}"
                 )
                 unknowns.append(
-                    "Disproof of "
-                    f"{claim_ref['hypothesis_id']} is not supported by a conclusive "
-                    "attempt; the conclusion may need reopening."
+                    f"{conclusion} claim {claim_ref['hypothesis_id']} is not "
+                    f"supported by claim-scoped independent verification ({actual}); "
+                    "the conclusion may need reopening."
                 )
         blocked_attempts = [
             {
@@ -245,6 +263,7 @@ class FeatureReviewer:
                 "attempt_id": str(item.get("test_attempt_id") or ""),
             }
             for hypothesis_id, items in attempts.items()
+            if hypothesis_id in {item["hypothesis_id"] for item in claims}
             for item in items
             if str(item.get("result") or "")
             in {"INVALID_TEST", "BLOCKED_BY_POLICY", "EXECUTION_ERROR"}
@@ -364,7 +383,8 @@ class FeatureReviewer:
                 }
             )
         for gap in gaps:
-            if not gap.startswith("DISPROVEN claim lacks a conclusive attempt: "):
+            if not gap.startswith(("DISPROVEN claim lacks a conclusive attempt: ",
+                                   "CONFIRMED claim lacks a conclusive attempt: ")):
                 continue
             hypothesis_id = gap.rsplit(": ", 1)[-1]
             proposals.append(

@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from research_core.domain import OperationClass, OperationIntent, ScopeRule
+from research_core.domain import (
+    OperationClass,
+    OperationIntent,
+    ScopeRule,
+    scope_ambiguities,
+)
 from research_core.execution import ExecutionEngine, MockRuntime
 from research_core.factory import build_mock_system
 from research_core.policy import PolicyEngine, RequestPolicyGateway
@@ -252,6 +258,52 @@ def main(argv: list[str] | None = None) -> int:
     )
     _add_data_dir(class_coverage_parser)
 
+    capability_parser = subparsers.add_parser(
+        "capability",
+        help=(
+            "honest per-subclass capability matrix: registered vs fixture vs "
+            "shared runtime, playbook applicability and gaps"
+        ),
+    )
+    capability_commands = capability_parser.add_subparsers(
+        dest="capability_action", required=True
+    )
+    capability_matrix = capability_commands.add_parser("matrix")
+    capability_matrix.add_argument("--family", default=None)
+    _add_data_dir(capability_matrix)
+
+    techniques_parser = subparsers.add_parser(
+        "techniques",
+        help=(
+            "inspect authored technique knowledge and feature-scoped "
+            "discovery candidates"
+        ),
+    )
+    techniques_commands = techniques_parser.add_subparsers(
+        dest="techniques_action", required=True
+    )
+    techniques_list = techniques_commands.add_parser(
+        "list", help="list authored technique cards"
+    )
+    techniques_list.add_argument("--class-id")
+    techniques_list.add_argument("--surface-id")
+    techniques_list.add_argument(
+        "--approved-only",
+        action="store_true",
+        help="only APPROVED cards from integrity-verified Playbooks",
+    )
+    _add_data_dir(techniques_list)
+    techniques_coverage = techniques_commands.add_parser(
+        "coverage", help="report taxonomy coverage of authored techniques"
+    )
+    _add_data_dir(techniques_coverage)
+    techniques_for_feature = techniques_commands.add_parser(
+        "for-feature", help="rank authored techniques for an observed Feature"
+    )
+    techniques_for_feature.add_argument("engagement_id")
+    techniques_for_feature.add_argument("feature_id")
+    _add_data_dir(techniques_for_feature)
+
     knowledge_parser = subparsers.add_parser(
         "knowledge", help="retrieve Engagement-scoped learning records"
     )
@@ -337,6 +389,12 @@ def main(argv: list[str] | None = None) -> int:
     handoff_list = handoff_commands.add_parser("list")
     handoff_list.add_argument("engagement_id")
     _add_data_dir(handoff_list)
+    handoff_researcher = handoff_commands.add_parser(
+        "researcher",
+        help="build the AWAITING_RESEARCHER handoff from persisted records",
+    )
+    handoff_researcher.add_argument("engagement_id")
+    _add_data_dir(handoff_researcher)
 
     campaign_parser = subparsers.add_parser(
         "campaign", help="inspect autonomous research portfolio campaigns"
@@ -393,11 +451,65 @@ def main(argv: list[str] | None = None) -> int:
     tools_call = tools_commands.add_parser("call")
     tools_call.add_argument("engagement_id")
     tools_call.add_argument("tool_name")
-    tools_call.add_argument("--permission", action="append", dest="permissions")
+    tools_call.add_argument(
+        "--token-file",
+        required=True,
+        type=Path,
+        help="Signed researcher identity token used to obtain the tool grant",
+    )
+    tools_call.add_argument(
+        "--grant-id",
+        default=None,
+        help="Consume a grant previously issued by 'tools grant'",
+    )
     tools_call.add_argument(
         "--argument", action="append", dest="arguments", default=[]
     )
     _add_data_dir(tools_call)
+    tools_grant = tools_commands.add_parser("grant")
+    tools_grant.add_argument("engagement_id")
+    tools_grant.add_argument("tool_name")
+    tools_grant.add_argument("--token-file", required=True, type=Path)
+    tools_grant.add_argument(
+        "--argument", action="append", dest="arguments", default=[]
+    )
+    _add_data_dir(tools_grant)
+
+    identity_parser = subparsers.add_parser(
+        "identity", help="issue local signed researcher/approver identity tokens"
+    )
+    identity_commands = identity_parser.add_subparsers(
+        dest="identity_action", required=True
+    )
+    identity_issue = identity_commands.add_parser("issue")
+    identity_issue.add_argument("--principal", required=True)
+    identity_issue.add_argument(
+        "--role",
+        required=True,
+        choices=["RESEARCHER", "APPROVER"],
+    )
+    identity_issue.add_argument("--engagement-id", default=None)
+    identity_issue.add_argument("--ttl-seconds", type=int, default=900)
+    identity_issue.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help=(
+            "Write the token to this owner-only file. Defaults to "
+            "<data-dir>/identity.token."
+        ),
+    )
+    identity_issue.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace an existing token file",
+    )
+    identity_issue.add_argument(
+        "--print-token",
+        action="store_true",
+        help="Print the token to stdout instead of writing a file",
+    )
+    _add_data_dir(identity_issue)
 
     mailbox_parser = subparsers.add_parser(
         "mailbox", help="inspect approved aliases and synthetic mailbox metadata"
@@ -631,6 +743,10 @@ def main(argv: list[str] | None = None) -> int:
     intervention_revise.add_argument("--confidence", default="MEDIUM")
     intervention_revise.add_argument("--rationale", required=True)
     intervention_revise.add_argument("--evidence-id", action="append", default=[])
+    intervention_revise.add_argument(
+        "--claim-scope-file", type=Path,
+        help="JSON claim scope; required to resolve a NEEDS_CONTEXT candidate",
+    )
     intervention_revise.add_argument("--token-file", required=True, type=Path)
     _add_data_dir(intervention_revise)
     intervention_reject = intervention_commands.add_parser("reject")
@@ -740,6 +856,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_coverage_command(store, args)
     if args.command == "class-coverage":
         return _run_class_coverage_command(store, args)
+    if args.command == "capability":
+        return _run_capability_command(store, args)
+    if args.command == "techniques":
+        return _run_techniques_command(store, args)
     if args.command == "knowledge":
         return _run_knowledge_command(store, args)
     if args.command == "evidence":
@@ -754,6 +874,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_adapter_command(store, args)
     if args.command == "tools":
         return _run_tools_command(store, args)
+    if args.command == "identity":
+        return _run_identity_command(store, args)
     if args.command == "mailbox":
         return _run_mailbox_command(store, args)
     if args.command == "scheduler":
@@ -803,6 +925,22 @@ def _add_data_dir(parser: argparse.ArgumentParser) -> None:
 def _run_engagement_command(store: Store, args: argparse.Namespace) -> int:
     action = args.engagement_action
     if action == "create":
+        # Ambiguity is enforced here, at the human entry point, rather than in
+        # ScopeRule.from_origin, which must keep accepting the spellings the
+        # reviewed API path already relies on.
+        reasons = scope_ambiguities(args.scope_origin)
+        if reasons:
+            message = (
+                "Ambiguous scope origin: scope rules take only scheme, host, "
+                "and an optional port, and must not include a path, query, or "
+                "fragment. " + "; ".join(reasons)
+            )
+            # Match the existing user-error convention (a JSON error document
+            # and a non-zero status) while also naming the reason on stderr so
+            # an interactive caller does not need to parse stdout.
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
         rule = ScopeRule.from_origin(
             args.scope_origin,
             path_prefix=args.path_prefix,
@@ -854,7 +992,11 @@ def _run_engagement_command(store: Store, args: argparse.Namespace) -> int:
     elif action == "pause":
         engagement = store.pause_engagement(args.engagement_id, reason=args.reason)
     elif action == "await-researcher":
-        engagement = store.await_researcher(args.engagement_id, reason=args.reason)
+        engagement = store.await_researcher(
+            args.engagement_id,
+            reason=args.reason,
+            stop_basis="RESEARCHER_REQUEST",
+        )
     elif action == "resume":
         engagement = store.resume_engagement(args.engagement_id, reason=args.reason)
     elif action == "complete":
@@ -1084,7 +1226,19 @@ def _run_checkpoints_command(store: Store, args: argparse.Namespace) -> int:
             ]
         )
         return 0
-    _print_json(service.inspect(args.checkpoint_id))
+    # `inspect` verifies the checkpoint signature, so a tampered or downgraded
+    # checkpoint raises here. Reporting that as a JSON error document with a
+    # non-zero status (the convention used elsewhere in this CLI) keeps the
+    # refusal legible; letting the exception escape printed a traceback and
+    # exited 1, which is easy to mistake for an internal fault.
+    try:
+        inspected = service.inspect(args.checkpoint_id)
+    except (ValueError, KeyError) as exc:
+        message = str(exc) or type(exc).__name__
+        print(f"error: {message}", file=sys.stderr)
+        _print_json({"error": message})
+        return 2
+    _print_json(inspected)
     return 0
 
 
@@ -1092,6 +1246,120 @@ def _run_assets_command(store: Store, args: argparse.Namespace) -> int:
     from research_core.prioritization import AssetPrioritizer
 
     _print_json(AssetPrioritizer(store).rank(args.engagement_id))
+    return 0
+
+
+def _run_capability_command(store: Store, args: argparse.Namespace) -> int:
+    """Report the honest per-subclass capability matrix.
+
+    This intentionally does not compute a completion percentage. A class is
+    reported by the weakest accurate label, and a playbook gap is shown rather
+    than hidden.
+    """
+    from research_core.capability_matrix import CapabilityMatrixService
+    from research_core.factory import build_mock_system
+
+    system = build_mock_system(store, args.data_dir)
+    matrix = CapabilityMatrixService(
+        store, playbooks=system["playbooks"]
+    ).build()
+    if args.family is not None:
+        family = args.family.upper()
+        matrix = {
+            **matrix,
+            "families": {
+                key: value
+                for key, value in matrix["families"].items()
+                if key == family
+            },
+        }
+    _print_json(matrix)
+    return 0
+
+
+def _run_techniques_command(store: Store, args: argparse.Namespace) -> int:
+    """Inspect authored technique knowledge without implying execution authority.
+
+    Cards and discovery candidates are knowledge artifacts derived from stored
+    Playbooks and observed Feature evidence. They are not findings, and nothing
+    here contacts a network or runs a runtime.
+    """
+    from dataclasses import asdict
+
+    from research_core.factory import build_mock_system
+    from research_core.technique_knowledge import TechniqueKnowledgeService
+
+    system = build_mock_system(store, args.data_dir)
+    service = TechniqueKnowledgeService(system["store"], system["playbooks"])
+
+    if args.techniques_action == "list":
+        if args.approved_only:
+            cards = service.cards(
+                statuses=("APPROVED",), include_untrusted=False
+            )
+        else:
+            cards = service.cards()
+        if args.class_id is not None:
+            cards = [card for card in cards if card.class_id == args.class_id]
+        if args.surface_id is not None:
+            cards = [card for card in cards if card.surface_id == args.surface_id]
+        diagnostics = service.diagnostics()
+        _print_json(
+            {
+                "count": len(cards),
+                "techniques": [card.as_dict() for card in cards],
+                "diagnostics": diagnostics,
+            }
+        )
+        if diagnostics["registry_ok"] is False:
+            # A failed registry read also yields zero cards, so exiting 0 would
+            # make a broken registry indistinguishable from an empty library.
+            return 2
+        return 0
+
+    if args.techniques_action == "coverage":
+        _print_json(service.coverage())
+        return 0
+
+    from research_core.technique_discovery import (
+        discover_techniques,
+        observe_feature,
+    )
+
+    feature = store.get_feature(args.feature_id)
+    if feature is None:
+        raise ValueError(f"Feature does not exist: {args.feature_id}")
+    if str(feature["engagement_id"]) != args.engagement_id:
+        raise ValueError(
+            "Feature does not belong to Engagement "
+            f"{args.engagement_id}: {args.feature_id}"
+        )
+    raw_evidence = system["evidence"].read_verified(str(feature["evidence_id"]))
+    evidence = json.loads(raw_evidence)
+    endpoints = evidence.get("endpoints")
+    if not isinstance(endpoints, list):
+        endpoints = []
+    application = store.get_application(str(feature["application_id"]))
+    technology = ""
+    if application is not None and application.get("technology") is not None:
+        technology = str(application["technology"])
+
+    observed = observe_feature(
+        feature_name=str(feature["name"]),
+        endpoint_facts=endpoints,
+        application_technology=technology,
+    )
+    result = discover_techniques(observed=observed, cards=service.cards())
+    _print_json(
+        {
+            "feature_name": result.feature_name,
+            "observed": asdict(observed),
+            "summary": result.summary,
+            "candidates": [asdict(candidate) for candidate in result.candidates],
+            "class_coverage": list(result.class_coverage),
+            "gaps": list(result.gaps),
+        }
+    )
     return 0
 
 
@@ -1187,6 +1455,11 @@ def _run_intervention_command(store: Store, args: argparse.Namespace) -> int:
                 confidence=args.confidence,
                 rationale=args.rationale,
                 evidence_ids=args.evidence_id or None,
+                claim_scope=(
+                    json.loads(args.claim_scope_file.read_text(encoding="utf-8"))
+                    if args.claim_scope_file is not None
+                    else None
+                ),
             )
         )
         return 0
@@ -1368,6 +1641,9 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
 
 def _run_handoff_command(store: Store, args: argparse.Namespace) -> int:
     system = build_mock_system(store, args.data_dir)
+    if args.handoff_action == "researcher":
+        _print_json(system["researcher_handoff"].build(args.engagement_id))
+        return 0
     _print_json(system["handoff"].list_handoffs(args.engagement_id))
     return 0
 
@@ -1438,17 +1714,101 @@ def _run_adapter_command(store: Store, args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_identity_command(store: Store, args: argparse.Namespace) -> int:
+    """Issue a local signed identity token.
+
+    By default the token is written to an owner-only file so it does not leak
+    through shell history or terminal scrollback. It is a local authentication
+    credential, not an external SSO assertion.
+    """
+    import os
+
+    system = build_mock_system(store, args.data_dir)
+    authority = system["identity_authority"]
+    if args.engagement_id is not None and store.get_engagement(
+        args.engagement_id
+    ) is None:
+        _print_json({"error": "Engagement does not exist"})
+        return 2
+    output_value = args.output
+    if output_value is None and not args.print_token:
+        output_value = Path(args.data_dir).expanduser() / "identity.token"
+    token = authority.issue(
+        principal_id=args.principal,
+        role=args.role,
+        engagement_id=args.engagement_id,
+        ttl_seconds=args.ttl_seconds,
+    )
+    if output_value is None:
+        _print_json(
+            {
+                "status": "ISSUED",
+                "principal_id": args.principal,
+                "role": args.role,
+                "engagement_id": args.engagement_id,
+                "token": token,
+                "note": (
+                    "Token printed because --print-token was requested. It is a "
+                    "local credential; prefer an owner-only file."
+                ),
+            }
+        )
+        return 0
+    output = Path(output_value).expanduser()
+    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # O_EXCL-like intent without clobbering an unrelated file: refuse to
+    # overwrite unless the caller asked, and never follow a symlink.
+    if output.is_symlink():
+        _print_json({"error": "Refusing to write a token through a symlink"})
+        return 1
+    if output.exists() and not args.force:
+        _print_json(
+            {
+                "error": "Token file already exists; pass --force to replace it",
+                "token_file": str(output),
+            }
+        )
+        return 1
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(output, flags | nofollow, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(token + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        output.unlink(missing_ok=True)
+        raise
+    # Enforce the mode even if the file pre-existed.
+    os.chmod(output, 0o600)
+    _print_json(
+        {
+            "status": "ISSUED",
+            "principal_id": args.principal,
+            "role": args.role,
+            "engagement_id": args.engagement_id,
+            "token_file": str(output),
+            "note": "Token written to an owner-only file.",
+        }
+    )
+    return 0
+
+
 def _run_tools_command(store: Store, args: argparse.Namespace) -> int:
     """Inspect and call the shared tool/MCP catalog.
 
     A tool call here is the same central path a specialist or agent uses: the
-    catalog authorizes, executes a local read-only tool, and audits. External MCP
-    stays disabled, so a denial is reported rather than converted to success.
+    catalog authorizes, executes a local read-only tool, and audits. Authority
+    comes from a signed identity token, never a caller-supplied permission list.
+    External MCP stays disabled, so a denial is reported rather than converted
+    to success.
     """
     from research_core.tool_catalog import ToolCall, ToolDenied, ToolDisabled
 
     system = build_mock_system(store, args.data_dir)
     catalog = system["tool_catalog"]
+    authority = system["tool_authority"]
     if args.tools_action == "list":
         _print_json(catalog.catalog())
         return 0
@@ -1462,6 +1822,66 @@ def _run_tools_command(store: Store, args: argparse.Namespace) -> int:
             return 2
         key, value = item.split("=", 1)
         arguments[key] = value
+    identity_token = args.token_file.read_text(encoding="utf-8").strip()
+    if args.tools_action == "grant":
+        try:
+            grant_id = catalog.issue_grant(
+                identity_token=identity_token,
+                engagement_id=args.engagement_id,
+                tool_name=args.tool_name,
+                arguments=arguments,
+            )
+        except ToolDisabled as exc:
+            _print_json(
+                {
+                    "status": "DISABLED",
+                    "tool_name": args.tool_name,
+                    "reason": str(exc),
+                    "external_effect": False,
+                }
+            )
+            return 1
+        except (ToolDenied, PermissionError) as exc:
+            _print_json(
+                {"status": "DENIED", "tool_name": args.tool_name, "reason": str(exc)}
+            )
+            return 1
+        _print_json(
+            {
+                "status": "GRANTED",
+                "tool_name": args.tool_name,
+                "grant_id": grant_id,
+                "pending_grants": authority.pending_count(),
+            }
+        )
+        return 0
+    granted = args.grant_id
+    if not granted:
+        # A CLI clean-run convenience: issue a scoped grant from the same signed
+        # identity, then consume it immediately. The grant is still derived from
+        # the role; it is not a caller-supplied permission set.
+        try:
+            granted = catalog.issue_grant(
+                identity_token=identity_token,
+                engagement_id=args.engagement_id,
+                tool_name=args.tool_name,
+                arguments=arguments,
+            )
+        except ToolDisabled as exc:
+            _print_json(
+                {
+                    "status": "DISABLED",
+                    "tool_name": args.tool_name,
+                    "reason": str(exc),
+                    "external_effect": False,
+                }
+            )
+            return 1
+        except (ToolDenied, PermissionError) as exc:
+            _print_json(
+                {"status": "DENIED", "tool_name": args.tool_name, "reason": str(exc)}
+            )
+            return 1
     try:
         result = catalog.call(
             ToolCall(
@@ -1469,7 +1889,8 @@ def _run_tools_command(store: Store, args: argparse.Namespace) -> int:
                 tool_name=args.tool_name,
                 purpose="researcher console tool call",
                 authorization_reference="researcher-console",
-                granted_permissions=frozenset(args.permissions or ()),
+                grant_id=granted,
+                identity_token=identity_token,
                 arguments=arguments,
             )
         )
@@ -1883,3 +2304,11 @@ def _run_demo(data_dir: Path) -> int:
         )
     )
     return 0
+
+
+if __name__ == "__main__":  # pragma: no cover - process entry point
+    # Without this guard, `python -m research_core.cli demo` imported the module,
+    # called nothing, and exited 0: a silent no-op that looks like success. The
+    # documented entry point is `python -m research_core` (see __main__.py), but
+    # having the module runnable too removes the foot-gun.
+    raise SystemExit(main())

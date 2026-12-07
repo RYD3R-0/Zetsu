@@ -27,7 +27,7 @@ authorization.
 
 ## Phase 7 realization additions
 
-- Fifteen safe synthetic class fixtures, including command injection, SSTI,
+- Thirty-two safe synthetic class fixtures (fifteen at the time of Phase 7), including command injection, SSTI,
   LDAP injection, open redirect, CSRF, debug exposure, and parser/processing.
 - Cross-process cancellation through the persisted operation store.
 - Two-process scheduler lease verification.
@@ -83,7 +83,8 @@ See `docs/architecture/phase5-implementation-report.md` and
 - Python 3.12+
 - Git
 
-The implementation uses only Python's standard library at runtime.
+The implementation depends only on `cryptography` (declared in
+`pyproject.toml`) beyond the Python standard library.
 
 ## Run the tests
 
@@ -138,22 +139,33 @@ activation still enables only mock runtimes.
 
 ## Current limitations
 
-- Exact-origin scope only; wildcard, IP/CIDR, exclusions, DNS, redirect, and
-  full program-rule parsing remain open.
-- No live HTTP, Browser, Tool, or Script runtime.
-- The capability/Gateway boundary is application-level, not an OS sandbox.
-- Approvals are local records without authenticated approver identity or a full
-  web approval center.
+- Scope supports exact origin, wildcard subdomains, explicit exclusions, and
+  CIDR with exclusion-first evaluation. Live DNS resolution is implemented and
+  tested (`StrictResolver` in `src/research_core/live_resolver.py`, with
+  `resolve_and_validate` producing pinned addresses) but is **not wired into any
+  product path** — the transport defaults to no resolver and refuses. Redirect
+  re-checking, a sender that connects to pinned addresses, and
+  transport-differential behaviour remain unimplemented.
+- No live HTTP, Browser, Tool, or Script runtime; every runtime is a
+  deterministic local mock.
+- The tool authority, capability, and Gateway boundaries are application-level,
+  not an OS sandbox. Same-UID Python code can bypass them.
+- Approvals use a signed local approver identity, not external SSO, and there
+  is no production approval executor for live operations.
 - Feature Review, Verification, and Critic are deterministic local
-  implementations, not independent model Agents.
-- Evidence is plaintext in owner-only local storage; encryption, key
-  management, retention, backup, and tamper-proof anchoring are not implemented.
-- Learning retrieval is basic; dashboard is a CLI/local service, not a browser
-  UI.
-- Report writing is draft-only and has no public-reference research/library.
+  implementations, not independent model Agents. A structured output contract
+  exists for future providers but no external provider is enabled.
+- Evidence is AES-256-GCM encrypted at rest with an owner-only local key.
+  External key custody, rotation policy, and retention operations remain
+  partial.
+- Learning uses deterministic TF-IDF retrieval; embedding-based retrieval is not
+  implemented.
+- Report writing is draft-only; the detailed Report Writing Agent design
+  (`RWA09`) remains deferred.
 
 See `docs/implementation-status.md`, `docs/architecture/open-design-decisions.md`,
-and `docs/security/execution-security-boundaries.md` for details.
+`docs/architecture/phase13-authority-hardening.md`, and
+`docs/security/execution-security-boundaries.md` for details.
 
 ## Project layout
 

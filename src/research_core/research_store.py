@@ -10,7 +10,183 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from research_core.domain import ExecutionStatus
+from research_core.domain import ExecutionStatus, TestingEligibility
+from research_core.entities import (
+    AssetEligibility,
+    AttemptResult,
+    AssetScopeStatus,
+    CriticOutcome,
+    FeatureReviewOutcome,
+    FindingQualification,
+    HypothesisConclusion,
+    HypothesisLifecycle,
+    VerificationOutcome,
+)
+from research_core.verification_writer import require_verification_writer
+
+# The only lifecycle and conclusion values a hypothesis may hold. Both were
+# previously free-text: ``update_hypothesis`` would store any string, so a typo
+# or a fabricated value ("TOTALLY_BOGUS") became indistinguishable from a real
+# conclusion. The vocabulary now comes from the enums that already define it.
+_HYPOTHESIS_LIFECYCLES: set[str] = {item.value for item in HypothesisLifecycle}
+_HYPOTHESIS_CONCLUSIONS: set[str] = {item.value for item in HypothesisConclusion}
+_FEATURE_REVIEW_OUTCOMES: set[str] = {item.value for item in FeatureReviewOutcome}
+
+# Agent task lifecycle. Terminal states are the ones a consumer treats as done;
+# anything outside this set is a typo or a fabrication, not a new state.
+_AGENT_TASK_STATES: set[str] = {
+    "QUEUED",
+    "READY",
+    "RUNNING",
+    "COMPLETED",
+    "FAILED",
+    "BLOCKED",
+    "CANCELLED",
+}
+
+# The verifier identities that may back a CONFIRMED qualification. Every one of
+# these is deterministic local code; none is a model verdict or a caller
+# assertion. The list is explicit so a new verifier must be added deliberately
+# rather than slipping in by sharing a generic guarantee string.
+_ATTEMPT_RESULTS: set[str] = {item.value for item in AttemptResult}
+
+# Outcomes `ConclusionVerificationService` can produce. Kept as an explicit set
+# rather than an enum because the service names them inline; a new outcome must
+# be added here deliberately.
+_CONCLUSION_VERIFICATION_OUTCOMES: set[str] = {
+    "VERIFIED_POSITIVE",
+    "VERIFIED_NEGATIVE",
+    "ADEQUATE_POSITIVE_UNVERIFIED",
+    "CONFLICT",
+    "INADEQUATE",
+}
+
+# Feature-investigation control states. `UNDERSTOOD` is the initial state, and
+# `READY_TO_CLOSE` / `INVESTIGATING` are produced by the review-outcome mapping.
+_FEATURE_INVESTIGATION_STATES: set[str] = {
+    "UNDERSTOOD",
+    "REOPENED",
+    "INVESTIGATING",
+    "READY_TO_CLOSE",
+}
+
+_EVIDENCE_LIFECYCLE_STATES: set[str] = {
+    "ACTIVE",
+    "RETENTION_ELIGIBLE",
+    "HELD",
+    "EXPORTED",
+    "DELETED",
+}
+
+_ASSET_SCOPE_STATUSES: set[str] = {item.value for item in AssetScopeStatus}
+_ASSET_ELIGIBILITIES: set[str] = {item.value for item in AssetEligibility}
+_ASSET_TESTING_ELIGIBILITIES: set[str] = {
+    item.value for item in TestingEligibility
+}
+_VERIFICATION_OUTCOMES: set[str] = {item.value for item in VerificationOutcome}
+_CRITIC_OUTCOMES: set[str] = {item.value for item in CriticOutcome}
+
+_DETERMINISTIC_VERIFIERS: set[str] = {
+    "DETERMINISTIC_ENGINE",        # VerificationEngine.verify
+    "DETERMINISTIC_CHAIN_ENGINE",  # ChainVerificationService.verify
+    "DETERMINISTIC_CLAIM_REVIEW",  # ConclusionVerificationService.verify
+}
+
+# Finding qualifications that mean "confidence was lost". Recovering from one of
+# these to CONFIRMED requires a verification newer than the downgrade itself.
+_CAUTIONARY_FINDING_QUALIFICATIONS: set[str] = {
+    FindingQualification.NOT_EXPLOITABLE.value,
+    FindingQualification.NOT_REPORTABLE.value,
+    FindingQualification.UNRESOLVED.value,
+}
+
+# Permitted finding-qualification transitions, keyed by the current state.
+#
+# Every row permits movement toward a cautionary state (NOT_EXPLOITABLE,
+# NOT_REPORTABLE, UNRESOLVED) because losing confidence must never be blocked.
+# The forward edges are deliberately narrow:
+#   - CONFIRMED is not reachable from a cautionary state directly; a finding
+#     that was reported as not exploitable must pass through UNRESOLVED first,
+#     which forces a fresh verification rather than a silent upgrade.
+#   - REPORTABLE is reachable ONLY from CONFIRMED, so a bare status write can
+#     never make a finding reportable. Chain verification re-confirms findings
+#     that are already REPORTABLE, so REPORTABLE -> CONFIRMED must stay legal.
+_ALLOWED_FINDING_QUALIFICATION_TRANSITIONS: dict[str, set[str]] = {
+    FindingQualification.CANDIDATE.value: {
+        FindingQualification.CANDIDATE.value,
+        FindingQualification.EXPLOITABLE.value,
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.NOT_EXPLOITABLE.value,
+        FindingQualification.NOT_REPORTABLE.value,
+        FindingQualification.UNRESOLVED.value,
+    },
+    FindingQualification.EXPLOITABLE.value: {
+        FindingQualification.EXPLOITABLE.value,
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.NOT_EXPLOITABLE.value,
+        FindingQualification.NOT_REPORTABLE.value,
+        FindingQualification.UNRESOLVED.value,
+    },
+    FindingQualification.CONFIRMED.value: {
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.EXPLOITABLE.value,
+        FindingQualification.REPORTABLE.value,
+        FindingQualification.NOT_EXPLOITABLE.value,
+        FindingQualification.NOT_REPORTABLE.value,
+        FindingQualification.UNRESOLVED.value,
+    },
+    FindingQualification.REPORTABLE.value: {
+        FindingQualification.REPORTABLE.value,
+        # Re-confirmation by chain verification; also a deliberate downgrade.
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.CANDIDATE.value,
+        FindingQualification.NOT_EXPLOITABLE.value,
+        FindingQualification.NOT_REPORTABLE.value,
+        FindingQualification.UNRESOLVED.value,
+    },
+    FindingQualification.NOT_EXPLOITABLE.value: {
+        FindingQualification.NOT_EXPLOITABLE.value,
+        # Recovery to CONFIRMED is allowed, but only behind the freshness rule
+        # below: it requires a verification newer than this downgrade. Refusing
+        # the edge outright would make re-verification of a refuted finding
+        # raise *after* its verification record had already been written.
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.NOT_REPORTABLE.value,
+        FindingQualification.UNRESOLVED.value,
+    },
+    FindingQualification.NOT_REPORTABLE.value: {
+        FindingQualification.NOT_REPORTABLE.value,
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.NOT_EXPLOITABLE.value,
+        FindingQualification.UNRESOLVED.value,
+    },
+    FindingQualification.UNRESOLVED.value: {
+        FindingQualification.UNRESOLVED.value,
+        FindingQualification.EXPLOITABLE.value,
+        FindingQualification.CONFIRMED.value,
+        FindingQualification.NOT_EXPLOITABLE.value,
+        FindingQualification.NOT_REPORTABLE.value,
+    },
+}
+
+
+def _claim_fingerprint(claim: str, scope_json: str) -> str:
+    """Stable digest of the *claim content*, not its lifecycle version.
+
+    A hypothesis version increments both on claim revision and on conclusion.
+    Binding verification to the version alone therefore rejects a valid
+    verification (the conclusion bump) or accepts a stale one (a revision that
+    happens to land on the same number). The claim text plus its structured
+    scope is what was actually tested.
+    """
+    import hashlib
+
+    material = json.dumps(
+        {"claim": claim, "scope": json.loads(scope_json or "{}")},
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(material).hexdigest()
 
 
 def _now() -> str:
@@ -19,6 +195,22 @@ def _now() -> str:
 
 def _dump(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
+
+
+_ATTEMPT_SNAPSHOT_FIELDS = (
+    "test_attempt_id", "engagement_id", "hypothesis_id", "test_plan_id",
+    "result", "evidence_ids_json", "account_context", "notes", "created_at",
+)
+
+
+def _attempt_snapshot(attempts: list[dict[str, Any]]) -> str:
+    """Canonical representation of the exact attempt rows reviewed."""
+    rows = [{field: attempt[field] for field in _ATTEMPT_SNAPSHOT_FIELDS} for attempt in attempts]
+    return json.dumps(
+        sorted(rows, key=lambda row: row["test_attempt_id"]),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 
 def _id() -> str:
@@ -142,6 +334,26 @@ class ResearchStoreMixin:
     ) -> dict[str, Any]:
         if self.get_engagement(engagement_id) is None:
             raise ValueError("Asset Engagement does not exist")
+        # These two columns decide whether an asset is counted as in scope and
+        # whether it is eligible for active testing, and both feed recon
+        # readiness and prioritisation. A nonsense value must not be storable:
+        # it would silently read as "not in scope" /
+        # "not eligible for active testing" everywhere, which is a safe-looking
+        # failure but an invisible one.
+        if scope_status not in _ASSET_SCOPE_STATUSES:
+            raise ValueError(f"Unknown asset scope status {scope_status!r}")
+        # Two eligibility vocabularies legitimately reach this column:
+        # `AssetEligibility` (ELIGIBLE / NOT_ELIGIBLE / PENDING_REVIEW), used by
+        # recon and prioritisation, and `TestingEligibility`
+        # (ELIGIBLE_FOR_ACTIVE_TESTING / ...), used by the policy and planner
+        # paths. The first version of this guard allowed only the former and
+        # rejected a real fixture, which is exactly the mistake the verifier
+        # allow-list made under DEF-053. Both are accepted; anything else is not.
+        if (
+            eligibility not in _ASSET_ELIGIBILITIES
+            and eligibility not in _ASSET_TESTING_ELIGIBILITIES
+        ):
+            raise ValueError(f"Unknown asset eligibility {eligibility!r}")
         asset_id = _id()
         now = _now()
         with self._connect(immediate=True) as connection:
@@ -448,6 +660,14 @@ class ResearchStoreMixin:
         deliberately does **not** clear ``review_outcome``: the prior review is
         historical fact, and the next review records a new outcome explicitly.
         """
+        # Closed vocabulary. This `state` is a control state: the investigation
+        # loop and the review workflow both branch on it, so an invented value
+        # strands the investigation silently rather than failing. Two other
+        # writers of this column already validate (`set_feature_review_outcome`
+        # derives it from a mapping, `record_feature_review_checkpoint` validates
+        # its outcome); this one did not.
+        if state not in _FEATURE_INVESTIGATION_STATES:
+            raise ValueError(f"Unknown feature investigation state {state!r}")
         with self._connect(immediate=True) as connection:
             investigation = connection.execute(
                 "SELECT engagement_id, version FROM feature_investigations "
@@ -489,6 +709,14 @@ class ResearchStoreMixin:
         outcome: str,
         rationale: str,
     ) -> dict[str, Any]:
+        # Closed vocabulary. The review outcome decides whether downstream
+        # reporting is blocked and whether the investigation is declared ready to
+        # close, so an invented value must be refused at the write boundary
+        # rather than stored and later misread as "not a known outcome".
+        if outcome not in _FEATURE_REVIEW_OUTCOMES:
+            raise ValueError(f"Unknown feature review outcome {outcome!r}")
+        if not rationale.strip():
+            raise ValueError("A feature review outcome requires a rationale")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT engagement_id FROM feature_investigations "
@@ -623,7 +851,16 @@ class ResearchStoreMixin:
         evidence_ids: list[str],
         rationale: str,
         claim_scope: dict[str, Any] | None = None,
+        initial_lifecycle: str = "READY_FOR_TESTING",
+        technique_id: str = "",
+        playbook_id: str = "",
     ) -> dict[str, Any]:
+        if initial_lifecycle not in {
+            "READY_FOR_TESTING",
+            "NEEDS_CONTEXT",
+            "DRAFT",
+        }:
+            raise ValueError("Unsupported initial hypothesis lifecycle")
         hypothesis_id = _id()
         now = _now()
         with self._connect(immediate=True) as connection:
@@ -647,9 +884,9 @@ class ResearchStoreMixin:
                     (hypothesis_id, engagement_id, feature_id, investigation_id,
                      title, claim, mode, lifecycle, conclusion, version,
                      confidence, evidence_ids_json, claim_scope_json,
-                     created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'READY_FOR_TESTING',
-                        'UNRESOLVED', 1, ?, ?, ?, ?, ?)
+                     technique_id, playbook_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+                        'UNRESOLVED', 1, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     hypothesis_id,
@@ -659,9 +896,12 @@ class ResearchStoreMixin:
                     title,
                     claim,
                     mode,
+                    initial_lifecycle,
                     confidence,
                     _dump(evidence_ids),
                     _dump(claim_scope or {}),
+                    technique_id,
+                    playbook_id,
                     now,
                     now,
                 ),
@@ -671,11 +911,12 @@ class ResearchStoreMixin:
                 INSERT INTO hypothesis_versions
                     (hypothesis_id, version, claim, lifecycle, conclusion,
                      evidence_ids_json, claim_scope_json, rationale, recorded_at)
-                VALUES (?, 1, ?, 'READY_FOR_TESTING', 'UNRESOLVED', ?, ?, ?, ?)
+                VALUES (?, 1, ?, ?, 'UNRESOLVED', ?, ?, ?, ?)
                 """,
                 (
                     hypothesis_id,
                     claim,
+                    initial_lifecycle,
                     _dump(evidence_ids),
                     _dump(claim_scope or {}),
                     rationale,
@@ -1060,6 +1301,18 @@ class ResearchStoreMixin:
             raise ValueError("Adaptive action requires a rationale")
         action_id = _id()
         with self._connect(immediate=True) as connection:
+            if hypothesis_id is not None:
+                hypothesis = connection.execute(
+                    "SELECT engagement_id FROM hypotheses WHERE hypothesis_id = ?",
+                    (hypothesis_id,),
+                ).fetchone()
+                if (
+                    hypothesis is None
+                    or str(hypothesis["engagement_id"]) != engagement_id
+                ):
+                    raise ValueError(
+                        "Adaptive action hypothesis must belong to the Engagement"
+                    )
             connection.execute(
                 """
                 INSERT OR IGNORE INTO adaptive_actions
@@ -1078,9 +1331,39 @@ class ResearchStoreMixin:
                     _now(),
                 ),
             )
-        return self.find_adaptive_action(
+        # ``INSERT OR IGNORE`` silently skips when the UNIQUE
+        # (engagement_id, action_type, reference_id, status) constraint already
+        # holds for an existing row. The previous lookup filtered on
+        # ``status = 'PROPOSED'``, so a re-run after an action had been APPLIED
+        # found nothing, inserted nothing, and returned None from a
+        # non-optional signature. Return the existing row for any status instead.
+        existing = self.find_any_adaptive_action(
             engagement_id, action_type, reference_id
-        )  # type: ignore[return-value]
+        )
+        if existing is not None:
+            return existing
+        raise RuntimeError(
+            "Adaptive action insert was ignored but no row was found for "
+            f"{action_type}/{reference_id}"
+        )
+
+    def find_any_adaptive_action(
+        self, engagement_id: str, action_type: str, reference_id: str
+    ) -> dict[str, Any] | None:
+        """Return an existing adaptive action regardless of its status.
+
+        Idempotent creation needs this: a re-run must not fabricate a second
+        action for the same (type, reference) pair, and the unique constraint
+        spans every status, not only PROPOSED.
+        """
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM adaptive_actions WHERE engagement_id = ? "
+                "AND action_type = ? AND reference_id = ? "
+                "ORDER BY created_at, action_id LIMIT 1",
+                (engagement_id, action_type, reference_id),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     def find_adaptive_action(
         self, engagement_id: str, action_type: str, reference_id: str
@@ -1301,6 +1584,8 @@ class ResearchStoreMixin:
         claim_scope: dict[str, Any] | None = None,
         rationale: str,
     ) -> dict[str, Any]:
+        if not rationale.strip():
+            raise ValueError("Hypothesis revision requires a rationale")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM hypotheses WHERE hypothesis_id = ?",
@@ -1308,10 +1593,46 @@ class ResearchStoreMixin:
             ).fetchone()
             if row is None:
                 raise KeyError("Hypothesis does not exist")
+            if lifecycle is not None and lifecycle not in _HYPOTHESIS_LIFECYCLES:
+                raise ValueError(f"Unknown hypothesis lifecycle {lifecycle!r}")
+            if conclusion is not None and conclusion not in _HYPOTHESIS_CONCLUSIONS:
+                raise ValueError(f"Unknown hypothesis conclusion {conclusion!r}")
+            if conclusion == "CONFIRMED":
+                # Same rule as `conclude_hypothesis` (DEF-059). Without it, this
+                # revision path was a second, unguarded way to write CONFIRMED:
+                # the guard on the conclusion method would have been decorative.
+                # Production only ever writes UNRESOLVED here (reopen), so no
+                # legitimate caller is affected.
+                verification = connection.execute(
+                    "SELECT outcome FROM hypothesis_conclusion_verifications "
+                    "WHERE hypothesis_id = ? "
+                    "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    (hypothesis_id,),
+                ).fetchone()
+                if verification is None or str(verification["outcome"]) != (
+                    "VERIFIED_POSITIVE"
+                ):
+                    raise ValueError(
+                        "A CONFIRMED hypothesis requires a latest "
+                        "VERIFIED_POSITIVE conclusion verification"
+                    )
             new_lifecycle = lifecycle or row["lifecycle"]
             new_conclusion = conclusion or row["conclusion"]
             new_confidence = confidence or row["confidence"]
             new_claim = claim or row["claim"]
+            if evidence_ids is not None:
+                for evidence_id in evidence_ids:
+                    evidence = connection.execute(
+                        "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                        (evidence_id,),
+                    ).fetchone()
+                    if (
+                        evidence is None
+                        or str(evidence["engagement_id"]) != str(row["engagement_id"])
+                    ):
+                        raise ValueError(
+                            "Hypothesis Evidence must belong to the Engagement"
+                        )
             new_evidence = _dump(evidence_ids) if evidence_ids is not None else row["evidence_ids_json"]
             new_scope = (
                 _dump(claim_scope)
@@ -1379,9 +1700,27 @@ class ResearchStoreMixin:
         conclusion: str,
         rationale: str,
     ) -> tuple[bool, dict[str, Any]]:
-        """Atomically conclude an unconcluded hypothesis exactly once."""
+        """Atomically conclude an unconcluded hypothesis exactly once.
+
+        A ``CONFIRMED`` conclusion requires a recorded conclusion verification,
+        because confirmation is the direction that can create a false positive:
+        downstream coverage, handoff, and reporting all treat it as established.
+        ``DISPROVEN`` deliberately does not require one. Disproving a hypothesis
+        is the safe direction — the surrounding machinery already refuses to turn
+        an unverified negative into a finding — and requiring a verification to
+        record "we could not establish this" would push callers toward leaving
+        hypotheses perpetually unresolved instead.
+
+        This closes DEF-059 at the store boundary, matching the decision taken for
+        findings in DEF-053. The engine path
+        (``HypothesisEngine.evaluate_conclusion``) already consumes a
+        ``DETERMINISTIC_CLAIM_REVIEW`` record before calling this, so it is
+        unaffected.
+        """
         if conclusion not in {"CONFIRMED", "DISPROVEN"}:
             raise ValueError("Conclusion must be CONFIRMED or DISPROVEN")
+        if not str(rationale).strip():
+            raise ValueError("A conclusion requires a rationale")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM hypotheses WHERE hypothesis_id = ?",
@@ -1389,6 +1728,57 @@ class ResearchStoreMixin:
             ).fetchone()
             if row is None:
                 raise KeyError("Hypothesis does not exist")
+            if conclusion == "CONFIRMED":
+                # Read inside the same immediate transaction as the UPDATE so a
+                # concurrent writer cannot satisfy the rule after this check.
+                verification = connection.execute(
+                    "SELECT outcome, verifier_kind, guarantee, claim_fingerprint "
+                    "FROM hypothesis_conclusion_verifications "
+                    "WHERE hypothesis_id = ? "
+                    "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    (hypothesis_id,),
+                ).fetchone()
+                if verification is None:
+                    raise ValueError(
+                        "A CONFIRMED hypothesis requires a recorded conclusion "
+                        "verification; none exists"
+                    )
+                if str(verification["outcome"]) != "VERIFIED_POSITIVE":
+                    raise ValueError(
+                        "A CONFIRMED hypothesis requires a VERIFIED_POSITIVE "
+                        "conclusion verification; latest outcome is "
+                        f"{verification['outcome']}"
+                    )
+                # The query above already fetches these two columns; until now
+                # they were selected and dropped. Without this check a caller
+                # could record its own VERIFIED_POSITIVE row and conclude a
+                # hypothesis without any deterministic evaluation behind it.
+                if (
+                    str(verification["verifier_kind"])
+                    not in _DETERMINISTIC_VERIFIERS
+                    or str(verification["guarantee"])
+                    != "DETERMINISTIC_VALIDATION"
+                ):
+                    raise ValueError(
+                        "A CONFIRMED hypothesis requires deterministic "
+                        "conclusion-verification provenance; latest record is "
+                        f"{verification['verifier_kind']}/"
+                        f"{verification['guarantee']}"
+                    )
+                # The verification was bound to the claim content at write time
+                # (`expected_claim_fingerprint`). Enforce that binding on the
+                # read side too: otherwise a verification recorded for an
+                # earlier claim survives a revision and confirms a claim nobody
+                # tested.
+                current_fingerprint = _claim_fingerprint(
+                    str(row["claim"]), str(row["claim_scope_json"] or "{}")
+                )
+                if str(verification["claim_fingerprint"]) != current_fingerprint:
+                    raise ValueError(
+                        "A CONFIRMED hypothesis requires a conclusion "
+                        "verification for the current claim; the latest record "
+                        "was bound to a different claim"
+                    )
             if (
                 row["lifecycle"] == "CONCLUDED"
                 and row["conclusion"] in {"CONFIRMED", "DISPROVEN"}
@@ -1464,26 +1854,91 @@ class ResearchStoreMixin:
         provider: str,
         guarantee: str = "DETERMINISTIC_VALIDATION",
         hypothesis_version: int | None = None,
+        expected_attempt_ids: list[str] | None = None,
+        expected_claim_fingerprint: str | None = None,
+        expected_attempt_snapshot: str | None = None,
+        expected_hypothesis_version: int | None = None,
     ) -> dict[str, Any]:
+        # Only the conclusion-verification engine may write this row. A CONFIRMED
+        # hypothesis is decided by reading the latest row from this table, so a
+        # caller that could mint one could conclude a hypothesis without running
+        # any deterministic check. See research_core.verification_writer.
+        require_verification_writer()
+        # Closed vocabulary (DEF-059 interim mitigation). `evaluate_conclusion`
+        # decides CONFIRMED/DISPROVEN by exact string comparison, so an invented
+        # outcome silently falls through to UNRESOLVED -- invisible rather than
+        # wrong, but it must not be storable.
+        if outcome not in _CONCLUSION_VERIFICATION_OUTCOMES:
+            raise ValueError(f"Unknown conclusion verification outcome {outcome!r}")
         verification_id = _id()
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT engagement_id, version FROM hypotheses "
-                "WHERE hypothesis_id = ?",
+                "SELECT engagement_id, version, claim, claim_scope_json "
+                "FROM hypotheses WHERE hypothesis_id = ?",
                 (hypothesis_id,),
             ).fetchone()
             if row is None or row["engagement_id"] != engagement_id:
                 raise ValueError(
                     "Conclusion verification hypothesis must belong to the Engagement"
                 )
+            recorded_version = (
+                int(hypothesis_version)
+                if hypothesis_version is not None
+                else int(row["version"])
+            )
+            # A lifecycle-only conclusion bump keeps the same claim; a real
+            # revision changes the claim text or scope. Bind to the claim
+            # content and reject a verification recorded for a different one.
+            fingerprint = _claim_fingerprint(
+                str(row["claim"]), str(row["claim_scope_json"] or "{}")
+            )
+            # Check the evaluated state under the same write lock as the insert.
+            if (
+                expected_claim_fingerprint is not None
+                and expected_claim_fingerprint != fingerprint
+            ):
+                raise ValueError(
+                    "Hypothesis claim changed during verification; re-evaluate"
+                )
+            if (
+                expected_hypothesis_version is not None
+                and int(row["version"]) != expected_hypothesis_version
+            ):
+                raise ValueError(
+                    "Hypothesis version changed during verification; re-evaluate"
+                )
+            if expected_attempt_snapshot is not None:
+                current_attempts = [
+                    dict(item) for item in connection.execute(
+                        "SELECT * FROM test_attempts WHERE hypothesis_id = ?",
+                        (hypothesis_id,),
+                    ).fetchall()
+                ]
+                if _attempt_snapshot(current_attempts) != expected_attempt_snapshot:
+                    raise ValueError(
+                        "Hypothesis attempts changed during verification; re-evaluate"
+                    )
+            if expected_attempt_ids is not None:
+                current_attempt_ids = sorted(
+                    str(item["test_attempt_id"])
+                    for item in connection.execute(
+                        "SELECT test_attempt_id FROM test_attempts "
+                        "WHERE hypothesis_id = ?",
+                        (hypothesis_id,),
+                    ).fetchall()
+                )
+                if sorted(str(item) for item in expected_attempt_ids) != current_attempt_ids:
+                    raise ValueError(
+                        "Hypothesis attempt set changed during verification; re-evaluate"
+                    )
             connection.execute(
                 """
                 INSERT INTO hypothesis_conclusion_verifications
                     (verification_id, hypothesis_id, engagement_id,
                      attempt_ids_json, scope_json, evidence_mapping_json,
                      outcome, rationale, verifier_kind, provider, guarantee,
-                     hypothesis_version, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     hypothesis_version, claim_fingerprint, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     verification_id,
@@ -1497,11 +1952,8 @@ class ResearchStoreMixin:
                     verifier_kind,
                     provider,
                     guarantee,
-                    (
-                        int(hypothesis_version)
-                        if hypothesis_version is not None
-                        else int(row["version"])
-                    ),
+                    recorded_version,
+                    fingerprint,
                     _now(),
                 ),
             )
@@ -1546,7 +1998,7 @@ class ResearchStoreMixin:
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM hypothesis_conclusion_verifications "
-                "WHERE hypothesis_id = ? ORDER BY created_at DESC, verification_id DESC "
+                "WHERE hypothesis_id = ? ORDER BY created_at DESC, rowid DESC "
                 "LIMIT 1",
                 (hypothesis_id,),
             ).fetchone()
@@ -1701,7 +2153,14 @@ class ResearchStoreMixin:
         result: str,
         *,
         evidence_ids: list[str] | None = None,
+        rationale: str = "",
     ) -> dict[str, Any]:
+        # Closed vocabulary. `claim_integrity` classifies an attempt by exact
+        # string match, so an unknown result silently behaves like "cannot
+        # support a conclusion" -- safe, but invisible, and indistinguishable
+        # from a value a future version adds deliberately.
+        if result not in _ATTEMPT_RESULTS:
+            raise ValueError(f"Unknown attempt result {result!r}")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM test_attempts WHERE test_attempt_id = ?",
@@ -1755,6 +2214,10 @@ class ResearchStoreMixin:
                     "hypothesis_id": row["hypothesis_id"],
                     "result": result,
                     "evidence_count": len(attempt_evidence),
+                    # The caller's explanation used to be accepted and dropped,
+                    # which hid why an attempt was INCONCLUSIVE, INVALID_TEST, or
+                    # BLOCKED_BY_POLICY from every downstream surface.
+                    "rationale": str(rationale),
                 },
             )
         return self.get_test_attempt(test_attempt_id)  # type: ignore[return-value]
@@ -2013,27 +2476,402 @@ class ResearchStoreMixin:
         return [dict(row) for row in rows]
 
     def set_finding_qualification(
-        self, finding_id: str, qualification: str
+        self, finding_id: str, qualification: str, *, reason: str = ""
     ) -> dict[str, Any]:
+        """Move a finding's qualification along the permitted transitions.
+
+        Findings were the one lifecycle in this store with no transition guard:
+        any caller could write any value in any order, so a finding could be
+        driven ``NOT_EXPLOITABLE -> CONFIRMED -> REPORTABLE`` with no
+        verification record. Leads (:meth:`transition_lead_lifecycle`) and
+        hypotheses were already guarded; this closes the same hole for findings
+        (architecture decision D11: independent Critic, separate deterministic
+        verification).
+
+        Rules:
+        - an unknown target, or an unrecognised stored value, is refused;
+        - movement toward a cautionary state is always permitted, from anywhere,
+          because losing confidence must never be blocked;
+        - ``CONFIRMED`` is reachable without passing through a cautionary state,
+          and re-confirmation of an already ``REPORTABLE`` finding is permitted
+          because chain verification legitimately re-confirms it;
+        - ``REPORTABLE`` is reachable only from ``CONFIRMED``, so a label alone
+          can never claim a finding is reportable;
+        - ``CONFIRMED`` itself requires a ``VERIFIED`` verification record, so the
+          transition guard cannot be used to skip the verification stack.
+          Chain verification re-confirms findings that are already
+          ``REPORTABLE``, and it records its verification before writing, so
+          that path still satisfies this rule.
+        """
+        target = str(qualification)
+        if target not in _ALLOWED_FINDING_QUALIFICATION_TRANSITIONS:
+            raise ValueError(f"Unknown finding qualification {qualification!r}")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                "SELECT engagement_id, qualification, updated_at FROM findings "
+                "WHERE finding_id = ?",
                 (finding_id,),
             ).fetchone()
             if row is None:
                 raise KeyError("Finding does not exist")
+            current = str(row["qualification"] or "")
+            if current not in _ALLOWED_FINDING_QUALIFICATION_TRANSITIONS:
+                raise ValueError(
+                    f"Stored finding qualification {current!r} is not recognised"
+                )
+            if target not in _ALLOWED_FINDING_QUALIFICATION_TRANSITIONS[current]:
+                raise ValueError(
+                    "Finding qualification transition "
+                    f"{current} -> {target} is not permitted"
+                )
+            if (
+                target == FindingQualification.CONFIRMED.value
+                and current != target
+            ):
+                # A "CONFIRMED" label is only meaningful if a real verification
+                # backs it and that verification is newer than the last time this
+                # finding lost confidence. Both halves are read inside the same
+                # immediate transaction as the UPDATE so a concurrent writer
+                # cannot satisfy either rule after the check.
+                latest = connection.execute(
+                    "SELECT outcome, evidence_ids_json, verifier_kind, provider, "
+                    "guarantee, created_at FROM verifications "
+                    "WHERE finding_id = ? "
+                    "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    (finding_id,),
+                ).fetchone()
+                if latest is None:
+                    raise ValueError(
+                        f"Finding qualification {current} -> {target} requires "
+                        "a VERIFIED verification record; no verification record "
+                        "exists"
+                    )
+                if str(latest["outcome"]) != "VERIFIED":
+                    raise ValueError(
+                        f"Finding qualification {current} -> {target} requires "
+                        "a VERIFIED verification record; latest outcome is "
+                        f"{latest['outcome']}"
+                    )
+                try:
+                    cited = json.loads(str(latest["evidence_ids_json"] or "[]"))
+                except (TypeError, ValueError):
+                    cited = None
+                if not isinstance(cited, list) or not cited:
+                    raise ValueError(
+                        f"Finding qualification {current} -> {target} requires "
+                        "a verification backed by Evidence; the latest "
+                        "verification cites no Evidence"
+                    )
+                # Three verifiers legitimately write CONFIRMED, each with its own
+                # identity: the deterministic engine, the chain engine, and the
+                # claim reviewer. They are distinguished from a model-authored or
+                # caller-asserted verdict by the guarantee they claim, not by one
+                # hardcoded verifier name — an allow-list of names is exactly how
+                # this check rejected the chain verifier the first time.
+                if (
+                    str(latest["guarantee"]) != "DETERMINISTIC_VALIDATION"
+                    or str(latest["verifier_kind"]) not in _DETERMINISTIC_VERIFIERS
+                ):
+                    raise ValueError(
+                        f"Finding qualification {current} -> {target} requires "
+                        "deterministic verification provenance; latest record is "
+                        f"{latest['verifier_kind']}/{latest['provider']}/"
+                        f"{latest['guarantee']}"
+                    )
+                # Freshness is a property of the finding's HISTORY, not of the
+                # state it currently sits in. Checking only "current is
+                # cautionary" was bypassable by laundering the state:
+                # NOT_EXPLOITABLE -> UNRESOLVED -> EXPLOITABLE -> CONFIRMED
+                # never evaluates the rule at the final hop. So: find the most
+                # recent downgrade to a cautionary state anywhere in this
+                # finding's recorded history, and require the verification to be
+                # newer than that.
+                downgrade = connection.execute(
+                    "SELECT occurred_at FROM audit_events "
+                    "WHERE engagement_id = ? AND event_type = "
+                    "'FINDING_QUALIFICATION_CHANGED' "
+                    "AND json_extract(details_json, '$.finding_id') = ? "
+                    "AND json_extract(details_json, '$.qualification') IN "
+                    "('NOT_EXPLOITABLE', 'NOT_REPORTABLE', 'UNRESOLVED') "
+                    "ORDER BY occurred_at DESC, rowid DESC LIMIT 1",
+                    (row["engagement_id"], finding_id),
+                ).fetchone()
+                # ``updated_at`` is the fallback when no event is recorded (a row
+                # written before events existed, or a value set by direct SQL).
+                # Falling back to it is deliberately fail-closed: with no
+                # recorded downgrade we still require the verification to
+                # post-date the last qualification change.
+                downgrade_at = (
+                    str(downgrade["occurred_at"])
+                    if downgrade is not None
+                    else str(row["updated_at"] or "")
+                )
+                if downgrade_at and str(latest["created_at"]) <= downgrade_at:
+                    raise ValueError(
+                        f"Finding qualification {current} -> {target} requires "
+                        "a verification newer than the most recent downgrade to "
+                        f"a cautionary state ({downgrade_at}); the latest "
+                        "verification predates it. Re-verify before "
+                        "re-confirming."
+                    )
+            # Only a real change counts as a downgrade. A self-transition used to
+            # append a FINDING_QUALIFICATION_CHANGED event with the cautionary
+            # value, which the freshness query then treated as "the most recent
+            # downgrade" — so a harmless no-op invalidated a genuinely fresh
+            # verification. A self-transition is still recorded audited, but with
+            # an event type that the freshness query does not match.
+            changed_state = target != current
             connection.execute(
                 "UPDATE findings SET qualification = ?, updated_at = ? "
                 "WHERE finding_id = ?",
-                (qualification, _now(), finding_id),
+                (target, _now(), finding_id),
             )
+            payload = {"finding_id": finding_id, "qualification": target}
+            if reason:
+                payload["reason"] = reason
             self._insert_event(
                 connection,
                 row["engagement_id"],
-                "FINDING_QUALIFICATION_CHANGED",
-                {"finding_id": finding_id, "qualification": qualification},
+                (
+                    "FINDING_QUALIFICATION_CHANGED"
+                    if changed_state
+                    else "FINDING_QUALIFICATION_CONFIRMED_UNCHANGED"
+                ),
+                payload,
             )
+            if (
+                changed_state
+                and target != FindingQualification.CONFIRMED.value
+                and current == FindingQualification.CONFIRMED.value
+            ):
+                # Losing confidence in a finding must reach the Leads that cited
+                # it. Promotion was deferred to qualification time (DEF-064), so
+                # the converse has to hold too: a Lead left at
+                # CONFIRMED_VULNERABILITY after its finding is demoted would
+                # assert a conclusion the system no longer stands behind, which
+                # is the same overstatement the promotion fix removed.
+                self._demote_leads_for_unconfirmed_finding(
+                    connection, finding_id, str(row["engagement_id"])
+                )
+            if (
+                changed_state
+                and target == FindingQualification.CONFIRMED.value
+            ):
+                # A Lead reaches CONFIRMED_VULNERABILITY only when its linked
+                # finding is actually confirmed. The orchestrator links a Lead to
+                # a finding the moment the finding is created, when it is still
+                # CANDIDATE; promoting the Lead there claimed a confirmed
+                # vulnerability on an unverified record, which is the same "gate
+                # satisfied by absence" shape as DEF-051..063. The promotion is
+                # therefore deferred to qualification time and performed inside
+                # this transaction, so the Lead can never observe CONFIRMED while
+                # the finding write rolls back.
+                self._promote_leads_for_confirmed_finding(
+                    connection, finding_id, str(row["engagement_id"])
+                )
         return self.get_finding(finding_id)  # type: ignore[return-value]
+
+    def attach_lead_finding(self, lead_id: str, finding_id: str) -> dict[str, Any]:
+        """Record that a Lead is related to a finding, without concluding it.
+
+        A finding exists as ``CANDIDATE`` the moment it is created, so linking it
+        is a statement about lineage, not about confirmation. Keeping the link
+        separate from the lifecycle transition lets
+        :meth:`set_finding_qualification` promote the Lead only once the finding
+        is actually verified.
+        """
+        with self._connect(immediate=True) as connection:
+            lead = connection.execute(
+                "SELECT engagement_id FROM leads WHERE lead_id = ?", (lead_id,)
+            ).fetchone()
+            if lead is None:
+                raise KeyError("Lead does not exist")
+            finding = connection.execute(
+                "SELECT engagement_id, qualification FROM findings "
+                "WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None:
+                raise KeyError("Finding does not exist")
+            if finding["engagement_id"] != lead["engagement_id"]:
+                raise ValueError("Lead and finding belong to different Engagements")
+            stored = connection.execute(
+                "SELECT lead_lifecycle, finding_id FROM leads WHERE lead_id = ?",
+                (lead_id,),
+            ).fetchone()
+            if (
+                str(stored["lead_lifecycle"]) == "CONFIRMED_VULNERABILITY"
+                and str(finding["qualification"]) != FindingQualification.CONFIRMED.value
+            ):
+                # Re-pointing an already-confirmed Lead at an unconfirmed finding
+                # would recreate exactly the DEF-064 state that the transition
+                # gate exists to prevent, by writing the column instead of the
+                # lifecycle. Lineage is mutable; a conclusion is not.
+                raise ValueError(
+                    "A Lead at CONFIRMED_VULNERABILITY cannot be attached to a "
+                    "finding that is not CONFIRMED"
+                )
+            connection.execute(
+                "UPDATE leads SET finding_id = ?, updated_at = ? WHERE lead_id = ?",
+                (finding_id, _now(), lead_id),
+            )
+            if (
+                str(finding["qualification"]) == FindingQualification.CONFIRMED.value
+                and str(stored["lead_lifecycle"]) in {"HYPOTHESIS", "VERIFIED_LEAD"}
+                and str(stored["finding_id"] or "") != finding_id
+            ):
+                # The finding was confirmed before this Lead was attached, so no
+                # qualification change will fire for it. Promote here rather than
+                # leaving the Lead behind: a late attach (a re-run, an import, a
+                # Lead recorded after the fact) must reach the same state as an
+                # early one.
+                self._promote_leads_for_confirmed_finding(
+                    connection, finding_id, str(lead["engagement_id"])
+                )
+        return self.get_lead(lead_id)  # type: ignore[return-value]
+
+    def _demote_leads_for_unconfirmed_finding(
+        self, connection: Any, finding_id: str, engagement_id: str
+    ) -> list[str]:
+        """Withdraw a Lead's confirmed-vulnerability claim when its finding falls.
+
+        The Lead is moved to ``NOT_VULNERABLE``, the vocabulary's existing
+        "this did not hold" state, and the transition is recorded in the Lead's
+        own history rather than silently rewriting the row. Only Leads still at
+        ``CONFIRMED_VULNERABILITY`` that point at this exact finding are touched,
+        so a Lead that has already moved on to ``REPORTABLE_FINDING`` is left
+        alone -- reporting is a separate decision with its own record.
+        """
+        rows = connection.execute(
+            "SELECT lead_id, lead_lifecycle FROM leads "
+            "WHERE engagement_id = ? AND finding_id = ? AND lead_lifecycle = ?",
+            (engagement_id, finding_id, "CONFIRMED_VULNERABILITY"),
+        ).fetchall()
+        demoted: list[str] = []
+        now = _now()
+        for lead in rows:
+            lead_id = str(lead["lead_id"])
+            from_state = str(lead["lead_lifecycle"])
+            connection.execute(
+                "UPDATE leads SET lead_lifecycle = ?, updated_at = ? "
+                "WHERE lead_id = ?",
+                ("NOT_VULNERABLE", now, lead_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO lead_lifecycle_events
+                    (event_id, lead_id, engagement_id, from_state, to_state,
+                     related_id, rationale, created_at, event_key,
+                     evidence_snapshot_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _id(),
+                    lead_id,
+                    engagement_id,
+                    from_state,
+                    "NOT_VULNERABLE",
+                    finding_id,
+                    "Linked finding lost CONFIRMED qualification.",
+                    now,
+                    f"demote:{finding_id}",
+                    _dump([]),
+                ),
+            )
+            demoted.append(lead_id)
+        return demoted
+
+    def _promote_leads_for_confirmed_finding(
+        self, connection: Any, finding_id: str, engagement_id: str
+    ) -> list[str]:
+        """Move linked Leads to CONFIRMED_VULNERABILITY for a confirmed finding.
+
+        Deliberately a store-internal helper: it runs on the caller's connection
+        inside the qualification transaction, so the Lead lifecycle and the
+        finding qualification cannot disagree. Only Leads that already informed
+        the finding's Hypothesis are promoted, and only from the states that
+        legitimately precede a confirmation.
+        """
+        hypothesis_id = connection.execute(
+            "SELECT hypothesis_id FROM findings WHERE finding_id = ?",
+            (finding_id,),
+        ).fetchone()
+        if hypothesis_id is None or not hypothesis_id["hypothesis_id"]:
+            return []
+        linked = connection.execute(
+            "SELECT lead_id, lead_lifecycle, evidence_ids_json, finding_id "
+            "FROM leads "
+            "WHERE engagement_id = ? AND lead_lifecycle IN (?, ?) "
+            "AND (finding_id IS NULL OR finding_id = ?) "
+            "AND lead_id IN (SELECT lead_id FROM lead_hypotheses "
+            "WHERE hypothesis_id = ?)",
+            (
+                engagement_id,
+                "HYPOTHESIS",
+                "VERIFIED_LEAD",
+                finding_id,
+                str(hypothesis_id["hypothesis_id"]),
+            ),
+        ).fetchall()
+        promoted: list[str] = []
+        now = _now()
+        for lead in linked:
+            lead_id = str(lead["lead_id"])
+            from_state = str(lead["lead_lifecycle"])
+            snapshot: list[dict[str, Any]] = []
+            try:
+                lead_evidence = json.loads(str(lead["evidence_ids_json"] or "[]"))
+            except (TypeError, ValueError):
+                lead_evidence = []
+            if isinstance(lead_evidence, list):
+                for evidence_id in lead_evidence:
+                    record = connection.execute(
+                        "SELECT evidence_id, engagement_id, sha256 FROM evidence "
+                        "WHERE evidence_id = ?",
+                        (str(evidence_id),),
+                    ).fetchone()
+                    if record is None or record["engagement_id"] != engagement_id:
+                        continue
+                    snapshot.append(
+                        {
+                            "evidence_id": str(record["evidence_id"]),
+                            "engagement_id": str(record["engagement_id"]),
+                            "sha256": str(record["sha256"]),
+                        }
+                    )
+            connection.execute(
+                "UPDATE leads SET lead_lifecycle = ?, finding_id = ?, "
+                "updated_at = ? WHERE lead_id = ?",
+                ("CONFIRMED_VULNERABILITY", finding_id, now, lead_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO lead_lifecycle_events
+                    (event_id, lead_id, engagement_id, from_state, to_state,
+                     related_id, rationale, created_at, event_key,
+                     evidence_snapshot_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _id(),
+                    lead_id,
+                    engagement_id,
+                    from_state,
+                    "CONFIRMED_VULNERABILITY",
+                    finding_id,
+                    "Linked finding reached CONFIRMED qualification.",
+                    now,
+                    # Lead-scoped: one confirmation event per Lead per finding.
+                    # Findings may legitimately promote several Leads, and a
+                    # finding can be re-confirmed after a downgrade, so a key
+                    # shared across Leads or across time would make history
+                    # ambiguous and could suppress a real event.
+                    f"confirm:{finding_id}:{lead_id}",
+                    _dump(snapshot),
+                ),
+            )
+            promoted.append(lead_id)
+        return promoted
 
     def create_verification(
         self,
@@ -2046,6 +2884,17 @@ class ResearchStoreMixin:
         provider: str = "local-verification-engine",
         guarantee: str = "DETERMINISTIC_VALIDATION",
     ) -> dict[str, Any]:
+        # Only a verification engine may write this row. A finding reaches
+        # CONFIRMED on the strength of its latest verification, and CONFIRMED
+        # unlocks REPORTABLE, so the guard below checks a label that an arbitrary
+        # caller must not be able to mint. See research_core.verification_writer.
+        require_verification_writer()
+        # Closed vocabulary. This table is what the CONFIRMED qualification guard
+        # and report readiness read, so an arbitrary outcome string must not be
+        # storable: a typo would silently read as "not VERIFIED" everywhere while
+        # also being indistinguishable from a value a future version adds.
+        if outcome not in _VERIFICATION_OUTCOMES:
+            raise ValueError(f"Unknown verification outcome {outcome!r}")
         verification_id = _id()
         with self._connect(immediate=True) as connection:
             finding = connection.execute(
@@ -2116,6 +2965,11 @@ class ResearchStoreMixin:
         objection: str,
         evidence_ids: list[str],
     ) -> dict[str, Any]:
+        # Closed vocabulary. Report readiness reads the latest critic review, and
+        # treating an unrecognised outcome as "not a material objection" let a
+        # typo clear a gate.
+        if outcome not in _CRITIC_OUTCOMES:
+            raise ValueError(f"Unknown critic outcome {outcome!r}")
         critic_review_id = _id()
         with self._connect(immediate=True) as connection:
             finding = connection.execute(
@@ -2175,7 +3029,14 @@ class ResearchStoreMixin:
     def list_verifications(self, finding_id: str) -> list[dict[str, Any]]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM verifications WHERE finding_id = ? ORDER BY created_at",
+                # ``created_at`` alone can tie when two verifications are written
+                # inside the same millisecond; ``rowid`` is the insertion order
+                # and makes "the latest verification" unambiguous everywhere.
+                # The CONFIRMED qualification guard uses this same ordering, so
+                # the gate, the critic, and reporting cannot disagree about which
+                # record is authoritative.
+                "SELECT * FROM verifications WHERE finding_id = ? "
+                "ORDER BY created_at, rowid",
                 (finding_id,),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -2639,6 +3500,11 @@ class ResearchStoreMixin:
         state: str,
         output: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        # Closed vocabulary, matching scheduler jobs and the other lifecycles in
+        # this store. Before this check any string was written verbatim, so a
+        # typo produced a task that no consumer recognised as terminal.
+        if state not in _AGENT_TASK_STATES:
+            raise ValueError(f"Unknown agent task state {state!r}")
         with self._connect(immediate=True) as connection:
             row = connection.execute(
                 "SELECT engagement_id FROM agent_tasks WHERE task_id = ?",
@@ -4415,7 +5281,25 @@ class ResearchStoreMixin:
         state: str,
         rationale: str,
     ) -> dict[str, Any]:
+        # The service above this store method validates, but the method is public
+        # and is also reached directly by retention enforcement. A nonsense state
+        # must not be storable, and a lifecycle row must not be attributable to a
+        # different Engagement than the Evidence it describes.
+        if state not in _EVIDENCE_LIFECYCLE_STATES:
+            raise ValueError(f"Unknown Evidence lifecycle state {state!r}")
+        if not str(rationale).strip():
+            raise ValueError("Evidence lifecycle change requires a rationale")
         with self._connect(immediate=True) as connection:
+            evidence = connection.execute(
+                "SELECT engagement_id FROM evidence WHERE evidence_id = ?",
+                (evidence_id,),
+            ).fetchone()
+            if evidence is None:
+                raise KeyError("Evidence does not exist")
+            if str(evidence["engagement_id"]) != str(engagement_id):
+                raise ValueError(
+                    "Evidence lifecycle must belong to the Evidence Engagement"
+                )
             connection.execute(
                 """
                 INSERT INTO evidence_lifecycle
@@ -5243,6 +6127,32 @@ class ResearchStoreMixin:
             ).fetchone()
             if row is None:
                 raise KeyError("Scheduler job does not exist")
+            current = str(row["state"] or "")
+            # Two preconditions, both of which were missing.
+            #
+            # 1. Only a claimed job can be finished. Without this an unclaimed
+            #    READY job could be marked COMPLETED without ever running, which
+            #    makes the scheduler's own accounting meaningless.
+            # 2. A terminal job is terminal. `retryable=True` used to rewind a
+            #    COMPLETED job to READY, which resurrects finished work.
+            #
+            # CANCELLED is allowed from READY because cancellation is the one
+            # legitimate way to finish a job that was never claimed.
+            terminal = {"COMPLETED", "FAILED", "BLOCKED", "CANCELLED"}
+            if current in terminal:
+                raise ValueError(
+                    f"Scheduler job is already {current}; a terminal job cannot "
+                    "be finished again"
+                )
+            if current not in {"LEASED", "READY"}:
+                raise ValueError(
+                    f"Scheduler job state {current!r} cannot be finished"
+                )
+            if current == "READY" and state != "CANCELLED":
+                raise ValueError(
+                    "Scheduler job must be claimed before it can finish as "
+                    f"{state}"
+                )
             next_state = state
             if retryable and int(row["attempts"]) < int(row["max_attempts"]):
                 next_state = "READY"
@@ -5542,6 +6452,14 @@ class ResearchStoreMixin:
                 "CONFIRMED_VULNERABILITY": ("findings", "finding_id"),
                 "REPORTABLE_FINDING": ("reports", "report_id"),
             }
+            # These states are DEFINED by a related record. Treating a missing
+            # related_id as "nothing to check" let a Lead claim a confirmed
+            # vulnerability and then a reportable finding with no finding and no
+            # report, so the precondition below has to be reached, not skipped.
+            if to_state in table_by_state and not related_id:
+                raise ValueError(
+                    f"Lead transition to {to_state} requires a related record id"
+                )
             if related_id:
                 table, column = table_by_state.get(
                     to_state, (None, None)  # type: ignore[assignment]
@@ -5558,6 +6476,16 @@ class ResearchStoreMixin:
                     # A confirmed-vulnerability conclusion must be tied to a Lead
                     # that already informed that exact Hypothesis, and the finding
                     # must be the verified product of that same Hypothesis.
+                    #
+                    # `lead_hypotheses` is many-to-many, so checking only that the
+                    # Lead informed *some* hypothesis lets it confirm a finding
+                    # produced by a different one. The lineage check therefore has
+                    # to be anchored on the finding's own hypothesis.
+                    if not related["hypothesis_id"]:
+                        raise ValueError(
+                            "Lead CONFIRMED_VULNERABILITY requires a finding "
+                            "produced by a Hypothesis"
+                        )
                     linked = connection.execute(
                         "SELECT 1 FROM lead_hypotheses WHERE lead_id = ? "
                         "AND hypothesis_id = ?",
@@ -5567,6 +6495,26 @@ class ResearchStoreMixin:
                         raise ValueError(
                             "Lead must be linked to the finding's Hypothesis "
                             "before confirming a vulnerability"
+                        )
+                    # Linking is a claim about lineage; it says nothing about
+                    # whether the vulnerability was ever established. A Lead
+                    # could otherwise reach CONFIRMED_VULNERABILITY on an
+                    # unverified finding, which is the same "gate satisfied by
+                    # absence" shape as DEF-051..063: the finding exists, so the
+                    # check passes, without asking what state it is in.
+                    finding_state = connection.execute(
+                        "SELECT qualification FROM findings WHERE finding_id = ?",
+                        (str(related["finding_id"]),),
+                    ).fetchone()
+                    if (
+                        finding_state is None
+                        or str(finding_state["qualification"])
+                        != FindingQualification.CONFIRMED.value
+                    ):
+                        raise ValueError(
+                            "Lead CONFIRMED_VULNERABILITY requires the related "
+                            "finding to hold a CONFIRMED qualification; found "
+                            f"{None if finding_state is None else finding_state['qualification']}"
                         )
             connection.execute(
                 """
@@ -5875,3 +6823,99 @@ class ResearchStoreMixin:
         ):
             item[column.removesuffix("_json")] = json.loads(str(item.pop(column)))
         return item
+
+    # Tool grants --------------------------------------------------------------
+    def persist_tool_grant(
+        self,
+        *,
+        grant_id: str,
+        engagement_id: str,
+        principal_id: str,
+        role: str,
+        tool_name: str,
+        scope: str = "LOCAL_INSPECTION",
+        argument_fingerprint: str,
+        permissions: list[str],
+        policy_version: int | None,
+        policy_snapshot_id: str | None = None,
+        issued_at: int,
+        expires_at: int,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO tool_grants
+                    (grant_id, engagement_id, principal_id, role, tool_name,
+                     scope, argument_fingerprint, permissions_json,
+                     policy_version, policy_snapshot_id, issued_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    grant_id,
+                    engagement_id,
+                    principal_id,
+                    role,
+                    tool_name,
+                    scope,
+                    argument_fingerprint,
+                    json.dumps(sorted(permissions)),
+                    policy_version,
+                    policy_snapshot_id,
+                    int(issued_at),
+                    int(expires_at),
+                ),
+            )
+
+    def get_tool_grant(self, grant_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM tool_grants WHERE grant_id = ?", (grant_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["permissions"] = json.loads(str(item.pop("permissions_json")))
+        item.setdefault("scope", "LOCAL_INSPECTION")
+        return item
+
+    def consume_tool_grant(self, grant_id: str, *, consumed_by: str) -> bool:
+        """Atomically mark an unconsumed grant used. Exactly one caller wins."""
+        with self._connect(immediate=True) as connection:
+            cursor = connection.execute(
+                """
+                UPDATE tool_grants
+                SET consumed_at = ?, consumed_by = ?
+                WHERE grant_id = ? AND consumed_at IS NULL
+                """,
+                (_now(), consumed_by, grant_id),
+            )
+            return cursor.rowcount == 1
+
+    def revoke_tool_grants(
+        self, *, engagement_id: str | None = None, reason: str = "revoked"
+    ) -> int:
+        """Invalidate every outstanding persisted grant (optionally scoped).
+
+        Revocation is recorded by consuming the grant, so a later lookup cannot
+        distinguish a revoked grant from a used one and will refuse both.
+        """
+        with self._connect(immediate=True) as connection:
+            if engagement_id is None:
+                cursor = connection.execute(
+                    """
+                    UPDATE tool_grants
+                    SET consumed_at = ?, consumed_by = ?
+                    WHERE consumed_at IS NULL
+                    """,
+                    (_now(), f"revoked:{reason}"),
+                )
+            else:
+                cursor = connection.execute(
+                    """
+                    UPDATE tool_grants
+                    SET consumed_at = ?, consumed_by = ?
+                    WHERE engagement_id = ? AND consumed_at IS NULL
+                    """,
+                    (_now(), f"revoked:{reason}", engagement_id),
+                )
+            return int(cursor.rowcount)

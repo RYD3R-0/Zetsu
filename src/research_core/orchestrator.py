@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from research_core.adaptive import AdaptiveInvestigationService
 from research_core.agent_runtime import AgentRuntime
 from research_core.claim_integrity import ConclusionVerificationService
+from research_core.critic_evidence import derive_critic_review
 from research_core.class_readiness import (
     ClassReadinessRegistry,
     UnsupportedVulnerabilityClass,
@@ -62,6 +63,9 @@ class MockOrchestrator:
         specialists: object | None = None,
         provenance: object | None = None,
         lead_intelligence: object | None = None,
+        researcher_handoff: object | None = None,
+        auth_domain: object | None = None,
+        technique_knowledge: object | None = None,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -81,11 +85,16 @@ class MockOrchestrator:
         self.campaign = campaign
         self.campaign_loop = campaign_loop
         self.handoff = handoff
+        self.researcher_handoff = researcher_handoff
+        self.auth_domain = auth_domain
         self.class_readiness = class_readiness
         self.notifications = notifications
         self.specialists = specialists
         self.provenance = provenance
         self.lead_intelligence = lead_intelligence
+        # Accepted so factory wiring stays uniform. The Orchestrator does not
+        # generate technique candidates itself; the Hypothesis engine does.
+        self.technique_knowledge = technique_knowledge
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -199,14 +208,14 @@ class MockOrchestrator:
             self._record_coverage_outcome(hypothesis_id)
             finding_id = str(execution["finding_id"])
             evidence_ids = [str(item) for item in execution["evidence_ids"]]
+            derived = derive_critic_review(
+                self.store, self.evidence_store, finding_id, evidence_ids
+            )
             critic = self.critic_engine.review(
                 finding_id,
                 evidence_ids=evidence_ids,
-                material_objection=False,
-                objection=(
-                    "No material objection to the clearly labelled campaign "
-                    "mock demonstration."
-                ),
+                material_objection=derived["material_objection"],
+                objection=derived["objection"],
             )
             report_id = None
             if critic["outcome"] == "NO_OBJECTION":
@@ -400,6 +409,11 @@ class MockOrchestrator:
                 candidate = self.store.get_hypothesis(str(candidate_id))
                 if candidate is None:
                     continue
+                # Preserved candidates have no precise scope by construction and
+                # cannot be planned; scoring them would only let one win and then
+                # fail inside ``create_test_plan``.
+                if candidate.get("lifecycle") == "NEEDS_CONTEXT":
+                    continue
                 scope = json.loads(
                     str(candidate.get("claim_scope_json") or "{}")
                 )
@@ -439,12 +453,19 @@ class MockOrchestrator:
                     (score, str(candidate.get("title") or ""), str(candidate_id))
                 )
             scored.sort(key=lambda pair: (-pair[0], pair[1], pair[2]))
-            hypothesis_id = scored[0][2] if scored else str(hypothesis_ids[0])
+            if not scored:
+                return {"plan_id": None, "hypothesis_id": None}
+            hypothesis_id = scored[0][2]
             selection_id = None
             playbook_guidance = []
             if self.playbooks is not None:
                 hypothesis = self.store.get_hypothesis(str(hypothesis_id))
                 scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+                # Map a claim to its class/surface. There is deliberately NO
+                # default entry: an unrecognised class must not silently receive
+                # another class's methodology (previously every unknown class
+                # fell back to AZ-01 IDOR). No mapping means no playbook, which is
+                # recorded as a methodology gap rather than appearing covered.
                 class_map = {
                     "BROKEN_ACCESS_CONTROL": (
                         "AZ-01",
@@ -471,38 +492,46 @@ class MockOrchestrator:
                         ["read_only_execution", "file_fixture"],
                     ),
                 }
-                class_id, surface_id, technologies, capabilities = class_map.get(
-                    str(scope.get("vulnerability_class", "")),
-                    (
-                        "AZ-01",
-                        "SURF-API-REST",
-                        ["rest", "json"],
-                        ["read_only_execution", "two_account_contexts"],
-                    ),
-                )
-                selection = self.playbooks.select(
-                    engagement_id,
-                    classification_ids=[class_id, surface_id],
-                    technologies=technologies,
-                    capabilities=capabilities,
-                    investigation_id=str(hypothesis["investigation_id"]),
-                )
-                selection_id = selection["selection_id"]
-                playbook_guidance = selection["selected"]
-                self.store.publish_event(
-                    engagement_id,
-                    event_type="PLAYBOOK_SELECTED",
-                    aggregate_type="hypothesis",
-                    aggregate_id=str(hypothesis_id),
-                    payload={
-                        "selection_id": selection_id,
-                        "selected": [
-                            item["playbook_id"] for item in selection["selected"]
-                        ],
-                        "excluded": len(selection["excluded"]),
-                        "advisory_only": True,
-                    },
-                )
+                mapped = class_map.get(str(scope.get("vulnerability_class", "")))
+                if mapped is None:
+                    self.store.publish_event(
+                        engagement_id,
+                        event_type="PLAYBOOK_NOT_APPLICABLE",
+                        aggregate_type="hypothesis",
+                        aggregate_id=str(hypothesis_id),
+                        payload={
+                            "reason": "class_not_mapped_to_playbook",
+                            "vulnerability_class": str(
+                                scope.get("vulnerability_class", "")
+                            ),
+                            "advisory_only": True,
+                        },
+                    )
+                else:
+                    class_id, surface_id, technologies, capabilities = mapped
+                    selection = self.playbooks.select(
+                        engagement_id,
+                        classification_ids=[class_id, surface_id],
+                        technologies=technologies,
+                        capabilities=capabilities,
+                        investigation_id=str(hypothesis["investigation_id"]),
+                    )
+                    selection_id = selection["selection_id"]
+                    playbook_guidance = selection["selected"]
+                    self.store.publish_event(
+                        engagement_id,
+                        event_type="PLAYBOOK_SELECTED",
+                        aggregate_type="hypothesis",
+                        aggregate_id=str(hypothesis_id),
+                        payload={
+                            "selection_id": selection_id,
+                            "selected": [
+                                item["playbook_id"] for item in selection["selected"]
+                            ],
+                            "excluded": len(selection["excluded"]),
+                            "advisory_only": True,
+                        },
+                    )
             plan = self.hypothesis_engine.create_test_plan(
                 engagement_id,
                 hypothesis_id,
@@ -634,11 +663,16 @@ class MockOrchestrator:
             execution = output_of(payload["execute_task_id"])
             if not execution.get("finding_id"):
                 return {"critic_outcome": None}
+            finding_id = str(execution["finding_id"])
+            evidence_ids = [str(item) for item in execution["evidence_ids"]]
+            derived = derive_critic_review(
+                self.store, self.evidence_store, finding_id, evidence_ids
+            )
             review = self.critic_engine.review(
-                str(execution["finding_id"]),
-                evidence_ids=[str(item) for item in execution["evidence_ids"]],
-                material_objection=False,
-                objection="No material objection to the clearly labelled mock demonstration.",
+                finding_id,
+                evidence_ids=evidence_ids,
+                material_objection=derived["material_objection"],
+                objection=derived["objection"],
             )
             return {"critic_outcome": str(review["outcome"])}
 
@@ -872,13 +906,21 @@ class MockOrchestrator:
             self.store.await_researcher(
                 engagement_id,
                 reason="Mock-only orchestration pass completed; awaiting researcher direction.",
+                stop_basis="BOUNDED_COMPLETION",
             )
             self.store.publish_event(
                 engagement_id,
                 event_type="ENGAGEMENT_AWAITING_RESEARCHER",
                 aggregate_type="engagement",
                 aggregate_id=engagement_id,
-                payload={"reason": "Mock-only orchestration pass completed"},
+                payload={
+                    "reason": "Mock-only orchestration pass completed",
+                    "researcher_handoff": (
+                        self.researcher_handoff.build(engagement_id)
+                        if self.researcher_handoff is not None
+                        else None
+                    ),
+                },
             )
             return {
                 "composite_hypotheses": len(composite),
@@ -1088,6 +1130,85 @@ class MockOrchestrator:
             ),
         )
 
+    def _record_probe_steps(
+        self,
+        *,
+        engagement_id: str,
+        plan: dict[str, object] | None,
+        attempt: dict[str, object],
+        step_bindings: dict[int, dict[str, object]],
+    ) -> None:
+        """Record step outcomes after the attempt result is persisted.
+
+        Recording earlier would read an empty attempt result and mislabel every
+        step. A failure is recorded as an explicit event rather than swallowed.
+        """
+        if plan is None:
+            return
+        try:
+            from research_core.playbook_steps import record_step_execution
+
+            record_step_execution(
+                self.store,
+                engagement_id=engagement_id,
+                test_plan_id=str(plan["test_plan_id"]),
+                test_attempt_id=str(attempt["test_attempt_id"]),
+                step_bindings=step_bindings,
+            )
+        except Exception as exc:
+            self.store.record_event(
+                engagement_id,
+                "PLAYBOOK_STEPS_RECORDING_FAILED",
+                {
+                    "test_attempt_id": str(attempt["test_attempt_id"]),
+                    "error_class": type(exc).__name__,
+                },
+            )
+
+    def _bind_probe_steps(
+        self,
+        *,
+        plan_coverage: dict[str, object],
+        baseline_evidence_id: str,
+        alternate_evidence_id: str,
+    ) -> dict[int, dict[str, object]]:
+        """Leave textual steps unbound without a verified semantic mapping."""
+        return {}
+
+    def _auth_token_for(self, engagement_id: str, label: str) -> str | None:
+        """Return a synthetic auth session token for a seeded account label."""
+        from research_core.auth_mock import SYNTHETIC_ACCOUNTS
+
+        auth = getattr(self, "auth_domain", None)
+        if auth is None:
+            return None
+        fixture = SYNTHETIC_ACCOUNTS.get(label)
+        if fixture is None:
+            return None
+        try:
+            result = auth.login(
+                engagement_id,
+                label=label,
+                credential=str(fixture["password"]),
+                mfa_code=str(fixture["mfa_code"]) if fixture["mfa_enabled"] else None,
+                secure=True,
+            )
+        except Exception:
+            return None
+        token = result.get("session_token") if isinstance(result, dict) else None
+        return str(token) if token else None
+
+    def _operation_for_evidence(self, evidence_id: str) -> str | None:
+        record = self.store.get_evidence(str(evidence_id))
+        if record is None:
+            return None
+        try:
+            metadata = json.loads(str(record.get("metadata_json") or "{}"))
+        except (TypeError, ValueError):
+            return None
+        operation_id = metadata.get("operation_id")
+        return str(operation_id) if operation_id else None
+
     def _record_playbook_provenance(
         self,
         *,
@@ -1097,41 +1218,71 @@ class MockOrchestrator:
         evidence_ids: list[str],
         plan_coverage: dict[str, object],
         scope: dict[str, object],
+        step_bindings: dict[int, dict[str, object]] | None = None,
     ) -> list[dict[str, object]]:
         from research_core.provenance import (
             ProvenanceRejected,
             playbook_contexts,
         )
+        from research_core.playbook_steps import STEP_PERFORMED, build_step_records
 
         records = []
-        contexts = playbook_contexts(plan_coverage)
-        if not contexts or self.provenance is None:
+        if not step_bindings or self.provenance is None:
             return records
+        contexts = playbook_contexts(plan_coverage)
+        contexts_by_order = {}
+        for context in contexts:
+            if context.plan_step_order in contexts_by_order:
+                raise ProvenanceRejected("Ambiguous playbook step order")
+            contexts_by_order[context.plan_step_order] = context
+        steps = build_step_records(
+            self.store,
+            test_plan_id=test_plan_id,
+            test_attempt_id=test_attempt_id,
+            step_bindings=step_bindings,
+        )
+        steps_by_order = {step["order"]: step for step in steps}
+        pending = []
+        for order, binding in step_bindings.items():
+            if type(order) is not int or not isinstance(binding, dict):
+                raise ProvenanceRejected("Invalid playbook step binding")
+            context = contexts_by_order.get(order)
+            step = steps_by_order.get(order)
+            if (
+                context is None
+                or step is None
+                or step["outcome"] != STEP_PERFORMED
+                or step["playbook_id"] != context.playbook_id
+                or step["version"] != context.version
+                or step["instruction"] != context.instruction
+                or not set(step["bound_evidence_ids"]).issubset(evidence_ids)
+            ):
+                raise ProvenanceRejected("Unverified playbook step binding")
+            for evidence_id in step["bound_evidence_ids"]:
+                pending.append((context, step["bound_operation_id"], evidence_id))
         claim_requirement = str(scope.get("expected_secure_behavior", ""))
         verification_requirement = str(
             scope.get("candidate_insecure_behavior", "")
         )
-        for evidence_id in evidence_ids:
-            evidence = self.store.get_evidence(str(evidence_id))
-            if evidence is None:
-                raise ProvenanceRejected("Evidence disappeared before provenance recording")
-            metadata = json.loads(str(evidence["metadata_json"]))
-            operation_id = str(metadata["operation_id"])
-            for context in contexts:
-                records.append(
-                    self.provenance.record(
-                        context,
-                        engagement_id=engagement_id,
-                        test_plan_id=test_plan_id,
-                        test_attempt_id=test_attempt_id,
-                        operation_id=operation_id,
-                        evidence_id=str(evidence_id),
-                        claim_requirement=claim_requirement,
-                        verification_requirement=verification_requirement,
-                    )
-                )
-        for record in records:
-            self.provenance.verify(str(record["provenance_id"]))
+        # Batch atomically: the service inserts and verifies every record in one
+        # write transaction, so a failure on any record rolls all of them back.
+        # This replaces an earlier guard that refused multi-record requests
+        # outright because the service could only commit records one at a time.
+        records = self.provenance.record_batch(
+            [
+                {
+                    "context": context,
+                    "engagement_id": engagement_id,
+                    "test_plan_id": test_plan_id,
+                    "test_attempt_id": test_attempt_id,
+                    "operation_id": operation_id,
+                    "evidence_id": evidence_id,
+                    "claim_requirement": claim_requirement,
+                    "verification_requirement": verification_requirement,
+                }
+                for context, operation_id, evidence_id in pending
+            ]
+        )
         return records
 
     def _execute_claim_probe(
@@ -1267,19 +1418,51 @@ class MockOrchestrator:
             if isinstance(resource_ids, list) and len(resource_ids) == 1
             else "1"
         )
-        path = _re.sub(r"\{[^}]+\}", replacement, path)
+        # Ownership claims in this system model "same resource, different
+        # identity": both exchanges address the claim's resource id, and the
+        # difference is which identity is authenticated. The baseline is the
+        # resource owner reading its own object; the alternate is the attacker
+        # reading that same object. This is what the claim conditions encode.
+        is_ownership_claim = vulnerability_class in {
+            "BROKEN_ACCESS_CONTROL",
+            "ACCESS_CONTROL",
+        }
+        if is_ownership_claim and api_surface == "REST":
+            # Real access-control comparison on one target resource:
+            #   baseline : authenticated as the owner, reads the owner's object
+            #   alternate: authenticated as the principal, reads that same object
+            # Both address the owner's resource id, which is also the claim's
+            # attacked resource. The only difference is the authenticated
+            # identity, so a success/failure difference is genuinely authorization.
+            owner_id = str(
+                scope_dimensions.get("object_owner")
+                or scope_dimensions.get("actor_context")
+                or replacement
+            )
+            target_path = _re.sub(r"\{[^}]+\}", owner_id, path)
+            baseline_path = target_path
+            alternate_path = target_path
+            path = target_path
+        else:
+            baseline_path = _re.sub(r"\{[^}]+\}", replacement, path)
+            alternate_path = baseline_path
+            path = baseline_path
         extra_headers: list[tuple[str, str]] = []
+        account_label = str(
+            scope_dimensions.get("actor_context")
+            or scope_dimensions.get("account_context")
+            or "account-a"
+        )
+        principal_label = str(
+            scope_dimensions.get("principal_context")
+            or scope_dimensions.get("resource_owner")
+            or "account-b"
+        )
         protocol = ""
         if str(scope_dimensions.get("api_surface", "")) == "CLASS_FIXTURE":
             extra_headers = [
-                (
-                    "X-Mock-Class",
-                    str(scope_dimensions.get("class_key", "")),
-                ),
-                (
-                    "X-Mock-Payload",
-                    str(scope_dimensions.get("synthetic_payload", "")),
-                ),
+                ("X-Mock-Class", str(scope_dimensions.get("class_key", ""))),
+                ("X-Mock-Payload", str(scope_dimensions.get("synthetic_payload", ""))),
             ]
         if str(scope_dimensions.get("api_surface", "")) == "GRAPHQL":
             from research_core.graphql_protocol import graphql_document_for_scope
@@ -1315,6 +1498,50 @@ class MockOrchestrator:
                     str(scope_dimensions.get("graphql_nested_path", "")),
                 ),
             ]
+
+        # Build per-request headers now that the surface headers are final.
+        baseline_extra_headers = list(extra_headers)
+        alternate_extra_headers = list(extra_headers)
+        if vulnerability_class in {"BROKEN_ACCESS_CONTROL", "ACCESS_CONTROL"}:
+            baseline_extra_headers.extend(
+                [
+                    ("X-Mock-Account", account_label),
+                    ("X-Mock-Resource-Owner", account_label),
+                ]
+            )
+            alternate_extra_headers.extend(
+                [
+                    ("X-Mock-Account", account_label),
+                    ("X-Mock-Resource-Owner", principal_label),
+                ]
+            )
+
+        actor_headers: list[tuple[str, str]] | None = None
+        principal_headers: list[tuple[str, str]] | None = None
+        if str(scope_dimensions.get("api_surface", "")) == "REST":
+            owner_label = str(
+                scope_dimensions.get("object_owner")
+                or scope_dimensions.get("owner_context")
+                or "account-a"
+            )
+            rest_principal = str(
+                scope_dimensions.get("principal_context") or "account-b"
+            )
+            owner_token = self._auth_token_for(engagement_id, owner_label)
+            principal_token = self._auth_token_for(engagement_id, rest_principal)
+            if not owner_token or not principal_token:
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="INCONCLUSIVE",
+                    rationale=(
+                        "No synthetic auth session could be established for the "
+                        "REST claim contexts, so the ownership test was not run."
+                    ),
+                )
+                return None
+            actor_headers = [("X-Mock-Auth-Session", owner_token)]
+            principal_headers = [("X-Mock-Auth-Session", principal_token)]
+
         asset = self.store.get_asset(str(application["asset_id"]))
         if asset is None:
             self.hypothesis_engine.record_attempt_result(
@@ -1329,13 +1556,26 @@ class MockOrchestrator:
             OperationIntent(
                 engagement_id,
                 method,
-                url,
+                origin + baseline_path,
                 OperationClass.READ_ONLY,
                 "Baseline class-specific mock ownership request.",
-                account_context="account-a",
+                account_context=(
+                    str(
+                        scope_dimensions.get("object_owner")
+                        or scope_dimensions.get("owner_context")
+                        or "account-a"
+                    )
+                    if str(scope_dimensions.get("api_surface", "")) == "REST"
+                    else "account-a"
+                ),
                 variation="baseline",
                 session_id=baseline_session_id,
-                request_headers=tuple(extra_headers),
+                agent_role=AgentRole.EXECUTION.value,
+                request_headers=tuple(
+                    actor_headers
+                    if actor_headers is not None
+                    else baseline_extra_headers
+                ),
                 protocol=protocol,
             ),
             runtime_key=runtime_key,
@@ -1347,10 +1587,19 @@ class MockOrchestrator:
                 url,
                 OperationClass.READ_ONLY,
                 "Controlled class-specific alternate-account mock comparison.",
-                account_context="account-b",
+                account_context=(
+                    principal_label
+                    if str(scope_dimensions.get("api_surface", "")) == "REST"
+                    else "account-b"
+                ),
                 variation="alternate-account",
                 session_id=alternate_session_id,
-                request_headers=tuple(extra_headers),
+                agent_role=AgentRole.EXECUTION.value,
+                request_headers=tuple(
+                    principal_headers
+                    if principal_headers is not None
+                    else alternate_extra_headers
+                ),
                 protocol=protocol,
             ),
             runtime_key=runtime_key,
@@ -1363,6 +1612,58 @@ class MockOrchestrator:
             )
             return None
         evidence_ids = [baseline.evidence_id, alternate.evidence_id]
+        # Synthetic class fixtures need a third, secure-control pass. Without it
+        # the control was never exercised, every fixture reported vulnerable, and
+        # DISPROVEN was unreachable from any product path.
+        if str(scope_dimensions.get("api_surface", "")) == "CLASS_FIXTURE":
+            from research_core.class_mock import fixture_for
+
+            class_key = str(scope_dimensions.get("class_key", ""))
+            try:
+                fixture = fixture_for(class_key)
+            except ValueError:
+                fixture = None
+            if fixture is not None:
+                control_headers = list(alternate_extra_headers)
+                control_headers.append(
+                    ("X-Mock-Control", str(fixture.secure_control_value))
+                )
+                control = self.execution_engine.execute(
+                    OperationIntent(
+                        engagement_id,
+                        method,
+                        url,
+                        OperationClass.READ_ONLY,
+                        "Secure-control pass proving the fixture control blocks.",
+                        account_context=principal_label,
+                        variation="secure-control",
+                        session_id=alternate_session_id,
+                        agent_role=AgentRole.EXECUTION.value,
+                        request_headers=tuple(control_headers),
+                        protocol=protocol,
+                    ),
+                    runtime_key=runtime_key,
+                )
+                if not control.evidence_id:
+                    # A missing control record must not silently degrade into the
+                    # old positive-only behaviour.
+                    self.hypothesis_engine.record_attempt_result(
+                        str(attempt["test_attempt_id"]),
+                        result="INCONCLUSIVE",
+                        rationale=(
+                            "Secure control pass produced no Evidence; the "
+                            "fixture control could not be demonstrated."
+                        ),
+                    )
+                    return None
+                evidence_ids.append(control.evidence_id)
+        # Operations do not prove individual textual steps without a verified
+        # semantic mapping; unbound step outcomes remain inconclusive.
+        step_bindings = self._bind_probe_steps(
+            plan_coverage=plan_coverage,
+            baseline_evidence_id=str(baseline.evidence_id),
+            alternate_evidence_id=str(alternate.evidence_id),
+        )
         mapping = map_attempt_evidence(
             self.store,
             self.evidence_store,
@@ -1381,6 +1682,12 @@ class MockOrchestrator:
                 evidence_ids=evidence_ids,
                 rationale="Class-specific baseline and alternate Evidence matched.",
             )
+            self._record_probe_steps(
+                engagement_id=engagement_id,
+                plan=plan,
+                attempt=attempt,
+                step_bindings=step_bindings,
+            )
             self._record_playbook_provenance(
                 engagement_id=engagement_id,
                 test_plan_id=str(plan["test_plan_id"]) if plan is not None else "",
@@ -1388,6 +1695,7 @@ class MockOrchestrator:
                 evidence_ids=evidence_ids,
                 plan_coverage=plan_coverage,
                 scope=scope,
+                step_bindings=step_bindings,
             )
             finding = self.store.create_finding(
                 engagement_id,
@@ -1417,6 +1725,12 @@ class MockOrchestrator:
                 evidence_ids=evidence_ids,
                 rationale="Class-specific baseline and alternate Evidence were secure.",
             )
+            self._record_probe_steps(
+                engagement_id=engagement_id,
+                plan=plan,
+                attempt=attempt,
+                step_bindings=step_bindings,
+            )
             self._record_playbook_provenance(
                 engagement_id=engagement_id,
                 test_plan_id=str(plan["test_plan_id"]) if plan is not None else "",
@@ -1424,6 +1738,7 @@ class MockOrchestrator:
                 evidence_ids=evidence_ids,
                 plan_coverage=plan_coverage,
                 scope=scope,
+                step_bindings=step_bindings,
             )
             ConclusionVerificationService(
                 self.store, self.evidence_store

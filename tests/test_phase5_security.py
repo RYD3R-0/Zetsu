@@ -363,8 +363,19 @@ class Phase5GraphQLSecurityTests(unittest.TestCase):
             rationale="Phase 5 adversarial fixture.",
             claim_scope=malformed_scope,
         )
-        self.system["hypothesis"].create_test_plan(
-            self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+        # The engine correctly refuses to plan an imprecise scope, but this test's
+        # subject is campaign distrust of a *persisted* malformed operation label.
+        # Write the plan through the store so the campaign path is exercised with
+        # the malformed scope intact instead of failing at plan creation.
+        self.store.create_test_plan(
+            self.engagement.engagement_id,
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            objective="Persisted malformed GraphQL plan fixture.",
+            baseline="Synthetic baseline.",
+            variations=["Synthetic variation."],
+            success_criteria="Marker observed.",
+            failure_criteria="Marker absent.",
+            evidence_requirements="One Evidence record per attempt.",
         )
         executed: list[str] = []
 

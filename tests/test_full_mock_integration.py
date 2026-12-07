@@ -35,6 +35,10 @@ from research_core.identity import IdentityDenied
 from research_core.mock_targets import MockTargetRegistry
 from research_core.sandbox import SandboxUnavailable
 from research_core.store import Store
+from research_core.verification_writer import (
+    TEST_FIXTURE,
+    verification_writer,
+)
 from research_core.task_orchestrator import TaskSpec
 
 
@@ -725,6 +729,17 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=str(foreign_feature["feature_id"]),
             feature_model={"roles": ["account-a", "account-b"]},
         )
+        # A Test Plan requires a precise claim scope. These hypotheses exist only
+        # to exercise cross-Engagement reference integrity, so give them an
+        # explicit endpoint-specific scope rather than a feature-wide claim.
+        from research_core.claim_integrity import access_control_claim_scope
+
+        foreign_scope = access_control_claim_scope(
+            feature_name=str(foreign_feature["name"]),
+            path_template="/api/accounts/{account_id}",
+            method="GET",
+            resource_id="account-a",
+        )
         first_hypothesis = self.store.create_hypothesis(
             other.engagement_id,
             investigation_id=str(foreign_investigation["investigation_id"]),
@@ -734,6 +749,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             confidence="LOW",
             evidence_ids=[foreign_evidence],
             rationale="Foreign fixture.",
+            claim_scope=foreign_scope,
         )
         second_hypothesis = self.store.create_hypothesis(
             other.engagement_id,
@@ -744,6 +760,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             confidence="LOW",
             evidence_ids=[foreign_evidence],
             rationale="Foreign fixture.",
+            claim_scope=foreign_scope,
         )
         foreign_plan = self.system["hypothesis"].create_test_plan(
             other.engagement_id, str(first_hypothesis["hypothesis_id"])
@@ -803,12 +820,13 @@ class FullMockIntegrationTests(unittest.TestCase):
             impact="Own fixture.",
         )
         with self.assertRaisesRegex(ValueError, "Verification Evidence"):
-            self.store.create_verification(
-                str(own_finding["finding_id"]),
-                outcome="VERIFIED",
-                rationale="Foreign Evidence must fail.",
-                evidence_ids=[foreign_evidence],
-            )
+            with verification_writer(TEST_FIXTURE):
+                            self.store.create_verification(
+                    str(own_finding["finding_id"]),
+                    outcome="VERIFIED",
+                    rationale="Foreign Evidence must fail.",
+                    evidence_ids=[foreign_evidence],
+                )
         with self.assertRaisesRegex(ValueError, "Critic Evidence"):
             self.store.create_critic_review(
                 str(own_finding["finding_id"]),
@@ -817,12 +835,13 @@ class FullMockIntegrationTests(unittest.TestCase):
                 evidence_ids=[foreign_evidence],
             )
         with self.assertRaisesRegex(ValueError, "Verification Evidence"):
-            self.store.create_verification(
-                str(own_finding["finding_id"]),
-                outcome="VERIFIED",
-                rationale="Missing Evidence must fail.",
-                evidence_ids=["missing-evidence"],
-            )
+            with verification_writer(TEST_FIXTURE):
+                            self.store.create_verification(
+                    str(own_finding["finding_id"]),
+                    outcome="VERIFIED",
+                    rationale="Missing Evidence must fail.",
+                    evidence_ids=["missing-evidence"],
+                )
         with self.assertRaisesRegex(ValueError, "chain Evidence must belong"):
             self.store.create_verification_chain(
                 str(own_finding["finding_id"]),
@@ -1500,6 +1519,7 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
 
     def test_multiprocess_attempt_and_finding_effects_are_singular(self) -> None:
+        from research_core.claim_integrity import validate_claim_scope
         from research_core.entities import ReconDepth
 
         self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
@@ -1509,9 +1529,19 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        hypothesis = self.system["hypothesis"].generate_for_investigation(
+        generated = self.system["hypothesis"].generate_for_investigation(
             self.engagement.engagement_id, str(investigation["investigation_id"])
-        )[0]
+        )
+        # A Test Plan requires a precise claim scope; the generic baseline
+        # candidates are compound feature-wide claims. This test exercises
+        # attempt/finding concurrency, not decomposition.
+        hypothesis = next(
+            item
+            for item in generated
+            if validate_claim_scope(
+                json.loads(str(item.get("claim_scope_json") or "{}"))
+            )["precise"]
+        )
         plan = self.system["hypothesis"].create_test_plan(
             self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
         )
@@ -3179,6 +3209,7 @@ class FullMockIntegrationTests(unittest.TestCase):
 
     def test_adaptive_reassessment_uses_unreferenced_evidence_and_expiry(self) -> None:
         from research_core.adaptive import AdaptiveInvestigationService
+        from research_core.claim_integrity import validate_claim_scope
         from research_core.entities import ReconDepth
 
         self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
@@ -3188,9 +3219,19 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        hypothesis = self.system["hypothesis"].generate_for_investigation(
+        generated = self.system["hypothesis"].generate_for_investigation(
             self.engagement.engagement_id, str(investigation["investigation_id"])
-        )[0]
+        )
+        # A Test Plan requires a precise claim scope; the generic baseline
+        # candidates are compound feature-wide claims. This test exercises
+        # adaptive reassessment, not decomposition.
+        hypothesis = next(
+            item
+            for item in generated
+            if validate_claim_scope(
+                json.loads(str(item.get("claim_scope_json") or "{}"))
+            )["precise"]
+        )
         plan = self.system["hypothesis"].create_test_plan(
             self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
         )
@@ -4590,6 +4631,7 @@ class FullMockIntegrationTests(unittest.TestCase):
     def test_evidence_hypothesis_authorization_freshness_and_supported_gate(self) -> None:
         from datetime import datetime, timedelta, timezone
 
+        from research_core.claim_integrity import validate_claim_scope
         from research_core.entities import ReconDepth
 
         self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
@@ -4599,9 +4641,19 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        hypothesis = self.system["hypothesis"].generate_for_investigation(
+        generated = self.system["hypothesis"].generate_for_investigation(
             self.engagement.engagement_id, str(investigation["investigation_id"])
-        )[0]
+        )
+        # A Test Plan requires a precise claim scope; the generic baseline
+        # candidates are compound feature-wide claims. This test exercises the
+        # Evidence/Hypothesis revision gates, not decomposition.
+        hypothesis = next(
+            item
+            for item in generated
+            if validate_claim_scope(
+                json.loads(str(item.get("claim_scope_json") or "{}"))
+            )["precise"]
+        )
         service = self.system["evidence_hypothesis"]
         fresh, _ = self.system["evidence"].save(
             engagement_id=self.engagement.engagement_id,
@@ -4691,9 +4743,29 @@ class FullMockIntegrationTests(unittest.TestCase):
             )
 
         def make_attempt(hypothesis: dict) -> dict:
-            plan = self.system["hypothesis"].create_test_plan(
+            # This fixture deliberately exercises conclusion integrity, not plan
+            # construction. Some cases below carry an imprecise scope (a
+            # text-only claim), which ``HypothesisEngine.create_test_plan`` now
+            # correctly refuses. Use the lower-level store API so the fixture can
+            # still create the plan/attempt state it needs to test.
+            claim_scope = json.loads(
+                str(hypothesis.get("claim_scope_json") or "{}")
+            )
+            plan = self.store.create_test_plan(
                 self.engagement.engagement_id,
-                str(hypothesis["hypothesis_id"]),
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                objective=f"Conclusion integrity fixture: {hypothesis['title']}",
+                baseline="Baseline exchange.",
+                variations=["alternate-account exchange"],
+                success_criteria="Observed condition matches the claim scope.",
+                failure_criteria="Observed condition contradicts the claim scope.",
+                evidence_requirements="Baseline and alternate-account Evidence.",
+                coverage={
+                    "vulnerability_class": claim_scope.get("vulnerability_class"),
+                    "endpoints": claim_scope.get("coverage", {}).get(
+                        "endpoints", []
+                    ),
+                },
             )
             return self.store.create_test_attempt(
                 self.engagement.engagement_id,
@@ -4826,12 +4898,13 @@ class FullMockIntegrationTests(unittest.TestCase):
             vulnerability_class="BROKEN_ACCESS_CONTROL",
             impact="Conclusion fixture.",
         )
-        self.store.create_verification(
-            str(finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Verified conclusion fixture.",
-            evidence_ids=positive_evidence,
-        )
+        with verification_writer(TEST_FIXTURE):
+                    self.store.create_verification(
+                str(finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Verified conclusion fixture.",
+                evidence_ids=positive_evidence,
+            )
         self.assertEqual(verify(positive)["outcome"], "VERIFIED_POSITIVE")
         confirmed = evaluate(positive)
         self.assertEqual(confirmed["conclusion"], "CONFIRMED")
@@ -4882,15 +4955,16 @@ class FullMockIntegrationTests(unittest.TestCase):
             vulnerability_class="BROKEN_ACCESS_CONTROL",
             impact="Verification provenance fixture.",
         )
-        self.store.create_verification(
-            str(invalid_finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Unapproved verification provenance.",
-            evidence_ids=invalid_evidence,
-            verifier_kind="FORGED_VERIFIER",
-            provider="unapproved-verifier",
-            guarantee="UNVERIFIED",
-        )
+        with verification_writer(TEST_FIXTURE):
+                    self.store.create_verification(
+                str(invalid_finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Unapproved verification provenance.",
+                evidence_ids=invalid_evidence,
+                verifier_kind="FORGED_VERIFIER",
+                provider="unapproved-verifier",
+                guarantee="UNVERIFIED",
+            )
         self.assertEqual(
             verify(invalid_finding_verification)["outcome"],
             "ADEQUATE_POSITIVE_UNVERIFIED",
@@ -5102,12 +5176,13 @@ class FullMockIntegrationTests(unittest.TestCase):
             vulnerability_class="BROKEN_ACCESS_CONTROL",
             impact="Mixed conclusion fixture.",
         )
-        self.store.create_verification(
-            str(mixed_finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Verified mixed fixture.",
-            evidence_ids=exchange(),
-        )
+        with verification_writer(TEST_FIXTURE):
+                    self.store.create_verification(
+                str(mixed_finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Verified mixed fixture.",
+                evidence_ids=exchange(),
+            )
         complete(make_attempt(mixed), "NOT_SUPPORTED", exchange(positive=False))
         self.assertEqual(verify(mixed)["outcome"], "CONFLICT")
         self.assertEqual(evaluate(mixed)["conclusion"], "UNRESOLVED")
@@ -5117,17 +5192,18 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         forged_attempt = make_attempt(forged)
         complete(forged_attempt, "NOT_SUPPORTED", exchange(positive=False))
-        self.store.record_conclusion_verification(
-            str(forged["hypothesis_id"]),
-            engagement_id=self.engagement.engagement_id,
-            attempt_ids=[str(forged_attempt["test_attempt_id"])],
-            scope=scope,
-            evidence_mapping={"attempts": []},
-            outcome="VERIFIED_NEGATIVE",
-            rationale="Forged verifier provenance.",
-            verifier_kind="EXTERNAL_MODEL_CLAIM",
-            provider="unapproved-external",
-        )
+        with verification_writer(TEST_FIXTURE):
+            self.store.record_conclusion_verification(
+                str(forged["hypothesis_id"]),
+                engagement_id=self.engagement.engagement_id,
+                attempt_ids=[str(forged_attempt["test_attempt_id"])],
+                scope=scope,
+                evidence_mapping={"attempts": []},
+                outcome="VERIFIED_NEGATIVE",
+                rationale="Forged verifier provenance.",
+                verifier_kind="EXTERNAL_MODEL_CLAIM",
+                provider="unapproved-external",
+            )
         self.assertEqual(evaluate(forged)["conclusion"], "UNRESOLVED")
 
         # Concurrent verification is replay-safe and does not establish a
@@ -5253,8 +5329,25 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertIn(str(finding["finding_id"]), str(version["rationale"]))
             self.assertIn("claim_scope_json", item)
             self.assertEqual(item["conclusion"], "UNRESOLVED")
-        plan = self.system["hypothesis"].create_test_plan(
-            self.engagement.engagement_id, str(proposed[0]["hypothesis_id"])
+        # The fixture's subject is methodology refinement, not plan
+        # construction. Proposed methodology hypotheses carry a broad scope that
+        # the plan gate correctly refuses, so create the plan at store level.
+        proposed_scope = json.loads(
+            str(proposed[0].get("claim_scope_json") or "{}")
+        )
+        plan = self.store.create_test_plan(
+            self.engagement.engagement_id,
+            hypothesis_id=str(proposed[0]["hypothesis_id"]),
+            objective=f"Methodology refinement fixture: {proposed[0]['title']}",
+            baseline="Baseline methodology exchange.",
+            variations=["methodology-proposed variation"],
+            success_criteria="Methodology conditions are observed.",
+            failure_criteria="Methodology conditions are contradicted.",
+            evidence_requirements="Methodology Evidence.",
+            coverage={
+                "vulnerability_class": proposed_scope.get("vulnerability_class"),
+                "endpoints": proposed_scope.get("coverage", {}).get("endpoints", []),
+            },
         )
         refinement = self.system["methodology_agent"].suggest_test_plan_refinement(
             self.engagement.engagement_id,
@@ -5350,6 +5443,12 @@ class FullMockIntegrationTests(unittest.TestCase):
         )
         first = hypotheses[0]
         second = hypotheses[1]
+        # CONFIRMED requires a recorded verification on both write paths
+        # (DEF-059 covers conclude_hypothesis and update_hypothesis). This test is
+        # about synthesis/contradiction handling, so record one first.
+        self._record_positive_conclusion_verification(
+            str(first["hypothesis_id"])
+        )
         self.store.update_hypothesis(
             str(first["hypothesis_id"]),
             conclusion="CONFIRMED",
@@ -5465,6 +5564,36 @@ class FullMockIntegrationTests(unittest.TestCase):
         generic_scope = json.loads(str(generic["claim_scope_json"]))
         self.assertFalse(validate_claim_scope(generic_scope)["precise"])
 
+    def _record_positive_conclusion_verification(self, hypothesis_id: str) -> None:
+        """Record a VERIFIED_POSITIVE conclusion verification for a fixture.
+
+        `Store.conclude_hypothesis` requires one for CONFIRMED (DEF-059). This
+        helper exists so tests that need a concluded hypothesis as *setup* do not
+        have to duplicate the verification plumbing.
+        """
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        assert hypothesis is not None
+        scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        attempts = [
+            item
+            for item in self.store.list_test_attempts(
+                self.engagement.engagement_id
+            )
+            if str(item["hypothesis_id"]) == hypothesis_id
+        ]
+        with verification_writer(TEST_FIXTURE):
+            self.store.record_conclusion_verification(
+                hypothesis_id,
+                engagement_id=self.engagement.engagement_id,
+                attempt_ids=[str(item["test_attempt_id"]) for item in attempts],
+                scope=scope,
+                evidence_mapping={"attempts": []},
+                outcome="VERIFIED_POSITIVE",
+                rationale="Fixture conclusion verification.",
+                verifier_kind="DETERMINISTIC_CLAIM_REVIEW",
+                provider="local-claim-fixture",
+            )
+
     def test_compound_hypothesis_decomposition_preserves_parent_and_child_scope(self) -> None:
         from research_core.claim_integrity import (
             access_control_claim_scope,
@@ -5531,6 +5660,12 @@ class FullMockIntegrationTests(unittest.TestCase):
             len(parent_scope["decomposition"]["children"]), 2
         )
         self.assertEqual(parent_after["conclusion"], "UNRESOLVED")
+        # CONFIRMED now requires a recorded conclusion verification (DEF-059).
+        # This fixture records one so the parent/child scope assertion below is
+        # exercising decomposition, not the conclusion guard.
+        self._record_positive_conclusion_verification(
+            str(children[0]["hypothesis_id"])
+        )
         self.store.conclude_hypothesis(
             str(children[0]["hypothesis_id"]),
             conclusion="CONFIRMED",
@@ -5672,12 +5807,13 @@ class FullMockIntegrationTests(unittest.TestCase):
             vulnerability_class="BUSINESS_LOGIC",
             impact="Business positive fixture.",
         )
-        self.store.create_verification(
-            str(business_finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Verified business fixture.",
-            evidence_ids=business_evidence,
-        )
+        with verification_writer(TEST_FIXTURE):
+                    self.store.create_verification(
+                str(business_finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Verified business fixture.",
+                evidence_ids=business_evidence,
+            )
         self.assertEqual(
             self.system["conclusion_verifier"].verify(
                 str(business_positive["hypothesis_id"])
@@ -6079,9 +6215,21 @@ class FullMockIntegrationTests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        hypothesis = self.system["hypothesis"].generate_for_investigation(
+        generated = self.system["hypothesis"].generate_for_investigation(
             self.engagement.engagement_id, str(investigation["investigation_id"])
-        )[0]
+        )
+        # A Test Plan requires a precise scope; the generic baseline candidate
+        # carries a compound feature-wide scope. This fixture is about
+        # intervention, not decomposition, so select a precise candidate.
+        from research_core.claim_integrity import validate_claim_scope
+
+        hypothesis = next(
+            item
+            for item in generated
+            if validate_claim_scope(
+                json.loads(str(item.get("claim_scope_json") or "{}"))
+            )["precise"]
+        )
         plan = self.system["hypothesis"].create_test_plan(
             self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
         )

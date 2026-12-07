@@ -108,8 +108,6 @@ def classify(entry: dict, tests_exist: bool, evidence_strength: str) -> str:
     if entry["implementation_completeness"] == "SUPERSEDED":
         return "BLOCKED_OR_DEFERRED"
     if entry["implementation_completeness"] == "COMPLETE":
-        if entry.get("kind") == "implementation_adr":
-            return "FULLY_IMPLEMENTED"
         if not tests_exist:
             return "IMPLEMENTED_BUT_UNTESTED"
         if evidence_strength == "missing":
@@ -210,7 +208,7 @@ def main() -> None:
                 "Classification rules:",
                 "",
                 "- `FULLY_IMPLEMENTED`: registry COMPLETE, at least one existing",
-                "  test, and evidence resolves to code (or the entry is an ADR).",
+                "  test, and evidence resolves to code.",
                 "- `IMPLEMENTED_BUT_UNTESTED`: COMPLETE but no existing test or no",
                 "  resolvable code evidence.",
                 "- `PARTIALLY_IMPLEMENTED`: registry PARTIAL with a local/mock",

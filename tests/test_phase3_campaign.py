@@ -188,6 +188,74 @@ class Phase3CampaignTests(unittest.TestCase):
             1,
         )
 
+    def test_campaign_does_not_plan_or_execute_context_blocked_hypothesis(self) -> None:
+        feature = self._feature("REST tenant administration")
+        investigation = self._investigate(feature)
+        blocked = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Context blocked campaign fixture",
+            claim="A specialist proposal awaiting identities and method.",
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Campaign must not invent missing context.",
+            claim_scope={
+                "schema_version": 1,
+                "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+                "dimensions": {"feature": str(feature["name"])},
+                "required_dimensions": ["feature", "operation", "owner_context"],
+                "coverage": {"endpoints": []},
+                "conclusion_conditions": {},
+                "unresolved_cases": ["operation class", "authorized owner context"],
+            },
+            initial_lifecycle="NEEDS_CONTEXT",
+        )
+        executed: list[str] = []
+
+        result = self.system["campaign"].run_round(
+            self.engagement.engagement_id,
+            execute_read_only_plan=lambda engagement_id, hypothesis_id: (
+                executed.append(hypothesis_id) or {"status": "SUPPORTED"}
+            ),
+            max_actions=20,
+        )
+        self.assertNotIn(str(blocked["hypothesis_id"]), executed)
+        review = [
+            item for item in result["decisions"]
+            if item["target_id"] == blocked["hypothesis_id"]
+            and item["action_type"] == "RESOLVE_CONTEXT"
+        ]
+        self.assertTrue(review)
+        self.assertEqual(review[0]["status"], "ADVISORY")
+        self.assertEqual(
+            self.store.get_hypothesis(str(blocked["hypothesis_id"]))["lifecycle"],
+            "NEEDS_CONTEXT",
+        )
+        self.assertEqual(
+            self.store.list_test_plans(self.engagement.engagement_id),
+            [],
+        )
+        self.assertFalse(
+            any(
+                item["action_type"] == "REVISE_OR_REOPEN"
+                and item["hypothesis_id"] == blocked["hypothesis_id"]
+                for item in self.store.list_adaptive_actions(
+                    self.engagement.engagement_id
+                )
+            )
+        )
+        self.assertTrue(
+            any(
+                item["action_type"] == "RESOLVE_CONTEXT"
+                and item["hypothesis_id"] == blocked["hypothesis_id"]
+                and item["status"] == "PROPOSED"
+                for item in self.store.list_adaptive_actions(
+                    self.engagement.engagement_id
+                )
+            )
+        )
+
     def test_portfolio_scores_coverage_and_reports_explainable_decisions(self) -> None:
         feature = self._feature("Authentication and sessions")
         investigation = self._investigate(feature)

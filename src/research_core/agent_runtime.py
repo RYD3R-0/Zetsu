@@ -94,6 +94,11 @@ class AgentRuntime:
             isolated_input = dict(task_input)
             try:
                 output = handler(isolated_input)
+                if not isinstance(output, dict):
+                    raise TypeError("Agent task output must be a JSON object")
+                # Validate before marking the task completed: serialization errors
+                # otherwise leave it RUNNING after the lease has been released.
+                json.dumps(output, allow_nan=False)
             except Exception as exc:
                 payload = {"error": type(exc).__name__, "message": str(exc)}
                 if self.store.get_recovery_epoch(engagement_id) != start_epoch:

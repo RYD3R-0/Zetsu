@@ -14,7 +14,7 @@ rules in the generator, not copied from the registry status.
 Classification rules:
 
 - `FULLY_IMPLEMENTED`: registry COMPLETE, at least one existing
-  test, and evidence resolves to code (or the entry is an ADR).
+  test, and evidence resolves to code.
 - `IMPLEMENTED_BUT_UNTESTED`: COMPLETE but no existing test or no
   resolvable code evidence.
 - `PARTIALLY_IMPLEMENTED`: registry PARTIAL with a local/mock
@@ -42,20 +42,20 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | ADP-11 | External Evidence and artifact storage adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-12 | Program onboarding and Rules of Engagement ingestion adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-13 | Report export and submission adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
-| ADR-001 | Python 3.12 modular monolith with SQLite | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-002 | Mock-only execution boundary | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-003 | Local SQLite state and separate artifact directory | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-004 | Serialize Engagement activation | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-005 | Reject ambiguous URL representations | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-006 | Validate Evidence ownership and directory confinement in Store API | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-007 | Fail closed on permissive existing POSIX data paths | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-008 | Append-only Execution Operation lifecycle events | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-009 | Minimize URL details in ordinary operation metadata | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-010 | ADR-010 — Phase 0 Taxonomy, Coverage, and Playbook Infrastructure | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-011 | ADR-011 — Guided Test Plans and Evidence-Driven Coverage | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-012 | ADR-012 — Phase 1 Stateful Mock Workflow and File Lifecycle | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-013 | ADR-013 — Phase 2 Authentication, REST, GraphQL, and Sensitive-Data Ca | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
-| ADR-014 | ADR-014 — Adaptive Research Portfolio and Structured Recon-to-Hunting  | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | FULLY_IMPLEMENTED |
+| ADR-001 | Python 3.12 modular monolith with SQLite | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-002 | Mock-only execution boundary | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-003 | Local SQLite state and separate artifact directory | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-004 | Serialize Engagement activation | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-005 | Reject ambiguous URL representations | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-006 | Validate Evidence ownership and directory confinement in Store API | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-007 | Fail closed on permissive existing POSIX data paths | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-008 | Append-only Execution Operation lifecycle events | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-009 | Minimize URL details in ordinary operation metadata | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-010 | ADR-010 — Phase 0 Taxonomy, Coverage, and Playbook Infrastructure | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-011 | ADR-011 — Guided Test Plans and Evidence-Driven Coverage | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-012 | ADR-012 — Phase 1 Stateful Mock Workflow and File Lifecycle | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-013 | ADR-013 — Phase 2 Authentication, REST, GraphQL, and Sensitive-Data Ca | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
+| ADR-014 | ADR-014 — Adaptive Research Portfolio and Structured Recon-to-Hunting  | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
 | AM01 | Model Registry | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | AM02 | Task-Based Model Selection | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | AM03 | Agent Context Isolation | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
@@ -75,7 +75,7 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | CLS-TRAV | Path traversal runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-XSS | XSS and DOM/client-side runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-XXE | XXE and parser runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| D01 | V1 is focused on Web Bug Bounty; extensible later | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 4 | strong | FULLY_IMPLEMENTED |
+| D01 | V1 is focused on Web Bug Bounty; extensible later | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D02 | L3 investigation autonomy | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D02.01 | Bounded autonomous rounds execute without a manual per-round command. | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D02.02 | Investigation continues automatically when valid work and budget remai | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
@@ -86,12 +86,12 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | D04 | Autonomous execution within code-enforced boundaries and approval gate | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D05 | Hybrid discovery/hypothesis-driven intelligence | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D06 | Black-box, authenticated, source-assisted, external intelligence sourc | MISSING | BLOCKED | 0 | weak | MISSING |
-| D07 | Adaptive, non-linear investigation state machine; confirmed/disproven/ | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
+| D07 | Adaptive, non-linear investigation state machine; confirmed/disproven/ | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | D08 | Parallel/dynamic specialist agents under central orchestrator | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | D09 | Evidence-driven dynamic scheduling | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | D10 | Provider/model agnostic; start with current setup through OpenCode; To | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
-| D11 | Shared structured knowledge/events; independent Critic; separate deter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
-| D12 | Multi-layer memory and Lead Intelligence; preserve verified Leads; pro | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
+| D11 | Shared structured knowledge/events; independent Critic; separate deter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
+| D12 | Multi-layer memory and Lead Intelligence; preserve verified Leads; pro | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | DA01 | Structured Data Registry | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | DA02 | Evidence Storage and Provenance | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | DA03 | Relationship Graph | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
@@ -168,9 +168,9 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | LS04 | Knowledge Review, Versioning, and Rollback | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 8 | strong | PARTIALLY_IMPLEMENTED |
 | LS05 | Contradiction and Uncertainty Handling | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 8 | strong | PARTIALLY_IMPLEMENTED |
 | LS06 | Controlled Generalization | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 9 | strong | PARTIALLY_IMPLEMENTED |
-| MOCK-01 | Default configuration cannot perform outbound external operations | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 1 | strong | FULLY_IMPLEMENTED |
+| MOCK-01 | Default configuration cannot perform outbound external operations | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 2 | strong | FULLY_IMPLEMENTED |
 | MOCK-02 | Disabled adapters fail closed and never silently fall back | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 1 | strong | FULLY_IMPLEMENTED |
-| MOCK-03 | No component has a direct unauthorized target egress path | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 1 | strong | FULLY_IMPLEMENTED |
+| MOCK-03 | No component has a direct unauthorized target egress path | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 4 | strong | FULLY_IMPLEMENTED |
 | OR01 | Central Engagement Orchestration | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 13 | strong | PARTIALLY_IMPLEMENTED |
 | OR02 | Agent and Task Dispatch | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | OR03 | Dependency and Queue Management | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 12 | strong | PARTIALLY_IMPLEMENTED |

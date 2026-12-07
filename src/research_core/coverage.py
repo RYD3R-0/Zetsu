@@ -504,12 +504,26 @@ class CoverageRegistry:
         target_status: str,
         rationale: str,
         updated_by: str,
+        expected_hypothesis_version: int | None = None,
+        expected_claim_fingerprint: str | None = None,
+        expected_attempt_ids: tuple[str, ...] | list[str] | None = None,
+        expected_attempt_snapshot: str | None = None,
     ) -> dict[str, object]:
         """Record traceable Evidence and apply a permitted capability transition.
 
         The caller is responsible for validating the conclusion verification and
         Evidence integrity. This method enforces identifier, state, and transition
         rules and writes the Evidence link and coverage history in one transaction.
+
+        ``expected_*`` arguments opt into a compare-and-consume check *inside*
+        that write transaction: when supplied, the hypothesis version, claim
+        fingerprint, engagement attempt-id set, and canonical attempt-row
+        snapshot are re-read on the same connection immediately before the
+        update and must still match. A mismatch raises ``ValueError`` (naming
+        the stale field) and the transaction rolls back, so a mutation committed
+        between the caller's read and this write cannot be consumed. The
+        snapshot comparison catches an in-place rewrite of an existing attempt
+        (same id, changed result or Evidence), which the id set cannot see.
         """
         if capability not in CAPABILITIES:
             raise ValueError("Unknown coverage capability")
@@ -539,6 +553,154 @@ class CoverageRegistry:
         previous = ""
         version = None
         with self.store._connect(immediate=True) as connection:
+            # Compare-and-consume, inside the write transaction. The caller's
+            # expected state is re-read on this same connection after
+            # BEGIN IMMEDIATE and before any write, so a mutation committed
+            # between the caller's own re-check and this point cannot be
+            # consumed. On mismatch the raise rolls the transaction back.
+            if any(
+                value is not None
+                for value in (
+                    expected_hypothesis_version,
+                    expected_claim_fingerprint,
+                    expected_attempt_ids,
+                    expected_attempt_snapshot,
+                )
+            ):
+                from research_core.research_store import (
+                    _ATTEMPT_SNAPSHOT_FIELDS,
+                    _attempt_snapshot,
+                    _claim_fingerprint,
+                )
+
+                mismatched: list[str] = []
+                details: list[str] = []
+                hypothesis_row = connection.execute(
+                    "SELECT version, claim, claim_scope_json FROM hypotheses "
+                    "WHERE hypothesis_id = ?",
+                    (hypothesis_id,),
+                ).fetchone()
+                if hypothesis_row is None:
+                    mismatched.append("hypothesis")
+                    details.append("hypothesis no longer exists")
+                else:
+                    current_version = int(hypothesis_row["version"])
+                    if (
+                        expected_hypothesis_version is not None
+                        and current_version != int(expected_hypothesis_version)
+                    ):
+                        mismatched.append("hypothesis_version")
+                        details.append(
+                            "hypothesis_version expected "
+                            f"{int(expected_hypothesis_version)}, "
+                            f"found {current_version}"
+                        )
+                    if expected_claim_fingerprint is not None:
+                        current_fingerprint = _claim_fingerprint(
+                            str(hypothesis_row["claim"]),
+                            str(hypothesis_row["claim_scope_json"] or "{}"),
+                        )
+                        if current_fingerprint != str(expected_claim_fingerprint):
+                            mismatched.append("claim_fingerprint")
+                            details.append(
+                                "claim_fingerprint expected "
+                                f"{expected_claim_fingerprint}, "
+                                f"found {current_fingerprint}"
+                            )
+                if expected_attempt_ids is not None:
+                    attempt_rows = connection.execute(
+                        "SELECT test_attempt_id FROM test_attempts "
+                        "WHERE engagement_id = ? AND hypothesis_id = ?",
+                        (engagement_id, hypothesis_id),
+                    ).fetchall()
+                    current_attempts = sorted(
+                        {str(item["test_attempt_id"]) for item in attempt_rows}
+                    )
+                    expected_attempts = sorted(
+                        {str(item) for item in expected_attempt_ids}
+                    )
+                    if current_attempts != expected_attempts:
+                        mismatched.append("attempt_ids")
+                        details.append(
+                            f"attempt_ids expected {expected_attempts}, "
+                            f"found {current_attempts}"
+                        )
+                if expected_attempt_snapshot is not None:
+                    # Select the snapshot columns explicitly (never ``*``) so the
+                    # comparison stays stable if the table gains columns later.
+                    snapshot_rows = [
+                        dict(item)
+                        for item in connection.execute(
+                            "SELECT "
+                            + ", ".join(_ATTEMPT_SNAPSHOT_FIELDS)
+                            + " FROM test_attempts "
+                            "WHERE engagement_id = ? AND hypothesis_id = ?",
+                            (engagement_id, hypothesis_id),
+                        ).fetchall()
+                    ]
+                    if _attempt_snapshot(snapshot_rows) != str(
+                        expected_attempt_snapshot
+                    ):
+                        mismatched.append("attempt_snapshot")
+                        # Name only the attempt ids and differing field names.
+                        # Values are deliberately omitted: a row may carry notes
+                        # or other free text that must not reach an error path.
+                        detail = "attempt_snapshot differs"
+                        try:
+                            expected_rows = json.loads(
+                                str(expected_attempt_snapshot)
+                            )
+                        except (TypeError, ValueError):
+                            expected_rows = None
+                        if isinstance(expected_rows, list):
+                            expected_by_id = {
+                                str(row.get("test_attempt_id")): row
+                                for row in expected_rows
+                                if isinstance(row, dict)
+                            }
+                            current_by_id = {
+                                str(row.get("test_attempt_id")): dict(row)
+                                for row in snapshot_rows
+                            }
+                            changed: list[str] = []
+                            for attempt_id in sorted(
+                                set(expected_by_id) | set(current_by_id)
+                            ):
+                                if attempt_id not in current_by_id:
+                                    changed.append(
+                                        f"attempt {attempt_id} removed"
+                                    )
+                                elif attempt_id not in expected_by_id:
+                                    changed.append(
+                                        f"attempt {attempt_id} added"
+                                    )
+                                else:
+                                    fields = [
+                                        field
+                                        for field, value in expected_by_id[
+                                            attempt_id
+                                        ].items()
+                                        if current_by_id[attempt_id].get(field)
+                                        != value
+                                    ]
+                                    if fields:
+                                        changed.append(
+                                            f"attempt {attempt_id} fields "
+                                            + ", ".join(sorted(fields))
+                                        )
+                            if changed:
+                                detail = "attempt_snapshot differs: " + "; ".join(
+                                    changed
+                                )
+                        details.append(detail)
+                if mismatched:
+                    error = ValueError(
+                        "Coverage Evidence consumption state is stale: "
+                        + "; ".join(details)
+                    )
+                    # Bare field names mirror the caller's own refusal contract.
+                    error.mismatched_fields = mismatched  # type: ignore[attr-defined]
+                    raise error
             row = connection.execute(
                 "SELECT * FROM coverage_vectors WHERE subclass_id = ?",
                 (subclass_id,),
@@ -727,6 +889,23 @@ class CoverageService:
         for hypothesis in hypotheses:
             hypothesis_id = str(hypothesis["hypothesis_id"])
             if not any(plan["hypothesis_id"] == hypothesis_id for plan in plans):
+                lifecycle = str(hypothesis.get("lifecycle") or "")
+                if lifecycle == "NEEDS_CONTEXT":
+                    # A NEEDS_CONTEXT hypothesis cannot legally receive a Test
+                    # Plan (``create_test_plan`` refuses it). Reporting it as a
+                    # missing plan conflates a designed stop with a defect, so
+                    # it is surfaced under its own type instead.
+                    gaps.append(
+                        {
+                            "type": "HYPOTHESIS_NEEDS_CONTEXT",
+                            "id": hypothesis_id,
+                            "reason": (
+                                "Hypothesis is preserved pending missing context; "
+                                "no Test Plan can be created until it is resolved."
+                            ),
+                        }
+                    )
+                    continue
                 gaps.append(
                     {
                         "type": "HYPOTHESIS_WITHOUT_TEST_PLAN",
@@ -745,12 +924,27 @@ class CoverageService:
                     }
                 )
         for attempt in attempts:
-            if attempt["result"] == "INCONCLUSIVE":
+            result = str(attempt.get("result") or "")
+            if result == "INCONCLUSIVE":
                 gaps.append(
                     {
                         "type": "INCONCLUSIVE_ATTEMPT",
                         "id": str(attempt["test_attempt_id"]),
                         "reason": "Attempt is inconclusive and may need a follow-up.",
+                    }
+                )
+            elif result in {"INVALID_TEST", "BLOCKED_BY_POLICY", "EXECUTION_ERROR"}:
+                # These never reached a comparable execution outcome. Silently
+                # omitting them made a failed-before-execution plan look like
+                # normal history, so they are reported explicitly.
+                gaps.append(
+                    {
+                        "type": "ATTEMPT_NOT_EXECUTED",
+                        "id": str(attempt["test_attempt_id"]),
+                        "reason": (
+                            f"Attempt ended as {result} without a comparable "
+                            "execution outcome."
+                        ),
                     }
                 )
         for investigation in investigations.values():
@@ -764,6 +958,41 @@ class CoverageService:
                         "type": "FEATURE_REVIEW_PENDING",
                         "id": str(investigation["investigation_id"]),
                         "reason": "Feature Review is not complete.",
+                    }
+                )
+        # ``reports.finding_id`` is a NOT NULL foreign key back to
+        # ``findings.finding_id``, so report-less findings are computable.
+        reported_finding_ids = {
+            str(report["finding_id"]) for report in reports
+        }
+        for finding in findings:
+            finding_id = str(finding["finding_id"])
+            if finding_id not in reported_finding_ids:
+                gaps.append(
+                    {
+                        "type": "FINDING_WITHOUT_REPORT",
+                        "id": finding_id,
+                        "reason": "Finding has no drafted Report.",
+                    }
+                )
+        # A recorded review is not necessarily a resolved one. These outcomes
+        # explicitly request more work, so treating them as complete would hide
+        # the stall the review itself identified. They stay separate from
+        # FEATURE_REVIEW_PENDING, which means no review has been recorded.
+        unresolved_review_outcomes = {
+            "UNDERSTANDING_INVALID",
+            "REQUIRES_FURTHER_INVESTIGATION",
+        }
+        for investigation in investigations.values():
+            outcome = str(investigation.get("review_outcome") or "")
+            if outcome in unresolved_review_outcomes:
+                gaps.append(
+                    {
+                        "type": "REVIEW_UNRESOLVED",
+                        "id": str(investigation["investigation_id"]),
+                        "reason": (
+                            f"Feature Review outcome {outcome} still requires work."
+                        ),
                     }
                 )
 

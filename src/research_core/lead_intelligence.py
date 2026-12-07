@@ -134,6 +134,15 @@ class LeadLifecycleService:
         finding = self.store.get_finding(finding_id)
         if finding is None:
             raise KeyError("Finding does not exist")
+        if (
+            str(lead["lead_lifecycle"]) == "CONFIRMED_VULNERABILITY"
+            and str(lead.get("finding_id") or "") == finding_id
+        ):
+            # Confirmation is now performed by the store when the finding reaches
+            # CONFIRMED, so a caller that links a finding afterwards is describing
+            # a state that already holds. Idempotent success here, rather than a
+            # self-transition error, keeps both call orders valid.
+            return lead
         snapshot = self._validate_evidence_snapshot(
             str(lead["engagement_id"]), self._evidence_ids(lead)
         )
@@ -249,20 +258,33 @@ class LeadLifecycleService:
     def record_finding_for_leads(
         self, engagement_id: str, *, hypothesis_id: str, finding_id: str
     ) -> list[dict[str, object]]:
+        """Attach a new finding to the Leads that informed its Hypothesis.
+
+        This deliberately does **not** advance a Lead to
+        ``CONFIRMED_VULNERABILITY``. A finding is created as ``CANDIDATE`` and
+        only becomes ``CONFIRMED`` once a deterministic verification backs it, so
+        promoting the Lead here would claim a confirmed vulnerability on an
+        unverified record. The promotion happens in
+        ``Store.set_finding_qualification`` when the finding actually reaches
+        ``CONFIRMED``, inside the same transaction, so the Lead lifecycle can
+        never lead the finding it describes.
+
+        Leads are still recorded as related to the finding at creation time via
+        ``leads.finding_id``, which is what the later promotion matches on.
+        """
         updated = []
         for lead in self.store.list_leads_by_hypothesis(hypothesis_id):
             if str(lead["engagement_id"]) != engagement_id:
                 continue
-            if str(lead["lead_lifecycle"]) in {"HYPOTHESIS", "VERIFIED_LEAD"}:
-                updated.append(
-                    self.link_finding(
-                        str(lead["lead_id"]),
-                        finding_id,
-                        rationale=(
-                            "Linked hypothesis produced a qualified finding."
-                        ),
-                    )
-                )
+            if str(lead["lead_lifecycle"]) not in {"HYPOTHESIS", "VERIFIED_LEAD"}:
+                continue
+            current = self.store.get_lead(str(lead["lead_id"]))
+            if current is not None and str(current.get("finding_id") or "") == finding_id:
+                continue
+            self.store.attach_lead_finding(str(lead["lead_id"]), finding_id)
+            refreshed = self.store.get_lead(str(lead["lead_id"]))
+            if refreshed is not None:
+                updated.append(refreshed)
         return updated
 
     def record_report_for_leads(

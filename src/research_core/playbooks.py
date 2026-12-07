@@ -120,10 +120,14 @@ def content_hash(content: dict[str, object]) -> str:
 
 
 def playbook_plan_instructions(guidance: list[dict[str, object]]) -> dict[str, object]:
-    """Translate approved playbook guidance into explicit plan instructions."""
+    """Translate approved playbook guidance into explicit plan instructions.
+
+    ``order`` is unique and contiguous across the whole plan, not per Playbook.
+    """
     steps = []
     acceptance = []
     evidence = []
+    order = 0
     for item in guidance:
         playbook_id = str(item.get("playbook_id", ""))
         version = item.get("version")
@@ -131,10 +135,11 @@ def playbook_plan_instructions(guidance: list[dict[str, object]]) -> dict[str, o
         methodology = details.get("methodology") or []
         if isinstance(methodology, str):
             methodology = [methodology]
-        for index, step in enumerate(methodology, start=1):
+        for step in methodology:
+            order += 1
             steps.append(
                 {
-                    "order": index,
+                    "order": order,
                     "playbook_id": playbook_id,
                     "version": version,
                     "instruction": str(step),
@@ -979,4 +984,395 @@ class PlaybookRegistry:
                 if "already exists" in str(exc):
                     continue
                 raise
+        for playbook_id, content in class_seed_candidates():
+            try:
+                self.create(playbook_id, content, actor="phase14-seed", status="DRAFT")
+                created.append(playbook_id)
+            except ValueError as exc:
+                if "already exists" in str(exc):
+                    continue
+                raise
         return self.search(status="DRAFT")
+
+    def import_sourced_playbooks(self, *, actor: str = "sourced-import") -> dict[str, object]:
+        """Create sourced playbooks as DRAFT from *authored* methodology notes.
+
+        Important honesty boundary: the snapshot stored for each citation is an
+        **authored summary written by this project**, not a byte-for-byte capture
+        of the remote page. It is therefore recorded as ``UNREVIEWED`` and its
+        provenance says so. A human reviewer must open the real source, confirm
+        the citation, and promote the snapshot before the methodology is treated
+        as trusted.
+
+        The hash binding still matters: it proves the summary did not change
+        after import, and it prevents a playbook from citing a source that has no
+        local note at all.
+
+        Idempotent: an existing playbook id is skipped, not overwritten. Sources
+        are seeded first so a citation to an unregistered source fails loudly.
+        """
+        from research_core.sourced_playbooks import (
+            citation_snapshot_content,
+            playbook_content,
+            sourced_playbooks,
+        )
+
+        self.seed_sources()  # every citation must reference a registered source
+        created: list[str] = []
+        skipped: list[str] = []
+        for entry in sourced_playbooks():
+            if self.get_version(entry.playbook_id, 1) is not None:
+                skipped.append(entry.playbook_id)
+                continue
+            sources: list[dict[str, object]] = []
+            for citation in entry.citations:
+                snapshot = self.add_source_snapshot(
+                    source_id=citation.source_id,
+                    version="authored-summary-v1",
+                    section=citation.reference,
+                    content=citation_snapshot_content(citation),
+                    review_state="UNREVIEWED",
+                    provenance=(
+                        "AUTHORED SUMMARY of the cited public methodology, not a "
+                        f"captured page. Source to verify: {citation.url}"
+                    ),
+                )
+                sources.append(
+                    {
+                        "source_id": citation.source_id,
+                        "reference": citation.reference,
+                        "url": citation.url,
+                        "content_sha256": snapshot["content_sha256"],
+                        "snapshot_id": snapshot["snapshot_id"],
+                        # This is a local authored note, not a fetched artifact.
+                        "artifact_kind": "AUTHORED_SUMMARY",
+                        "source_review_state": "UNREVIEWED",
+                        "external_access": False,
+                    }
+                )
+            content = playbook_content(entry)
+            content["sources"] = sources
+            try:
+                self.create(entry.playbook_id, content, actor=actor, status="DRAFT")
+                created.append(entry.playbook_id)
+            except ValueError as exc:
+                if "already exists" in str(exc):
+                    skipped.append(entry.playbook_id)
+                    continue
+                raise
+        return {"created": created, "skipped": skipped}
+
+
+def _seed_source(snapshot_hash: str = "") -> list[dict[str, object]]:
+    entry: dict[str, object] = {
+        "source_id": "SRC-OWASP-WSTG",
+        "reference": "SRC-OWASP-WSTG",
+        "verification": "REFERENCE_RECORDED",
+        "external_access": False,
+    }
+    if snapshot_hash:
+        entry["content_sha256"] = snapshot_hash
+    return [entry]
+
+
+def _class_playbook(
+    *,
+    title: str,
+    description: str,
+    class_ids: list[str],
+    surface_ids: list[str],
+    root_cause_ids: list[str],
+    impact_ids: list[str],
+    technologies: list[str],
+    feature_kinds: list[str],
+    preconditions: list[str],
+    objective: str,
+    questions: list[str],
+    hypothesis_patterns: list[str],
+    indicators: list[str],
+    methodology: list[str],
+    expected: list[str],
+    evidence: list[str],
+    positive: dict[str, str],
+    negative: dict[str, str],
+    invalid: list[str],
+    false_positive: list[str],
+    capabilities: list[str],
+    risk: str = "LOW",
+) -> dict[str, object]:
+    """Build a class-specific draft Playbook body.
+
+    These are genuine investigative methods, distinct per class, not a single
+    template with the class name substituted. They remain DRAFT: a human
+    APPROVER must review and approve before any is treated as trusted
+    methodology.
+    """
+    return {
+        "title": title,
+        "description": description,
+        "vulnerability_class_ids": class_ids,
+        "attack_surface_ids": surface_ids,
+        "root_cause_ids": root_cause_ids,
+        "impact_ids": impact_ids,
+        "applicability": {
+            "technologies": technologies,
+            "feature_kinds": feature_kinds,
+        },
+        "preconditions": preconditions,
+        "security_objective": objective,
+        "research_questions": questions,
+        "hypothesis_patterns": hypothesis_patterns,
+        "indicators": indicators,
+        "methodology": methodology,
+        "expected_observations": expected,
+        "evidence_requirements": evidence,
+        "positive_conditions": positive,
+        "negative_conditions": negative,
+        "invalid_conditions": invalid,
+        "false_positive_checks": false_positive,
+        "required_capabilities": capabilities,
+        "safety": {
+            "risk": risk,
+            "approval_required": risk != "LOW",
+            "mock_only": True,
+        },
+        "stop_conditions": ["policy deny", "missing required context"],
+        "dependencies": [],
+        "conflicts": [],
+        "sources": _seed_source(),
+        "provenance": {
+            "author": "phase14-seed",
+            "status": "DRAFT_NOT_REVIEWED",
+        },
+    }
+
+
+def class_seed_candidates() -> list[tuple[str, dict[str, object]]]:
+    """Class-specific draft methodologies.
+
+    Each entry encodes the class's real investigative question, so a class with
+    a playbook is meaningfully different from a class that is merely registered.
+    They are drafts and must be reviewed before use.
+    """
+    return [
+        (
+            "PB-AZ-04-TENANT-ISOLATION",
+            _class_playbook(
+                title="Tenant isolation boundary across two tenants",
+                description=(
+                    "Compare an object read under tenant A's identity against the "
+                    "same object addressed from tenant B's context."
+                ),
+                class_ids=["AZ-04", "AZ-06"],
+                surface_ids=["SURF-API-REST"],
+                root_cause_ids=["RC-TENANT-SCOPE", "RC-AUTHZ-OBJECT"],
+                impact_ids=["IMPACT-DATA-DISCLOSURE", "IMPACT-DATA-MODIFICATION"],
+                technologies=["rest", "json"],
+                feature_kinds=["tenant", "account", "object"],
+                preconditions=[
+                    "two authorized accounts in different tenants",
+                    "an object owned by tenant A",
+                ],
+                objective=(
+                    "Determine whether a request from tenant B can read or mutate "
+                    "an object that belongs to tenant A."
+                ),
+                questions=[
+                    "Is the owner derived from the authenticated session or from a request field?",
+                    "Does the response change when only the tenant context changes?",
+                ],
+                hypothesis_patterns=[
+                    "{method} {endpoint} must scope object access to the caller's tenant.",
+                ],
+                indicators=["tenant identifier", "object owner", "shared endpoint"],
+                methodology=[
+                    "Capture the owner-tenant baseline response and object identity.",
+                    "Repeat the same request as the alternate tenant.",
+                    "Compare object identity, owner field, and status across contexts.",
+                    "Check whether the object is shared or cached between contexts.",
+                ],
+                expected=[
+                    "Baseline returns the owner's object",
+                    "Alternate is denied or returns a different owner's object",
+                ],
+                evidence=[
+                    "baseline exchange",
+                    "alternate-tenant exchange",
+                    "object owner binding",
+                ],
+                positive={"alternate": "owner mismatch or cross-tenant data returned"},
+                negative={"alternate": "denied or owner remains the baseline tenant"},
+                invalid=["missing baseline", "same tenant for both contexts"],
+                false_positive=[
+                    "confirm the object is genuinely tenant-scoped",
+                    "rule out a shared/public resource",
+                ],
+                capabilities=["read_only_execution", "two_account_contexts"],
+            ),
+        ),
+        (
+            "PB-AUTH-05-SESSION-LIFECYCLE",
+            _class_playbook(
+                title="Session invalidation and rotation",
+                description=(
+                    "Check whether a session is rotated on privilege change and "
+                    "invalidated on logout, password change, and expiry."
+                ),
+                class_ids=["AUTH-05"],
+                surface_ids=["SURF-AUTH-FLOW"],
+                root_cause_ids=["RC-TOKEN-BINDING", "RC-STATE-VALIDATION"],
+                impact_ids=["IMPACT-ACCOUNT-TAKEOVER", "IMPACT-BOUNDARY-BYPASS"],
+                technologies=["session", "cookie"],
+                feature_kinds=["auth", "session"],
+                preconditions=[
+                    "an authorized account with a current session",
+                    "a supported logout and password-change flow",
+                ],
+                objective=(
+                    "Determine whether old session state remains usable after it "
+                    "should have been invalidated."
+                ),
+                questions=[
+                    "Does the session identifier change after login or privilege change?",
+                    "Is the previous session rejected after logout or password change?",
+                ],
+                hypothesis_patterns=[
+                    "Session state must be invalidated after {event}.",
+                ],
+                indicators=["session cookie", "logout endpoint", "password change"],
+                methodology=[
+                    "Capture the baseline session identifier.",
+                    "Perform the state change (logout or password change).",
+                    "Replay the pre-change session identifier.",
+                    "Compare whether the old session still grants access.",
+                ],
+                expected=[
+                    "Old session rejected after invalidation",
+                    "New session issued on rotation",
+                ],
+                evidence=[
+                    "pre-change session state",
+                    "post-change replay result",
+                    "session identifier comparison",
+                ],
+                positive={"replayed_session": "old session still authorized"},
+                negative={"replayed_session": "old session rejected"},
+                invalid=["no supported logout flow", "no baseline session"],
+                false_positive=[
+                    "rule out a parallel valid session",
+                    "distinguish rotation from multi-device sessions",
+                ],
+                capabilities=["read_only_execution", "session_lifecycle_fixture"],
+            ),
+        ),
+        (
+            "PB-INJ-01-REFLECTED-CONTEXT",
+            _class_playbook(
+                title="Reflected output encoding by context",
+                description=(
+                    "Determine whether user input is reflected into an executable "
+                    "HTML/JS context without context-appropriate encoding."
+                ),
+                class_ids=["INJ-01", "INJ-09"],
+                surface_ids=["SURF-WEB-UI"],
+                root_cause_ids=["RC-INPUT-HANDLING"],
+                impact_ids=["IMPACT-CODE-EXECUTION", "IMPACT-DATA-DISCLOSURE"],
+                technologies=["html", "javascript"],
+                feature_kinds=["search", "profile", "error"],
+                preconditions=[
+                    "a parameter reflected into the response",
+                    "an identifiable output context",
+                ],
+                objective=(
+                    "Determine whether reflected input reaches an executable "
+                    "context without adequate encoding."
+                ),
+                questions=[
+                    "Which response context does the parameter land in?",
+                    "Is the encoding appropriate to that context?",
+                ],
+                hypothesis_patterns=[
+                    "{endpoint} must encode {param} for its output context.",
+                ],
+                indicators=["reflected parameter", "HTML/JS context", "error page"],
+                methodology=[
+                    "Send a unique alphanumeric marker and locate it in the response.",
+                    "Identify the surrounding context (HTML body, attribute, script).",
+                    "Check whether context-appropriate encoding is applied.",
+                    "Confirm behaviour in a browser context where permitted.",
+                ],
+                expected=[
+                    "Marker is encoded or rejected",
+                    "Marker appears verbatim in an executable context if vulnerable",
+                ],
+                evidence=[
+                    "baseline response",
+                    "marker response",
+                    "surrounding context excerpt",
+                ],
+                positive={"context": "marker unencoded in executable context"},
+                negative={"context": "marker encoded or neutralized"},
+                invalid=["non-unique marker", "marker absent from baseline"],
+                false_positive=[
+                    "verify the marker is not naturally present",
+                    "confirm actual execution, not string presence",
+                ],
+                capabilities=["read_only_execution", "browser_context"],
+            ),
+        ),
+        (
+            "PB-BRW-02-CORS-CREDENTIALED-READ",
+            _class_playbook(
+                title="Credentialed cross-origin read via CORS",
+                description=(
+                    "Determine whether an untrusted origin can make a credentialed "
+                    "cross-origin read of authenticated data."
+                ),
+                class_ids=["BRW-02"],
+                surface_ids=["SURF-API-REST", "SURF-BROWSER-PROTOCOL"],
+                root_cause_ids=["RC-TRUST-BOUNDARY"],
+                impact_ids=["IMPACT-DATA-DISCLOSURE"],
+                technologies=["browser", "http"],
+                feature_kinds=["api", "data"],
+                preconditions=[
+                    "an authenticated endpoint returning sensitive data",
+                    "a controllable Origin header",
+                ],
+                objective=(
+                    "Determine whether an arbitrary origin is trusted for "
+                    "credentialed reads."
+                ),
+                questions=[
+                    "Is Origin reflected in Access-Control-Allow-Origin?",
+                    "Is Access-Control-Allow-Credentials true?",
+                ],
+                hypothesis_patterns=[
+                    "{endpoint} must not allow credentialed reads from arbitrary origins.",
+                ],
+                indicators=["CORS headers", "credentials mode", "sensitive response"],
+                methodology=[
+                    "Send the baseline request and record CORS headers.",
+                    "Send a request with a foreign Origin and observe reflection.",
+                    "Check whether credentials are allowed.",
+                    "Confirm an actual cross-origin read in a browser where permitted.",
+                ],
+                expected=[
+                    "Foreign origin rejected or not credentialed",
+                    "Reflected origin with credentials indicates exposure",
+                ],
+                evidence=[
+                    "baseline CORS headers",
+                    "foreign-origin response headers",
+                    "browser read result where applicable",
+                ],
+                positive={"cors": "foreign origin allowed with credentials"},
+                negative={"cors": "fixed allowlist or no credentials"},
+                invalid=["no sensitive endpoint", "no Origin control"],
+                false_positive=[
+                    "headers alone are not proof without a credentialed read",
+                    "check whether the endpoint requires authentication",
+                ],
+                capabilities=["read_only_execution", "browser_context"],
+            ),
+        ),
+    ]

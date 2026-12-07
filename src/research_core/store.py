@@ -168,6 +168,12 @@ class Store(ResearchStoreMixin):
                 "ALTER TABLE hypotheses ADD COLUMN claim_scope_json "
                 "TEXT NOT NULL DEFAULT '{}'"
             )
+        for column in ("technique_id", "playbook_id"):
+            if column not in hypothesis_columns:
+                connection.execute(
+                    f"ALTER TABLE hypotheses ADD COLUMN {column} "
+                    "TEXT NOT NULL DEFAULT ''"
+                )
         version_columns = {
             row["name"]
             for row in connection.execute(
@@ -203,6 +209,7 @@ class Store(ResearchStoreMixin):
         for column, definition in (
             ("guarantee", "TEXT NOT NULL DEFAULT 'DETERMINISTIC_VALIDATION'"),
             ("hypothesis_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("claim_fingerprint", "TEXT NOT NULL DEFAULT ''"),
         ):
             if column not in conclusion_columns:
                 connection.execute(
@@ -213,6 +220,19 @@ class Store(ResearchStoreMixin):
             "SELECT name FROM sqlite_master WHERE type = 'table' "
             "AND name = 'coverage_evidence_links'"
         ).fetchone()
+        tool_grant_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(tool_grants)").fetchall()
+        }
+        if tool_grant_columns and "policy_snapshot_id" not in tool_grant_columns:
+            connection.execute(
+                "ALTER TABLE tool_grants ADD COLUMN policy_snapshot_id TEXT"
+            )
+        if tool_grant_columns and "scope" not in tool_grant_columns:
+            connection.execute(
+                "ALTER TABLE tool_grants ADD COLUMN scope TEXT NOT NULL "
+                "DEFAULT 'LOCAL_INSPECTION'"
+            )
         if coverage_link_table is not None:
             coverage_link_columns = {
                 row["name"]
@@ -636,14 +656,58 @@ class Store(ResearchStoreMixin):
             reason=reason,
         )
 
-    def await_researcher(self, engagement_id: str, *, reason: str) -> Engagement:
+    def await_researcher(
+        self,
+        engagement_id: str,
+        *,
+        reason: str,
+        stop_basis: str = "EXPLICIT_TRANSITION",
+    ) -> Engagement:
+        """Enter AWAITING_RESEARCHER with a structured stop basis.
+
+        ``stop_basis`` records *why* the system stopped, so the researcher
+        handoff does not have to infer exhaustion from wording in ``reason``.
+        Recognised values:
+
+        - ``SCHEDULER_EXHAUSTION``: no justified autonomous next action remains.
+        - ``BOUNDED_COMPLETION``: a bounded campaign or pass finished normally.
+        - ``RESEARCHER_REQUEST``: the researcher asked to pause here.
+        - ``POLICY_BLOCK``: policy or scope prevents further action.
+        - ``APPROVAL_REQUIRED``: work is waiting on a human approval.
+        - ``RESOURCE_EXHAUSTED``: a configured budget or runtime limit was hit.
+        - ``EXECUTION_FAILURE``: a provider or runtime failure prevented progress.
+        - ``EXPLICIT_TRANSITION``: reason unknown; no exhaustion is claimed.
+        """
+        allowed = {
+            "SCHEDULER_EXHAUSTION",
+            "BOUNDED_COMPLETION",
+            "RESEARCHER_REQUEST",
+            "POLICY_BLOCK",
+            "APPROVAL_REQUIRED",
+            "RESOURCE_EXHAUSTED",
+            "EXECUTION_FAILURE",
+            "EXPLICIT_TRANSITION",
+        }
+        if stop_basis not in allowed:
+            raise ValueError(f"Unknown stop basis: {stop_basis}")
         engagement = self.get_engagement(engagement_id)
         if engagement is None:
             raise KeyError("Engagement does not exist")
         if engagement.state is EngagementState.AWAITING_RESEARCHER:
             # Finalize work can be retried after an interruption. Re-entering the
-            # same terminal-wait state is a no-op rather than a failed transition.
+            # same terminal-wait state is a no-op rather than a failed transition,
+            # but record the basis if it was not previously known.
+            self.record_event(
+                engagement_id,
+                "AWAITING_RESEARCHER_BASIS",
+                {"stop_basis": stop_basis, "reason": reason.strip()},
+            )
             return engagement
+        self.record_event(
+            engagement_id,
+            "AWAITING_RESEARCHER_BASIS",
+            {"stop_basis": stop_basis, "reason": reason.strip()},
+        )
         return self._transition_engagement(
             engagement_id,
             EngagementState.AWAITING_RESEARCHER,

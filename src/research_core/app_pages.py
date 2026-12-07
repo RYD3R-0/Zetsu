@@ -401,10 +401,42 @@ class AppPages:
             "No investigations yet.",
         )
 
+        handoff = summary.get("researcher_handoff") or {}
+        handoff_html = ""
+        if state == "AWAITING_RESEARCHER" and handoff:
+            stop_reason = _ESC(str(handoff.get("stop_reason", "")))
+            steps = handoff.get("suggested_next_steps") or []
+            step_rows = "".join(
+                f"<tr><td>{_ESC(str(item.get('basis', '')))}</td>"
+                f"<td>{_ESC(str(item.get('action', '')))}</td>"
+                f"<td>{_ESC(str(item.get('count', 0)))}</td></tr>"
+                for item in steps
+            )
+            decisions = handoff.get("requires_researcher") or []
+            decision_rows = "".join(
+                f"<tr><td>{_ESC(str(item.get('decision', '')))}</td>"
+                f"<td>{_ESC(str(item.get('why', '')))}</td>"
+                f"<td>{_ESC(str(item.get('count', 0)))}</td></tr>"
+                for item in decisions
+            )
+            blockers = handoff.get("blockers") or []
+            counts = handoff.get("counts") or {}
+            handoff_html = f"""<h2>Awaiting researcher</h2>
+<p>{stop_reason}</p>
+<p class="muted">Preserved state: {_ESC(str(counts.get('hypotheses', 0)))} hypotheses,
+{_ESC(str(counts.get('leads', 0)))} leads,
+{_ESC(str(counts.get('evidence', 0)))} Evidence records,
+{_ESC(str(len(blockers)))} blockers.</p>
+<h3>Decisions required</h3>
+{_table(("Decision", "Why", "Count"), [decision_rows], "No decision is required.")}
+<h3>Suggested next steps</h3>
+{_table(("Basis", "Action", "Count"), [step_rows], "No suggestion recorded.")}"""
+
         body = f"""<h1>Research overview</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
 — {_ESC(state)}. Everything below is derived from persisted local state.</p>
 <h2>Action required</h2>{action_html}
+{handoff_html}
 <h2>Workflow</h2>{funnel_html}
 <h2>Coverage</h2><div class="cards">{coverage_cards}</div>
 <h2>Engagement controls</h2>{controls_html}

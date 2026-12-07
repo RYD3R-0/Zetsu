@@ -26,6 +26,127 @@ from research_core.entities import (
 from research_core.store import EvidenceStore, Store
 
 
+def _vulnerability_class_to_subclass() -> dict[str, str]:
+    """Class -> representative subclass map used only for technique dedupe.
+
+    The canonical table lives in :mod:`research_core.coverage`. It is imported
+    lazily so that simply importing the hunting engine does not pull in the
+    taxonomy/coverage registries; if the import is unavailable for any reason,
+    the literal mirror below is used. Both must stay identical, which
+    ``tests/test_technique_integration.py`` asserts.
+    """
+    try:
+        from research_core.coverage import CLAIM_CLASS_TO_SUBCLASSES
+    except Exception:  # pragma: no cover - defensive mirror fallback
+        return {
+            "ACCESS_CONTROL": "AZ-01",
+            "BROKEN_ACCESS_CONTROL": "AZ-01",
+            "AUTHENTICATION": "AUTH-01",
+            "BUSINESS_LOGIC": "BL-01",
+            "CACHE_POISONING": "BRW-07",
+            "CSRF": "BRW-01",
+            "DESERIALIZATION": "SRF-07",
+            "FILE_HANDLING": "SRF-05",
+            "INJECTION": "INJ-04",
+            "MISCONFIGURATION": "MIS-04",
+            "OPEN_REDIRECT": "BRW-04",
+            "PATH_TRAVERSAL": "SRF-03",
+            "SSRF": "SRF-01",
+            "XXE": "SRF-02",
+        }
+    return {
+        str(class_id): str(subclass_ids[0])
+        for class_id, subclass_ids in CLAIM_CLASS_TO_SUBCLASSES.items()
+        if subclass_ids
+    }
+
+
+# One representative subclass per claim vulnerability class. Used exclusively to
+# decide whether a technique candidate's class is already represented on an
+# investigation; it is never persisted or used as a security claim.
+VULNERABILITY_CLASS_TO_SUBCLASS: dict[str, str] = _vulnerability_class_to_subclass()
+
+# Capabilities this mock-only system can honestly exercise, each backed by
+# concrete local code. A capability is a statement about what a runtime can
+# exercise, so every entry below names its provider:
+#
+# - ``read_only_execution``: :class:`research_core.execution.ExecutionEngine`
+#   dispatches only deterministic, networkless mock runtimes.
+# - ``two_account_contexts``: :class:`research_core.auth_mock.SyntheticAuthDomain`
+#   seeds distinct accounts/tenants (``SYNTHETIC_ACCOUNTS``) and enumerates their
+#   expected access (``authorization_matrix``).
+# - ``workflow_fixture``: :class:`research_core.stateful_mock.StatefulMockDomain`
+#   models workflow transitions (``apply_workflow``), executed through
+#   ``research_core.execution.MockBusinessLogicRuntime``.
+# - ``file_fixture``: ``StatefulMockDomain`` models upload, processing, and
+#   retrieval (``upload_file``, ``process_file``, ``retrieve_file``), executed
+#   through ``research_core.execution.MockFileHandlingRuntime``.
+# - ``session_lifecycle_fixture``: ``SyntheticAuthDomain`` models pre-auth
+#   creation, login, resolution, rotation, logout, expiry, and revocation
+#   (``create_pre_auth_session``, ``login``, ``resolve_session``, ``logout``,
+#   ``rotate_session``).
+# - ``account_token_fixture``: account-bound single-use tokens --
+#   ``SyntheticAuthDomain.request_password_reset`` / ``validate_reset_token`` /
+#   ``reset_password``, and ``StatefulMockDomain.issue_download_token`` /
+#   ``_validate_download_token``.
+# - ``controlled_mfa``: ``SyntheticAuthDomain.login`` enforces the MFA challenge
+#   (``MFA_REQUIRED`` / ``INVALID_MFA``) against the researcher-known codes
+#   seeded in ``SYNTHETIC_ACCOUNTS`` (``mfa_enabled`` / ``mfa_code``). It models
+#   the factor challenge and session level, not OTP replay or rate limiting.
+# - ``controlled_mailbox``: :class:`research_core.mailbox.SyntheticMailbox`
+#   issues, audits, expires, and single-consumes synthetic verification and
+#   password-reset secrets (``kind="PASSWORD_RESET"``) for a researcher-approved
+#   alias (``issue_verification``, ``retrieve_secret``, ``consume_verification``).
+#   The authentication fixture hands its reset token directly back to the local
+#   caller; it does not deposit into this mailbox. Both model the same synthetic
+#   recovery-secret lifecycle, and neither is a real mail account.
+#
+# Deliberately absent because no code provides them: ``browser_context`` (no
+# browser engine), ``oob_listener`` (no out-of-band callback receiver),
+# ``cache_probe`` (no shared-cache model), and ``oauth_client_fixture`` (no
+# authorization-server or registered-client model).
+TECHNIQUE_CAPABILITIES: tuple[str, ...] = (
+    "read_only_execution",
+    "two_account_contexts",
+    "workflow_fixture",
+    "file_fixture",
+    "session_lifecycle_fixture",
+    "account_token_fixture",
+    "controlled_mfa",
+    "controlled_mailbox",
+)
+
+
+def _claim_binding_matches(hypothesis: dict, verification: dict) -> bool:
+    """A verification is valid only for the claim content and state it covered.
+
+    Two guards, both required:
+
+    - **Content:** the recorded claim fingerprint must equal the current one, so
+      a revised claim cannot inherit an older verification.
+    - **Freshness:** the recorded version must be the current version or the one
+      immediately before it. Concluding bumps the version once, which is the
+      legitimate ``current - 1`` case; reopening bumps it again, which pushes the
+      verification out of the window and forces re-verification.
+
+    Records written before fingerprints existed fall back to the freshness guard
+    alone rather than being silently reinterpreted.
+    """
+    from research_core.research_store import _claim_fingerprint
+
+    version = int(hypothesis["version"])
+    recorded_version = int(verification.get("hypothesis_version", -1))
+    if recorded_version not in {version, version - 1}:
+        return False
+    recorded = str(verification.get("claim_fingerprint") or "")
+    if not recorded:
+        return True
+    current = _claim_fingerprint(
+        str(hypothesis["claim"]), str(hypothesis.get("claim_scope_json") or "{}")
+    )
+    return recorded == current
+
+
 class HuntingEngine:
     def __init__(self, store: Store, evidence_store: EvidenceStore):
         self.store = store
@@ -78,59 +199,139 @@ class HuntingEngine:
             raise PermissionError("Hunting requires an active, approved Engagement")
 
 
-_PLAYBOOK_GUIDANCE_FIELDS = {
-    "security_objective", "preconditions", "research_questions",
-    "hypothesis_patterns", "indicators", "methodology",
-    "expected_observations", "evidence_requirements", "positive_conditions",
-    "negative_conditions", "invalid_conditions", "false_positive_checks",
-    "required_capabilities", "safety", "stop_conditions", "sources",
-}
-
-
-def _normalize_playbook_guidance(
-    items: list[dict[str, object]],
-) -> list[dict[str, object]]:
-    normalized = []
-    for item in items:
-        if not isinstance(item, dict):
-            raise ValueError("Playbook guidance entries must be objects")
-        playbook_id = str(item.get("playbook_id") or "").strip()
-        version = item.get("version")
-        digest = str(item.get("content_hash") or "").strip()
-        if not playbook_id or not isinstance(version, int) or version < 1:
-            raise ValueError("Playbook guidance requires playbook_id and version")
-        if len(digest) != 64:
-            raise ValueError("Playbook guidance requires a trusted content hash")
-        if item.get("advisory_only") is not True:
-            raise ValueError("Playbook guidance must be explicitly advisory")
-        if item.get("execution_authorized") is not False:
-            raise ValueError("Playbook guidance cannot authorize execution")
-        guidance = item.get("guidance")
-        if not isinstance(guidance, dict):
-            raise ValueError("Playbook guidance must be a structured object")
-        normalized.append(
-            {
-                "playbook_id": playbook_id,
-                "version": version,
-                "content_hash": digest,
-                "advisory_only": True,
-                "execution_authorized": False,
-                "guidance": {
-                    key: guidance[key]
-                    for key in sorted(_PLAYBOOK_GUIDANCE_FIELDS)
-                    if key in guidance
-                },
-            }
-        )
-    return normalized
+# The previous guidance validator and its field set were removed with the
+# trusted-resolution rewrite: they accepted any 64-character hash without
+# consulting the Playbook registry, so an unregistered or forged Playbook id
+# could inject methodology. Validation now lives in
+# HypothesisEngine._resolve_playbook_guidance, which rebuilds guidance from
+# the stored approved version.
 
 
 class HypothesisEngine:
     """Produces and versions structured hypotheses from persisted features."""
 
-    def __init__(self, store: Store, evidence_store: EvidenceStore):
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        *,
+        technique_knowledge: object | None = None,
+    ):
         self.store = store
         self.evidence_store = evidence_store
+        # Authored methodology knowledge (technique cards). Optional so every
+        # existing constructor call keeps its exact behavior; when absent no
+        # technique-derived candidate is ever generated.
+        self.technique_knowledge = technique_knowledge
+
+    def create_specialist_candidate(
+        self, engagement_id: str, *, investigation_id: str,
+        endpoint: str, proposal: str, evidence_id: str, product_id: str,
+    ) -> dict[str, object]:
+        """Persist an advisory claim without inventing a testable context."""
+        investigation = self.store.get_feature_investigation(investigation_id)
+        if investigation is None or investigation["engagement_id"] != engagement_id:
+            raise ValueError("Investigation does not belong to the Engagement")
+        feature = self.store.get_feature(str(investigation["feature_id"]))
+        if feature is None or str(feature.get("evidence_id")) != evidence_id:
+            raise ValueError("Specialist Evidence is stale or unrelated to the Feature")
+        if not endpoint.strip() or not proposal.strip() or not product_id.strip():
+            raise ValueError("Specialist candidate requires endpoint, proposal and provenance")
+        product = self.store.get_specialist_work_product(product_id)
+        payload = product.get("payload") if product else None
+        proposals = payload.get("hypothesis_proposals", []) if isinstance(payload, dict) else []
+        if (
+            product is None
+            or product["engagement_id"] != engagement_id
+            or product["feature_id"] != investigation["feature_id"]
+            or product["state"] != "CONSUMED"
+            or not any(
+                isinstance(item, dict) and item.get("endpoint") == endpoint
+                and item.get("proposal") == proposal for item in proposals
+            )
+        ):
+            raise ValueError("Specialist candidate does not match a consumed work product")
+        hypothesis = self.store.create_hypothesis(
+            engagement_id,
+            investigation_id=investigation_id,
+            title=f"Specialist follow-up: {endpoint}",
+            claim=f"Specialist-proposed authorization comparison: {proposal}",
+            mode=HypothesisGenerationMode.LOGIC.value,
+            confidence="LOW",
+            evidence_ids=[evidence_id],
+            rationale=f"Advisory specialist product {product_id}; test context is not established.",
+            claim_scope={
+                "schema_version": 1,
+                "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+                "dimensions": {"feature": str(feature["name"]), "endpoint": endpoint},
+                "required_dimensions": ["feature", "endpoint", "operation", "owner_context", "principal_context"],
+                "coverage": {"endpoints": []},
+                "conclusion_conditions": {},
+                "unresolved_cases": [
+                    "operation class",
+                    "authorized owner context",
+                    "authorized alternate principal context",
+                    "observed endpoint method",
+                ],
+                "source": "specialist-follow-up",
+            },
+            initial_lifecycle=HypothesisLifecycle.NEEDS_CONTEXT.value,
+        )
+        # Specialist candidates are real persisted hypotheses, even though they
+        # remain NEEDS_CONTEXT and cannot be planned or executed yet. Keep the
+        # same quality/priority trace as every other generated hypothesis.
+        self._record_quality(
+            hypothesis,
+            confidence=str(hypothesis["confidence"]),
+            mode=str(hypothesis["mode"]),
+        )
+        return hypothesis
+
+    def resolve_missing_context(
+        self,
+        hypothesis_id: str,
+        *,
+        claim: str,
+        claim_scope: dict[str, object],
+        evidence_ids: list[str],
+        rationale: str,
+    ) -> dict[str, object]:
+        """Make a preserved candidate testable only with a precise new scope."""
+        from research_core.claim_integrity import validate_claim_scope
+
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if hypothesis is None:
+            raise KeyError("Hypothesis does not exist")
+        if hypothesis["lifecycle"] != HypothesisLifecycle.NEEDS_CONTEXT.value:
+            raise ValueError("Only a NEEDS_CONTEXT hypothesis can be resolved")
+        if not claim.strip() or not rationale.strip() or not evidence_ids:
+            raise ValueError("Context resolution requires a claim, Evidence and rationale")
+        validation = validate_claim_scope(claim_scope)
+        if not validation["precise"]:
+            raise ValueError(
+                "Context resolution requires a precise claim scope: "
+                + "; ".join(validation["reasons"])
+            )
+        current_evidence = set(
+            json.loads(str(hypothesis.get("evidence_ids_json") or "[]"))
+        )
+        if not set(evidence_ids).issubset(current_evidence):
+            raise ValueError(
+                "Context resolution cannot introduce unrelated Evidence; "
+                "record the observation before resolving the claim"
+            )
+        resolved = self.store.update_hypothesis(
+            hypothesis_id,
+            lifecycle=HypothesisLifecycle.READY_FOR_TESTING.value,
+            claim=claim,
+            claim_scope=claim_scope,
+            rationale=rationale,
+        )
+        self._record_quality(
+            resolved, confidence=str(resolved["confidence"]),
+            mode=str(resolved["mode"]),
+        )
+        return resolved
 
     def _claim_scope_for_feature(
         self,
@@ -467,7 +668,232 @@ class HypothesisEngine:
             )
             created.append(hypothesis)
             existing.add(claim)
+        if self.technique_knowledge is not None:
+            try:
+                created.extend(
+                    self._technique_candidates(
+                        engagement_id,
+                        investigation_id,
+                        feature,
+                        feature_payload,
+                        evidence_ids,
+                        existing,
+                    )
+                )
+            except Exception as exc:
+                # Technique learning is advisory. A failure here must never
+                # discard the hypotheses the core pipeline already produced.
+                self.store.publish_event(
+                    engagement_id,
+                    event_type="TECHNIQUE_DISCOVERY_FAILED",
+                    aggregate_type="feature",
+                    aggregate_id=str(feature["feature_id"]),
+                    payload={"error_class": type(exc).__name__},
+                )
         return created
+
+    def _technique_candidates(
+        self,
+        engagement_id: str,
+        investigation_id: str,
+        feature: dict[str, object],
+        feature_payload: dict[str, object],
+        evidence_ids: list[str],
+        existing: set[str],
+    ) -> list[dict[str, object]]:
+        """Append techniques learned from playbooks that the feature suggests.
+
+        Returns the newly persisted hypotheses. Every candidate stays advisory:
+        its mode is ``PATTERN``, its lifecycle comes from the candidate module
+        (``READY_FOR_TESTING`` only with a precise fixture scope, otherwise
+        ``NEEDS_CONTEXT``), and no execution authority is implied.
+        """
+        from research_core.technique_discovery import (
+            discover_techniques,
+            observe_feature,
+        )
+        from research_core.technique_hypotheses import technique_candidates
+
+        application = self.store.get_application(
+            str(feature["application_id"])
+        )
+        endpoint_facts = (
+            feature_payload.get("endpoints", [])
+            if isinstance(feature_payload, dict)
+            else []
+        )
+        if not isinstance(endpoint_facts, (list, tuple)):
+            endpoint_facts = []
+        observed = observe_feature(
+            feature_name=str(feature["name"]),
+            endpoint_facts=list(endpoint_facts),
+            application_technology=(
+                str(application.get("technology") or "") if application else ""
+            ),
+        )
+        cards = self.technique_knowledge.cards()
+        discovery = discover_techniques(
+            observed=observed,
+            cards=cards,
+            capabilities=TECHNIQUE_CAPABILITIES,
+            max_candidates=25,
+        )
+        candidates = technique_candidates(
+            feature_name=str(feature["name"]),
+            observed=observed,
+            discovery=discovery,
+            class_readiness=self._class_readiness(),
+            existing_class_ids=self._covered_classes(
+                engagement_id, investigation_id
+            ),
+            max_candidates=3,
+            # Pass the observed endpoints so a trusted technique can build a
+            # precise surface scope. Without them every candidate stays
+            # NEEDS_CONTEXT and the scope builders would never be reached.
+            endpoint_facts=list(endpoint_facts),
+        )
+        created: list[dict[str, object]] = []
+        covered_class_ids: set[str] = set()
+        for candidate in candidates:
+            payload = candidate.as_candidate()
+            claim = str(payload["claim"])
+            if claim in existing:
+                continue
+            subclass_ids = payload.get("subclass_ids") or []
+            if not subclass_ids:
+                # Defensive: without a subclass the candidate cannot be
+                # attributed, and indexing here would raise *after* persistence.
+                continue
+            try:
+                hypothesis = self.store.create_hypothesis(
+                    engagement_id,
+                    investigation_id=investigation_id,
+                    title=str(payload["title"]),
+                    claim=claim,
+                    mode="PATTERN",
+                    confidence=str(payload["confidence"]),
+                    evidence_ids=evidence_ids,
+                    rationale=str(payload["rationale"]),
+                    claim_scope=payload["claim_scope"],
+                    initial_lifecycle=str(payload["lifecycle"]),
+                    technique_id=(payload.get("technique_ids") or [""])[0],
+                    playbook_id=(payload.get("playbook_ids") or [""])[0],
+                )
+                self._record_quality(
+                    hypothesis,
+                    confidence=str(payload["confidence"]),
+                    mode="PATTERN",
+                )
+            except Exception as exc:
+                # Stop instead of continuing: a failure here may leave a
+                # persisted hypothesis without its quality record. Report what
+                # was actually created so the caller never under-reports.
+                self.store.publish_event(
+                    engagement_id,
+                    event_type="TECHNIQUE_DISCOVERY_FAILED",
+                    aggregate_type="feature",
+                    aggregate_id=str(feature["feature_id"]),
+                    payload={
+                        "error_class": type(exc).__name__,
+                        "persisted_before_failure": len(created),
+                    },
+                )
+                break
+            created.append(hypothesis)
+            existing.add(claim)
+            covered_class_ids.add(str(subclass_ids[0]))
+        if created:
+            self.store.publish_event(
+                engagement_id,
+                event_type="TECHNIQUE_CANDIDATES_GENERATED",
+                aggregate_type="feature",
+                aggregate_id=str(feature["feature_id"]),
+                payload={
+                    "count": len(created),
+                    "class_ids": sorted(covered_class_ids),
+                    "advisory_only": True,
+                    "execution_authorized": False,
+                },
+            )
+        return created
+
+    def _class_readiness(self) -> object:
+        """The readiness registry used to gate technique candidates.
+
+        Runtime support is declared statically by
+        :mod:`research_core.class_readiness`, so a bare registry is sufficient
+        and avoids re-reading the taxonomy on every generation call.
+        """
+        from research_core.class_readiness import ClassReadinessRegistry
+
+        return ClassReadinessRegistry()
+
+    def _covered_classes(
+        self, engagement_id: str, investigation_id: str
+    ) -> tuple[str, ...]:
+        """Subclasses already represented on this investigation.
+
+        Reads every hypothesis attached to the investigation — pre-existing
+        rows plus the ones just created in this call — and unions their
+        ``dimensions.subclass_ids`` with the representative subclass of their
+        scope's vulnerability class.
+        """
+        covered: set[str] = set()
+        for hypothesis in self.store.list_hypotheses(engagement_id):
+            if str(hypothesis.get("investigation_id")) != str(investigation_id):
+                continue
+            try:
+                scope = json.loads(
+                    str(hypothesis.get("claim_scope_json") or "{}")
+                )
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if not isinstance(scope, dict):
+                continue
+            dimensions = scope.get("dimensions")
+            if isinstance(dimensions, dict):
+                raw_subclasses = dimensions.get("subclass_ids")
+                if isinstance(raw_subclasses, (list, tuple)):
+                    for subclass_id in raw_subclasses:
+                        cleaned = str(subclass_id).strip()
+                        if cleaned:
+                            covered.add(cleaned)
+            mapped = VULNERABILITY_CLASS_TO_SUBCLASS.get(
+                str(scope.get("vulnerability_class") or "")
+            )
+            if mapped:
+                covered.add(mapped)
+        # Technique-derived NEEDS_CONTEXT hypotheses carry no claim scope, so
+        # their class would otherwise look uncovered forever. The generation
+        # event records the classes actually proposed for THIS feature, which
+        # keeps the cap from re-selecting the same classes on every pass and
+        # starving later ones.
+        investigation = self.store.get_feature_investigation(investigation_id)
+        feature_id = (
+            str(investigation["feature_id"])
+            if isinstance(investigation, dict) and investigation.get("feature_id")
+            else ""
+        )
+        if feature_id:
+            for event in self.store.list_system_events(
+                engagement_id, event_type="TECHNIQUE_CANDIDATES_GENERATED"
+            ):
+                if str(event.get("aggregate_id") or "") != feature_id:
+                    continue
+                payload = event.get("payload_json")
+                if isinstance(payload, str):
+                    try:
+                        payload = json.loads(payload)
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        continue
+                if not isinstance(payload, dict):
+                    continue
+                for class_id in payload.get("class_ids") or ():
+                    cleaned = str(class_id).strip()
+                    if cleaned:
+                        covered.add(cleaned)
+        return tuple(sorted(covered))
+
 
     def _vulnerability_class_candidates(
         self, feature_name: str, feature: dict[str, object]
@@ -583,6 +1009,9 @@ class HypothesisEngine:
                         for item in investigations
                         if item["feature_id"] == first["feature_id"]
                     )
+                    # Composite candidates are preserved for review but are not
+                    # testable until a precise scope is established. Marking them
+                    # READY_FOR_TESTING would invite a plan that cannot be built.
                     created.append(
                         self.store.create_hypothesis(
                             engagement_id,
@@ -596,6 +1025,29 @@ class HypothesisEngine:
                                 str(second["evidence_id"]),
                             ],
                             rationale="Relationship-driven composite candidate from the connected mock Application Map.",
+                            claim_scope={
+                                "schema_version": 1,
+                                "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+                                "dimensions": {
+                                    "feature": f"{first['name']} / {second['name']}"
+                                },
+                                "required_dimensions": [
+                                    "feature",
+                                    "endpoint",
+                                    "operation",
+                                    "owner_context",
+                                    "principal_context",
+                                ],
+                                "coverage": {"endpoints": []},
+                                "conclusion_conditions": {},
+                                "unresolved_cases": [
+                                    "the concrete shared resource between the two features",
+                                    "the endpoint that exposes it",
+                                    "authorized owner and alternate principal contexts",
+                                ],
+                                "source": "composite-relationship-candidate",
+                            },
+                            initial_lifecycle=HypothesisLifecycle.NEEDS_CONTEXT.value,
                         )
                     )
                     existing.add(claim)
@@ -646,6 +1098,8 @@ class HypothesisEngine:
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None or hypothesis["engagement_id"] != engagement_id:
             raise ValueError("Hypothesis does not belong to the Engagement")
+        if hypothesis["lifecycle"] == HypothesisLifecycle.NEEDS_CONTEXT.value:
+            raise ValueError("Hypothesis needs context before creating a Test Plan")
         feature = self.store.get_feature(str(hypothesis["feature_id"]))
         if feature is None:
             raise ValueError("Hypothesis feature is missing")
@@ -668,6 +1122,19 @@ class HypothesisEngine:
                 if path and path not in endpoint_paths:
                     endpoint_paths.append(path)
         scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        # A Test Plan is only meaningful for a scope that can actually be
+        # concluded. Creating a plan for an imprecise scope produces a phantom
+        # plan: no attempt can ever be classified against it, so it inflates
+        # coverage while proving nothing. Fail here, at the single point every
+        # caller passes through, rather than in each caller separately.
+        from research_core.claim_integrity import validate_claim_scope
+
+        scope_validation = validate_claim_scope(scope)
+        if not scope_validation["precise"]:
+            raise ValueError(
+                "Test Plan requires a precise claim scope: "
+                + "; ".join(scope_validation["reasons"])
+            )
         dimensions = (
             scope.get("dimensions", {})
             if isinstance(scope.get("dimensions"), dict)
@@ -920,7 +1387,9 @@ class HypothesisEngine:
                 "Baseline and variation mock exchanges, account/role/tenant contexts, "
                 "response digests, and Verification/Critic review."
             )
-        playbook_guidance = _normalize_playbook_guidance(playbook_guidance or [])
+        playbook_guidance = self._resolve_playbook_guidance(
+            playbook_guidance or [], scope
+        )
         playbook_plan = playbook_plan_instructions(playbook_guidance)
         if playbook_plan["steps"]:
             variations = list(variations) + [
@@ -1008,6 +1477,57 @@ class HypothesisEngine:
             rationale="A structured mock Test Plan was created.",
         )
         return plan
+
+    def _resolve_playbook_guidance(
+        self, items: list[dict[str, object]], scope: dict[str, object]
+    ) -> list[dict[str, object]]:
+        """Resolve caller-supplied guidance against the trusted registry.
+
+        Caller text is never trusted on its own. Each item must name an approved
+        playbook version whose stored content hash matches, and the guidance body
+        is rebuilt from the stored version. This prevents an agent from supplying
+        altered methodology under a legitimate playbook ID.
+        """
+        from research_core.playbooks import PlaybookRegistry, guidance_for
+
+        if not items:
+            return []
+        registry = PlaybookRegistry(self.store)
+        resolved: list[dict[str, object]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("Playbook guidance entries must be objects")
+            playbook_id = str(item.get("playbook_id") or "").strip()
+            version_number = item.get("version")
+            supplied_hash = str(item.get("content_hash") or "").strip()
+            if not playbook_id or not isinstance(version_number, int) or version_number < 1:
+                raise ValueError("Playbook guidance requires playbook_id and version")
+            stored = registry.get_version(playbook_id, version_number)
+            if stored is None:
+                raise ValueError(f"Playbook version does not exist: {playbook_id}")
+            if stored.get("status") != "APPROVED" or not stored.get("integrity_ok"):
+                raise ValueError(
+                    f"Playbook {playbook_id} v{version_number} is not an approved, "
+                    "integrity-verified version"
+                )
+            if len(supplied_hash) != 64 or supplied_hash != stored["content_hash"]:
+                raise ValueError(
+                    f"Playbook {playbook_id} content hash does not match the "
+                    "approved version"
+                )
+            resolved.append(
+                {
+                    "playbook_id": playbook_id,
+                    "version": version_number,
+                    "content_hash": stored["content_hash"],
+                    "advisory_only": True,
+                    "execution_authorized": False,
+                    # Rebuilt from trusted stored content, not from the caller.
+                    "guidance": guidance_for(stored),
+                    "sources": stored.get("sources", []),
+                }
+            )
+        return resolved
 
     def decompose_compound_hypothesis(
         self,
@@ -1216,6 +1736,9 @@ class HypothesisEngine:
             for evidence_id in json.loads(str(item["evidence_ids_json"])):
                 if evidence_id not in evidence:
                     evidence.append(evidence_id)
+        # Merged candidates are preserved for review but are not testable until a
+        # precise scope is established. The compound scope is kept as-is; marking
+        # the merge READY_FOR_TESTING would invite a plan that cannot be built.
         merged = self.store.create_hypothesis(
             engagement_id,
             investigation_id=str(hypotheses[0]["investigation_id"]),
@@ -1230,6 +1753,7 @@ class HypothesisEngine:
                 "source": "merged-hypothesis",
                 "compound": True,
             },
+            initial_lifecycle=HypothesisLifecycle.NEEDS_CONTEXT.value,
         )
         for source in hypotheses:
             self.store.add_hypothesis_lineage(
@@ -1281,7 +1805,7 @@ class HypothesisEngine:
             raise KeyError("Test attempt does not exist")
         if attempt["result"] is None:
             completed = self.store.complete_test_attempt(
-                attempt_id, result, evidence_ids=evidence_ids
+                attempt_id, result, evidence_ids=evidence_ids, rationale=rationale
             )
         elif str(attempt["result"]) == result:
             completed = attempt
@@ -1343,12 +1867,10 @@ class HypothesisEngine:
             reason = (
                 "Conclusion verification is stale relative to the current attempt set"
             )
-        elif (
+        elif not _claim_binding_matches(hypothesis, verification) or (
             verification["verifier_kind"] != "DETERMINISTIC_CLAIM_REVIEW"
             or verification["provider"] != "local-claim-fixture"
             or verification.get("guarantee") != "DETERMINISTIC_VALIDATION"
-            or int(verification.get("hypothesis_version", -1))
-            != int(hypothesis["version"])
             or json.loads(str(verification["scope_json"])) != scope
         ):
             conclusion = HypothesisConclusion.UNRESOLVED.value

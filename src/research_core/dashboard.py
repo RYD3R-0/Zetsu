@@ -39,6 +39,8 @@ class DashboardService:
         scheduler: object | None = None,
         specialists: object | None = None,
         lead_intelligence: object | None = None,
+        researcher_handoff: object | None = None,
+        capability_matrix: object | None = None,
     ):
         self.store = store
         self.reporting = reporting
@@ -64,6 +66,8 @@ class DashboardService:
         self.scheduler = scheduler
         self.specialists = specialists
         self.lead_intelligence = lead_intelligence
+        self.researcher_handoff = researcher_handoff
+        self.capability_matrix = capability_matrix
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -569,6 +573,11 @@ class DashboardService:
                 if self.handoff is not None
                 else []
             ),
+            "researcher_handoff": (
+                self.researcher_handoff.build(engagement_id)
+                if self.researcher_handoff is not None
+                else None
+            ),
             "campaign_decisions": (
                 self.campaign.decisions(
                     str(
@@ -615,6 +624,11 @@ class DashboardService:
             "class_readiness": (
                 self.class_readiness.summary()
                 if self.class_readiness is not None
+                else {}
+            ),
+            "capability_matrix": (
+                self.capability_matrix.build()
+                if self.capability_matrix is not None
                 else {}
             ),
             "provider_readiness": (
@@ -1030,7 +1044,9 @@ credentials are not included in this export.</p>
             return {"accepted": True, "state": engagement.state.value}
         if normalized == "await-researcher":
             engagement = self.store.await_researcher(
-                engagement_id, reason="Researcher requested awaiting state."
+                engagement_id,
+                reason="Researcher requested awaiting state.",
+                stop_basis="RESEARCHER_REQUEST",
             )
             return {"accepted": True, "state": engagement.state.value}
         if normalized == "complete":

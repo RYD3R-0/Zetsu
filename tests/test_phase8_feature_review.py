@@ -360,6 +360,26 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             "DISPROVEN",
         )
 
+    def test_review_rejects_foreign_evidence_without_reading_it(self) -> None:
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]), feature_model={},
+        )
+        foreign = self.store.create_engagement(
+            "foreign review", [ScopeRule.from_origin(
+                "https://foreign.example.test", source_reference="test"
+            )],
+        )
+        evidence_id, _ = self.system["evidence"].save(
+            engagement_id=foreign.engagement_id, evidence_type="SYNTHETIC",
+            raw_bytes=b"foreign", metadata={},
+        )
+        with self.assertRaises(ValueError):
+            self.system["feature_reviewer"].review(
+                str(investigation["investigation_id"]), evidence_ids=[evidence_id]
+            )
+        self.assertFalse(self.store.list_evidence_access(evidence_id))
+
     def test_reviewer_proposals_are_advisory_and_create_nothing(self) -> None:
         investigation = self.system["hunting"].start_feature_investigation(
             self.engagement.engagement_id,
@@ -491,10 +511,10 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             rationale="Synthetic disproof backed by the conclusive attempt.",
         )
         review = self.system["feature_reviewer"].review(investigation_id)
-        # A real NOT_SUPPORTED attempt supports the disproof even though a later
-        # attempt was invalid; the invalid attempt is still surfaced as unknown.
-        self.assertTrue(review["checks"]["disproven_claims_have_conclusive_attempt"])
-        self.assertFalse(
+        # The attempt labels are retained, but neither the unrelated Recon
+        # Evidence nor an invalid later attempt independently proves disproof.
+        self.assertFalse(review["checks"]["disproven_claims_have_conclusive_attempt"])
+        self.assertTrue(
             any(
                 gap.startswith("DISPROVEN claim lacks a conclusive attempt")
                 for gap in review["gaps"]

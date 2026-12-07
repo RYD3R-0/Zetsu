@@ -18,6 +18,7 @@ from research_core.auth_mock import SyntheticAuthDomain
 from research_core.browser import MockBrowserCapture
 from research_core.claim_integrity import ConclusionVerificationService
 from research_core.class_mock import SyntheticClassRuntime
+from research_core.capability_matrix import CapabilityMatrixService
 from research_core.class_readiness import ClassReadinessRegistry
 from research_core.class_coverage import ClassCoverageSweep
 from research_core.cloud_observation import CloudObservationService
@@ -62,6 +63,7 @@ from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.playbooks import PlaybookRegistry
 from research_core.lead_intelligence import LeadLifecycleService
 from research_core.provenance import PlaybookProvenanceService
+from research_core.technique_knowledge import TechniqueKnowledgeService
 from research_core.providers import ModelGateway
 from research_core.provider_readiness import (
     ProviderReadinessService,
@@ -73,6 +75,8 @@ from research_core.readiness import ReconReadiness
 from research_core.recon import ReconEngine
 from research_core.recon_planner import ReconPlanner
 from research_core.research_workflow import ResearchWorkflowService
+from research_core.reasoning_contract import StructuredReasoningService
+from research_core.researcher_handoff import ResearcherHandoffService
 from research_core.sandbox import LocalProcessBroker, SandboxedMockRuntime
 from research_core.report_library import ReportIntelligence
 from research_core.researcher_session import ResearcherSessionService
@@ -94,11 +98,13 @@ from research_core.semantic import SemanticKnowledgeIndex
 from research_core.stateful_mock import StatefulMockDomain
 from research_core.taxonomy import TaxonomyRegistry
 from research_core.store import Store
+from research_core.structured_provider import LocalStructuredProvider
 from research_core.synthetic_data import SyntheticDataProvider
 from research_core.tiered_analysis import TieredAnalyzer
 from research_core.task_orchestrator import TaskOrchestrator
 from research_core.token_optimizer import TokenOptimizer
 from research_core.tool_catalog import build_shared_tool_catalog
+from research_core.tool_authority import ToolAuthority
 from research_core.test_accounts import (
     TestAccountLifecycleService,
     TestAccountManager,
@@ -121,11 +127,24 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     class_readiness = ClassReadinessRegistry(store)
     playbooks = PlaybookRegistry(store)
     playbooks.seed_initial_candidates()
+    playbooks.import_sourced_playbooks()
+    # Authored methodology knowledge derived from the registry above. It only
+    # proposes advisory candidates; it never grants execution authority.
+    technique_knowledge = TechniqueKnowledgeService(store, playbooks)
     research_workflow = ResearchWorkflowService(store)
     policy = PolicyEngine(store)
     gateway = RequestPolicyGateway(store, policy)
     token_optimizer = TokenOptimizer(enabled=True, max_context_tokens=512)
     model_gateway = ModelGateway(store, optimizer=token_optimizer)
+    # `StructuredReasoningService` rejects non-JSON output, so it needs a
+    # provider that emits the reasoning contract. The general gateway's prose
+    # provider would raise `ReasoningContractViolation` on every call.
+    reasoning_gateway = ModelGateway(
+        store,
+        providers=[LocalStructuredProvider()],
+        optimizer=token_optimizer,
+    )
+    structured_reasoning = StructuredReasoningService(store, reasoning_gateway)
     provider_readiness = ProviderReadinessService(model_gateway)
     specialist_roster = SpecialistRoster()
     review_agent = IndependentReviewAgent(store, model_gateway)
@@ -148,7 +167,10 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         store, test_accounts, mailbox
     )
     adapters = build_adapter_registry(store)
-    tool_catalog = build_shared_tool_catalog(store, evidence_store=evidence_store)
+    tool_authority = ToolAuthority(store, identity_authority)
+    tool_catalog = build_shared_tool_catalog(
+        store, evidence_store=evidence_store, authority=tool_authority
+    )
     cloud_observation = CloudObservationService(store, evidence_store)
 
     def mailbox_adapter_handler(context, operation, payload):
@@ -230,6 +252,18 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     rest_api = MockRestApiRuntime(auth, stateful, secure=False)
     graphql = MockGraphQLRuntime(auth, stateful, secure=False)
     sensitive_data = SensitiveDataAnalyzer(store, evidence_store)
+    # The target registry is in-memory fixture data. It is created before the
+    # runtimes so the sandbox broker can bind its origin allowlist to the same
+    # fixture catalogue that Recon uses below.
+    registry = MockTargetRegistry()
+    sandbox_broker = LocalProcessBroker(
+        allowed_origins={
+            target.application.origin for target in registry.list_targets()
+        }
+    )
+    sandbox_runtime = SandboxedMockRuntime(
+        sandbox_broker, kind="mock.access_control"
+    )
     raw_runtimes = {
         "access_control": MockAccessControlRuntime(),
         "business_logic": MockBusinessLogicRuntime(state=stateful, secure=False),
@@ -238,6 +272,12 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "rest_api": rest_api,
         "graphql": graphql,
         "class_mock": SyntheticClassRuntime(secure=False),
+        # Explicit opt-in only. No product path, feature, or claim-scope
+        # mapping selects "sandbox_class": the orchestrator maps claims to the
+        # existing keys above, and nothing falls back to this runtime. It is
+        # reachable only by passing runtime_key="sandbox_class" directly, so
+        # the default and every existing execution path stay unchanged.
+        "sandbox_class": sandbox_runtime,
     }
     raw_runtimes["__default__"] = raw_runtimes["access_control"]
     execution = ExecutionEngine(
@@ -253,7 +293,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         default_mock=True,
     )
     hunting = HuntingEngine(store, evidence_store)
-    hypothesis = HypothesisEngine(store, evidence_store)
+    hypothesis = HypothesisEngine(
+        store, evidence_store, technique_knowledge=technique_knowledge
+    )
     verification = VerificationEngine(store, evidence_store, review_agent)
     critic = CriticEngine(store, review_agent)
     learning = LearningSystem(store)
@@ -278,6 +320,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)
     reporting = ReportWriter(store, evidence_store, report_library)
     handoff = ReconHandoffService(store, evidence_store, coverage=coverage)
+    researcher_handoff = ResearcherHandoffService(
+        store, coverage=coverage, handoff=handoff
+    )
     campaign = ResearchCampaignService(
         store,
         hypothesis,
@@ -319,12 +364,15 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         provider_readiness=provider_readiness,
         notifications=notifications,
         specialists=specialists,
+        researcher_handoff=researcher_handoff,
+        capability_matrix=CapabilityMatrixService(
+            store, playbooks=playbooks
+        ),
     )
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
     )
     engagement_console = EngagementConsoleService(store, identity_authority)
-    registry = MockTargetRegistry()
     recon = ReconEngine(store, evidence_store, registry)
     feature_reviewer = FeatureReviewer(store, evidence_store, review_agent)
     orchestrator = MockOrchestrator(
@@ -351,6 +399,9 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         specialists=specialists,
         provenance=provenance,
         lead_intelligence=lead_intelligence,
+        researcher_handoff=researcher_handoff,
+        auth_domain=auth,
+        technique_knowledge=technique_knowledge,
     )
     # The bounded campaign command is driven by the Orchestrator's plan executor;
     # wiring it here keeps a single control plane instead of a second runner.
@@ -369,11 +420,6 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     agent_runtime = AgentRuntime(store)
     agent_manager = AgentTaskManager(store, ModelRegistry())
     task_orchestrator = TaskOrchestrator(store, agent_runtime, agent_manager)
-    sandbox_broker = LocalProcessBroker(
-        allowed_origins={
-            target.application.origin for target in registry.list_targets()
-        }
-    )
 
     def recon_handler(payload):
         result = recon.run(str(payload["engagement_id"]))
@@ -405,11 +451,33 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         return {"report_id": report["report_id"], "lifecycle": report["lifecycle"]}
 
     def critic_handler(payload):
+        # A task payload may RAISE an objection but may never clear one. The
+        # stored-state derivation is the floor: if it objects, the caller's
+        # `material_objection: false` cannot override it. This closes the third
+        # honour-system critic surface (the orchestrator's two call sites were
+        # fixed separately) without removing the ability to record a concrete
+        # objection supplied by a task.
+        from research_core.critic_evidence import derive_critic_review
+
+        finding_id = str(payload["finding_id"])
+        evidence_ids = [str(item) for item in payload["evidence_ids"]]
+        derived = derive_critic_review(store, evidence_store, finding_id, evidence_ids)
+        caller_objects = bool(payload["material_objection"])
+        if derived["material_objection"]:
+            material_objection = True
+            objection = str(derived["objection"])
+            if caller_objects and str(payload["objection"]).strip():
+                objection = f"{objection}; caller objection: {payload['objection']}"
+        else:
+            material_objection = caller_objects
+            objection = str(payload["objection"]) if caller_objects else str(
+                derived["objection"]
+            )
         review = critic.review(
-            str(payload["finding_id"]),
-            evidence_ids=[str(item) for item in payload["evidence_ids"]],
-            material_objection=bool(payload["material_objection"]),
-            objection=str(payload["objection"]),
+            finding_id,
+            evidence_ids=evidence_ids,
+            material_objection=material_objection,
+            objection=objection,
         )
         return {"critic_review_id": review["critic_review_id"], "outcome": review["outcome"]}
 
@@ -449,9 +517,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "crawler": MockCrawler(store, registry),
         "semantic": SemanticKnowledgeIndex(store),
         "sandbox_broker": sandbox_broker,
-        "sandbox_runtime": SandboxedMockRuntime(
-            sandbox_broker, kind="mock.access_control"
-        ),
+        "sandbox_runtime": sandbox_runtime,
         "report_outcomes": ReportOutcomeIntelligence(store, learning),
         "learning_advisor": learning_advisor,
         "intervention": intervention,
@@ -496,6 +562,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "campaign": campaign,
         "campaign_loop": campaign_loop,
         "handoff": handoff,
+        "researcher_handoff": researcher_handoff,
         "notifications": notifications,
         "lead_intelligence": lead_intelligence,
         "scheduler": scheduler,
@@ -507,6 +574,8 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         "test_account_lifecycle": test_account_lifecycle,
         "adapters": adapters,
         "tool_catalog": tool_catalog,
+        "tool_authority": tool_authority,
+        "structured_reasoning": structured_reasoning,
         "cloud_observation": cloud_observation,
         "class_readiness": class_readiness,
         "provider_readiness": provider_readiness,

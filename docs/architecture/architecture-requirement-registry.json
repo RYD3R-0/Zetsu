@@ -1591,11 +1591,12 @@
       "source_line": 1,
       "behavior": "V1 is focused on Web Bug Bounty; extensible later",
       "owner": "main-orchestrator",
-      "implementation_completeness": "COMPLETE",
+      "implementation_completeness": "PARTIAL",
       "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "docs/architecture + implemented subset"
+        "src/research_core/policy.py",
+        "src/research_core/mock_targets.py"
       ],
       "tests": [
         "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
@@ -1604,8 +1605,8 @@
         "test_cli_full_demo_runs_complete_mock_pipeline"
       ],
       "dependencies": [],
-      "remaining_work": "None recorded for this requirement.",
-      "matrix_reported_status": "IMPLEMENTED",
+      "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
+      "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
     {
@@ -1904,17 +1905,22 @@
       "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "docs/architecture + implemented subset"
+        "src/research_core/verification.py",
+        "src/research_core/research_store.py",
+        "docs/testing/defect-registry.md"
       ],
       "tests": [
-        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
-        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
-        "test_program_onboarding_and_recon_build_asset_and_application_map",
-        "test_cli_full_demo_runs_complete_mock_pipeline",
-        "test_campaign_planner_retains_chain_and_contradiction_reviews"
+        "test_unreproducible_verification_is_unresolved_not_not_exploitable",
+        "test_refuted_finding_cannot_be_upgraded_in_one_step",
+        "test_stale_verification_cannot_reconfirm_after_downgrade",
+        "test_stale_verification_cannot_be_laundered_through_other_states",
+        "test_fresh_verification_allows_recovery",
+        "test_unknown_conclusion_is_refused",
+        "test_confirmed_hypothesis_requires_a_verification",
+        "test_disproven_needs_no_verification"
       ],
       "dependencies": [],
-      "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
+      "remaining_work": "Confirmed/disproven/unresolved are distinct end to end: a failed verification writes UNRESOLVED (DEF-051); finding qualification is a guarded lifecycle whose CONFIRMED needs a fresh, evidence-backed, deterministic verification, with a laundering-proof freshness rule (DEF-053); hypothesis conclusions require a VERIFIED_POSITIVE verification for CONFIRMED while DISPROVEN stays cheap (DEF-059); and the remaining status vocabularies are closed or enumerated (DEF-054, DEF-055, DEF-060). Remaining: the investigation state machine does not consume the finding qualification to choose its next step, and roughly a dozen audit-level status columns are still free text (DEF-060).",
       "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
@@ -2016,16 +2022,25 @@
       "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "docs/architecture + implemented subset"
+        "src/research_core/critic_evidence.py",
+        "src/research_core/orchestrator.py",
+        "src/research_core/factory.py",
+        "docs/testing/defect-registry.md"
       ],
       "tests": [
-        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
-        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
-        "test_program_onboarding_and_recon_build_asset_and_application_map",
-        "test_cli_full_demo_runs_complete_mock_pipeline"
+        "test_no_evidence_ids_yields_material_objection",
+        "test_missing_verification_yields_material_objection",
+        "test_orchestrator_critic_call_sites_are_not_hardcoded",
+        "test_factory_critic_handler_cannot_be_silenced_by_caller",
+        "test_unreviewed_finding_is_not_ready",
+        "test_unknown_critic_outcome_blocks_readiness",
+        "test_lead_cannot_reach_a_record_state_without_the_record",
+        "test_critic_evidence_must_be_part_of_the_verification",
+        "test_critic_accepts_a_subset_of_the_verified_evidence",
+        "test_empty_citation_cannot_bind_to_a_verification"
       ],
       "dependencies": [],
-      "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
+      "remaining_work": "The Critic verdict is derived from stored state at both orchestrator call sites and at the task handler, where the derived verdict is a floor a payload cannot clear (DEF-052); report readiness requires an actual review with a known non-blocking outcome (DEF-056, DEF-057); finding qualification cannot be bypassed by a bare status write (DEF-053); a Lead cannot reach a record-bearing state without its record (DEF-058); the critic binds its cited Evidence to the Evidence the latest verification actually reviewed, so the two judgements cannot argue from different observations; and verification provenance is no longer caller-assertable, because only a verification engine holding a writer capability may record a verification or a conclusion verification (DEF-063). Remaining: CriticEngine.review still accepts a caller-supplied boolean in its signature (the stored-state derivation is a floor above it, but the signature still invites the mistake), and there is no role-separated multi-reviewer panel or novelty check.",
       "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
@@ -2043,16 +2058,21 @@
       "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "docs/architecture + implemented subset"
+        "src/research_core/lead_intelligence.py",
+        "src/research_core/research_store.py",
+        "docs/testing/defect-registry.md"
       ],
       "tests": [
-        "test_policy_denies_if_persisted_state_has_multiple_active_engagements",
-        "test_in_scope_read_only_operation_reaches_only_mock_runtime",
-        "test_program_onboarding_and_recon_build_asset_and_application_map",
-        "test_cli_full_demo_runs_complete_mock_pipeline"
+        "test_lead_lifecycle_and_integrity",
+        "test_lead_cannot_reach_a_record_state_without_the_record",
+        "test_confirm_requires_hypothesis_link",
+        "test_lead_is_demoted_when_its_finding_loses_confidence",
+        "test_confirmed_lead_cannot_be_repointed_at_an_unconfirmed_finding",
+        "test_late_attached_lead_promotes_when_the_finding_is_already_confirmed",
+        "test_restore_cannot_promote_a_hypothesis_to_confirmed"
       ],
       "dependencies": [],
-      "remaining_work": "See the implementation matrix and Phase 5 report for the remaining subrequirements.",
+      "remaining_work": "Lead transitions are guarded by an explicit table; a record-bearing state requires its related record (DEF-058); CONFIRMED_VULNERABILITY requires the related finding to hold a CONFIRMED qualification, and the promotion is deferred to the moment the finding is confirmed rather than performed when the finding is created, is anchored on the finding's own hypothesis, is idempotent for a late attach, and is reversed when the finding loses confidence; and checkpoint restore validates every applied value, signs checkpoints with HMAC-SHA256 under a dedicated local key, refuses a signature-stripped downgrade, and will not promote a hypothesis to CONFIRMED without a deterministic verification for its current claim (DEF-062). Remaining: the checkpoint key authenticates the holder of the local key file rather than a remote identity, and Lead lifecycle history is still single-writer with no role-separated review.",
       "matrix_reported_status": "PARTIALLY_IMPLEMENTED",
       "replacement_id": null
     },
@@ -4458,7 +4478,8 @@
         "tests/test_phase5_adapters.py"
       ],
       "tests": [
-        "test_mock_only_assertion_and_default_selection"
+        "test_mock_only_assertion_and_default_selection",
+        "test_adapter_source_has_no_network_client"
       ],
       "dependencies": [
         "EE01"
@@ -4516,7 +4537,10 @@
         "src/research_core/dispatch.py"
       ],
       "tests": [
-        "test_mock_adapter_executes_through_contract"
+        "test_egress_permit_expiry_reuse_and_mismatch",
+        "test_real_target_host_is_refused",
+        "test_policy_deny_is_refused_even_for_an_in_scope_host",
+        "test_direct_class_runtime_is_refused_without_a_dispatch_grant"
       ],
       "dependencies": [
         "EE01",
@@ -5988,7 +6012,7 @@
       ],
       "tests": [
         "test_local_read_only_tools_execute_and_are_audited",
-        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_caller_cannot_supply_its_own_permissions",
         "test_external_mcp_call_is_disabled_and_has_no_executor",
         "test_mcp_adapter_category_cannot_fabricate_success"
       ],
@@ -6016,7 +6040,7 @@
       ],
       "tests": [
         "test_local_read_only_tools_execute_and_are_audited",
-        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_caller_cannot_supply_its_own_permissions",
         "test_external_mcp_call_is_disabled_and_has_no_executor",
         "test_mcp_adapter_category_cannot_fabricate_success"
       ],
@@ -6046,7 +6070,7 @@
       ],
       "tests": [
         "test_local_read_only_tools_execute_and_are_audited",
-        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_caller_cannot_supply_its_own_permissions",
         "test_external_mcp_call_is_disabled_and_has_no_executor",
         "test_mcp_adapter_category_cannot_fabricate_success"
       ],
@@ -6076,7 +6100,7 @@
       ],
       "tests": [
         "test_local_read_only_tools_execute_and_are_audited",
-        "test_missing_permission_is_denied_centrally_and_audited",
+        "test_caller_cannot_supply_its_own_permissions",
         "test_external_mcp_call_is_disabled_and_has_no_executor",
         "test_mcp_adapter_category_cannot_fabricate_success"
       ],
@@ -10580,9 +10604,9 @@
   ],
   "counts": {
     "implementation_completeness": {
-      "COMPLETE": 18,
+      "COMPLETE": 17,
       "MISSING": 1,
-      "PARTIAL": 334
+      "PARTIAL": 335
     },
     "runtime_status": {
       "BLOCKED": 1,

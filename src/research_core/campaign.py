@@ -362,6 +362,26 @@ class ResearchPortfolioPlanner:
                 + boost
             )
             latest = (attempts_by_hypothesis.get(hypothesis_id) or [None])[-1]
+            if hypothesis.get("lifecycle") == HypothesisLifecycle.NEEDS_CONTEXT.value:
+                decisions.append(
+                    {
+                        "action_type": "RESOLVE_CONTEXT",
+                        "target_type": "HYPOTHESIS",
+                        "target_id": hypothesis_id,
+                        "score": round(score + 8.0, 4),
+                        "rationale": (
+                            "Hypothesis is preserved as NEEDS_CONTEXT; its missing "
+                            "identities, method, or context must be established before "
+                            "a Test Plan can be created."
+                        ),
+                        "detail": {
+                            "reason": "needs_context",
+                            "unresolved_cases": scope.get("unresolved_cases", []),
+                            "coverage_gaps": gap_ids,
+                        },
+                    }
+                )
+                continue
             if latest is not None and latest.get("result") in {
                 "INCONCLUSIVE",
                 "NOT_SUPPORTED",
@@ -1032,6 +1052,7 @@ class ResearchCampaignService:
                 elif action in {
                     "PLAN_REQUIRES_APPROVAL",
                     "REVIEW_HYPOTHESIS",
+                    "RESOLVE_CONTEXT",
                     "RESEARCH_REVIEW",
                     "REVIEW_CHAIN",
                     "REVIEW_CONTRADICTION",
@@ -1042,6 +1063,15 @@ class ResearchCampaignService:
                         self.store.create_adaptive_action(
                             engagement_id,
                             action_type="REVISE_OR_REOPEN",
+                            reference_id=target_id,
+                            hypothesis_id=target_id,
+                            rationale=decision["rationale"],
+                            payload=decision.get("detail", {}),
+                        )
+                    elif action == "RESOLVE_CONTEXT":
+                        self.store.create_adaptive_action(
+                            engagement_id,
+                            action_type="RESOLVE_CONTEXT",
                             reference_id=target_id,
                             hypothesis_id=target_id,
                             rationale=decision["rationale"],

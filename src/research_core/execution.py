@@ -32,7 +32,11 @@ from research_core.broker_client import (
     get_broker_client,
     restart_broker_client,
 )
-from research_core.dispatch import dispatch_grant, require_dispatch_grant
+from research_core.dispatch import (
+    dispatch_grant,
+    operation_scope,
+    require_dispatch_grant,
+)
 from research_core.egress import EgressDenied, LocalEgressBroker
 from research_core.domain import (
     EngagementState,
@@ -217,34 +221,79 @@ class CooperativeMockRuntime(MockRuntime):
 class MockAccessControlRuntime(MockRuntime):
     """Deterministic simulated access-control fixture.
 
-    Baseline returns the owning account's record. The ``alternate-account``
-    variation simulates a server returning another account's record. This is a
-    synthetic mock result, not real target behavior.
+    The outcome is derived from **identity and resource ownership**, not from a
+    hardcoded "vulnerable" label:
+
+    - The request carries an account identity and a target resource owner.
+    - A *secure* implementation (`secure=True`) only returns a record when the
+      caller owns it; otherwise it returns 403 with no record.
+    - A *vulnerable* implementation ignores ownership and returns whatever
+      resource was requested, leaving `record_owner` different from `account`.
+
+    This lets one class be tested against a secure and an insecure control with
+    the same request shape, so the comparison is meaningful rather than a flag.
+    It is still a synthetic mock with no network access.
     """
+
+    def __init__(self, *, secure: bool = False):
+        super().__init__()
+        self.secure = secure
 
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
         require_dispatch_grant()
-        if intent.variation == "alternate-account":
+        headers = {str(n).lower(): str(v) for n, v in intent.request_headers}
+        account = str(headers.get("x-mock-account", intent.account_context))
+        resource_owner = str(headers.get("x-mock-resource-owner", account))
+        owns = account == resource_owner
+        request = {
+            "method": intent.method.upper(),
+            "url": intent.url,
+            "account_context": intent.account_context,
+            "variation": intent.variation,
+        }
+        if owns:
             body = {
                 "fixture": "mock-access-control",
-                "account": "account-b",
-                "record_owner": "account-b",
-                "simulated_boundary_failure": True,
-            }
-        else:
-            body = {
-                "fixture": "mock-access-control",
-                "account": "account-a",
-                "record_owner": "account-a",
+                "account": account,
+                "record_owner": account,
                 "simulated_boundary_failure": False,
             }
+            return RuntimeExchange(
+                request=request,
+                response={
+                    "status": 200,
+                    "headers": {"content-type": "application/json"},
+                    "body": json.dumps(body, sort_keys=True),
+                },
+            )
+        if self.secure:
+            # Ownership enforced: the caller cannot read another owner's record.
+            return RuntimeExchange(
+                request=request,
+                response={
+                    "status": 403,
+                    "headers": {"content-type": "application/json"},
+                    "body": json.dumps(
+                        {
+                            "fixture": "mock-access-control",
+                            "account": account,
+                            "denied": True,
+                            "simulated_boundary_failure": False,
+                        },
+                        sort_keys=True,
+                    ),
+                },
+            )
+        # Vulnerable: ownership is not enforced, so the other owner's record is
+        # returned to the caller.
+        body = {
+            "fixture": "mock-access-control",
+            "account": account,
+            "record_owner": resource_owner,
+            "simulated_boundary_failure": True,
+        }
         return RuntimeExchange(
-            request={
-                "method": intent.method.upper(),
-                "url": intent.url,
-                "account_context": intent.account_context,
-                "variation": intent.variation,
-            },
+            request=request,
             response={
                 "status": 200,
                 "headers": {"content-type": "application/json"},
@@ -844,7 +893,8 @@ class ExecutionEngine:
                         operation_id
                     )
                 ):
-                    exchange = runtime.execute(intent)
+                    with operation_scope(operation_id):
+                        exchange = runtime.execute(intent)
             raw = json.dumps(
                 {
                     "operation_id": operation_id,

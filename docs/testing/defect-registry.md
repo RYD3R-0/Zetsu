@@ -2,26 +2,73 @@
 
 | ID | Severity | Component | Status |
 |---|---|---|---|
-| ZETSU-DEF-001 | High | Egress Broker (`egress.py`) | Fixed, regression-tested |
-| ZETSU-DEF-002 | High | Event Dispatcher (`events.py`) | Fixed, regression-tested |
-| ZETSU-DEF-003 | Medium | Orchestrator control plane (`orchestrator.py`) | Fixed, regression-tested |
-| ZETSU-DEF-004 | High | Agent task runtime (`agent_runtime.py`) | Fixed, regression-tested |
-| ZETSU-DEF-005 | High | Task repair classification (`agent_runtime.py`) | Fixed, regression-tested |
-| ZETSU-DEF-006 | High | Report reference rendering (`reporting.py`) | Fixed, regression-tested |
-| ZETSU-DEF-007 | High | Evidence-operation receipts (`evidence_hypothesis.py`) | Fixed, regression-tested |
-| ZETSU-DEF-038 | Medium | Feature review state (`research_store.py`) | Fixed, regression-tested |
-| ZETSU-DEF-039 | High | Feature review provenance (`feature_review.py`) | Fixed, regression-tested |
-| ZETSU-DEF-040 | Low | Feature review gap detection (`feature_review.py`) | Fixed, regression-tested |
-| ZETSU-DEF-041 | High | Hypothesis attempt grouping (`research_store.py`) | Fixed, regression-tested |
-| ZETSU-DEF-042 | High | Claim integrity (`claim_integrity.py`, `orchestrator.py`) | Fixed, regression-tested |
-| ZETSU-DEF-043 | Medium | Adaptive follow-up (`adaptive.py`) | Fixed, regression-tested |
-| ZETSU-DEF-044 | Medium | Feature state declaration (`feature_review.py`) | Fixed, regression-tested |
-| ZETSU-DEF-045 | Medium | Advisory proposals (`research_schema.py`, `orchestrator.py`) | Fixed, regression-tested |
-| ZETSU-DEF-046 | High | Event dispatcher batch (`research_store.py`) | Fixed, regression-tested |
-| ZETSU-DEF-047 | High | MCP adapter (`adapters.py`) | Fixed, regression-tested |
-| ZETSU-DEF-048 | High | External-research adapter (`adapters.py`) | Fixed, regression-tested |
-| ZETSU-DEF-049 | Medium | Class readiness (`class_readiness.py`) | Fixed, regression-tested |
-| ZETSU-DEF-050 | Medium | Tool catalog (`tool_catalog.py`) | Fixed, regression-tested |
+| ZETSU-DEF-001 | High | src/research_core/egress.py | Fixed, regression-tested |
+| ZETSU-DEF-002 | High | src/research_core/events.py | Fixed, regression-tested |
+| ZETSU-DEF-003 | Medium | src/research_core/orchestrator.py | Fixed, regression-tested |
+| ZETSU-DEF-004 | High | src/research_core/agent_runtime.py | Fixed, regression-tested |
+| ZETSU-DEF-005 | High | src/research_core/agent_runtime.py | Fixed, regression-tested |
+| ZETSU-DEF-006 | High | src/research_core/reporting.py | Fixed, regression-tested |
+| ZETSU-DEF-007 | High | src/research_core/evidence_hypothesis.py, research_store.claim_hypot | Fixed, regression-tested |
+| ZETSU-DEF-008 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-009 | Medium | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-010 | High | src/research_core/store.py | Fixed, regression-tested |
+| ZETSU-DEF-011 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-012 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-013 | High | src/research_core/orchestrator.py, src/research_core/hunting.py | Fixed, regression-tested |
+| ZETSU-DEF-014 | Medium | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-015 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-016 | Medium | src/research_core/hunting.py, src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-017 | Medium | src/research_core/orchestrator.py | Fixed, regression-tested |
+| ZETSU-DEF-018 | Medium | src/research_core/execution.py | Fixed, regression-tested |
+| ZETSU-DEF-019 | High | src/research_core/coverage.py | Fixed, regression-tested |
+| ZETSU-DEF-020 | Medium | src/research_core/cli.py | Fixed, regression-tested |
+| ZETSU-DEF-021 | Medium | src/research_core/orchestrator.py | Fixed, regression-tested |
+| ZETSU-DEF-022 | High | src/research_core/coverage.py | Fixed, regression-tested |
+| ZETSU-DEF-023 | Medium | src/research_core/playbooks.py | Fixed, regression-tested |
+| ZETSU-DEF-024 | Medium | src/research_core/research_workflow.py | Fixed, regression-tested |
+| ZETSU-DEF-025 | Medium | src/research_core/playbooks.py | Fixed, regression-tested |
+| ZETSU-DEF-026 | Medium | src/research_core/execution.py | Fixed, regression-tested |
+| ZETSU-DEF-027 | Medium | src/research_core/coverage.py | Fixed, regression-tested |
+| ZETSU-DEF-028 | Medium | src/research_core/stateful_mock.py | Fixed, regression-tested |
+| ZETSU-DEF-029 | Medium | src/research_core/policy.py, src/research_core/domain.py | Fixed, regression-tested |
+| ZETSU-DEF-030 | Medium | src/research_core/claim_integrity.py | Fixed, regression-tested |
+| ZETSU-DEF-031 | Medium | src/research_core/rest_graphql_mock.py | Fixed, regression-tested |
+| ZETSU-DEF-032 | High | src/research_core/sensitive_data.py | Fixed, regression-tested |
+| ZETSU-DEF-033 | Medium | src/research_core/auth_mock.py | Fixed, regression-tested |
+| ZETSU-DEF-034 | Medium | src/research_core/broker_client.py, src/research_core/broker_process | Fixed, regression-tested |
+| ZETSU-DEF-035 | High | src/research_core/factory.py | Fixed, regression-tested |
+| ZETSU-DEF-036 | Medium | src/research_core/handoff.py | Fixed, regression-tested |
+| ZETSU-DEF-037 | Medium | src/research_core/orchestrator.py | Fixed, regression-tested |
+| ZETSU-DEF-038 | Medium | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-039 | High | src/research_core/feature_review.py | Fixed, regression-tested |
+| ZETSU-DEF-040 | Low | src/research_core/feature_review.py | Fixed, regression-tested |
+| ZETSU-DEF-041 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-042 | High | src/research_core/claim_integrity.py, src/research_core/orchestrator | Fixed, regression-tested |
+| ZETSU-DEF-043 | Medium | src/research_core/adaptive.py | Fixed, regression-tested |
+| ZETSU-DEF-044 | Medium | src/research_core/feature_review.py | Fixed, regression-tested |
+| ZETSU-DEF-045 | Medium | src/research_core/research_schema.py, src/research_core/orchestrator | Fixed, regression-tested |
+| ZETSU-DEF-046 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-047 | High | src/research_core/adapters.py | Fixed, regression-tested |
+| ZETSU-DEF-048 | High | src/research_core/adapters.py | Fixed, regression-tested |
+| ZETSU-DEF-049 | Medium | src/research_core/class_readiness.py | Fixed, regression-tested |
+| ZETSU-DEF-050 | Medium | src/research_core/tool_catalog.py | Fixed, regression-tested |
+| ZETSU-DEF-051 | High | src/research_core/verification.py | Fixed, regression-tested |
+| ZETSU-DEF-052 | High | src/research_core/orchestrator.py, new src/research_core/critic_evid | Fixed, regression-tested |
+| ZETSU-DEF-053 | High | src/research_core/research_store.py | Fixed, regression-tested |
+| ZETSU-DEF-054 | High | src/research_core/research_store.py (update_hypothesis) | Fixed, regression-tested |
+| ZETSU-DEF-055 | Medium | src/research_core/research_store.py (update_agent_task) | Fixed, regression-tested |
+| ZETSU-DEF-056 | High | src/research_core/reporting.py (ReportWriter.readiness) | Fixed, regression-tested |
+| ZETSU-DEF-057 | High | src/research_core/research_store.py (create_verification, create_c | Fixed, regression-tested |
+| ZETSU-DEF-058 | High | src/research_core/research_store.py (transition_lead_lifecycle) | Fixed, regression-tested |
+| ZETSU-DEF-059 | High | src/research_core/research_store.py (conclude_hypothesis, update_hypothesis) | Fixed, regression-tested |
+| ZETSU-DEF-060 | Medium | src/research_core/research_store.py and src/research_core/store.py | Partially fixed, enumerated |
+| DEF-P5-01 | Critical | GraphQL claim execution (`graphql_protocol.py`) | Fixed, regression-tested |
+| ZETSU-DEF-061 | Medium | CLI entry point (`cli.py`) | Fixed, regression-tested |
+| ZETSU-DEF-062 | Medium | Checkpoint restore (`checkpoint.py`) | Mitigated (value validation + HMAC + provenance gate) |
+| ZETSU-DEF-063 | High | Verification provenance (`create_verification`) | Fixed (writer capability gate) |
+| ZETSU-DEF-064 | High | Lead lifecycle (`transition_lead_lifecycle`) | Fixed, regression-tested |
+| ZETSU-DEF-065 | Medium | Critic evidence binding (`critic_evidence.py`) | Fixed, regression-tested |
+| ZETSU-DEF-066 | Low | CLI (`cli.py`, `checkpoints inspect`) | Fixed, regression-tested |
 
 ## ZETSU-DEF-001 — Egress permit not bound to the operation intent
 
@@ -728,13 +775,21 @@ These are documented limitations, not confirmed implementation defects:
   the sandbox truthfully reports `network_namespace_isolated: false`.
 - Dispatch grants and the Egress Broker remain application-level; the broker is a
   same-UID process boundary, not kernel isolation.
-- Checkpoint restore applies safe state but does not recreate missing records,
-  restore Evidence payloads, task results, or rate-event history.
-- In-flight cancellation is unsupported; started operations cannot be cancelled.
+- Checkpoint restore applies safe state but does not recreate missing records or
+  restore Evidence payloads. It *does* restore task-attempt history (including
+  `output_json`) and scheduler rate-event history
+  (`checkpoint.py:131`, `:357-370`, `:394-405`); an earlier version of this
+  bullet said otherwise and was stale.
+- In-flight cancellation is cooperative, not pre-emptive. `request_cancellation`
+  is observed by the runtime scope and produces `CANCELLED` plus an
+  `ACKNOWLEDGED` record (`execution.py:888-905`, pinned by
+  `tests/test_phase6_integration.py`). Hard mid-effect interruption of an
+  arbitrary runtime is still unsupported (`ODD-07`).
 - Event/task coordination is SQLite-lease based and at-least-once; a crash after
   an effect but before offset commit can redeliver.
-- Scheduler rate limits are persistent, but time-window history is not restored
-  from checkpoints.
+- Scheduler rate limits are persistent, and time-window history *is* restored
+  from checkpoints (`checkpoint.py:131`, `:394-405`). The earlier claim that it
+  was not restored was stale.
 - Seccomp is x86_64-only; AArch64 profiles are absent and required-restriction
   profiles fail closed.
 - External providers, live DNS/Browser, external intelligence, and MCP are not
@@ -955,3 +1010,802 @@ against, so the old behaviour cannot silently return.
   `tests/test_ra21_tool_catalog.py`.
 - **Residual:** Audit rows live in the same SQLite database as the rest of the
   system; they are append-only by convention, not tamper-proof.
+
+### ZETSU-DEF-051 — Unverified claims were recorded as "not exploitable"
+
+- **Severity:** High
+- **Requirement area:** D07 (confirmed/disproven/unresolved distinct); D11
+  (separate deterministic verification).
+- **Affected component:** `src/research_core/verification.py`.
+- **Discovery:** Studying external verification methodology and then checking
+  Zetsu's own verifier against it; confirmed by direct exercise, not inference.
+- **Reproduction:** Call `VerificationEngine.verify` with
+  `reproducible=False` or `impact_demonstrated=False`. The stored outcome is
+  `NOT_VERIFIED`, but the finding's qualification was written as
+  `NOT_EXPLOITABLE` — a positive claim that the vulnerability is absent.
+- **Expected:** "We could not establish this" and "we established this is
+  absent" are different conclusions and must be stored differently (D07).
+- **Actual (before fix):** Both collapsed into `NOT_EXPLOITABLE`, so a failed
+  verification silently became a negative result. This is the false-negative
+  mirror of a false positive: it discards a real finding and cannot be
+  distinguished later from a genuine disproof.
+- **Fix:** Every non-`VERIFIED` outcome now writes `UNRESOLVED`. The stored
+  rationale carries an explicit per-outcome note, appended to the caller's text:
+  the `NOT_VERIFIED` note reads "Claim could not be verified; this is not
+  evidence that the condition is absent.", the `INCONCLUSIVE` note reads "Impact
+  established, but alternative explanations remain unresolved.", and the
+  `VERIFIED` note reads "Claim verified present."
+- **Regression test:** `tests/test_verification_false_negative.py` (5 tests).
+  Reverting the `NOT_VERIFIED` qualification line fails 2 of them
+  (`test_unreproducible_verification_is_unresolved_not_not_exploitable` and
+  `test_missing_impact_is_unresolved_not_not_exploitable`); reverting the whole
+  change including the rationale note fails 3. Two tests pass on the pre-fix
+  code by design: `INCONCLUSIVE` already wrote `UNRESOLVED`, and the `VERIFIED`
+  path is unchanged. An earlier version of this entry claimed 4 of 5, which was
+  wrong.
+- **Residual:** Two, both deliberate. (1) A downstream reader that treats
+  `UNRESOLVED` as low priority may deprioritise a genuinely untested lead; that
+  is the correct trade, because absence of evidence must not be presented as
+  evidence of absence. (2) This engine no longer writes `NOT_EXPLOITABLE` at
+  all, so an existing disproof is overwritten by `UNRESOLVED` when a later
+  verification fails. That is the inverse conflation: a *new* failed attempt
+  does not re-establish a prior disproof, and the researcher must re-verify
+  rather than trust a stale negative.
+
+### ZETSU-DEF-052 — The independent Critic could not object
+
+- **Severity:** High
+- **Requirement area:** D11 (independent Critic).
+- **Affected component:** `src/research_core/orchestrator.py`, new
+  `src/research_core/critic_evidence.py`.
+- **Discovery:** Auditing the qualification gate; a source scan showed both
+  critic call sites hardcoded the verdict.
+- **Reproduction:** Search `orchestrator.py` for `material_objection=`; both
+  occurrences were the literal `False`, each paired with a canned sentence
+  asserting no objection. The gate
+  `verification["verified"] and critic["critic_outcome"] == "NO_OBJECTION"`
+  therefore had a critic half that was a constant, so the "independent critic"
+  could never block anything.
+- **Expected:** The critic's verdict is derived from stored state.
+- **Actual (before fix):** The verdict was supplied by the caller that wanted
+  the finding qualified. This is an honour system wearing the shape of a
+  challenge.
+- **Fix:** `derive_critic_review` performs seven deterministic checks against
+  the store — finding exists, evidence present, evidence owned by the engagement,
+  evidence readable and integrity-verified, a `VERIFIED` verification record
+  present, no open objections, and the finding not in a refuted state — and
+  derives `material_objection` from the check results (not merely from the
+  presence of explanation strings, so a future check added without a matching
+  reason still fails closed). Both orchestrator call sites use the derived
+  result, and the `factory.py` task handler now treats the derived verdict as a
+  floor, so a task payload may raise an objection but may never clear one.
+  `CriticEngine.review` itself is unchanged.
+- **Regression test:** `tests/test_evidence_derived_critic.py` (9 tests),
+  including a lock that inspects each `critic_engine.review(...)` call site
+  individually, and an end-to-end test that a `material_objection=False` task
+  payload cannot produce a `NO_OBJECTION` review for an unverified finding.
+- **Residual:** Three. (1) The checks are only as good as the stored state; a
+  finding with a correctly recorded, deterministic-provenance `VERIFIED`
+  verification passes. (2) The critic does not bind the cited Evidence ids to the
+  *verification's* Evidence ids, nor check the verification's provenance — that
+  binding is instead enforced at the qualification gate (DEF-053), which does
+  check both. So the critic reports "missing evidence" and "no verification", but
+  not "verification is not for this evidence". (3) `CriticEngine.review` still
+  accepts a caller-supplied boolean in its signature; the guarantee lives in its
+  production callers, not in the engine API.
+
+### ZETSU-DEF-053 — Finding qualification had no guard and no direction
+
+- **Severity:** High
+- **Requirement area:** D11 (separate deterministic verification); D07.
+- **Affected component:** `src/research_core/research_store.py`.
+- **Discovery:** Comparing the finding lifecycle against the lead and hypothesis
+  lifecycles in the same store, which are both guarded.
+- **Reproduction:** Create a finding, then call `set_finding_qualification`
+  with `NOT_EXPLOITABLE`, then `CONFIRMED`, then `REPORTABLE`. All three
+  succeed with zero verification records and zero critic reviews. Any unknown
+  string was also stored verbatim.
+- **Expected:** A finding reaches `REPORTABLE` only through `CONFIRMED`, and an
+  unknown value is refused.
+- **Actual (before fix):** `set_finding_qualification` accepted any string in
+  any order, so the entire verification and critic stack could be bypassed by
+  one call. This made the other two defects in this group much worse: with no
+  guard, a compromised or mistaken verdict had no structural obstacle.
+- **Fix:** Two layers, because the first one alone was not sufficient.
+  1. **Ordering.** An explicit allowed-transition table, following the existing
+     `transition_lead_lifecycle` pattern. Cautionary targets
+     (`NOT_EXPLOITABLE`, `NOT_REPORTABLE`, `UNRESOLVED`) are reachable from every
+     state, because losing confidence must never be blocked. `REPORTABLE` is
+     reachable only from `CONFIRMED` or itself. `REPORTABLE -> CONFIRMED`
+     remains legal because chain verification legitimately re-confirms an
+     already-reported finding. An optional keyword-only `reason` is recorded on
+     the change event.
+  2. **Evidence binding and freshness.** `CONFIRMED` additionally requires the
+     finding's latest verification to (a) have outcome `VERIFIED`, (b) cite at
+     least one Evidence id, (c) carry deterministic provenance: `guarantee` is
+     `DETERMINISTIC_VALIDATION` and `verifier_kind` is one of
+     `_DETERMINISTIC_VERIFIERS` (`DETERMINISTIC_ENGINE`,
+     `DETERMINISTIC_CHAIN_ENGINE`, `DETERMINISTIC_CLAIM_REVIEW`), and (d) be
+     *newer* than the most recent downgrade to a cautionary state anywhere in the
+     finding's history. All four are read inside the same immediate transaction
+     as the `UPDATE`.
+- **Why layer 2 exists.** Layer 1 alone was reviewed twice and was **wrong both
+  times**, which is the most useful thing this defect records.
+  1. First review: an `outcome="VERIFIED"` row with an empty evidence list
+     satisfied it, and the provenance check allow-listed a single verifier name,
+     so `ChainVerificationService` (a legitimate deterministic verifier) raised
+     after writing its rows. Fixed by requiring cited Evidence and by replacing
+     the name allow-list with `_DETERMINISTIC_VERIFIERS`.
+  2. Second review found the freshness rule only applied when the *current*
+     state was cautionary, so `NOT_EXPLOITABLE -> UNRESOLVED -> EXPLOITABLE ->
+     CONFIRMED` laundered a stale verification past it. Fixed by comparing
+     against the most recent downgrade to a cautionary state recorded anywhere in
+     the finding's history, independent of the current state.
+- **Regression test:** `tests/test_finding_qualification_transitions.py` (28
+  tests): the evidence-free forge, the stale-recovery rule, the two laundering
+  routes, every deterministic verifier being able to back `CONFIRMED`, and
+  table-wide `REPORTABLE`-reachability. Disabling the guard fails the ordering
+  tests; weakening the table fails the table-wide property test; removing the
+  freshness comparison fails the stale and laundering tests; narrowing the
+  verifier allow-list fails the verifier test.
+  `tests/test_researcher_handoff.py` asserts the refusal while preserving its
+  original honesty property (a bare label is never counted).
+- **Residual:** The guard constrains transitions, evidence binding, and
+  freshness — not the truth of the state being moved to. A caller holding a
+  legitimately fresh, evidence-backed verification can still request
+  `REPORTABLE` without independently proving the underlying finding; that is why
+  DEF-052's derived critic and the deterministic verifier matter together.
+  Legacy local databases may contain qualification values written by the
+  pre-fix API (including `CONFIRMED` with no verification); those rows cannot be
+  advanced to `CONFIRMED` again without a fresh verification, and an
+  unrecognised stored value is refused outright rather than silently repaired.
+
+### ZETSU-DEF-054 — Hypothesis lifecycle and conclusion accepted arbitrary strings
+
+- **Severity:** High
+- **Requirement area:** D07 (confirmed/disproven/unresolved distinct); D11
+  (separate deterministic verification).
+- **Affected component:** `src/research_core/research_store.py`
+  (`update_hypothesis`).
+- **Discovery:** Continuing the audit of unguarded status writes after DEF-053.
+  The hypothesis lifecycle lives in the same store as three guarded lifecycles
+  (leads, reports, findings-after-DEF-053) and was the remaining unguarded one.
+- **Reproduction:** Create a hypothesis, then call
+  `update_hypothesis(hypothesis_id, conclusion="TOTALLY_BOGUS", rationale=...)`.
+  The value is stored verbatim. `conclusion="CONFIRMED"` is likewise accepted
+  with no attempt and no verification.
+- **Expected:** `conclusion` and `lifecycle` are closed vocabularies defined by
+  `HypothesisConclusion` and `HypothesisLifecycle`.
+- **Actual (before fix):** Both were free text. A fabricated or misspelt value
+  became indistinguishable from a real conclusion, and every downstream reader
+  that compares against the enum saw "not CONFIRMED/DISPROVEN" — a state that
+  looks like "still unresolved" while carrying an invented label.
+- **Fix:** `update_hypothesis` validates both arguments against the enum-derived
+  sets before writing. Every declared value still works, and the reopen path
+  (which legitimately writes `UNRESOLVED`) is unchanged.
+- **Regression test:** `tests/test_hypothesis_vocabulary.py`. That file now holds 13 tests
+  across four defects (DEF-054, DEF-055, and the asset/evidence vocabulary
+  guards); the one load-bearing for this entry is
+  `test_unknown_conclusion_is_refused`.
+- **Residual (corrected after review).** Vocabulary validation alone does not
+  stop a caller from writing a *valid* `CONFIRMED` without testing, and the first
+  version of this entry wrongly described `conclude_hypothesis` as the guarded
+  path. It is not: `conclude_hypothesis` validates only that `conclusion` is
+  `CONFIRMED` or `DISPROVEN`, and it will write `CONCLUDED/CONFIRMED` for a
+  hypothesis with zero attempts and zero conclusion verifications. The guard
+  lives one level up, in `HypothesisEngine.evaluate_conclusion`, which consumes a
+  structured `DETERMINISTIC_CLAIM_REVIEW` record before calling it.
+  `update_hypothesis` can likewise write `CONFIRMED` directly, because it is also
+  the revision/reopen path the fixtures use.
+  So the accurate statement is: **the hypothesis conclusion gate is enforced in
+  the engine, not in the store**, unlike findings where DEF-053 moved enforcement
+  down to the store. Closing the difference means separating the revision API
+  from the conclusion API and giving the store method a verification
+  precondition — an interface change that would also require updating the
+  fixtures that currently call `conclude_hypothesis` directly to set up state.
+  It is recorded here rather than done silently. See also DEF-059.
+
+### ZETSU-DEF-055 — Agent task state accepted arbitrary strings
+
+- **Severity:** Medium
+- **Requirement area:** D10 (provider/model agnostic runtime); lifecycle
+  integrity.
+- **Affected component:** `src/research_core/research_store.py`
+  (`update_agent_task`).
+- **Discovery:** Continuing the audit of unguarded status writes raised by
+  DEF-053/054; this was the next unguarded lifecycle in the same store.
+- **Reproduction:** Create an agent task, then call
+  `update_agent_task(task_id, state="TOTALLY_BOGUS")`. The value is stored
+  verbatim.
+- **Expected:** The agent-task lifecycle is a closed vocabulary, as with
+  scheduler jobs (`finish_scheduler_job` already enforces its terminal set).
+- **Actual (before fix):** Any string was written. A misspelt or fabricated state
+  produced a task that no consumer treats as terminal, so it stayed in the
+  dispatch loop indefinitely instead of failing.
+- **Fix:** `update_agent_task` validates against
+  `_AGENT_TASK_STATES` (`QUEUED`, `READY`, `RUNNING`, `COMPLETED`, `FAILED`,
+  `BLOCKED`, `CANCELLED`) before writing.
+- **Regression test:** `tests/test_hypothesis_vocabulary.py` —
+  `test_unknown_agent_task_state_is_refused` and
+  `test_declared_agent_task_states_are_accepted`.
+- **Residual:** The vocabulary is validated but the *transition* is not: a task
+  may still move from any state to any state. Guarding transitions would need the
+  dependency/lease semantics to be modelled first, which is a larger change than
+  this defect.
+
+### ZETSU-DEF-056 — Report readiness passed when the Critic had never run
+
+- **Severity:** High
+- **Requirement area:** D11 (independent Critic); report-writing gate.
+- **Affected component:** `src/research_core/reporting.py`
+  (`ReportWriter.readiness`).
+- **Discovery:** Reading the readiness gate immediately after fixing DEF-052,
+  looking for the same "pass by absence" shape one layer down.
+- **Reproduction:** `no_material_objection` was computed as
+  `not (critic and critic[-1]["outcome"] == "MATERIAL_OBJECTION")`. With zero
+  critic reviews the list is empty, the whole expression is `True`, and the critic
+  half of readiness passes. So a finding that was never reviewed satisfies the
+  "independent Critic" gate.
+- **Expected:** Readiness requires that the Critic actually reviewed the finding,
+  and that the review did not raise a material objection.
+- **Actual (before fix):** Absence of a review was treated as absence of an
+  objection. Combined with DEF-052 (the critic could not object at all), the
+  critic contributed nothing to report readiness in either direction.
+- **Fix:** A new `critic_reviewed` check requires at least one recorded review,
+  and `no_material_objection` now requires the same review to be non-material.
+  Because `all_passed` is `all(checks.values())`, the added check also makes the
+  gate fail closed if it is ever left unevaluated.
+- **Regression test:** `tests/test_report_readiness_fail_closed.py` (5 tests:
+  unreviewed is not ready, a material objection blocks it, and a reviewed
+  finding with no objection is ready, so the fix does not simply block
+  everything). Reverting the gate fails the first test.
+- **Residual:** Readiness now depends on the critic having run; a flow that
+  drafts a report without ever invoking the critic will be refused where it was
+  previously allowed. That is the intended stricter behaviour, and the campaign
+  path already runs the critic before drafting.
+
+### ZETSU-DEF-057 — Verification and critic outcomes accepted arbitrary strings
+
+- **Severity:** High
+- **Requirement area:** D07, D11; the readiness gate.
+- **Affected component:** `src/research_core/research_store.py`
+  (`create_verification`, `create_critic_review`).
+- **Discovery:** The independent review of DEF-053 pointed out that the
+  `CONFIRMED` precondition only checks a *label*, and any caller could mint that
+  label through the public store API.
+- **Reproduction:** `create_verification(finding_id, outcome="VERIFIED",
+  rationale="asserted", evidence_ids=[<any evidence of the engagement>])`
+  followed by `set_finding_qualification(finding_id, "CONFIRMED")`. The outcome
+  string was also stored verbatim for any value (`"TOTALLY_BOGUS"`), and
+  `create_critic_review` likewise accepted anything, with report readiness
+  treating an unrecognised outcome as "not a material objection" and therefore
+  as clearance.
+- **Expected:** Both outcome columns are closed vocabularies, because both are
+  read by gates (`VerificationOutcome`, `CriticOutcome`).
+- **Actual (before fix):** Any string was persisted. A typo, a future enum value,
+  or an invented label was indistinguishable from a real verdict, and an unknown
+  critic outcome silently cleared readiness.
+- **Fix:** `create_verification` validates `outcome` against
+  `_VERIFICATION_OUTCOMES`; `create_critic_review` validates against
+  `_CRITIC_OUTCOMES`. `ReportWriter.readiness` additionally requires the latest
+  critic outcome to be one of the explicitly non-blocking values
+  (`NO_OBJECTION`, `MINOR_CONCERN`) rather than merely "not
+  `MATERIAL_OBJECTION`".
+- **Regression test:** `tests/test_report_readiness_fail_closed.py` —
+  `test_unknown_critic_outcome_blocks_readiness`,
+  `test_insufficient_evidence_blocks_readiness`.
+- **Residual:** The trust boundary is now explicit rather than closed. A caller
+  that can call `create_verification` with a real Evidence id and the default
+  deterministic provenance can still mint a `VERIFIED` record without
+  `VerificationEngine` having run. Closing that fully means making the
+  verification writers internal (or requiring a capability the caller cannot
+  self-assert), which is an interface change. What is now true is that the
+  *outcome vocabulary* cannot be spoofed and an unknown outcome cannot clear a
+  gate.
+
+### ZETSU-DEF-058 — Lead lifecycle skipped its precondition on an empty related id
+
+- **Severity:** High
+- **Requirement area:** D12 (Lead Intelligence); D11.
+- **Affected component:** `src/research_core/research_store.py`
+  (`transition_lead_lifecycle`).
+- **Discovery:** The independent review of the lifecycle-guard work; the reviewer
+  audited the lead transition table I had previously accepted as guarded.
+- **Reproduction:** `transition_lead_lifecycle(lead_id,
+  to_state="CONFIRMED_VULNERABILITY", related_id="", rationale=...)`. The related
+  record lookup, the engagement check, and the "Lead must be linked to the
+  finding's Hypothesis" check were all wrapped in `if related_id:`, so an empty
+  string skipped the entire block while the `UPDATE` still wrote the target
+  state. A Lead could therefore claim `CONFIRMED_VULNERABILITY` and then
+  `REPORTABLE_FINDING` with no finding and no report behind it.
+- **Expected:** The three record-bearing states (`HYPOTHESIS`,
+  `CONFIRMED_VULNERABILITY`, `REPORTABLE_FINDING`) are defined by a related
+  record, so the precondition must be reached, not optionally skipped.
+- **Actual (before fix):** The precondition was optional in practice. The
+  transition table and ownership checks were correct; the guard around them was
+  not.
+- **Fix:** An empty `related_id` for any of those three states now raises
+  before the lookup block is reached.
+- **Regression test:** `tests/test_phase8_lead_intelligence.py` —
+  `test_lead_cannot_reach_a_record_state_without_the_record` (covers the two
+  states reachable from `VERIFIED_LEAD`; `REPORTABLE_FINDING` is additionally
+  refused by the transition table itself).
+- **Residual:** `CONFIRMED_VULNERABILITY` still does not require the related
+  finding to be in a verified `CONFIRMED` qualification, only that the Lead is
+  linked to its Hypothesis. Requiring the finding's own qualification would make
+  this path depend on DEF-053's guard being satisfied first; that is the natural
+  next step and is not done here.
+
+### ZETSU-DEF-059 — Hypothesis conclusions were not evidence-bound at the store
+
+- **Severity:** High
+- **Requirement area:** D07, D11.
+- **Affected component:** `src/research_core/research_store.py`
+  (`conclude_hypothesis`, `record_conclusion_verification`).
+- **Discovery:** Independent review of the DEF-054 fix; the review demonstrated
+  the gap in two calls.
+- **Reproduction:** On a freshly created hypothesis with zero attempts and zero
+  conclusion verifications,
+  `conclude_hypothesis(hid, conclusion="CONFIRMED", rationale="no test")` returns
+  `applied=True` and the hypothesis becomes `CONCLUDED/CONFIRMED`. Separately,
+  `record_conclusion_verification(...)` accepts an arbitrary `outcome`,
+  `verifier_kind`, `provider`, and `guarantee`, and accepts `attempt_ids=[]` with
+  an empty `evidence_mapping`; combined with `evaluate_conclusion`, that yields
+  `CONFIRMED` with no attempts.
+- **Expected:** The store method that writes a conclusion should require the
+  verification the engine already demands.
+- **Actual:** Enforcement lives only in `HypothesisEngine.evaluate_conclusion`.
+  Any caller reaching `Store` directly bypasses it. This is the opposite of the
+  decision taken for findings, where DEF-053 deliberately moved enforcement down
+  to the store.
+- **Fix (applied later in the same session).** `conclude_hypothesis` now
+  requires a recorded conclusion verification whose latest outcome is
+  `VERIFIED_POSITIVE` when `conclusion == "CONFIRMED"`, read inside the same
+  immediate transaction as the update. `DISPROVEN` deliberately requires none:
+  disproving is the safe direction, and demanding a verification to record "we
+  could not establish this" would push callers to leave hypotheses unresolved
+  instead. A rationale is now required for either conclusion.
+  Only one test used `CONFIRMED` as fixture setup; it now records a real
+  verification through a named helper, which is the honest change rather than a
+  weakened assertion.
+
+  **Second path closed.** `update_hypothesis` also accepts `conclusion`, so the
+  guard on `conclude_hypothesis` alone was decorative: a caller could write
+  `CONFIRMED` through the revision API. It now applies the same
+  `VERIFIED_POSITIVE` rule. Production only ever writes `UNRESOLVED` through that
+  path (reopen), so no legitimate caller changed. Two fixtures that used the
+  revision API to force `CONFIRMED` now record a verification first.
+- **Interim mitigation (done):** `record_conclusion_verification` now validates
+  `outcome` against a closed vocabulary
+  (`_CONCLUSION_VERIFICATION_OUTCOMES`), exactly as DEF-057 did for
+  `create_verification` and `create_critic_review`. That was the smallest honest
+  improvement and changed no fixture. `test_unknown_conclusion_verification_outcome_is_refused`
+  pins it.
+- **Why the full fix is a separate change, in concrete terms.** There are seven
+  direct `conclude_hypothesis` calls in the test suite, all of them setting up
+  state (`test_multi_round_scenarios`, `test_technique_feedback`,
+  `test_knowledge_workflow`, `test_claim_evidence_binding` twice,
+  `test_full_mock_integration` twice). A naive "require a verification" guard
+  would break all seven and tempt a weakening. The correct shape is either (a)
+  give `conclude_hypothesis` a required `verification_id` and have fixtures
+  create a real conclusion verification first — the honest option, and the tests
+  already know how, since they assert on verification state elsewhere — or (b)
+  keep the permissive method private and expose only the engine path. (a) is
+  preferable and mechanical; it was not attempted at the end of a long session
+  because a mistake there would silently weaken the hypothesis lifecycle rather
+  than visibly break it.
+- **Residual:** until this is closed, a direct `Store` caller can conclude a
+  hypothesis without evidence. Everything downstream that consumes the
+  conclusion (`coverage_evidence`, `researcher_handoff`, reporting) inherits
+  that.
+
+### ZETSU-DEF-060 — Remaining unguarded status vocabularies
+
+- **Severity:** Medium
+- **Requirement area:** lifecycle integrity across the store.
+- **Affected component:** `src/research_core/research_store.py` and
+  `src/research_core/store.py`.
+- **Discovery:** A full audit of every method that writes a lifecycle, state,
+  status, outcome, conclusion, qualification, or review column — 70 methods
+  enumerated and each reproduced or confirmed guarded. This entry records the
+  ones that are still unguarded so the inventory is not lost.
+- **Fixed in this pass** (they were free text and are now closed):
+  `add_asset.scope_status` and `eligibility` (`_ASSET_SCOPE_STATUSES`,
+  `_ASSET_ELIGIBILITIES`), `complete_test_attempt.result` (`_ATTEMPT_RESULTS`),
+  `set_evidence_lifecycle.state` (`_EVIDENCE_LIFECYCLE_STATES`, plus a required
+  non-empty rationale and an evidence/engagement ownership check).
+- **Fixed in this pass (second wave):** `update_feature_investigation_model.state`
+  (`_FEATURE_INVESTIGATION_STATES`: UNDERSTOOD / REOPENED / INVESTIGATING /
+  READY_TO_CLOSE). This is a control state the investigation loop branches on,
+  so it was promoted from the audit-level list. `append_feature_review_record`
+  and the remaining columns below are still free text.
+- **Still free text (reproduced with a nonsense value):**
+  `append_feature_review_record.outcome`,
+  `create_report_outcome.status`, `create_account_session.auth_state`,
+  `record_evidence_access.outcome`, `update_knowledge_item.confidence`,
+  `create_verification_chain.outcome`, `record_model_invocation.outcome`,
+  `record_task_attempt.state`, `add_discovery_record.state`,
+  `add_crawl_page.state`, `record_egress_event.outcome`,
+  `create_campaign_loop.state`, `update_campaign_loop.state`.
+- **Fixed in this pass:** `finish_scheduler_job` now requires a claimed state
+  (`LEASED`, or `READY` **only** for `CANCELLED`) and refuses to re-finish a
+  terminal job, so an unclaimed job can no longer be marked `COMPLETED` and a
+  `COMPLETED` job can no longer be rewound. Pinned by
+  `tests/test_scheduler_job_lifecycle.py`.
+- **Vocabulary guarded but precondition still unguarded** (reproduced):
+  `finish_hypothesis_operation` and `finish_researcher_command` allow a
+  terminal-to-terminal overwrite; `update_researcher_session` allows
+  `CLOSED -> ACTIVE`; `complete_recon_run` has no `RUNNING` precondition and is
+  repeatable; `acknowledge_notification` overwrites the acknowledger;
+  `consume_specialist_work_product` has no already-consumed check.
+- **Why not all fixed here:** each is a separate behaviour change with its own
+  blast radius, and several are audit/history columns where a loose value is
+  low-consequence. Fixing them all in one pass at the end of a session would be
+  exactly the kind of broad, under-tested change this project's own guidance
+  discourages. They are enumerated so the next pass can take them one at a time,
+  highest consequence first: `add_asset` (feeds scope eligibility and
+  readiness), `set_evidence_lifecycle` (feeds retention), then the
+  precondition gaps on scheduler jobs and sessions.
+- **Residual:** the inventory above is the accurate current state. A reader
+  should not assume that a method not mentioned here is guarded without checking.
+
+### ZETSU-DEF-061 — `python -m research_core.cli` exited 0 without doing anything
+
+- **Severity:** Medium
+- **Requirement area:** researcher interface; truthful exit status.
+- **Affected component:** `src/research_core/cli.py`.
+- **Discovery:** Manual smoke test of the CLI on a fresh data directory while
+  waiting on a long test run. The command printed nothing and returned 0.
+- **Reproduction:** `python -m research_core.cli demo --data-dir <dir>` printed
+  nothing, created no `state.sqlite3`, and exited 0. `cli.py` had no
+  `if __name__ == "__main__":` guard, so running it as a module imported the
+  functions and called none of them.
+- **Expected:** Either the command runs, or it fails loudly.
+- **Actual (before fix):** A silent no-op reported as success. The same shape as
+  the defects this session is about: absence of work indistinguishable from
+  completion. The documented entry point is `python -m research_core` (via
+  `__main__.py`), which worked correctly; only the module path was affected.
+- **Fix:** Added the `__main__` guard to `cli.py` so both entry points run the
+  parser.
+- **Regression test:** `tests/test_cli_entrypoint.py` (3 tests: the module entry
+  point produces a `COMPLETED` execution **and a real `state.sqlite3`**;
+  `python -m research_core.cli` produces output; and a permissive data directory
+  is refused with a non-zero exit, so a refusal is never reported as success).
+  Removing the guard fails the second test.
+- **Residual:** none identified. The permission refusal it exposed is correct
+  behaviour and is now covered, so a future change cannot downgrade it to a
+  warning without failing a test.
+
+### ZETSU-DEF-062 — Checkpoint restore can write arbitrary lifecycle values
+
+- **Severity:** Medium
+- **Requirement area:** lifecycle integrity; D10 (local state recovery).
+- **Affected component:** `src/research_core/checkpoint.py`
+  (`restore_live_state`).
+- **Discovery:** Independent audit of the lifecycle guards (DEF-054/055); the
+  reviewer noted that restore writes state straight from the checkpoint JSON.
+- **Reproduction:** Create a task and set it `READY`. Build a checkpoint state by
+  hand with `checkpoint_version: 2` and
+  `tasks: [{task_id: <id>, state: "TOTALLY_BOGUS"}]`, compute the digest the same
+  way `CheckpointService._digest` does, and store it with
+  `store.create_checkpoint(engagement_id, state=...)`. `restore_live_state` then
+  writes `TOTALLY_BOGUS` onto the live task, bypassing the vocabulary guard added
+  under DEF-055. Verified: before `READY`, after `TOTALLY_BOGUS`.
+- **Expected:** Restore applies only values from the closed lifecycle
+  vocabularies.
+- **Actual:** The digest protects against *accidental corruption*, not against a
+  caller who constructs the state deliberately, because the digest is an unkeyed
+  SHA-256 over the same JSON the caller controls. Restore also writes
+  `feature_investigations.state` and `hypotheses.conclusion/lifecycle` the same
+  way.
+- **Mitigation (implemented; both options below were adopted).** Restore
+  validates every lifecycle value it applies against a closed set before
+  writing:
+  - task state -> `_RESTORABLE_TASK_STATES`
+  - investigation state -> `_RESTORABLE_INVESTIGATION_STATES`
+  - hypothesis conclusion -> enum-derived from `HypothesisConclusion`
+  - hypothesis lifecycle -> enum-derived from `HypothesisLifecycle`
+
+  An injected value raises `ValueError` and the live rows are left unchanged.
+  Verified against a **real** checkpoint (113 tasks, 10 investigations, 167
+  hypotheses) which restores without exception, so the vocabularies are complete
+  for real data and not merely for the fixtures. Pinned by
+  `tests/test_scheduler_job_lifecycle.py` (`CheckpointRestoreValidationTests` and
+  `RestoreValueValidationTests`); disabling any guard fails a specific test. This
+  converts a silent injection into a visible refusal.
+
+- **Decision taken and implemented.** The two options recorded here were both
+  adopted, not one: restore keeps the closed-vocabulary value validation above,
+  and the checkpoint digest is now HMAC-SHA256 under a dedicated local key.
+  Changing the digest format was a deliberate decision belonging to whoever owns
+  offline recovery; that decision has now been made, not taken silently as an
+  implementation detail.
+  - The key is `checkpoint.key`: 32 random bytes, mode 0600, inside an
+    owner-only directory (default `<database dir>/checkpoint-keys`), created
+    through the same `_require_private_path` enforcement the database and
+    Evidence root use. It refuses a symlinked key file and a permissive
+    existing key or key directory. It is deliberately separate from the
+    Evidence encryption key, so rotating Evidence keys cannot invalidate
+    checkpoints.
+  - Checkpoints are now written at version 3 with
+    `digest_algorithm: "HMAC-SHA256"` and `integrity_hmac`.
+  - `inspect()` verifies version 3 by HMAC and still verifies version 2
+    checkpoints by the old unkeyed SHA-256, so an upgrade does not strand local
+    state. It reports `signature` (`HMAC-SHA256` or `LEGACY_SHA256`) and
+    `authentic` (bool).
+  - `restore_live_state(..., require_authentic=True)` refuses a legacy
+    checkpoint; the default stays permissive so nothing that worked before stops
+    working. Value validation applies in both cases.
+  - Pinned by `tests/test_verification_writer_and_signing.py`
+    (`CheckpointSignatureTests`).
+- **Signature stripping, and how it is handled.** Because version 2 must stay
+  readable, a version-3 checkpoint can be rewritten as version 2 with the HMAC
+  removed and the unkeyed legacy digest recomputed. That forgery is accepted by
+  a purely permissive default. It is refused by distinguishing the two cases on
+  *when the row was written* rather than on the payload, which is identical:
+  `restore_live_state` compares the checkpoint's `created_at` against this
+  Engagement's earliest HMAC-signed checkpoint. A genuinely old checkpoint
+  predates that epoch and restores; a downgrade necessarily creates a new row
+  after it and is refused. `require_authentic=False` is the explicit escape
+  hatch for a caller that accepts an unauthenticated payload. Pinned by
+  `CheckpointSignatureTests.test_downgraded_checkpoint_is_refused_by_default`,
+  `test_downgrade_can_be_forced_explicitly`, and
+  `test_legacy_checkpoint_older_than_the_signed_epoch_still_restores`.
+- **Restore must not promote a hypothesis to `CONFIRMED`.** Reviewing the
+  signature work exposed a second restore bypass: `restore_live_state` writes
+  `hypotheses.conclusion` directly, so it never passes through
+  `conclude_hypothesis` and never runs the DEF-059 provenance check. Because
+  `CONFIRMED` is a member of `HypothesisConclusion`, the value vocabulary
+  accepted it. A forged (or downgraded) checkpoint could therefore conclude a
+  hypothesis with no deterministic verification anywhere in the database.
+  Restore now refuses a promotion to `CONFIRMED` unless the live database holds
+  a `VERIFIED_POSITIVE` conclusion verification with `verifier_kind` in
+  `_DETERMINISTIC_VERIFIERS` and `guarantee == "DETERMINISTIC_VALIDATION"`.
+  Restoring a row that is already `CONFIRMED` stays allowed, so a genuine
+  restore is idempotent. Pinned by
+  `CheckpointPromotionTests.test_restore_cannot_promote_a_hypothesis_to_confirmed`
+  and `test_restoring_an_already_confirmed_hypothesis_is_idempotent`.
+- **Downgrade detection is two-layered.** A version-2 label that still carries
+  `integrity_hmac` or `digest_algorithm` is refused outright, because a genuine
+  version-2 payload never had those fields. A payload that also strips them is
+  caught by the creation-time epoch comparison above.
+  `digest_algorithm` is now inside the signed core rather than unauthenticated
+  metadata.
+- **Honest limitation:** this proves authorship by whoever holds the local key
+  file, not by a remote identity. A caller who can read the key can forge a
+  checkpoint; a caller who cannot, cannot. That is a real improvement over an
+  unkeyed digest, and it is not a remote attestation scheme.
+- **Mitigating facts, stated honestly:** the mitigation is real but partial.
+  Restore never *creates* a record that is absent from the live database (it
+  reports it as missing for review), and it never regresses a `COMPLETED` task.
+  So the injection can only alter the state of rows that already exist, in an
+  engagement whose checkpoint was created through the store API. It cannot
+  fabricate a completed task from nothing.
+
+### ZETSU-DEF-063 — A verification row could be minted by any caller
+
+- **Severity:** High
+- **Requirement area:** finding qualification / report readiness (D06, D07);
+  hypothesis conclusion (D07).
+- **Affected component:** `src/research_core/research_store.py`
+  (`Store.create_verification`, `Store.record_conclusion_verification`,
+  `Store.conclude_hypothesis`); new `src/research_core/verification_writer.py`.
+- **Discovery:** Reviewing the DEF-053 qualification guard, it became clear the
+  guard reads `verifier_kind` / `guarantee` / `outcome` off a verification row
+  that any caller holding a `Store` could write. The provenance requirement was
+  therefore decorative. The same review found the conclusion path: the
+  `conclude_hypothesis` query already selected `verifier_kind` and `guarantee`
+  and then dropped them, so a caller could conclude a hypothesis on a row it had
+  minted itself.
+- **Reproduction:** The literal bypass on the finding path:
+  ```
+  store.create_verification(fid, outcome="VERIFIED", evidence_ids=[...])
+  store.set_finding_qualification(fid, "CONFIRMED")
+  ```
+  The guard saw a `VERIFIED` row and allowed `CONFIRMED`, which unlocks
+  `REPORTABLE`. On the hypothesis path, `record_conclusion_verification(...,
+  outcome="VERIFIED_POSITIVE", verifier_kind="ANYTHING")` followed by
+  `conclude_hypothesis(..., "CONFIRMED")` did the same.
+- **Expected:** Only a deterministic verification engine may record a
+  verification, and a `CONFIRMED` conclusion must rest on deterministic
+  provenance.
+- **Actual:** Both tables were writable by any caller, and the conclusion check
+  read only `outcome`.
+- **Fix:** A `ContextVar`-based writer capability mirroring
+  `src/research_core/dispatch.py`'s `dispatch_grant`.
+  `require_verification_writer()` raises `VerificationWriteDenied` when no
+  writer scope is active; `verification_writer(identity)` accepts only a closed
+  set of identities (`verification-engine`, `chain-verification-engine`,
+  `conclusion-verification-engine`, `test-fixture`).
+  `VerificationEngine.verify` and `ChainVerificationService.verify` enter the
+  scope around their write, and `ConclusionVerificationService.evaluate`
+  (`claim_integrity.py`) enters it around the conclusion write. Test fixtures
+  enter `test-fixture` so their intent is visible at the call site.
+  `conclude_hypothesis` now also requires `verifier_kind` to be one of
+  `_DETERMINISTIC_VERIFIERS` and `guarantee` to be
+  `DETERMINISTIC_VALIDATION` — the columns the query already fetched.
+  The identity set is closed, so a typo cannot masquerade as an engine, and
+  `require_verification_writer()` raising on absence rather than returning a
+  falsy default is the property that makes the gate fail closed.
+- **Honest boundary / residual:** This is an application-level guard, not a
+  sandbox. A caller that deliberately imports and enters
+  `verification_writer(...)` is asserting in code that it is a verification
+  writer, which is a reviewable act rather than an accident. It removes the
+  accidental and casual path; it does not stop a determined in-process caller
+  with import rights. The residual is exactly that: in-process code with import
+  rights can still assert a writer scope, so this is not an authentication or
+  isolation boundary between processes.
+- **The binding was written but never read.** `record_conclusion_verification`
+  accepts `expected_claim_fingerprint` and stores `claim_fingerprint`, so a
+  verification is bound to the claim content it was recorded for. Both promotion
+  paths (`conclude_hypothesis` and checkpoint restore) selected only `outcome`,
+  `verifier_kind` and `guarantee`. A `VERIFIED_POSITIVE` recorded for claim F
+  therefore survived a revision to F' and confirmed a claim nobody had tested.
+  Both paths now compare the stored `claim_fingerprint` against the current
+  claim and refuse on mismatch. Pinned by
+  `CheckpointPromotionTests.test_a_stale_verification_cannot_confirm_a_revised_claim`
+  and `test_restore_also_rejects_a_stale_verification`.
+- **Reachability:** Six test modules needed their fixture writes wrapped
+  (`test_evidence_derived_critic`, `test_finding_qualification_transitions`,
+  `test_full_mock_integration`, `test_phase2_web_security`,
+  `test_report_readiness_fail_closed`, `test_stateful_phase1`), which shows the
+  gate is reachable from test code, i.e. it is not vacuous.
+- **Pinned by:** `tests/test_verification_writer_and_signing.py`
+  (`VerificationWriterGateTests`, `ConclusionVerificationWriterTests`). All eight
+  guards in this entry and DEF-062 were revert-tested: removing any one fails a
+  specific test.
+
+### ZETSU-DEF-064 — A Lead claimed a confirmed vulnerability on an unverified finding
+
+- **Severity:** High
+- **Requirement area:** Lead Intelligence; D12 (multi-layer memory, preserve
+  verified Leads, provenance).
+- **Affected component:** `src/research_core/research_store.py`
+  (`transition_lead_lifecycle`, `set_finding_qualification`),
+  `src/research_core/lead_intelligence.py` (`record_finding_for_leads`).
+- **Discovery:** D12's recorded remaining work named this. Reviewing it against
+  the code showed the guard was not merely absent but contradicted by the
+  docstring: `record_finding_for_leads` said "Linked hypothesis produced a
+  qualified finding" while performing no qualification check at all.
+- **Reproduction:** Create a hypothesis, create a finding for it (which starts as
+  `CANDIDATE`), then call
+  `lead_intelligence.record_finding_for_leads(...)`. The Lead moved to
+  `CONFIRMED_VULNERABILITY` while the finding it pointed at had never been
+  verified. The orchestrator does exactly this the instant a finding is created
+  (`_execute_claim_probe`), so the production path produced the bad state without
+  any misuse.
+- **Expected:** A Lead reaches `CONFIRMED_VULNERABILITY` only when the related
+  finding is actually confirmed.
+- **Actual:** The only check was lineage — that the Lead was linked to the
+  finding's Hypothesis. That is the same "gate satisfied by absence" shape as
+  DEF-051…063: the finding *exists*, so the check passes, without asking what
+  state it is in.
+- **Fix, in two parts, because either alone is wrong.** Adding the qualification
+  requirement to the store rejects the orchestrator's immediate linkage, which is
+  correct behaviour for a `CANDIDATE` finding — so the *timing* also had to
+  change:
+  1. `transition_lead_lifecycle` now refuses `CONFIRMED_VULNERABILITY` unless the
+     related finding's `qualification` is `CONFIRMED`, read inside the same
+     immediate transaction.
+  2. The promotion is deferred to the moment it becomes true.
+     `set_finding_qualification` calls `_promote_leads_for_confirmed_finding`
+     inside its own transaction when a finding transitions to `CONFIRMED`, so the
+     Lead and the finding commit atomically and can never disagree. Leads are
+     still recorded against a new finding at creation time through the new
+     `attach_lead_finding`, which is a lineage statement and not a conclusion.
+- **Chosen over two alternatives, deliberately.** Promoting on `CANDIDATE` and
+  documenting it as provisional was rejected because the lifecycle label would
+  overstate what was established. Adding an intermediate
+  `UNVERIFIED_FINDING` state was rejected as a vocabulary change touching every
+  consumer; the deferred promotion achieves the same honesty without widening the
+  state space.
+- **Three further holes, found by adversarial review of the first fix.**
+  1. *The link was still writable.* `attach_lead_finding` performed an
+     unconditional `UPDATE leads SET finding_id`, so a Lead already at
+     `CONFIRMED_VULNERABILITY` could be re-pointed at a `CANDIDATE` finding —
+     recreating the DEF-064 state by writing the column instead of the
+     lifecycle. It now refuses that combination: lineage is mutable, a
+     conclusion is not.
+  2. *The lineage check was not anchored.* `lead_hypotheses` is many-to-many, so
+     checking only that the Lead informed *some* hypothesis let it confirm a
+     finding produced by a different one. The check is now anchored on the
+     finding's own `hypothesis_id`, and a finding with no hypothesis cannot
+     confirm a Lead at all.
+  3. *One-shot promotion.* Promotion rode the qualification *edge*, so a Lead
+     attached after its finding was already `CONFIRMED` (a re-run, an import, a
+     Lead recorded after the fact) was never promoted. `attach_lead_finding` now
+     promotes when the target finding is already confirmed.
+- **Demotion, so the invariant is not one-directional.** If confidence in a
+  finding is lost, `_demote_leads_for_unconfirmed_finding` moves the Leads that
+  cite it from `CONFIRMED_VULNERABILITY` to `NOT_VULNERABLE`, recording a
+  lifecycle event rather than rewriting the row silently. Without this the
+  lifecycle would forbid creating the state and then leave it standing, which is
+  the same overstatement the promotion fix removed. Leads that have already
+  moved on to `REPORTABLE_FINDING` are left alone: reporting is a separate
+  decision with its own record.
+- **Event keys are Lead-scoped.** The promotion writes
+  `confirm:{finding_id}:{lead_id}` rather than `confirm:{finding_id}`. One
+  finding may legitimately promote several Leads, and a finding can be
+  re-confirmed after a downgrade, so a key shared across Leads or across time
+  would make the history ambiguous.
+- **Pinned by:** `tests/test_phase8_lead_intelligence.py`
+  (`test_lead_lifecycle_and_integrity`,
+  `test_orchestrator_updates_linked_lead_on_finding`,
+  `test_confirm_requires_hypothesis_link`,
+  `test_lead_is_demoted_when_its_finding_loses_confidence`,
+  `test_confirmed_lead_cannot_be_repointed_at_an_unconfirmed_finding`,
+  `test_late_attached_lead_promotes_when_the_finding_is_already_confirmed`).
+  Each guard was revert-tested individually and each removal fails a specific
+  test.
+
+### ZETSU-DEF-065 — The critic and the verification could argue from different Evidence
+
+- **Severity:** Medium
+- **Requirement area:** Critic independence; D11 (shared structured knowledge,
+  independent Critic, separate deterministic verification).
+- **Affected component:** `src/research_core/critic_evidence.py`
+  (`derive_critic_review`, `CRITIC_CHECKS`).
+- **Discovery:** D11's recorded remaining work named "the critic does not bind
+  cited Evidence to the verification Evidence". Confirmed by reading the checks:
+  `verification_present` asked only whether a `VERIFIED` row existed, and
+  `evidence_owned`/`evidence_readable` asked only about the *cited* ids. Nothing
+  compared the two sets.
+- **Reproduction:** Verify a finding against Evidence A, then call
+  `derive_critic_review(..., evidence_ids=[B])` with an unrelated Evidence id B
+  belonging to the same Engagement. Every check passed and the critic raised no
+  objection, while the verification it deferred to had never looked at B.
+- **Expected:** The Evidence a critic reasons about must be Evidence the
+  verification actually established the claim from.
+- **Actual:** Both checks were individually true and jointly meaningless.
+- **Fix:** A new check, `evidence_bound_to_verification`, requires the cited ids
+  to be a subset of the latest verification's stored `evidence_ids_json`. Citing
+  less than was verified stays legitimate — a critic may narrow its reading —
+  but citing more is refused, with the unbound ids named in the objection. A
+  verification that is not `VERIFIED` reports the check as not evaluated, so the
+  check cannot pass by default.
+- **Vacuity, closed explicitly.** With a `VERIFIED` verification and an empty
+  cited list, the subset relation is trivially true. `evidence_present` already
+  objected, so the finding was still rejected — but a check reporting success
+  while comparing two empty sets is exactly the vacuity this session kept
+  finding. The binding check now fails explicitly when there is nothing to bind,
+  and names itself in the objection.
+- **Subset, not equality, and the reason.** A verification may review five
+  artifacts while the critic cites the one decisive one; that is legitimate
+  narrowing. Equality would reject it. The check is therefore named for what it
+  proves — that the cited Evidence is *part of* the verified set — rather than
+  claiming the verifier examined each item.
+- **Pinned by:** `tests/test_evidence_derived_critic.py`
+  (`test_critic_evidence_must_be_part_of_the_verification`,
+  `test_critic_accepts_a_subset_of_the_verified_evidence`,
+  `test_empty_citation_cannot_bind_to_a_verification`). The first and third did
+  not exist when the check was written; both were added because the revert
+  experiment showed the guard was not load-bearing without them.
+
+### ZETSU-DEF-066 — A refused checkpoint printed a traceback instead of a refusal
+
+- **Severity:** Low
+- **Requirement area:** local state recovery; operator legibility.
+- **Affected component:** `src/research_core/cli.py`
+  (`_run_checkpoints_command`).
+- **Discovery:** Verifying the new HMAC signing through the real CLI rather than
+  only through the service API: `checkpoints inspect` against a tampered
+  checkpoint exited 1 with a Python traceback on stderr.
+- **Reproduction:** Create a checkpoint, modify its stored `state_json`, then run
+  `zetsu checkpoints inspect <id>`. Before the fix the process printed a
+  traceback ending in `ValueError: Checkpoint signature verification failed` and
+  exited 1.
+- **Expected:** A refusal should read as a refusal.
+- **Actual:** Exit 1 with a traceback is indistinguishable from an internal
+  fault, and the exit status matched the code used for real crashes. The
+  signature path is new, so this became reachable only in this session.
+- **Fix:** `inspect` is wrapped in the CLI's existing user-error convention: the
+  message goes to stderr, a JSON `{"error": ...}` document goes to stdout, and
+  the command returns 2, matching how the rest of this CLI reports an expected
+  refusal.
+- **Why it is worth recording rather than silently fixing.** Every HMAC test
+  passed while this was broken, because the tests exercised the service, not the
+  command. The defect was only visible by running the CLI as an operator would.
+  That is the argument for the manual functional checks recorded separately from
+  the suite.
+- **Pinned by:** `tests/test_verification_writer_and_signing.py`
+  (`CheckpointCliErrorTests.test_tampered_checkpoint_reports_a_structured_error`).

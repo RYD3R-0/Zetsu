@@ -204,9 +204,22 @@ class Phase0Tests(unittest.TestCase):
             feature_id=feature["feature_id"],
             feature_model={"roles": ["account-a", "account-b"]},
         )
-        hypothesis = self.system["hypothesis"].generate_for_investigation(
+        generated = self.system["hypothesis"].generate_for_investigation(
             self.engagement.engagement_id, str(investigation["investigation_id"])
-        )[0]
+        )
+        # A Test Plan requires a precise claim scope. The generic baseline
+        # candidates deliberately carry a compound feature-wide scope that must
+        # be decomposed first, so select an endpoint-specific candidate here:
+        # this test exercises research-need detection, not decomposition.
+        from research_core.claim_integrity import validate_claim_scope
+
+        hypothesis = next(
+            item
+            for item in generated
+            if validate_claim_scope(
+                json.loads(str(item.get("claim_scope_json") or "{}"))
+            )["precise"]
+        )
         plan = self.system["hypothesis"].create_test_plan(
             self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
         )

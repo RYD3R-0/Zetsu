@@ -29,6 +29,12 @@ class ClassFixture:
     evidence: tuple[tuple[str, object], ...] = ()
     # Human-readable control that must block the payload in secure mode.
     secure_control: str = "ENFORCED"
+    # If the caller supplies this control header value, the fixture models the
+    # secure implementation and blocks the payload. The result is therefore a
+    # function of the requested test condition, not a fixed instance flag, so a
+    # single runtime can exercise both the vulnerable and the secure case for
+    # the same class and be compared.
+    secure_control_value: str = "enforced"
 
 
 CLASS_FIXTURES: dict[str, ClassFixture] = {
@@ -395,7 +401,15 @@ class SyntheticClassRuntime:
         }
         class_key = headers.get("x-mock-class", "").strip()
         payload = headers.get("x-mock-payload", "").strip()
+        # The secure variant is a property of the requested test condition, not
+        # of the runtime instance. This lets one runtime produce both outcomes
+        # so baseline and controlled-secure comparisons are possible.
+        requested_control = headers.get("x-mock-control", "").strip().lower()
         fixture = CLASS_FIXTURES.get(class_key)
+        secure = self.secure or (
+            fixture is not None
+            and requested_control == fixture.secure_control_value
+        )
         body: dict[str, object] = {
             "fixture": "synthetic-class-security",
             "synthetic": True,
@@ -426,7 +440,7 @@ class SyntheticClassRuntime:
                     "impact": fixture.impact,
                 }
             )
-            if self.secure:
+            if secure:
                 body.update(
                     {
                         "vulnerable": False,
@@ -452,6 +466,7 @@ class SyntheticClassRuntime:
                 "variation": intent.variation,
                 "class_key": class_key,
                 "synthetic_payload": payload,
+                "requested_control": requested_control or "default",
                 "api_surface": "CLASS_FIXTURE",
             },
             response={

@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS hypotheses (
     confidence TEXT NOT NULL,
     evidence_ids_json TEXT NOT NULL,
     claim_scope_json TEXT NOT NULL DEFAULT '{}',
+    technique_id TEXT NOT NULL DEFAULT '',
+    playbook_id TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -137,6 +139,7 @@ CREATE TABLE IF NOT EXISTS hypothesis_conclusion_verifications (
     provider TEXT NOT NULL,
     guarantee TEXT NOT NULL DEFAULT 'DETERMINISTIC_VALIDATION',
     hypothesis_version INTEGER NOT NULL DEFAULT 0,
+    claim_fingerprint TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 
@@ -1431,4 +1434,26 @@ CREATE TABLE IF NOT EXISTS researcher_notifications (
     acknowledged_by TEXT,
     UNIQUE(engagement_id, dedup_key)
 );
+
+CREATE TABLE IF NOT EXISTS tool_grants (
+    grant_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    principal_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'LOCAL_INSPECTION',
+    argument_fingerprint TEXT NOT NULL,
+    permissions_json TEXT NOT NULL,
+    policy_version INTEGER,
+    policy_snapshot_id TEXT,
+    issued_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    consumed_at TEXT,
+    consumed_by TEXT
+);
+
+CREATE TRIGGER IF NOT EXISTS tool_grants_no_reissue
+BEFORE UPDATE OF argument_fingerprint, tool_name, engagement_id, principal_id
+ON tool_grants
+BEGIN SELECT RAISE(ABORT, 'tool grant binding is immutable'); END;
 """

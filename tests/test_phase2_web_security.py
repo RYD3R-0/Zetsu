@@ -26,6 +26,10 @@ from research_core.rest_graphql_mock import (
     MockRestApiRuntime,
 )
 from research_core.store import Store
+from research_core.verification_writer import (
+    TEST_FIXTURE,
+    verification_writer,
+)
 
 
 class Phase2WebSecurityTests(unittest.TestCase):
@@ -236,12 +240,13 @@ class Phase2WebSecurityTests(unittest.TestCase):
             vulnerability_class=str(scope.get("vulnerability_class")),
             impact="Phase 2 synthetic boundary failure.",
         )
-        self.store.create_verification(
-            str(finding["finding_id"]),
-            outcome="VERIFIED",
-            rationale="Deterministic phase 2 fixture verification.",
-            evidence_ids=evidence_ids,
-        )
+        with verification_writer(TEST_FIXTURE):
+                    self.store.create_verification(
+                str(finding["finding_id"]),
+                outcome="VERIFIED",
+                rationale="Deterministic phase 2 fixture verification.",
+                evidence_ids=evidence_ids,
+            )
         verification = self.system["conclusion_verifier"].verify(
             str(hypothesis["hypothesis_id"])
         )

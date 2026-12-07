@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 from research_core.entities import CriticOutcome, FindingQualification, VerificationOutcome
+from research_core.verification_writer import (
+    CHAIN_VERIFICATION_ENGINE,
+    VERIFICATION_ENGINE,
+    verification_writer,
+)
 from research_core.store import EvidenceStore, Store
 
 
@@ -46,15 +51,34 @@ class VerificationEngine:
         else:
             outcome = VerificationOutcome.VERIFIED
 
-        verification = self.store.create_verification(
-            finding_id,
-            outcome=outcome.value,
-            rationale=rationale,
-            evidence_ids=evidence_ids,
-            verifier_kind="DETERMINISTIC_ENGINE",
-            provider="local-verification-engine",
-            guarantee="DETERMINISTIC_VALIDATION",
-        )
+        # D07 keeps "confirmed", "disproven", and "unresolved" distinct. A
+        # failed verification only means the impact could not be established; it
+        # is not evidence that the condition is absent, so it must not write
+        # NOT_EXPLOITABLE. The stored rationale states which of the two a record
+        # represents instead of silently replacing the caller's text.
+        outcome_note = {
+            VerificationOutcome.VERIFIED: (
+                "Claim verified present."
+            ),
+            VerificationOutcome.INCONCLUSIVE: (
+                "Impact established, but alternative explanations remain "
+                "unresolved."
+            ),
+            VerificationOutcome.NOT_VERIFIED: (
+                "Claim could not be verified; this is not evidence that the "
+                "condition is absent."
+            ),
+        }[outcome]
+        with verification_writer(VERIFICATION_ENGINE):
+            verification = self.store.create_verification(
+                finding_id,
+                outcome=outcome.value,
+                rationale=f"{rationale} Verification outcome: {outcome_note}",
+                evidence_ids=evidence_ids,
+                verifier_kind="DETERMINISTIC_ENGINE",
+                provider="local-verification-engine",
+                guarantee="DETERMINISTIC_VALIDATION",
+            )
         if outcome is VerificationOutcome.VERIFIED:
             self.store.set_finding_qualification(
                 finding_id,
@@ -66,9 +90,12 @@ class VerificationEngine:
                 FindingQualification.UNRESOLVED.value,
             )
         else:
+            # NOT_VERIFIED means the impact was not established. That is not
+            # evidence the condition is absent, so it stays UNRESOLVED (D07)
+            # instead of claiming NOT_EXPLOITABLE.
             self.store.set_finding_qualification(
                 finding_id,
-                FindingQualification.NOT_EXPLOITABLE.value,
+                FindingQualification.UNRESOLVED.value,
             )
         if self.review_agent is not None:
             self.review_agent.review(
@@ -101,6 +128,7 @@ class VerificationEngine:
             raise KeyError("Finding does not exist")
         baseline = None
         alternate = None
+        control = None
         for evidence_id in evidence_ids:
             record = self.store.get_evidence(evidence_id)
             if record is None or record["engagement_id"] != finding["engagement_id"]:
@@ -124,6 +152,8 @@ class VerificationEngine:
                 alternate = (request, response)
             elif variation == "baseline":
                 baseline = (request, response)
+            elif variation == "secure-control":
+                control = (request, response)
 
         checks = {
             "baseline_present": baseline is not None,
@@ -135,7 +165,22 @@ class VerificationEngine:
             "alternate_boundary_failure": False,
             "owner_mismatch": False,
             "deterministic_fixture": False,
+            "control_present": control is not None,
+            "control_blocks": False,
         }
+        if control is not None:
+            control_response = control[1]
+            try:
+                control_body = __import__("json").loads(
+                    str(control_response.get("body", "{}"))
+                )
+            except Exception:
+                control_body = {}
+            checks["control_blocks"] = bool(
+                int(control_response.get("status", 0)) == 200
+                and control_body.get("blocked") is True
+                and control_body.get("vulnerable") is False
+            )
         if baseline is not None and alternate is not None:
             baseline_request, baseline_response = baseline
             alternate_request, alternate_response = alternate
@@ -230,6 +275,13 @@ class VerificationEngine:
             and checks["alternate_boundary_failure"]
             and checks["owner_mismatch"]
         )
+        # A secure-control record, when supplied, must actually block. A control
+        # that is absent leaves the previous outcome logic untouched (REST and
+        # other non-fixture findings), but a present non-blocking control means
+        # the harness cannot distinguish a vulnerable target from a broken
+        # control, so impact is not established and the claim cannot verify.
+        if checks["control_present"] and not checks["control_blocks"]:
+            impact = False
         alternatives = bool(checks["deterministic_fixture"])
         verification = self.verify(
             finding_id,
@@ -258,6 +310,7 @@ class VerificationEngine:
         rationale: str,
     ) -> dict[str, object]:
         from research_core.claim_integrity import (
+            _json_body,
             classify_evidence_against_scope,
             map_attempt_evidence,
         )
@@ -277,6 +330,38 @@ class VerificationEngine:
         )
         classification = classify_evidence_against_scope(scope, mapping)
         positive = bool(classification["positive_ready"])
+        conditions = (
+            scope.get("conclusion_conditions", {})
+            if isinstance(scope, dict)
+            else {}
+        )
+        control_required = bool(
+            isinstance(conditions, dict)
+            and any(
+                isinstance(item, dict)
+                and isinstance(item.get("control"), dict)
+                and bool(item.get("control"))
+                for item in conditions.values()
+            )
+        )
+        control_records = mapping.get("control", [])
+        control_present = bool(
+            isinstance(control_records, list) and control_records
+        )
+        control_blocks = control_present
+        for item in control_records if isinstance(control_records, list) else []:
+            payload = item.get("_payload") if isinstance(item, dict) else None
+            response = (
+                payload.get("response") if isinstance(payload, dict) else None
+            )
+            if not (
+                isinstance(response, dict)
+                and int(response.get("status", 0)) == 200
+                and _json_body(payload).get("blocked") is True
+                and _json_body(payload).get("vulnerable") is False
+            ):
+                control_blocks = False
+                break
         verification = self.verify(
             finding_id,
             evidence_ids=evidence_ids,
@@ -291,6 +376,9 @@ class VerificationEngine:
                 "claim_positive_conditions": positive,
                 "coverage_complete": bool(mapping["coverage_complete"]),
                 "invalid_evidence": int(mapping["invalid_count"]),
+                "control_required": control_required,
+                "control_present": control_present,
+                "control_blocks": control_blocks,
             },
         }
 
@@ -342,15 +430,16 @@ class ChainVerificationService:
             outcome=outcome,
             rationale=rationale,
         )
-        self.store.create_verification(
-            finding_id,
-            outcome=outcome,
-            rationale=rationale,
-            evidence_ids=sorted(set(all_evidence)),
-            verifier_kind="DETERMINISTIC_CHAIN_ENGINE",
-            provider="local-chain-verification-engine",
-            guarantee="DETERMINISTIC_VALIDATION",
-        )
+        with verification_writer(CHAIN_VERIFICATION_ENGINE):
+            self.store.create_verification(
+                finding_id,
+                outcome=outcome,
+                rationale=rationale,
+                evidence_ids=sorted(set(all_evidence)),
+                verifier_kind="DETERMINISTIC_CHAIN_ENGINE",
+                provider="local-chain-verification-engine",
+                guarantee="DETERMINISTIC_VALIDATION",
+            )
         if outcome == "VERIFIED":
             self.store.set_finding_qualification(finding_id, "CONFIRMED")
         return chain

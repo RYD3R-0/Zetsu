@@ -66,6 +66,7 @@ class ResearcherInterventionService:
         confidence: str,
         rationale: str,
         evidence_ids: list[str] | None = None,
+        claim_scope: dict[str, object] | None = None,
     ) -> dict[str, object]:
         principal = self._authorize(token, engagement_id)
         action = next(
@@ -80,15 +81,32 @@ class ResearcherInterventionService:
             raise KeyError("Adaptive action does not exist")
         if action["status"] != "PROPOSED":
             raise ValueError("Only a proposed action can be applied")
-        if action["action_type"] != "REVISE_OR_REOPEN":
-            raise ValueError("Only REVISE_OR_REOPEN actions use this intervention")
-        revised = self.hypothesis_engine.revise_hypothesis(
-            str(action["hypothesis_id"]),
-            claim=claim,
-            confidence=confidence,
-            rationale=f"{rationale} (researcher {principal})",
-            evidence_ids=evidence_ids,
-        )
+        if action["action_type"] not in {"REVISE_OR_REOPEN", "RESOLVE_CONTEXT"}:
+            raise ValueError("Only a revision or context-resolution action uses this intervention")
+        hypothesis = self.store.get_hypothesis(str(action["hypothesis_id"]))
+        if (
+            hypothesis is None
+            or str(hypothesis["engagement_id"]) != engagement_id
+        ):
+            raise ValueError("Action hypothesis is not in this Engagement")
+        if action["action_type"] == "RESOLVE_CONTEXT":
+            if claim_scope is None:
+                raise ValueError("Context resolution requires a claim scope")
+            revised = self.hypothesis_engine.resolve_missing_context(
+                str(action["hypothesis_id"]),
+                claim=claim,
+                claim_scope=claim_scope,
+                evidence_ids=evidence_ids or [],
+                rationale=f"{rationale} (researcher {principal})",
+            )
+        else:
+            revised = self.hypothesis_engine.revise_hypothesis(
+                str(action["hypothesis_id"]),
+                claim=claim,
+                confidence=confidence,
+                rationale=f"{rationale} (researcher {principal})",
+                evidence_ids=evidence_ids,
+            )
         self.store.set_adaptive_action_status(action_id, status="APPLIED")
         return {
             "action_id": action_id,
@@ -128,6 +146,12 @@ class ResearcherInterventionService:
         rationale: str,
     ) -> dict[str, object]:
         principal = self._authorize(token, engagement_id)
+        hypothesis = self.store.get_hypothesis(hypothesis_id)
+        if (
+            hypothesis is None
+            or str(hypothesis["engagement_id"]) != engagement_id
+        ):
+            raise ValueError("Hypothesis is not in this Engagement")
         reopened = self.hypothesis_engine.reopen(
             hypothesis_id,
             new_evidence_ids=new_evidence_ids,

@@ -82,6 +82,25 @@ class OperationsLayerTests(unittest.TestCase):
             variation=variation,
         )
 
+    def test_agent_runtime_rejects_invalid_outputs_without_stuck_tasks(self) -> None:
+        runtime = self.system["agent_runtime"]
+        manager = self.system["agents"]
+        for index, value in enumerate((None, ["not an object"], {"bad": object()}, {"bad": float("nan")})):
+            with self.subTest(index=index):
+                name = f"invalid-output-{index}"
+                runtime.register(name, lambda payload, value=value: value)
+                task = manager.queue(
+                    self.engagement.engagement_id,
+                    role=AgentRole.HYPOTHESIS,
+                    task_type=name,
+                    task_input={},
+                )
+                task_id = str(task["task_id"])
+                result = runtime.run_task(task_id)
+                self.assertEqual(result.state, "FAILED")
+                self.assertEqual(self.store.get_agent_task(task_id)["state"], "FAILED")
+                self.assertEqual(self.store.list_task_attempts(task_id)[-1]["state"], "FAILED")
+
     def test_scheduler_enforces_queue_limit_and_stop_conditions(self) -> None:
         scheduler = ExecutionScheduler(self.system["execution"], max_operations=1)
         with self.assertRaisesRegex(ValueError, "exceeds"):

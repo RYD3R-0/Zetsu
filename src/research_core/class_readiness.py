@@ -88,7 +88,7 @@ _SUPPORTED = {
     },
     "AZ-04": {
         "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
+        "claim_generation": "PARTIAL",
         "test_plan": "COMPLETE",
         "runtime": "MOCK",
         "evidence": "COMPLETE",
@@ -99,7 +99,7 @@ _SUPPORTED = {
     },
     "AZ-05": {
         "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
+        "claim_generation": "PARTIAL",
         "test_plan": "COMPLETE",
         "runtime": "MOCK",
         "evidence": "COMPLETE",
@@ -110,7 +110,7 @@ _SUPPORTED = {
     },
     "AZ-06": {
         "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
+        "claim_generation": "PARTIAL",
         "test_plan": "COMPLETE",
         "runtime": "MOCK",
         "evidence": "COMPLETE",
@@ -143,7 +143,7 @@ _SUPPORTED = {
     },
     "BL-03": {
         "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
+        "claim_generation": "PARTIAL",
         "test_plan": "COMPLETE",
         "runtime": "MOCK",
         "evidence": "COMPLETE",
@@ -154,7 +154,7 @@ _SUPPORTED = {
     },
     "BL-05": {
         "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
+        "claim_generation": "PARTIAL",
         "test_plan": "COMPLETE",
         "runtime": "MOCK",
         "evidence": "COMPLETE",
@@ -165,7 +165,7 @@ _SUPPORTED = {
     },
     "BL-06": {
         "reasoning": "PARTIAL",
-        "claim_generation": "COMPLETE",
+        "claim_generation": "PARTIAL",
         "test_plan": "COMPLETE",
         "runtime": "MOCK",
         "evidence": "COMPLETE",
@@ -196,10 +196,10 @@ _SUPPORTED = {
         "reporting": "PARTIAL",
         "learning": "PARTIAL",
     },
-    "MIS-01": {
+    "MIS-03": {
         "reasoning": "PARTIAL",
         "claim_generation": "PARTIAL",
-        "test_plan": "PARTIAL",
+        "test_plan": "COMPLETE",
         "runtime": "OBSERVATION_ONLY",
         "evidence": "COMPLETE",
         "verification": "PARTIAL",
@@ -207,14 +207,14 @@ _SUPPORTED = {
         "reporting": "PARTIAL",
         "learning": "PARTIAL",
     },
-    # MIS-03 observation-only: a synthetic storage-policy document is evaluated
-    # deterministically and stored as Evidence. Live provider inventory is not
-    # implemented and fails closed, so the *observation* layer is mock-representable
-    # while the *collection* layer is not.
-    "MIS-03": {
+    "MIS-01": {
         "reasoning": "PARTIAL",
+        # Observation-only: SensitiveDataAnalyzer records sensitive-value
+        # observations, but no automatic claim generator turns them into a
+        # testable scope, so claim_generation is honestly PARTIAL rather than
+        # COMPLETE.
         "claim_generation": "PARTIAL",
-        "test_plan": "COMPLETE",
+        "test_plan": "PARTIAL",
         "runtime": "OBSERVATION_ONLY",
         "evidence": "COMPLETE",
         "verification": "PARTIAL",
@@ -259,6 +259,19 @@ _MOCK_STAGES = {
 for _class_id in _SUPPORTED_VIA_SHARED_RUNTIME:
     _SUPPORTED[_class_id] = dict(_MOCK_STAGES)
 
+# claim_generation is PARTIAL for these subclasses: no automatic generator
+# produces a precise, executable scope. A hand-authored scope can pass
+# require_scope, but generic inference collapses it to AZ-01/BL-01, and AZ-05's
+# only generated claim is STATE_CHANGING, which automatic execution refuses.
+# Re-applied after the shared-runtime loop above, which otherwise overwrites the
+# literal entries with _MOCK_STAGES.
+_PARTIAL_CLAIM_GENERATION = frozenset(
+    {"AZ-04", "AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06"}
+)
+
+for _class_id in _PARTIAL_CLAIM_GENERATION:
+    _SUPPORTED[_class_id]["claim_generation"] = "PARTIAL"
+
 # Every class fixture is a declared runtime path by construction. Deriving the
 # readiness entry from the fixture table makes the two lists impossible to drift:
 # adding a fixture without a readiness entry (or the reverse) can no longer happen
@@ -275,8 +288,8 @@ def _fixture_supported_subclasses() -> dict[str, str]:
 FIXTURE_SUBCLASSES = _fixture_supported_subclasses()
 
 for _subclass_id in FIXTURE_SUBCLASSES:
-    # ``MIS-01`` is intentionally observation-only: the fixture demonstrates a
-    # disclosure observation, not an executable security-control decision.
+    # A declared observation-only runtime outranks the generic mock stages: the
+    # class is exercised but not as an executable security-control decision.
     if _subclass_id in _SUPPORTED and _SUPPORTED[_subclass_id]["runtime"] != "MOCK":
         continue
     _SUPPORTED[_subclass_id] = dict(_MOCK_STAGES)
@@ -316,7 +329,14 @@ class ClassReadinessRegistry:
 
     def _taxonomy_ids(self) -> set[str]:
         if self._taxonomy is None:
-            return set(_SUPPORTED)
+            # Without a store the registry still knows the full static taxonomy.
+            # Returning ``set(_SUPPORTED)`` conflated "supported" with
+            # "registered", so any deliberately unsupported class (INJ-03,
+            # INJ-10, BRW-03, BRW-05, MIS-01) was reported as an unknown
+            # taxonomy entry instead of an unsupported one.
+            from research_core.taxonomy import CLASSES
+
+            return {str(entry[0]) for entry in CLASSES}
         return {
             str(item["entry_id"])
             for item in self._taxonomy.list_entries(

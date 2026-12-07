@@ -7,6 +7,11 @@ import json
 from research_core.store import Store
 
 
+# Critic outcomes that do not block a report. Anything else -- including a value
+# this code has never heard of -- blocks, so the gate fails closed.
+_NON_BLOCKING_CRITIC_OUTCOMES = frozenset({"NO_OBJECTION", "MINOR_CONCERN"})
+
+
 class ReportWriter:
     def __init__(
         self,
@@ -30,8 +35,17 @@ class ReportWriter:
             verifications and verifications[-1]["outcome"] == "VERIFIED"
         )
         critic = self.store.list_critic_reviews(finding_id)
-        checks["no_material_objection"] = not (
-            critic and critic[-1]["outcome"] == "MATERIAL_OBJECTION"
+        # Fail closed: a finding that was never reviewed has NOT been cleared by
+        # a critic. Treating "no reviews" as "no objection" let the critic half
+        # of readiness be satisfied by never running the critic at all — the same
+        # defect class as DEF-052, one layer down.
+        checks["critic_reviewed"] = bool(critic)
+        # Require a KNOWN, explicitly non-blocking outcome. Testing only
+        # `!= MATERIAL_OBJECTION` meant an unrecognised outcome -- a typo, a
+        # future enum value, or INSUFFICIENT_EVIDENCE -- silently cleared the
+        # gate. Only these two outcomes mean "the critic did not object".
+        checks["no_material_objection"] = bool(critic) and (
+            str(critic[-1]["outcome"]) in _NON_BLOCKING_CRITIC_OUTCOMES
         )
         checks["no_open_objections"] = not self.store.has_open_critic_objections(
             finding_id
@@ -64,6 +78,10 @@ class ReportWriter:
                 "The finding must be qualified REPORTABLE before drafting."
             ),
             "verified": "The latest verification outcome must be VERIFIED.",
+            "critic_reviewed": (
+                "The finding must have been reviewed by the Critic at least "
+                "once; an unreviewed finding has not been cleared."
+            ),
             "no_material_objection": (
                 "The latest Critic review must not be a material objection."
             ),

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from research_core.claim_integrity import access_control_claim_scope
 from research_core.domain import ScopeRule
 from research_core.entities import ReconDepth
 from research_core.factory import build_mock_system
@@ -96,7 +97,10 @@ class Phase8PlaybookTests(unittest.TestCase):
         self.assertEqual(len(snapshot["content_sha256"]), 64)
         report = self.registry.source_quality_report()
         self.assertGreaterEqual(report["snapshots"], 1)
-        self.assertEqual(report["reviewed_snapshots"], 1)
+        # This test uses a bare registry built on the store; the sourced
+        # playbooks may also have captured reviewed snapshots, so assert that
+        # this snapshot contributed rather than that it is the only one.
+        self.assertGreaterEqual(report["reviewed_snapshots"], 1)
         self.assertFalse(report["external_access"])
 
     def test_approved_playbook_translates_to_test_plan_steps(self) -> None:
@@ -183,6 +187,280 @@ class Phase8PlaybookTests(unittest.TestCase):
         )
         self.assertFalse(coverage["playbook_plan"]["execution_authorized"])
 
+    def test_hypothesis_revision_rejects_foreign_evidence(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]),
+            feature_model={},
+        )
+        hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Revision Evidence boundary",
+            claim="A scoped claim that will be revised.",
+            mode="LOGIC",
+            confidence="LOW",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Revision boundary fixture.",
+            claim_scope={
+                "schema_version": 1, "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+                "dimensions": {"feature": str(feature["name"])},
+                "required_dimensions": ["feature"], "coverage": {"endpoints": []},
+                "conclusion_conditions": {},
+            },
+        )
+        foreign = self.store.create_engagement(
+            "foreign revision", [ScopeRule.from_origin("https://foreign.example.test", source_reference="fixture")]
+        )
+        foreign_evidence_id, _ = self.system["evidence"].save(
+            engagement_id=foreign.engagement_id, evidence_type="SYNTHETIC",
+            raw_bytes=b"{}", metadata={},
+        )
+        with self.assertRaisesRegex(ValueError, "must belong to the Engagement"):
+            self.system["hypothesis"].revise_hypothesis(
+                str(hypothesis["hypothesis_id"]), claim="Revised claim.",
+                confidence="MEDIUM", rationale="Attempted foreign Evidence.",
+                evidence_ids=[foreign_evidence_id],
+            )
+        current = self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))
+        self.assertEqual(current["version"], 1)
+        self.assertEqual(json.loads(current["evidence_ids_json"]), [str(feature["evidence_id"])])
+
+    def test_researcher_intervention_rejects_foreign_hypothesis(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]),
+            feature_model={},
+        )
+        hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Intervention boundary", claim="A scoped intervention claim.",
+            mode="LOGIC", confidence="LOW", evidence_ids=[str(feature["evidence_id"])],
+            rationale="Intervention boundary fixture.",
+        )
+        other = self.store.create_engagement(
+            "other intervention", [ScopeRule.from_origin("https://other.example.test", source_reference="fixture")]
+        )
+        token = self.system["identity_authority"].issue(
+            principal_id="researcher", role="RESEARCHER",
+        )
+        with self.assertRaisesRegex(ValueError, "not in this Engagement"):
+            self.system["intervention"].reopen_hypothesis(
+                other.engagement_id, str(hypothesis["hypothesis_id"]),
+                token=token, new_evidence_ids=[str(feature["evidence_id"])],
+                rationale="Must not reopen a foreign hypothesis.",
+            )
+        with self.assertRaisesRegex(ValueError, "must belong to the Engagement"):
+            self.store.create_adaptive_action(
+                other.engagement_id, action_type="RESOLVE_CONTEXT",
+                reference_id=str(hypothesis["hypothesis_id"]),
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                rationale="Foreign action fixture.", payload={},
+            )
+        with self.store._connect(immediate=True) as connection:
+            connection.execute(
+                "INSERT INTO adaptive_actions (action_id, engagement_id, action_type, "
+                "reference_id, hypothesis_id, rationale, payload_json, status, created_at) "
+                "VALUES (?, ?, 'RESOLVE_CONTEXT', ?, ?, ?, '{}', 'PROPOSED', ?)",
+                ("forged-action", other.engagement_id, hypothesis["hypothesis_id"],
+                 hypothesis["hypothesis_id"], "Forged persisted action.",
+                 "2026-01-01T00:00:00+00:00"),
+            )
+        with self.assertRaisesRegex(ValueError, "not in this Engagement"):
+            self.system["intervention"].revise_from_action(
+                other.engagement_id, "forged-action", token=token,
+                claim="Unsafe", confidence="LOW", rationale="Must be denied.",
+                claim_scope={}, evidence_ids=[str(feature["evidence_id"])],
+            )
+
+    def test_latest_conclusion_verification_uses_insertion_order(self) -> None:
+        from research_core.claim_integrity import (
+            ConclusionVerificationService,
+            access_control_claim_scope,
+        )
+
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]),
+            feature_model={},
+        )
+        scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/accounts/{account_id}", method="GET", resource_id="1",
+        )
+        hypothesis = self.store.create_hypothesis(
+            self.engagement.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Verification ordering", claim="A scoped ordering claim.",
+            mode="LOGIC", confidence="LOW", evidence_ids=[str(feature["evidence_id"])],
+            rationale="Ordering fixture.", claim_scope=scope,
+        )
+        service = ConclusionVerificationService(self.store, self.system["evidence"])
+        first = service.verify(str(hypothesis["hypothesis_id"]))
+        second = service.verify(str(hypothesis["hypothesis_id"]))
+        rows = self.store.list_conclusion_verifications(str(hypothesis["hypothesis_id"]))
+        self.assertEqual(rows[-1]["verification_id"], second["verification_id"])
+        self.assertEqual(
+            self.store.latest_conclusion_verification(
+                str(hypothesis["hypothesis_id"])
+            )["verification_id"],
+            rows[-1]["verification_id"],
+        )
+        self.assertNotEqual(first["verification_id"], second["verification_id"])
+
+    def test_specialist_assignment_rejects_foreign_feature_before_persisting(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        other = self.store.create_engagement(
+            "other specialist engagement",
+            [ScopeRule.from_origin("https://other.example.test", source_reference="fixture")],
+        )
+        service = self.system["specialists"]
+        with self.assertRaisesRegex(ValueError, "not in this Engagement"):
+            service.assign_for_feature(
+                other.engagement_id,
+                feature_id=str(feature["feature_id"]),
+                function_classes=["REST_API"],
+                objective="Must not assign a foreign feature",
+            )
+        self.assertEqual(service.list_assignments(other.engagement_id), [])
+        with self.store._connect() as connection:
+            event_count = connection.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE engagement_id = ? "
+                "AND event_type = 'SPECIALIST_ASSIGNMENTS_CREATED'",
+                (other.engagement_id,),
+            ).fetchone()[0]
+        self.assertEqual(event_count, 0)
+
+    def test_specialist_follow_up_creates_unresolved_context_bound_candidate(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]),
+            feature_model={},
+        )
+        service = self.system["specialists"]
+        service.assign_for_feature(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]),
+            function_classes=["REST_API"], objective="Review observed authorization surface",
+        )
+        products = service.run_feature_assignments(
+            self.engagement.engagement_id, str(feature["feature_id"])
+        )
+        product = next(p for p in products if p["specialist_id"] == "AUTHZ_IDOR")
+        self.assertTrue(json.loads(product["payload_json"])["hypothesis_proposals"])
+        service.review_and_consume(self.engagement.engagement_id, [str(product["product_id"])])
+        applied = service.apply_follow_up_actions(
+            self.engagement.engagement_id, self.system["hypothesis"]
+        )
+        self.assertTrue(applied)
+        hypothesis = self.store.get_hypothesis(applied[0]["hypothesis_ids"][0])
+        self.assertEqual(hypothesis["investigation_id"], investigation["investigation_id"])
+        self.assertEqual(hypothesis["lifecycle"], "NEEDS_CONTEXT")
+        self.assertEqual(hypothesis["conclusion"], "UNRESOLVED")
+        scope = json.loads(hypothesis["claim_scope_json"])
+        self.assertNotIn("owner_context", scope["dimensions"])
+        self.assertNotIn("principal_context", scope["dimensions"])
+        self.assertIn("authorized owner context", scope["unresolved_cases"])
+        self.assertIn("operation class", scope["unresolved_cases"])
+        with self.assertRaisesRegex(ValueError, "needs context"):
+            self.system["hypothesis"].create_test_plan(
+                self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+            )
+        from research_core.adaptive import AdaptiveInvestigationService
+
+        allocation = AdaptiveInvestigationService(
+            self.store, self.system["hypothesis"]
+        ).allocate(self.engagement.engagement_id)
+        self.assertIn(hypothesis["hypothesis_id"], allocation["context_blocked"])
+        self.assertNotIn(
+            hypothesis["hypothesis_id"],
+            {item["hypothesis_id"] for item in allocation["allocation"]},
+        )
+        self.assertEqual(
+            [item["score"] for item in allocation["allocation"]],
+            sorted(
+                [item["score"] for item in allocation["allocation"]], reverse=True
+            ),
+        )
+        self.assertEqual(service.apply_follow_up_actions(
+            self.engagement.engagement_id, self.system["hypothesis"]
+        ), [])
+        resolved_scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/rest/accounts/{account_id}",
+            method="GET", resource_id="account-a",
+            owner_context="account-a", principal_context="account-b",
+            source="researcher-context",
+        )
+        with self.assertRaisesRegex(ValueError, "cannot introduce unrelated Evidence"):
+            self.system["hypothesis"].resolve_missing_context(
+                str(hypothesis["hypothesis_id"]),
+                claim="Unrelated Evidence attempt.",
+                claim_scope=resolved_scope,
+                evidence_ids=["unrelated-evidence"],
+                rationale="Must be rejected before a lifecycle transition.",
+            )
+        self.assertEqual(
+            self.store.get_hypothesis(str(hypothesis["hypothesis_id"]))["lifecycle"],
+            "NEEDS_CONTEXT",
+        )
+        resolved = self.system["hypothesis"].resolve_missing_context(
+            str(hypothesis["hypothesis_id"]),
+            claim="GET /api/rest/accounts/{account_id} must reject account-b.",
+            claim_scope=resolved_scope,
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Researcher supplied validated roles, method and operation.",
+        )
+        self.assertEqual(resolved["lifecycle"], "READY_FOR_TESTING")
+        self.assertEqual(resolved["conclusion"], "UNRESOLVED")
+        self.assertEqual(resolved["version"], hypothesis["version"] + 1)
+        with self.assertRaisesRegex(ValueError, "Only a NEEDS_CONTEXT"):
+            self.system["hypothesis"].resolve_missing_context(
+                str(hypothesis["hypothesis_id"]),
+                claim="A second resolution attempt.",
+                claim_scope=resolved_scope,
+                evidence_ids=[str(feature["evidence_id"])],
+                rationale="A resolved hypothesis must not be silently re-resolved.",
+            )
+        self.assertTrue(
+            self.system["hypothesis"].create_test_plan(
+                self.engagement.engagement_id, str(hypothesis["hypothesis_id"])
+            )["test_plan_id"]
+        )
+
+    def test_specialist_follow_up_blocks_changed_feature_evidence(self) -> None:
+        self.system["recon"].run(self.engagement.engagement_id, depth=ReconDepth.DEEP)
+        feature = self.store.list_features(self.engagement.engagement_id)[0]
+        self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]), feature_model={},
+        )
+        service = self.system["specialists"]
+        service.assign_for_feature(
+            self.engagement.engagement_id, feature_id=str(feature["feature_id"]),
+            function_classes=["REST_API"], objective="Review observed authorization surface",
+        )
+        products = service.run_feature_assignments(self.engagement.engagement_id, str(feature["feature_id"]))
+        product = next(p for p in products if p["specialist_id"] == "AUTHZ_IDOR")
+        service.review_and_consume(self.engagement.engagement_id, [str(product["product_id"])])
+        evidence_id, _ = self.system["evidence"].save(
+            engagement_id=self.engagement.engagement_id, evidence_type="SYNTHETIC",
+            raw_bytes=b'{}', metadata={},
+        )
+        with self.store._connect(immediate=True) as connection:
+            connection.execute("UPDATE features SET evidence_id = ? WHERE feature_id = ?",
+                               (evidence_id, feature["feature_id"]))
+        self.assertEqual(service.apply_follow_up_actions(
+            self.engagement.engagement_id, self.system["hypothesis"]
+        ), [])
+        self.assertEqual(self.store.list_hypotheses(self.engagement.engagement_id), [])
+        actions = self.store.list_adaptive_actions(self.engagement.engagement_id)
+        self.assertEqual(actions[-1]["status"], "BLOCKED")
+
     def test_specialist_roster_lifecycle_and_no_execution_authority(self) -> None:
         service = self.system["specialists"]
         definitions = service.definitions()
@@ -206,6 +484,13 @@ class Phase8PlaybookTests(unittest.TestCase):
             self.engagement.engagement_id, str(feature["feature_id"])
         )
         self.assertTrue(products)
+        for product in products:
+            payload = json.loads(str(product["payload_json"]))
+            self.assertEqual(
+                payload["evidence_reference"]["evidence_id"], feature["evidence_id"]
+            )
+            self.assertEqual(len(payload["evidence_reference"]["sha256"]), 64)
+            self.assertFalse(payload["execution_authorized"])
         follow_up_product = next(
             product
             for product in products

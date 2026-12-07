@@ -86,7 +86,7 @@ _ATOMIC_RUNTIME_OVERRIDES: dict[str, str] = {
 # Per-requirement prose that must stay truthful even though the matrix row is the
 # historical base view. Only used where the generic text would misrepresent the
 # actual state.
-_ENTRY_TEXT_OVERRIDES: dict[str, dict[str, str]] = {
+_ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
     "D06": {
         "behavior": (
             "External black-box, authenticated, source-assisted and external "
@@ -99,6 +99,108 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, str]] = {
             "authorized live collection adapter. Local methodology research is a "
             "synthetic advisory fixture and is explicitly not external research or "
             "application Evidence."
+        ),
+    },
+    # D07/D11/D12 carry specific remaining work because this session worked on
+    # them. They override `tests` and `evidence` as well as the prose, so the
+    # committed registry stays a pure product of this generator (asserted by
+    # tests/test_phase5_registry.py::test_committed_registry_matches_generator).
+    "D07": {
+        "tests": [
+            "test_unreproducible_verification_is_unresolved_not_not_exploitable",
+            "test_refuted_finding_cannot_be_upgraded_in_one_step",
+            "test_stale_verification_cannot_reconfirm_after_downgrade",
+            "test_stale_verification_cannot_be_laundered_through_other_states",
+            "test_fresh_verification_allows_recovery",
+            "test_unknown_conclusion_is_refused",
+            "test_confirmed_hypothesis_requires_a_verification",
+            "test_disproven_needs_no_verification",
+        ],
+        "evidence": [
+            "src/research_core/verification.py",
+            "src/research_core/research_store.py",
+            "docs/testing/defect-registry.md",
+        ],
+        "remaining_work": (
+            "Confirmed/disproven/unresolved are distinct end to end: a failed "
+            "verification writes UNRESOLVED (DEF-051); finding qualification is a "
+            "guarded lifecycle whose CONFIRMED needs a fresh, evidence-backed, "
+            "deterministic verification, with a laundering-proof freshness rule "
+            "(DEF-053); hypothesis conclusions require a VERIFIED_POSITIVE "
+            "verification for CONFIRMED while DISPROVEN stays cheap (DEF-059); and "
+            "the remaining status vocabularies are closed or enumerated (DEF-054, "
+            "DEF-055, DEF-060). Remaining: the investigation state machine does not "
+            "consume the finding qualification to choose its next step, and roughly "
+            "a dozen audit-level status columns are still free text (DEF-060)."
+        ),
+    },
+    "D11": {
+        "tests": [
+            "test_no_evidence_ids_yields_material_objection",
+            "test_missing_verification_yields_material_objection",
+            "test_orchestrator_critic_call_sites_are_not_hardcoded",
+            "test_factory_critic_handler_cannot_be_silenced_by_caller",
+            "test_unreviewed_finding_is_not_ready",
+            "test_unknown_critic_outcome_blocks_readiness",
+            "test_lead_cannot_reach_a_record_state_without_the_record",
+            "test_critic_evidence_must_be_part_of_the_verification",
+            "test_critic_accepts_a_subset_of_the_verified_evidence",
+            "test_empty_citation_cannot_bind_to_a_verification",
+        ],
+        "evidence": [
+            "src/research_core/critic_evidence.py",
+            "src/research_core/orchestrator.py",
+            "src/research_core/factory.py",
+            "docs/testing/defect-registry.md",
+        ],
+        "remaining_work": (
+            "The Critic verdict is derived from stored state at both orchestrator "
+            "call sites and at the task handler, where the derived verdict is a "
+            "floor a payload cannot clear (DEF-052); report readiness requires an "
+            "actual review with a known non-blocking outcome (DEF-056, DEF-057); "
+            "finding qualification cannot be bypassed by a bare status write "
+            "(DEF-053); a Lead cannot reach a record-bearing state without its "
+            "record (DEF-058); the critic binds its cited Evidence to the Evidence "
+            "the latest verification actually reviewed, so the two judgements "
+            "cannot argue from different observations; and verification provenance "
+            "is no longer caller-assertable, because only a verification engine "
+            "holding a writer capability may record a verification or a conclusion "
+            "verification (DEF-063). Remaining: CriticEngine.review still accepts a "
+            "caller-supplied boolean in its signature (the stored-state derivation "
+            "is a floor above it, but the signature still invites the mistake), and "
+            "there is no role-separated multi-reviewer panel or novelty check."
+        ),
+    },
+    "D12": {
+        "tests": [
+            "test_lead_lifecycle_and_integrity",
+            "test_lead_cannot_reach_a_record_state_without_the_record",
+            "test_confirm_requires_hypothesis_link",
+            "test_lead_is_demoted_when_its_finding_loses_confidence",
+            "test_confirmed_lead_cannot_be_repointed_at_an_unconfirmed_finding",
+            "test_late_attached_lead_promotes_when_the_finding_is_already_confirmed",
+            "test_restore_cannot_promote_a_hypothesis_to_confirmed",
+        ],
+        "evidence": [
+            "src/research_core/lead_intelligence.py",
+            "src/research_core/research_store.py",
+            "docs/testing/defect-registry.md",
+        ],
+        "remaining_work": (
+            "Lead transitions are guarded by an explicit table; a record-bearing "
+            "state requires its related record (DEF-058); CONFIRMED_VULNERABILITY "
+            "requires the related finding to hold a CONFIRMED qualification, and "
+            "the promotion is deferred to the moment the finding is confirmed "
+            "rather than performed when the finding is created, is anchored on "
+            "the finding's own hypothesis, is idempotent for a late attach, and "
+            "is reversed when the finding loses confidence; and checkpoint "
+            "restore validates every applied value, signs checkpoints with "
+            "HMAC-SHA256 under a dedicated local key, refuses a signature-stripped "
+            "downgrade, and will not promote a hypothesis to CONFIRMED without a "
+            "deterministic verification for its current claim (DEF-062). Remaining: "
+            "the checkpoint key authenticates the holder of the local key file "
+            "rather than a remote identity, and Lead lifecycle history is still "
+            "single-writer with no role-separated review."
         ),
     },
 }
@@ -236,9 +338,17 @@ _SUPPLEMENTAL_TESTS: dict[str, list[str]] = {
     "CLS-BRW": ["test_each_approved_class_fixture_executes_and_verifies"],
     "CLS-CACHE": ["test_each_approved_class_fixture_executes_and_verifies"],
     "CLS-CLOUD": ["test_observation_is_deterministic"],
-    "MOCK-01": ["test_mock_only_assertion_and_default_selection"],
+    "MOCK-01": [
+        "test_mock_only_assertion_and_default_selection",
+        "test_adapter_source_has_no_network_client",
+    ],
     "MOCK-02": ["test_real_adapter_configuration_cannot_enable_execution"],
-    "MOCK-03": ["test_mock_adapter_executes_through_contract"],
+    "MOCK-03": [
+        "test_egress_permit_expiry_reuse_and_mismatch",
+        "test_real_target_host_is_refused",
+        "test_policy_deny_is_refused_even_for_an_in_scope_host",
+        "test_direct_class_runtime_is_refused_without_a_dispatch_grant",
+    ],
 }
 
 SUPPLEMENTAL_REQUIREMENTS = [

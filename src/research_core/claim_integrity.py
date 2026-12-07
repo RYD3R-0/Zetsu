@@ -16,11 +16,16 @@ from research_core.graphql_protocol import (
     validate_graphql_claim_semantics,
 )
 from research_core.store import EvidenceStore, Store
+from research_core.verification_writer import (
+    CONCLUSION_VERIFICATION_ENGINE,
+    verification_writer,
+)
 
 SCOPE_SCHEMA_VERSION = 1
 VERIFIER_KIND = "DETERMINISTIC_CLAIM_REVIEW"
 VERIFIER_PROVIDER = "local-claim-fixture"
 _DEFAULT_MAX_EVIDENCE_AGE_DAYS = 30
+_MISSING = object()
 
 
 def _empty(value: object) -> bool:
@@ -31,7 +36,7 @@ def _dot_get(payload: object, path: str):
     current = payload
     for part in path.split("."):
         if not isinstance(current, dict) or part not in current:
-            return None
+            return _MISSING
         current = current[part]
     return current
 
@@ -54,6 +59,21 @@ def _condition_value(payload: dict, path: str):
     if path.startswith("response.body."):
         return _dot_get(_json_body(payload), path[len("response.body.") :])
     return _dot_get(payload, path)
+
+
+def _same_json_value(actual: object, expected: object) -> bool:
+    """Compare observations without conflating absent, null, boolean, or number."""
+    if actual is _MISSING or type(actual) is not type(expected):
+        return False
+    if isinstance(actual, dict):
+        return actual.keys() == expected.keys() and all(
+            _same_json_value(actual[key], expected[key]) for key in actual
+        )
+    if isinstance(actual, list):
+        return len(actual) == len(expected) and all(
+            _same_json_value(a, b) for a, b in zip(actual, expected)
+        )
+    return actual == expected
 
 
 def _path_matches(template: str, actual: str) -> bool:
@@ -1676,13 +1696,19 @@ def map_attempt_evidence(
             role = "baseline"
         elif variation == "alternate-account":
             role = "alternate"
+        elif variation == "secure-control":
+            # Synthetic class fixtures run a third request that asserts the
+            # control actually blocks the approved payload. Without this role the
+            # record scored as invalid and the classifier never consulted it, so
+            # a broken control could still produce CONFIRMED.
+            role = "control"
         else:
             item["reasons"].append("Evidence variation is not a claim-relevant context")
         if role is None:
             mapped.append(item)
             continue
         tenant_key = "owner_tenant" if role == "baseline" else "principal_tenant"
-        expected_tenant = dimensions.get(tenant_key)
+        expected_tenant = None if role == "control" else dimensions.get(tenant_key)
         if expected_tenant is not None and str(request.get("tenant", "")) != str(
             expected_tenant
         ):
@@ -1704,11 +1730,15 @@ def map_attempt_evidence(
     alternate = [
         item for item in mapped if item.get("role") == "alternate" and item["valid"]
     ]
+    control = [
+        item for item in mapped if item.get("role") == "control" and item["valid"]
+    ]
     return {
         "evidence_ids": [str(item) for item in evidence_ids],
         "mapped": mapped,
         "baseline": baseline,
         "alternate": alternate,
+        "control": control,
         "coverage_complete": bool(baseline) and bool(alternate),
         "invalid_count": sum(1 for item in mapped if not item["valid"]),
     }
@@ -1724,16 +1754,27 @@ def _conditions_match(
         return False
     if not baseline or not alternate:
         return False
-    for role, items in (("baseline", baseline), ("alternate", alternate)):
+    roles: list[tuple[str, list]] = [("baseline", baseline), ("alternate", alternate)]
+    # A scope that declares a control condition requires a matching control
+    # record. Scopes without one (REST, GraphQL, workflow, file, auth) behave
+    # exactly as before, so this is additive rather than a behaviour change for
+    # them.
+    expected_control = conditions.get("control")
+    if isinstance(expected_control, dict) and expected_control:
+        control = mapping.get("control", [])
+        if not isinstance(control, list) or not control:
+            return False
+        roles.append(("control", control))
+    for role, items in roles:
         expected = conditions.get(role)
-        if not isinstance(expected, dict):
+        if not isinstance(expected, dict) or not expected:
             return False
         for item in items:
             payload = item.get("_payload")
             if not isinstance(payload, dict):
                 return False
             for path, value in expected.items():
-                if _condition_value(payload, path) != value:
+                if not _same_json_value(_condition_value(payload, path), value):
                     return False
     return True
 
@@ -1836,7 +1877,7 @@ class ConclusionVerificationService:
         self.evidence_store = evidence_store
         self.max_evidence_age_days = max_evidence_age_days
 
-    def verify(self, hypothesis_id: str) -> dict[str, object]:
+    def verify(self, hypothesis_id: str, *, persist: bool = True) -> dict[str, object]:
         hypothesis = self.store.get_hypothesis(hypothesis_id)
         if hypothesis is None:
             raise KeyError("Hypothesis does not exist")
@@ -1848,6 +1889,9 @@ class ConclusionVerificationService:
             for item in self.store.list_test_attempts(engagement_id)
             if str(item["hypothesis_id"]) == hypothesis_id
         ]
+        from research_core.research_store import _attempt_snapshot, _claim_fingerprint
+
+        attempt_snapshot = _attempt_snapshot(attempts)
         max_age_days = (
             self.max_evidence_age_days
             if self.max_evidence_age_days is not None
@@ -1984,21 +2028,35 @@ class ConclusionVerificationService:
             }
             for item in attempt_results
         ]
-        record = self.store.record_conclusion_verification(
-            hypothesis_id,
-            engagement_id=engagement_id,
-            attempt_ids=[str(item["test_attempt_id"]) for item in attempts],
-            scope=scope,
-            evidence_mapping={"attempts": mapping_summary},
-            outcome=outcome,
-            rationale=rationale,
-            verifier_kind=VERIFIER_KIND,
-            provider=VERIFIER_PROVIDER,
-            guarantee="DETERMINISTIC_VALIDATION",
-            hypothesis_version=int(hypothesis["version"]),
-        )
+        record = None
+        if persist:
+            with verification_writer(CONCLUSION_VERIFICATION_ENGINE):
+                record = self.store.record_conclusion_verification(
+                    hypothesis_id,
+                    engagement_id=engagement_id,
+                    attempt_ids=[
+                        str(item["test_attempt_id"]) for item in attempts
+                    ],
+                    scope=scope,
+                    evidence_mapping={"attempts": mapping_summary},
+                    outcome=outcome,
+                    rationale=rationale,
+                    verifier_kind=VERIFIER_KIND,
+                    provider=VERIFIER_PROVIDER,
+                    guarantee="DETERMINISTIC_VALIDATION",
+                    hypothesis_version=int(hypothesis["version"]),
+                    expected_claim_fingerprint=_claim_fingerprint(
+                        str(hypothesis["claim"]),
+                        str(hypothesis.get("claim_scope_json") or "{}"),
+                    ),
+                    expected_attempt_ids=[
+                        str(item["test_attempt_id"]) for item in attempts
+                    ],
+                    expected_attempt_snapshot=attempt_snapshot,
+                    expected_hypothesis_version=int(hypothesis["version"]),
+                )
         return {
-            "verification_id": record["verification_id"],
+            "verification_id": record["verification_id"] if record else None,
             "hypothesis_id": hypothesis_id,
             "outcome": outcome,
             "rationale": rationale,
@@ -2074,6 +2132,26 @@ def synthetic_class_claim_scope(
             "response.body.blocked": not vulnerable,
         }
 
+    def control_condition() -> dict[str, object]:
+        """The secure-control pass must show the control actually blocking.
+
+        The same assertion is required for both CONFIRMED and DISPROVEN: if the
+        control does not block the approved payload, the harness cannot
+        distinguish a vulnerable target from a broken control, so no conclusion
+        is valid. Without this, a fixture run was positive-only (32 CONFIRMED,
+        0 DISPROVEN) because the secure branch was never exercised.
+        """
+        return {
+            "request.method": method.upper(),
+            "request.variation": "secure-control",
+            "request.account_context": principal_context,
+            "response.status": 200,
+            "response.body.class_key": class_key,
+            "response.body.observed": True,
+            "response.body.vulnerable": False,
+            "response.body.blocked": True,
+        }
+
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
         "vulnerability_class": fixture.vulnerability_class,
@@ -2092,12 +2170,14 @@ def synthetic_class_claim_scope(
                 "alternate": condition(
                     principal_context, "alternate-account", True
                 ),
+                "control": control_condition(),
             },
             "DISPROVEN": {
                 "baseline": condition(actor, "baseline", False),
                 "alternate": condition(
                     principal_context, "alternate-account", False
                 ),
+                "control": control_condition(),
             },
         },
         "source": source,

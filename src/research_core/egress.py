@@ -41,6 +41,24 @@ class EgressDenied(RuntimeError):
 
 
 def is_local_mock_destination(url: str) -> bool:
+    """True when *url* addresses a reserved or private destination.
+
+    Direction matters, and it differs per caller:
+
+    - The mock broker uses this as an **allow** gate: only these destinations
+      may be dispatched, and it makes no network call.
+    - The live transport uses it as a **refuse** gate: anything matching is
+      rejected as belonging to the mock broker rather than the live path.
+
+    Because the live transport refuses what this returns True for, an
+    over-broad answer here fails *closed* on the live path. This function does
+    return True for every private literal, including link-local metadata
+    addresses such as ``169.254.169.254``; on the mock broker that is harmless
+    (nothing is sent), and on the live path it causes a refusal, which is the
+    safe direction. Do not narrow this to "loopback only" without deciding what
+    should happen to a private-range target on the live path — narrowing it
+    would make those addresses *eligible* for the live transport.
+    """
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if host in {"localhost", "127.0.0.1", "::1"}:

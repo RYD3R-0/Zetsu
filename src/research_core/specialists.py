@@ -67,11 +67,15 @@ class SpecialistOrchestrationService:
     ) -> list[dict[str, object]]:
         if self.store.get_engagement(engagement_id) is None:
             raise KeyError("Engagement does not exist")
-        if self.store.get_feature(feature_id) is None:
-            raise ValueError("Feature does not exist")
         selected = self.select(function_classes)
         created = []
         with self.store._connect(immediate=True) as connection:
+            feature = connection.execute(
+                "SELECT engagement_id FROM features WHERE feature_id = ?",
+                (feature_id,),
+            ).fetchone()
+            if feature is None or str(feature["engagement_id"]) != engagement_id:
+                raise ValueError("Feature is not in this Engagement")
             for specialist_id in selected:
                 existing = connection.execute(
                     "SELECT * FROM specialist_assignments WHERE engagement_id = ? "
@@ -210,16 +214,24 @@ class SpecialistOrchestrationService:
     def _work_payload(self, assignment, feature) -> dict[str, object]:
         specialist_id = str(assignment["specialist_id"])
         evidence = {}
-        if self.evidence_store is not None:
+        evidence_ref = None
+        evidence_id = str(feature.get("evidence_id") or "")
+        record = self.store.get_evidence(evidence_id) if evidence_id else None
+        if record is not None and str(record["engagement_id"]) != str(assignment["engagement_id"]):
+            raise SpecialistDenied("Feature Evidence belongs to another Engagement")
+        if self.evidence_store is not None and record is not None:
             try:
                 evidence = json.loads(
                     self.evidence_store.read_verified(
-                        str(feature["evidence_id"]),
+                        evidence_id,
                         accessor=f"specialist:{specialist_id}",
                         purpose="specialist-feature-context",
                     )
                 )
-            except Exception:
+                if not isinstance(evidence, dict):
+                    raise ValueError("Feature Evidence must be an object")
+                evidence_ref = {"evidence_id": evidence_id, "sha256": record["sha256"]}
+            except (KeyError, ValueError, OSError):
                 evidence = {}
         endpoints = [
             item for item in evidence.get("endpoints", [])
@@ -238,6 +250,7 @@ class SpecialistOrchestrationService:
         base = {
             "specialist_id": specialist_id,
             "feature": feature["name"],
+            "evidence_reference": evidence_ref,
             "observed_endpoints": [
                 {
                     "path": item.get("path_template"),
@@ -365,8 +378,6 @@ class SpecialistOrchestrationService:
         self, engagement_id: str, hypothesis_engine: object
     ) -> list[dict[str, object]]:
         """Consume specialist follow-up actions into real hypothesis work."""
-        from research_core.claim_integrity import access_control_claim_scope
-
         applied = []
         for action in self.store.list_adaptive_actions(engagement_id):
             if (
@@ -400,9 +411,42 @@ class SpecialistOrchestrationService:
                     action["action_id"], status="BLOCKED"
                 )
                 continue
+            product_payload = product.get("payload")
+            if not isinstance(product_payload, dict):
+                self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
+                continue
+            evidence_ref = product_payload.get("evidence_reference") or {}
+            if (
+                not isinstance(evidence_ref, dict)
+                or str(evidence_ref.get("evidence_id", "")) != str(feature.get("evidence_id", ""))
+            ):
+                self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
+                continue
+            record = self.store.get_evidence(str(evidence_ref["evidence_id"]))
+            if (
+                record is None
+                or str(record["engagement_id"]) != engagement_id
+                or str(record["sha256"]) != str(evidence_ref.get("sha256", ""))
+                or self.evidence_store is None
+            ):
+                self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
+                continue
+            try:
+                self.evidence_store.read_verified(
+                    str(evidence_ref["evidence_id"]), accessor="specialist-follow-up",
+                    purpose="validate-specialist-provenance",
+                )
+            except (KeyError, ValueError, OSError):
+                self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
+                continue
             proposals = payload.get("proposals", [])
+            if proposals != product_payload.get("hypothesis_proposals", []):
+                self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
+                continue
             created = []
             for proposal in proposals:
+                if not isinstance(proposal, dict):
+                    continue
                 endpoint = str(proposal.get("endpoint", "")).strip()
                 if not endpoint:
                     continue
@@ -418,35 +462,16 @@ class SpecialistOrchestrationService:
                 if existing:
                     continue
                 try:
-                    scope = access_control_claim_scope(
-                        feature_name=str(feature["name"]),
-                        path_template=endpoint,
-                        method="GET",
-                        owner_context="account-a",
-                        principal_context="account-b",
-                        source="specialist-follow-up",
-                    )
-                    hypothesis = hypothesis_engine.create_hypothesis(
+                    hypothesis = hypothesis_engine.create_specialist_candidate(
                         engagement_id,
                         investigation_id=str(investigation["investigation_id"]),
-                        title=f"Specialist follow-up: {endpoint}",
-                        claim=claim,
-                        mode="LOGIC",
-                        confidence="LOW",
-                        evidence_ids=[str(feature["evidence_id"])],
-                        rationale=(
-                            "Consumed from an active RA17 specialist work product; "
-                            "advisory proposal, not a verified finding."
-                        ),
-                        claim_scope=scope,
-                    )
-                    self.store.update_hypothesis(
-                        str(hypothesis["hypothesis_id"]),
-                        lifecycle="READY_FOR_TESTING",
-                        rationale="Specialist follow-up created a testable hypothesis.",
+                        endpoint=endpoint,
+                        proposal=str(proposal.get("proposal", "")),
+                        evidence_id=str(evidence_ref["evidence_id"]),
+                        product_id=str(product["product_id"]),
                     )
                     created.append(hypothesis)
-                except Exception:
+                except (KeyError, ValueError):
                     continue
             if created:
                 self.store.set_adaptive_action_status(

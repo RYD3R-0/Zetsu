@@ -2,16 +2,52 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
 import tempfile
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 
-from research_core.store import EvidenceStore, Store
+from research_core.entities import (
+    HypothesisConclusion,
+    HypothesisLifecycle,
+)
+from research_core.research_store import (
+    _DETERMINISTIC_VERIFIERS,
+    _claim_fingerprint,
+)
+from research_core.store import EvidenceStore, Store, _require_private_path
 
-_CHECKPOINT_VERSION = 2
+# Checkpoints created by this version are HMAC-signed. Version 2 checkpoints
+# (unkeyed SHA-256) remain readable so upgrading does not strand local state; see
+# `inspect` for how the two are distinguished and `CheckpointService.restore_live_state`
+# for the opt-in `require_authentic` flag.
+_CHECKPOINT_VERSION = 3
+_LEGACY_CHECKPOINT_VERSION = 2
+_HMAC_ALGORITHM = "HMAC-SHA256"
+# Written the first time this build signs a checkpoint. It is the durable
+# record that signing has been used here, so deleting the signed checkpoint
+# rows cannot silently restore the unsigned era.
+_SIGNED_MARKER = "signed-epoch"
+
+# Agent-task states a checkpoint may restore. A checkpoint is caller-supplied
+# JSON with a self-verifying digest, so restore validates rather than trusts
+# (DEF-062). This is the mitigation; the durable fix is an HMAC digest.
+_RESTORABLE_TASK_STATES = frozenset(
+    {"QUEUED", "READY", "RUNNING", "COMPLETED", "FAILED", "BLOCKED", "CANCELLED"}
+)
+_RESTORABLE_INVESTIGATION_STATES = frozenset(
+    {"UNDERSTOOD", "REOPENED", "INVESTIGATING", "READY_TO_CLOSE"}
+)
+_RESTORABLE_CONCLUSIONS = frozenset(
+    item.value for item in HypothesisConclusion
+)
+_RESTORABLE_HYPOTHESIS_LIFECYCLES = frozenset(
+    item.value for item in HypothesisLifecycle
+)
 
 
 @dataclass(frozen=True)
@@ -21,10 +57,115 @@ class CheckpointResult:
     created_at: str
 
 
+class CheckpointSigner:
+    """HMAC-SHA256 signing for checkpoints, with its own local key.
+
+    Deliberately separate from the Evidence encryption key: rotating Evidence keys
+    (`EvidenceKeyManager.create_next_key`) must not invalidate existing
+    checkpoints, and a compromised Evidence key must not silently become a
+    checkpoint-signing key.
+
+    The key file is created 0600 inside an owner-only directory, reusing the same
+    `_require_private_path` enforcement the database and Evidence root use.
+    """
+
+    _KEY_BYTES = 32
+    _FILENAME = "checkpoint.key"
+
+    def __init__(self, directory: Path):
+        self.directory = Path(directory).expanduser()
+        self._key = self._load_or_create()
+
+    def _load_or_create(self) -> bytes:
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _require_private_path(
+            self.directory, "Checkpoint key directory", directory=True
+        )
+        path = self.directory / self._FILENAME
+        if path.is_symlink():
+            raise PermissionError("Checkpoint key file must not be a symlink")
+        if path.exists():
+            _require_private_path(path, "Checkpoint key file", directory=False)
+            key = path.read_bytes()
+            if len(key) != self._KEY_BYTES:
+                raise ValueError("Checkpoint key has an invalid length")
+            return key
+        key = os.urandom(self._KEY_BYTES)
+        try:
+            descriptor = os.open(
+                path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+            )
+        except FileExistsError:
+            # Another process won the race. Use its key rather than failing
+            # startup; the file it created is owner-only by construction.
+            _require_private_path(path, "Checkpoint key file", directory=False)
+            existing = path.read_bytes()
+            if len(existing) != self._KEY_BYTES:
+                raise ValueError("Checkpoint key has an invalid length")
+            return existing
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(key)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        return key
+
+    @property
+    def marker_path(self) -> Path:
+        return self.directory / _SIGNED_MARKER
+
+    def mark_signed(self) -> None:
+        """Record that a signed checkpoint has been written in this store."""
+        if self.marker_path.exists():
+            return
+        try:
+            descriptor = os.open(
+                self.marker_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+            )
+        except FileExistsError:
+            # Another process started the signed era first. The durable record
+            # we wanted is already there, so this is success, not a failure --
+            # and it must not surface as an error after the checkpoint itself
+            # has already been stored.
+            return
+        try:
+            os.fdopen(descriptor, "wb").close()
+        except Exception:
+            self.marker_path.unlink(missing_ok=True)
+            raise
+
+    def sign(self, state: dict[str, object]) -> str:
+        raw = json.dumps(
+            CheckpointService._core(state),
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hmac.new(self._key, raw, hashlib.sha256).hexdigest()
+
+    def matches(self, state: dict[str, object], expected: object) -> bool:
+        if not isinstance(expected, str) or not expected:
+            return False
+        return hmac.compare_digest(self.sign(state), expected)
+
+
 class CheckpointService:
-    def __init__(self, store: Store, evidence_store: EvidenceStore | None = None):
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore | None = None,
+        *,
+        key_directory: Path | None = None,
+    ):
         self.store = store
         self.evidence_store = evidence_store
+        self._signer = CheckpointSigner(
+            Path(key_directory)
+            if key_directory is not None
+            else store.database_path.parent / "checkpoint-keys"
+        )
 
     def _consistent_snapshot(self) -> tuple[Store, str]:
         directory = tempfile.mkdtemp(prefix="zetsu-checkpoint-")
@@ -53,8 +194,13 @@ class CheckpointService:
                 os.rmdir(os.path.dirname(snapshot_path))
             except OSError:
                 pass
-        state["integrity_sha256"] = self._digest(state)
+        state["checkpoint_version"] = _CHECKPOINT_VERSION
+        state["digest_algorithm"] = _HMAC_ALGORITHM
+        state["integrity_hmac"] = self._signer.sign(state)
         checkpoint = self.store.create_checkpoint(engagement_id, state=state)
+        # Durable evidence that the signed era has started here. See the
+        # downgrade check in `restore_live_state`.
+        self._signer.mark_signed()
         return CheckpointResult(
             checkpoint_id=str(checkpoint["checkpoint_id"]),
             engagement_id=engagement_id,
@@ -204,9 +350,24 @@ class CheckpointService:
         }
 
     @staticmethod
-    def _digest(state: dict[str, object]) -> str:
-        core = {key: value for key, value in state.items() if key != "integrity_sha256"}
-        raw = json.dumps(core, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    def _core(state: dict[str, object]) -> dict[str, object]:
+        """The signed portion: everything except the signature fields."""
+        return {
+            key: value
+            for key, value in state.items()
+            if key not in {"integrity_sha256", "integrity_hmac"}
+        }
+
+    @classmethod
+    def _legacy_digest(cls, state: dict[str, object]) -> str:
+        """The unkeyed SHA-256 used by checkpoint version 2.
+
+        Kept only so previously written checkpoints stay readable. It proves the
+        payload was not corrupted, not who wrote it.
+        """
+        raw = json.dumps(
+            cls._core(state), sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
     def inspect(self, checkpoint_id: str) -> dict[str, object]:
@@ -214,28 +375,115 @@ class CheckpointService:
         if checkpoint is None:
             raise KeyError("Checkpoint does not exist")
         state = json.loads(str(checkpoint["state_json"]))
-        if int(state.get("checkpoint_version", 0)) != _CHECKPOINT_VERSION:
+        version = int(state.get("checkpoint_version", 0))
+        if version == _CHECKPOINT_VERSION:
+            # Signed under the local checkpoint key: proves authorship as well as
+            # integrity.
+            if state.get("digest_algorithm") != _HMAC_ALGORITHM:
+                raise ValueError(
+                    "Checkpoint declares an unsupported digest algorithm: "
+                    f"{state.get('digest_algorithm')!r}"
+                )
+            if not self._signer.matches(state, state.get("integrity_hmac")):
+                raise ValueError("Checkpoint signature verification failed")
+            signature = _HMAC_ALGORITHM
+        elif version == _LEGACY_CHECKPOINT_VERSION:
+            # Pre-HMAC checkpoint. Still readable so upgrading does not strand
+            # local state, but it proves only that the payload was not corrupted.
+            #
+            # A genuine version-2 payload never contained the version-3 signature
+            # fields, so their presence means the label was rewritten to shed the
+            # signature. That is a downgrade, not a legacy checkpoint.
+            if "integrity_hmac" in state or "digest_algorithm" in state:
+                raise ValueError(
+                    "Checkpoint is labelled version 2 but carries version-3 "
+                    "signature fields; refusing a downgrade"
+                )
+            expected = state.get("integrity_sha256")
+            if not isinstance(expected, str) or expected != self._legacy_digest(state):
+                raise ValueError("Checkpoint integrity verification failed")
+            signature = "LEGACY_SHA256"
+        else:
             raise ValueError("Unsupported or legacy checkpoint version")
-        expected = state.get("integrity_sha256")
-        if not isinstance(expected, str) or expected != self._digest(state):
-            raise ValueError("Checkpoint integrity verification failed")
         return {
             "checkpoint_id": checkpoint["checkpoint_id"],
             "engagement_id": checkpoint["engagement_id"],
             "created_at": checkpoint["created_at"],
-            "checkpoint_version": _CHECKPOINT_VERSION,
+            "checkpoint_version": version,
+            "signature": signature,
+            "authentic": signature == _HMAC_ALGORITHM,
             "state": state,
             "replay_permitted": False,
         }
 
-    def restore_live_state(self, checkpoint_id: str) -> dict[str, object]:
+    def _signed_epoch(self, engagement_id: str) -> str | None:
+        """The creation time of this Engagement's earliest HMAC-signed checkpoint.
+
+        Used to tell a genuinely old checkpoint from a downgraded one. Both look
+        identical in the payload; they differ in *when the row was written*.
+        """
+        earliest: str | None = None
+        for row in self.store.list_checkpoints(engagement_id):
+            try:
+                state = json.loads(str(row["state_json"]))
+                if not isinstance(state, dict):
+                    continue
+                if int(state.get("checkpoint_version", 0)) != _CHECKPOINT_VERSION:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            stamp = str(row["created_at"])
+            if earliest is None or stamp < earliest:
+                earliest = stamp
+        return earliest
+
+    def restore_live_state(
+        self, checkpoint_id: str, *, require_authentic: bool | None = None
+    ) -> dict[str, object]:
         """Apply locally safe, non-effect state from an integrity-checked checkpoint.
 
         Completed tasks are never regressed, and started operations are never
         replayed. Records absent from the live database are not recreated; they
         are reported for review.
+
+        Authenticity handling has three modes:
+
+        - ``None`` (default): refuse an unsigned checkpoint **only if** this
+          database has already written an HMAC-signed checkpoint that is older
+          than it. That catches signature stripping — a version-3 checkpoint
+          rewritten as version 2, which necessarily produces a *new* row after
+          the signed epoch began — while leaving genuinely old checkpoints
+          restorable, because those predate the epoch.
+        - ``True``: refuse any unsigned checkpoint unconditionally.
+        - ``False``: restore regardless of signature. This is the deliberate
+          escape hatch; the caller is accepting an unauthenticated payload.
+
+        Every lifecycle value is validated in all three modes.
         """
         inspected = self.inspect(checkpoint_id)
+        authentic = bool(inspected["authentic"])
+        if require_authentic is None:
+            if not authentic:
+                epoch = self._signed_epoch(str(inspected["engagement_id"]))
+                if epoch is not None:
+                    downgraded = str(inspected["created_at"]) >= epoch
+                else:
+                    # No signed row survived. The marker is the durable record
+                    # that signing has been used in this store, so its presence
+                    # means the rows were removed rather than never written.
+                    downgraded = self._signer.marker_path.exists()
+                if downgraded:
+                    raise ValueError(
+                        "Checkpoint is unsigned but this store has been writing "
+                        "HMAC-signed checkpoints; treating it as a "
+                        "signature-stripping downgrade. Pass "
+                        "require_authentic=False to restore it anyway."
+                    )
+        elif require_authentic and not authentic:
+            raise ValueError(
+                "Checkpoint is not HMAC-signed (signature "
+                f"{inspected['signature']}); require_authentic was set"
+            )
         engagement_id = str(inspected["engagement_id"])
         if self.store.get_engagement(engagement_id) is None:
             raise ValueError("Checkpoint Engagement no longer exists")
@@ -292,6 +540,16 @@ class CheckpointService:
                     )
                     skipped_tasks += 1
                     continue
+                # Validate before applying. The digest proves the checkpoint was
+                # not corrupted; it does not prove the caller was honest, because
+                # it is an unkeyed SHA-256 over the same JSON the caller controls
+                # (DEF-062). Applying a value from a closed vocabulary is cheap
+                # and turns an injection into a refusal.
+                if str(task["state"]) not in _RESTORABLE_TASK_STATES:
+                    raise ValueError(
+                        "Checkpoint contains an unrecognised task state: "
+                        f"{task['state']!r}"
+                    )
                 connection.execute(
                     "UPDATE agent_tasks SET state = ?, output_json = ?, updated_at = ? "
                     "WHERE task_id = ? AND engagement_id = ?",
@@ -317,6 +575,11 @@ class CheckpointService:
                         {"type": "investigation", "id": investigation["investigation_id"]}
                     )
                     continue
+                if str(investigation["state"]) not in _RESTORABLE_INVESTIGATION_STATES:
+                    raise ValueError(
+                        "Checkpoint contains an unrecognised investigation state: "
+                        f"{investigation['state']!r}"
+                    )
                 connection.execute(
                     "UPDATE feature_investigations SET state = ?, updated_at = ? "
                     "WHERE investigation_id = ?",
@@ -327,7 +590,8 @@ class CheckpointService:
                 state.get("hypotheses", []) if state_restored else []
             ):
                 row = connection.execute(
-                    "SELECT hypothesis_id FROM hypotheses "
+                    "SELECT hypothesis_id, conclusion, claim, claim_scope_json "
+                    "FROM hypotheses "
                     "WHERE hypothesis_id = ? AND engagement_id = ?",
                     (hypothesis["hypothesis_id"], engagement_id),
                 ).fetchone()
@@ -336,6 +600,55 @@ class CheckpointService:
                         {"type": "hypothesis", "id": hypothesis["hypothesis_id"]}
                     )
                     continue
+                if str(hypothesis["conclusion"]) not in _RESTORABLE_CONCLUSIONS:
+                    raise ValueError(
+                        "Checkpoint contains an unrecognised hypothesis "
+                        f"conclusion: {hypothesis['conclusion']!r}"
+                    )
+                if str(hypothesis["lifecycle"]) not in _RESTORABLE_HYPOTHESIS_LIFECYCLES:
+                    raise ValueError(
+                        "Checkpoint contains an unrecognised hypothesis "
+                        f"lifecycle: {hypothesis['lifecycle']!r}"
+                    )
+                if (
+                    str(hypothesis["conclusion"]) == "CONFIRMED"
+                    and str(row["conclusion"]) != "CONFIRMED"
+                ):
+                    # Restoring CONFIRMED onto an unconfirmed row is a
+                    # promotion, and a promotion has to satisfy the same
+                    # provenance rule as `conclude_hypothesis`. A checkpoint is
+                    # a file the caller controls, not evidence, so without this
+                    # a forged or downgraded checkpoint could conclude a
+                    # hypothesis with no deterministic verification anywhere in
+                    # the database -- which is the rule DEF-059 exists to
+                    # enforce. Restoring a row that is already CONFIRMED is
+                    # idempotent and stays allowed.
+                    verification = connection.execute(
+                        "SELECT outcome, verifier_kind, guarantee, claim_fingerprint "
+                        "FROM hypothesis_conclusion_verifications "
+                        "WHERE hypothesis_id = ? "
+                        "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                        (hypothesis["hypothesis_id"],),
+                    ).fetchone()
+                    current_fingerprint = _claim_fingerprint(
+                        str(row["claim"]), str(row["claim_scope_json"] or "{}")
+                    )
+                    if (
+                        verification is None
+                        or str(verification["outcome"]) != "VERIFIED_POSITIVE"
+                        or str(verification["verifier_kind"])
+                        not in _DETERMINISTIC_VERIFIERS
+                        or str(verification["guarantee"])
+                        != "DETERMINISTIC_VALIDATION"
+                        or str(verification["claim_fingerprint"])
+                        != current_fingerprint
+                    ):
+                        raise ValueError(
+                            "Checkpoint would promote hypothesis "
+                            f"{hypothesis['hypothesis_id']} to CONFIRMED without "
+                            "a deterministic conclusion verification for its "
+                            "current claim"
+                        )
                 connection.execute(
                     "UPDATE hypotheses SET conclusion = ?, lifecycle = ?, updated_at = ? "
                     "WHERE hypothesis_id = ?",
