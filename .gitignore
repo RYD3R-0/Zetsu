@@ -42,3 +42,11 @@ dist/
 *.swp
 *.tmp
 *.log
+
+# Editor and tooling residue (never source)
+.mypy_cache/  # type-checker cache
+.ruff_cache/  # linter cache
+*.orig  # merge/apply residue
+*.rej  # merge/apply residue
+*~  # editor backup
+Thumbs.db  # Windows metadata

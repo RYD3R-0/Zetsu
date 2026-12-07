@@ -622,6 +622,89 @@ def main(argv: list[str] | None = None) -> int:
     taxonomy_classify.add_argument("entity_id")
     taxonomy_classify.add_argument("entry_ids", nargs="+")
     _add_data_dir(taxonomy_classify)
+    taxonomy_gaps = taxonomy_commands.add_parser(
+        "gaps", help="detect where the taxonomy stops fitting observation"
+    )
+    _add_data_dir(taxonomy_gaps)
+    taxonomy_propose = taxonomy_commands.add_parser(
+        "propose", help="draft a taxonomy change proposal from a detected gap"
+    )
+    taxonomy_propose.add_argument("--engagement-id")
+    _add_data_dir(taxonomy_propose)
+    taxonomy_proposals = taxonomy_commands.add_parser(
+        "proposals", help="list taxonomy change proposals"
+    )
+    taxonomy_proposals.add_argument("--status")
+    _add_data_dir(taxonomy_proposals)
+    taxonomy_decide = taxonomy_commands.add_parser(
+        "decide", help="approve or reject a taxonomy proposal (APPROVER only)"
+    )
+    taxonomy_decide.add_argument("proposal_id")
+    taxonomy_decide.add_argument("--approve", action="store_true")
+    taxonomy_decide.add_argument("--reject", action="store_true")
+    taxonomy_decide.add_argument("--approver", required=True)
+    taxonomy_decide.add_argument("--role", required=True)
+    taxonomy_decide.add_argument("--rationale", required=True)
+    _add_data_dir(taxonomy_decide)
+    taxonomy_apply = taxonomy_commands.add_parser(
+        "apply", help="apply an approved taxonomy proposal (APPROVER only)"
+    )
+    taxonomy_apply.add_argument("proposal_id")
+    taxonomy_apply.add_argument("--actor", required=True)
+    taxonomy_apply.add_argument("--role", required=True)
+    _add_data_dir(taxonomy_apply)
+
+    panel_parser = subparsers.add_parser(
+        "panel", help="role-separated review panel (REPRODUCE/NOVELTY/CRITERION/IMPACT)"
+    )
+    panel_commands = panel_parser.add_subparsers(dest="panel_action", required=True)
+    panel_review = panel_commands.add_parser(
+        "review", help="run all four panel checks on a finding"
+    )
+    panel_review.add_argument("finding_id")
+    panel_review.add_argument("--record", action="store_true")
+    _add_data_dir(panel_review)
+    panel_ask = panel_commands.add_parser(
+        "ask-impact", help="ask the researcher to clarify an undemonstrated impact"
+    )
+    panel_ask.add_argument("finding_id")
+    panel_ask.add_argument("question")
+    panel_ask.add_argument("--requested-by", required=True)
+    _add_data_dir(panel_ask)
+
+    effect_parser = subparsers.add_parser(
+        "effect", help="classify and authorise operation effects (DDR-07)"
+    )
+    effect_commands = effect_parser.add_subparsers(
+        dest="effect_action", required=True
+    )
+    effect_classify = effect_commands.add_parser(
+        "classify", help="classify an operation's expected effect"
+    )
+    effect_classify.add_argument("method")
+    effect_classify.add_argument("--resource", default="")
+    effect_classify.add_argument("--intent", default="")
+    effect_classify.add_argument("--rollback-plan", default="")
+    _add_data_dir(effect_classify)
+    effect_authorise = effect_commands.add_parser(
+        "authorise", help="decide whether an operation may proceed"
+    )
+    effect_authorise.add_argument("engagement_id")
+    effect_authorise.add_argument("method")
+    effect_authorise.add_argument("--resource", default="")
+    effect_authorise.add_argument("--intent", default="")
+    effect_authorise.add_argument("--rollback-plan", default="")
+    effect_authorise.add_argument("--fingerprint", required=True)
+    effect_authorise.add_argument(
+        "--policy-refused", action="store_true",
+        help="simulate a scope/eligibility/policy refusal",
+    )
+    _add_data_dir(effect_authorise)
+    effect_history = effect_commands.add_parser(
+        "history", help="list recorded effect authorisations for an engagement"
+    )
+    effect_history.add_argument("engagement_id")
+    _add_data_dir(effect_history)
 
     coverage_parser = subparsers.add_parser("coverage-registry", help="inspect subclass coverage")
     coverage_commands = coverage_parser.add_subparsers(dest="coverage_action", required=True)
@@ -680,6 +763,48 @@ def main(argv: list[str] | None = None) -> int:
     research_proposals = research_commands.add_parser("proposals")
     research_proposals.add_argument("engagement_id")
     _add_data_dir(research_proposals)
+    research_sources = research_commands.add_parser(
+        "sources", help="list the governed research source registry"
+    )
+    research_sources.add_argument("--trust")
+    _add_data_dir(research_sources)
+    research_register = research_commands.add_parser(
+        "register-source", help="add a source to the governed registry"
+    )
+    research_register.add_argument("name")
+    research_register.add_argument("--type", required=True)
+    research_register.add_argument("--trust", required=True)
+    research_register.add_argument("--provenance", required=True)
+    research_register.add_argument("--freshness", required=True)
+    research_register.add_argument("--restrictions", default="")
+    _add_data_dir(research_register)
+    research_sanitise = research_commands.add_parser(
+        "sanitise", help="show what the outbound sanitisation gate would emit"
+    )
+    research_sanitise.add_argument("text")
+    research_sanitise.add_argument("--deny-term", action="append", default=[])
+    _add_data_dir(research_sanitise)
+    research_knowledge = research_commands.add_parser(
+        "knowledge", help="list recorded research knowledge"
+    )
+    research_knowledge.add_argument("--stage")
+    _add_data_dir(research_knowledge)
+    research_promote = research_commands.add_parser(
+        "promote", help="move knowledge along its lifecycle (APPROVER for APPROVED)"
+    )
+    research_promote.add_argument("knowledge_id")
+    research_promote.add_argument("--to", required=True)
+    research_promote.add_argument("--approver", required=True)
+    research_promote.add_argument("--role", required=True)
+    research_promote.add_argument("--rationale", required=True)
+    _add_data_dir(research_promote)
+    research_novelty = research_commands.add_parser(
+        "novelty", help="compare a technique against existing knowledge"
+    )
+    research_novelty.add_argument("title")
+    research_novelty.add_argument("--mechanism", required=True)
+    research_novelty.add_argument("--technique-id", default="")
+    _add_data_dir(research_novelty)
 
     evidence_parser = subparsers.add_parser(
         "evidence", help="inspect or export redacted local Evidence"
@@ -890,6 +1015,16 @@ def main(argv: list[str] | None = None) -> int:
         return _run_sensitive_command(store, args)
     if args.command == "stateful":
         return _run_stateful_command(store, args)
+    if args.command == "panel":
+        return _run_panel_command(store, args)
+    if args.command == "research":
+        if args.research_action in {
+            "sources", "register-source", "sanitise", "knowledge", "promote",
+            "novelty",
+        }:
+            return _run_research_command(store, args)
+    if args.command == "effect":
+        return _run_effect_command(store, args)
     if args.command == "taxonomy":
         return _run_taxonomy_command(store, args)
     if args.command == "coverage-registry":
@@ -1627,16 +1762,246 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
     if args.taxonomy_action == "resolve":
         _print_json(system["taxonomy"].resolve_entry(args.entry_id))
         return 0
-    _print_json(
-        system["taxonomy"].classify_entity(
-            args.engagement_id,
-            entity_type=args.entity_type,
-            entity_id=args.entity_id,
-            entry_ids=args.entry_ids,
-            provenance="cli-taxonomy-classification",
+    if args.taxonomy_action == "classify":
+        # Routed through the governance wrapper so a retired entry cannot
+        # receive a new classification from the command line either.
+        from research_core.taxonomy_intelligence import (
+            TaxonomyGovernanceError,
+            classify_with_governance,
         )
+
+        try:
+            _print_json(
+                classify_with_governance(
+                    store,
+                    args.engagement_id,
+                    entity_type=args.entity_type,
+                    entity_id=args.entity_id,
+                    entry_ids=args.entry_ids,
+                    provenance="cli-taxonomy-classification",
+                )
+            )
+        except TaxonomyGovernanceError as exc:
+            message = str(exc)
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        return 0
+    from research_core.taxonomy_intelligence import (
+        TaxonomyGovernanceError,
+        TaxonomyIntelligence,
     )
+
+    intelligence = TaxonomyIntelligence(store)
+    if args.taxonomy_action == "gaps":
+        _print_json(intelligence.detect_gaps())
+        return 0
+    if args.taxonomy_action == "proposals":
+        _print_json(intelligence.list_proposals(status=args.status))
+        return 0
+    if args.taxonomy_action == "propose":
+        # Draft from every signal that is actionable, so an operator sees the
+        # full set rather than having to map signals to proposals by hand.
+        drafted = []
+        for signal in intelligence.detect_gaps():
+            proposal = intelligence.draft_from_signal(
+                signal, engagement_id=args.engagement_id
+            )
+            if proposal is not None:
+                drafted.append(proposal)
+        _print_json(drafted)
+        return 0
+    if args.taxonomy_action == "decide":
+        if args.approve == args.reject:
+            message = "specify exactly one of --approve or --reject"
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        try:
+            decided = intelligence.decide(
+                args.proposal_id,
+                approved=args.approve,
+                approver=args.approver,
+                role=args.role,
+                rationale=args.rationale,
+            )
+        except TaxonomyGovernanceError as exc:
+            message = str(exc)
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        _print_json(decided)
+        return 0
+    try:
+        applied = intelligence.apply(
+            args.proposal_id, role=args.role, actor=args.actor
+        )
+    except TaxonomyGovernanceError as exc:
+        message = str(exc)
+        print(f"error: {message}", file=sys.stderr)
+        _print_json({"error": message})
+        return 2
+    _print_json(applied)
     return 0
+
+
+def _run_panel_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.review_panel import ReviewPanel, request_impact_clarification
+
+    if args.panel_action == "ask-impact":
+        try:
+            _print_json(
+                request_impact_clarification(
+                    store,
+                    finding_id=args.finding_id,
+                    question=args.question,
+                    requested_by=args.requested_by,
+                )
+            )
+        except (KeyError, ValueError) as exc:
+            message = str(exc)
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        return 0
+    panel = ReviewPanel(store)
+    try:
+        result = panel.record(args.finding_id) if args.record else panel.review(
+            args.finding_id
+        )
+    except KeyError as exc:
+        message = str(exc)
+        print(f"error: {message}", file=sys.stderr)
+        _print_json({"error": message})
+        return 2
+    _print_json(result)
+    return 0 if result["all_passed"] else 2
+
+
+def _run_research_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.research_governance import (
+        ResearchGovernance,
+        ResearchRefused,
+        SanitisationRefused,
+        SourceTrust,
+    )
+
+    if args.research_action in {"needs", "proposals"}:
+        system = build_mock_system(store, args.data_dir)
+        if args.research_action == "needs":
+            _print_json(system["research_workflow"].list_needs(args.engagement_id))
+        else:
+            _print_json(
+                system["research_workflow"].list_proposals(args.engagement_id)
+            )
+        return 0
+    governance = ResearchGovernance(
+        store,
+        deny_terms=(
+            tuple(args.deny_term) if args.research_action == "sanitise" else ()
+        ),
+    )
+    if args.research_action == "sources":
+        _print_json(governance.list_sources(trust=args.trust))
+        return 0
+    if args.research_action == "register-source":
+        if args.trust not in {item.value for item in SourceTrust}:
+            message = f"unknown source trust {args.trust!r}"
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        _print_json(
+            governance.register_source(
+                name=args.name,
+                source_type=args.type,
+                trust=args.trust,
+                provenance=args.provenance,
+                freshness=args.freshness,
+                restrictions=args.restrictions,
+            )
+        )
+        return 0
+    if args.research_action == "sanitise":
+        try:
+            _print_json(governance.gate.sanitise(args.text).to_dict())
+        except SanitisationRefused as exc:
+            message = str(exc)
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        return 0
+    if args.research_action == "knowledge":
+        _print_json(governance.list_knowledge(stage=args.stage))
+        return 0
+    if args.research_action == "novelty":
+        _print_json(
+            governance.assess_novelty(
+                title=args.title,
+                mechanism=args.mechanism,
+                technique_id=args.technique_id,
+            )
+        )
+        return 0
+    try:
+        promoted = governance.promote(
+            args.knowledge_id,
+            to_stage=args.to,
+            approver=args.approver,
+            role=args.role,
+            rationale=args.rationale,
+        )
+    except (ResearchRefused, ValueError) as exc:
+        message = str(exc)
+        print(f"error: {message}", file=sys.stderr)
+        _print_json({"error": message})
+        return 2
+    _print_json(promoted)
+    return 0
+
+
+def _run_effect_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.effect_authorisation import (
+        EffectAuthoriser,
+        classify_and_authorise,
+        classify_effect,
+    )
+
+    if args.effect_action == "classify":
+        _print_json(
+            classify_effect(
+                method=args.method,
+                resource=args.resource,
+                declared_intent=args.intent,
+                rollback_plan=args.rollback_plan,
+            ).to_dict()
+        )
+        return 0
+    if args.effect_action == "history":
+        _print_json(store.list_effect_authorisations(args.engagement_id))
+        return 0
+    authorisation = classify_and_authorise(
+        store,
+        engagement_id=args.engagement_id,
+        operation_fingerprint=args.fingerprint,
+        method=args.method,
+        resource=args.resource,
+        declared_intent=args.intent,
+        rollback_plan=args.rollback_plan,
+        policy_permitted=not args.policy_refused,
+        policy_reason=(
+            "simulated policy refusal" if args.policy_refused else ""
+        ),
+    )
+    EffectAuthoriser(store).record_authorisation(
+        engagement_id=args.engagement_id,
+        operation_id=args.fingerprint,
+        authorisation=authorisation,
+        request={"method": args.method, "resource": args.resource},
+    )
+    _print_json(authorisation.to_dict())
+    # A refusal is a user-visible outcome, not a crash, so it exits non-zero
+    # with the reason rather than returning success.
+    return 0 if authorisation.permitted else 2
 
 
 def _run_handoff_command(store: Store, args: argparse.Namespace) -> int:
@@ -2092,15 +2457,6 @@ def _run_playbooks_command(store: Store, args: argparse.Namespace) -> int:
         )
         return 0
     _print_json(registry.list_overlays(args.engagement_id))
-    return 0
-
-
-def _run_research_command(store: Store, args: argparse.Namespace) -> int:
-    system = build_mock_system(store, args.data_dir)
-    if args.research_action == "needs":
-        _print_json(system["research_workflow"].list_needs(args.engagement_id))
-    else:
-        _print_json(system["research_workflow"].list_proposals(args.engagement_id))
     return 0
 
 

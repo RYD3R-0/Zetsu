@@ -98,6 +98,20 @@ class AttemptResult(StrEnum):
     EXECUTION_ERROR = "EXECUTION_ERROR"
 
 
+class ChainStepResult(StrEnum):
+    """What one step of a composite verification chain established.
+
+    Added for DDR-05. A chain step can be tested and supported, tested and
+    negated, or not tested at all. Having only two outcomes previously made
+    "tested and negated" indistinguishable from "never tested", so a broken
+    chain and an incomplete chain recorded the same result.
+    """
+
+    SUPPORTED = "SUPPORTED"
+    NEGATED = "NEGATED"
+    UNTESTED = "UNTESTED"
+
+
 class VerificationOutcome(StrEnum):
     VERIFIED = "VERIFIED"
     NOT_VERIFIED = "NOT_VERIFIED"

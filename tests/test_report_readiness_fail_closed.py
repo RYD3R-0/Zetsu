@@ -52,7 +52,10 @@ class ReportReadinessFailClosedTests(unittest.TestCase):
             test_attempt_id=None,
             title="Readiness fixture finding",
             vulnerability_class="BROKEN_ACCESS_CONTROL",
-            impact="Synthetic record mismatch across accounts.",
+            impact=(
+                "Observed a record mismatch across accounts: the alternate "
+                "principal returned another account's record."
+            ),
         )
         finding_id = str(finding["finding_id"])
         evidence_id, _ = self.evidence_store.save(
@@ -115,9 +118,18 @@ class ReportReadinessFailClosedTests(unittest.TestCase):
             material_objection=False,
             objection="No material objection after review.",
         )
+        # The panel is now required as well: an unreviewed finding must not
+        # reach REPORTABLE by absence of a reviewer.
+        from research_core.review_panel import ReviewPanel
+
+        ReviewPanel(self.store).record(finding_id)
         readiness = self.reporting.readiness(finding_id)
         self.assertTrue(readiness["checks"]["critic_reviewed"])
         self.assertTrue(readiness["checks"]["no_material_objection"])
+        self.assertTrue(readiness["checks"]["panel_reproduce"])
+        self.assertTrue(readiness["checks"]["panel_novelty"])
+        self.assertTrue(readiness["checks"]["panel_criterion"])
+        self.assertTrue(readiness["checks"]["panel_impact"])
         self.assertTrue(readiness["ready"])
         self.assertEqual(readiness["failed_checks"], [])
 

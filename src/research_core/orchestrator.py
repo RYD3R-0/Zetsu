@@ -697,6 +697,28 @@ class MockOrchestrator:
             qualification = output_of(payload["qualify_task_id"])
             if not execution.get("finding_id") or not qualification.get("qualified"):
                 return {"report_id": None}
+            # The role-separated panel is a readiness requirement, so it has to be
+            # recorded before a draft is attempted. Running it here rather than
+            # letting `draft` fail keeps the finding's state honest: the panel's
+            # verdict is what decides whether a report may exist, not an
+            # exception halfway through drafting.
+            from research_core.review_panel import ReviewPanel
+
+            panel_result = ReviewPanel(self.store).record(
+                str(execution["finding_id"])
+            )
+            if not panel_result["all_passed"]:
+                self.store.publish_event(
+                    engagement_id,
+                    event_type="FINDING_PANEL_BLOCKED",
+                    aggregate_type="finding",
+                    aggregate_id=str(execution["finding_id"]),
+                    payload={
+                        "blocked_by": panel_result["blocked_by"],
+                        "summary": panel_result["summary"],
+                    },
+                )
+                return {"report_id": None}
             report = self.report_writer.draft(str(execution["finding_id"]))
             self.store.set_report_lifecycle(str(report["report_id"]), "READY")
             self.store.publish_event(

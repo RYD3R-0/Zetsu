@@ -823,7 +823,10 @@ class OperationsLayerTests(unittest.TestCase):
             ],
             rationale="Ordered mock chain verified against both Evidence records.",
         )
-        self.assertEqual(chain["outcome"], "VERIFIED")
+        # DDR-05: a chain now reports SUPPORTED / NEGATED / UNTESTED rather than
+        # collapsing every non-supported case into INVALID_VERIFICATION. Both
+        # steps cited readable Evidence, so the aggregate is SUPPORTED.
+        self.assertEqual(chain["outcome"], "SUPPORTED")
         self.assertEqual(len(self.store.list_verification_chains(finding["finding_id"])), 1)
 
     def test_structured_events_and_browser_traffic_capture(self) -> None:

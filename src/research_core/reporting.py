@@ -71,6 +71,22 @@ class ReportWriter:
                 except (KeyError, ValueError):
                     evidence_ok = False
         checks["evidence_available"] = evidence_ok
+        # DDR/D11 panel: four role-separated checks, all required. Each is
+        # deterministic and reads stored state only; none triggers a new target
+        # operation. A missing panel review is a failure, not a pass -- an
+        # unreviewed finding must not reach REPORTABLE by absence.
+        # `current_pass` ignores a review whose snapshot digest no longer matches
+        # the finding, so editing the finding after a panel run forces a fresh
+        # review rather than inheriting the earlier verdict.
+        from research_core.review_panel import ReviewPanel
+
+        panel = ReviewPanel(self.store)
+        panel_state = panel.current_pass(finding_id)
+        for role in ("REPRODUCE", "NOVELTY", "CRITERION", "IMPACT"):
+            record = panel_state["reviews"].get(role)
+            checks[f"panel_{role.lower()}"] = bool(record) and str(
+                record["outcome"]
+            ) == "PASS"
         checks["all_passed"] = all(checks.values())
         explanations = {
             "finding_exists": "The finding record exists.",
@@ -87,6 +103,23 @@ class ReportWriter:
             ),
             "no_open_objections": (
                 "No structured Critic objection may remain open."
+            ),
+            "panel_reproduce": (
+                "The REPRODUCE check must pass: the cited Evidence must be "
+                "content-addressed and this engagement's own, so the effect can "
+                "be reconstructed without a new target operation."
+            ),
+            "panel_novelty": (
+                "The NOVELTY check must pass: no existing finding duplicates this "
+                "one on the same class and endpoint."
+            ),
+            "panel_criterion": (
+                "The CRITERION check must pass: the class's acceptance criteria "
+                "must be defined and met. Missing criteria are not met criteria."
+            ),
+            "panel_impact": (
+                "The IMPACT check must pass: the impact must be demonstrated by "
+                "the Evidence, not merely asserted."
             ),
             "evidence_available": (
                 "Every verification Evidence ID must still resolve and pass "
@@ -347,6 +380,23 @@ class ReportWriter:
         if finding is None:
             raise KeyError("Finding does not exist")
         readiness = self.readiness(finding_id)
+        if not readiness["ready"]:
+            # The review panel is part of readiness, and it is *derived* from
+            # stored state rather than from a caller's memory. Running it here
+            # when it has not been recorded yet means a finding that satisfies
+            # every substantive requirement can be drafted from any entry point,
+            # while a finding that fails a panel check still cannot be. The
+            # alternative -- requiring every caller to remember to review first --
+            # is how the panel becomes a gate that honest paths forget and
+            # dishonest ones skip.
+            if not any(
+                readiness["checks"][f"panel_{role}"]
+                for role in ("reproduce", "novelty", "criterion", "impact")
+            ):
+                from research_core.review_panel import ReviewPanel
+
+                ReviewPanel(self.store).record(finding_id)
+                readiness = self.readiness(finding_id)
         if not readiness["ready"]:
             failed = [
                 name for name, passed in readiness["checks"].items() if not passed

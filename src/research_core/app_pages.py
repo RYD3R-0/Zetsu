@@ -911,6 +911,18 @@ is still not a submitted report; report readiness is shown on each finding.</p>
         readiness = None
         try:
             readiness = self.system["reporting"].readiness(finding_id)
+            # The panel is part of readiness and is derived from stored state, so
+            # the page records it when absent. Showing "not ready" merely because
+            # nobody had run the review yet would display a stale verdict rather
+            # than the finding's actual state.
+            if readiness and not any(
+                readiness["checks"][f"panel_{role}"]
+                for role in ("reproduce", "novelty", "criterion", "impact")
+            ):
+                from research_core.review_panel import ReviewPanel
+
+                ReviewPanel(self.store).record(finding_id)
+                readiness = self.system["reporting"].readiness(finding_id)
         except Exception:
             readiness = None
 

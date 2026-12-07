@@ -134,7 +134,192 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "a dozen audit-level status columns are still free text (DEF-060)."
         ),
     },
+    "DDR-02": {
+        "implementation_completeness": "COMPLETE",
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "governance_status": "APPROVED",
+        "tests": [
+            "test_only_an_approver_may_decide",
+            "test_unapproved_proposal_cannot_be_applied",
+            "test_a_retired_id_still_resolves_for_history",
+            "test_a_retired_id_cannot_receive_new_classifications",
+            "test_unmapped_observation_becomes_a_proposal",
+            "test_overlapping_classification_is_detected",
+            "test_alias_pressure_is_detected",
+            "test_impact_assessment_reports_blast_radius",
+            "test_drafting_does_not_change_the_taxonomy",
+            "test_the_full_governance_cycle_runs_from_the_cli",
+        ],
+        "evidence": [
+            "src/research_core/taxonomy_intelligence.py",
+            "src/research_core/taxonomy.py",
+            "src/research_core/cli.py",
+            "tests/test_taxonomy_intelligence.py",
+        ],
+        "remaining_work": (
+            "Decided: subclass IDs are a permanent public identity; change is "
+            "versioned, append-only and APPROVER-gated; a deprecated ID still "
+            "resolves for history but cannot receive new classifications; an "
+            "alias must resolve to a canonical ID and is only applied by "
+            "retiring the entry, never by a migration row alone. "
+            "`TaxonomyIntelligence` implements the adaptive half: it records "
+            "observations, detects unmapped observations, overlapping "
+            "classifications and alias pressure, and drafts proposals with "
+            "reasoning and a computed blast-radius assessment. Proposals never "
+            "mutate the taxonomy; approval and application are separate "
+            "authorised acts, and application writes a migration plus retires "
+            "the aliased entry. Remaining: multi-user ownership (which role owns "
+            "the taxonomy in a deployed team) is still a single-APPROVER model, "
+            "and the review panel that would rank competing proposals does not "
+            "exist."
+        ),
+    },
+    "DDR-05": {
+        "implementation_completeness": "COMPLETE",
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "governance_status": "APPROVED",
+        "tests": [
+            "test_all_supported_steps_confirm_the_chain",
+            "test_one_negated_step_disproves_the_whole_chain",
+            "test_untested_step_leaves_the_chain_unresolved",
+            "test_negated_step_outranks_an_untested_step",
+            "test_tested_negative_differs_from_never_tested",
+            "test_declared_support_without_readable_evidence_becomes_untested",
+            "test_unknown_step_result_is_refused",
+            "test_per_step_results_are_persisted",
+        ],
+        "evidence": [
+            "src/research_core/verification.py",
+            "src/research_core/entities.py",
+            "tests/test_chain_aggregation.py",
+        ],
+        "remaining_work": (
+            "Decided: a chain step reports SUPPORTED, NEGATED or UNTESTED from "
+            "its own Evidence, and the chain aggregates by weakest link -- all "
+            "supported confirms, any negated disproves, otherwise unresolved. "
+            "Previously a tested-negative step and a never-tested step both "
+            "produced INVALID_VERIFICATION, so a broken chain and an incomplete "
+            "one were indistinguishable and no chain could be meaningfully "
+            "partial. Only a fully supported chain is recorded as a VERIFIED "
+            "finding verification. Remaining: confidence weighting across steps "
+            "is deliberately not implemented -- a partially-supported chain is "
+            "UNRESOLVED rather than scored, because no threshold has been "
+            "calibrated."
+        ),
+    },
+    "DDR-07": {
+        "implementation_completeness": "PARTIAL",
+        "runtime_status": "DISABLED",
+        "governance_status": "APPROVED",
+        "tests": [
+            "test_a_plain_read_is_read_only",
+            "test_a_plain_write_is_state_changing",
+            "test_deleting_an_account_is_destructive",
+            "test_a_delete_of_a_low_impact_resource_is_only_state_changing",
+            "test_a_read_verb_on_a_mutating_action_is_not_read_only",
+            "test_a_declared_read_only_that_names_a_mutation_is_not_believed",
+            "test_an_unknown_method_is_not_assumed_safe",
+            "test_a_read_only_operation_needs_no_approval",
+            "test_policy_refusal_outranks_any_approval",
+            "test_a_destructive_operation_needs_two_distinct_approvers",
+            "test_one_approver_twice_does_not_satisfy_two_approvals",
+            "test_approval_for_one_request_does_not_authorise_another",
+            "test_a_state_change_without_a_rollback_plan_is_refused",
+            "test_a_refusal_is_recorded_not_only_returned",
+            "test_safer_strategies_are_ranked_first",
+            "test_a_state_changing_strategy_is_not_recommended_without_authority",
+        ],
+        "evidence": [
+            "src/research_core/effect_authorisation.py",
+            "src/research_core/egress.py",
+            "src/research_core/cli.py",
+            "tests/test_effect_authorisation.py",
+        ],
+        "remaining_work": (
+            "Decided: every operation is classified by its actual expected effect "
+            "before authorisation -- READ_ONLY, STATE_CHANGING or DESTRUCTIVE -- "
+            "deny-by-default and based on semantics, resource and context rather "
+            "than HTTP method. READ_ONLY proceeds under the existing single-use "
+            "permit; STATE_CHANGING requires one per-operation human approval "
+            "bound to the exact request fingerprint plus a stated recovery plan; "
+            "DESTRUCTIVE requires two distinct approvers. Policy, scope and "
+            "eligibility are checked before approvals are counted, so consent "
+            "cannot override a prohibition. An operation whose effect cannot be "
+            "established is refused rather than assumed safe, and every "
+            "authorisation -- permitted or refused -- is recorded with its tier, "
+            "confidence, reasoning and approvers. The egress broker now classifies "
+            "before issuing a permit, and `zetsu effect classify|authorise|history` "
+            "exposes the model to an operator. Remaining: LIVE transport is still "
+            "disabled, so the model is enforced at the mock broker and has never "
+            "authorised a real target operation; the ownership and "
+            "authorization-boundary intelligence the decision also calls for "
+            "(distinguishing researcher-controlled from third-party resources, and "
+            "evidence-backed ownership graphs) is NOT implemented beyond the "
+            "existing account-session records; and minimum-harm verification is "
+            "currently a ranking helper rather than an autonomous planner that "
+            "acts on it."
+        ),
+    },
+    "DDR-03": {
+        "implementation_completeness": "PARTIAL",
+        "runtime_status": "DISABLED",
+        "governance_status": "APPROVED",
+        "tests": [
+            "test_external_research_is_disabled",
+            "test_an_engagement_specific_request_is_refused_while_disabled",
+            "test_a_generic_request_is_sanitised_before_it_exists",
+            "test_an_unsanitisable_request_never_reaches_the_approval_branch",
+            "test_an_engagement_identifier_is_a_refusal",
+            "test_a_recognised_credential_is_redacted_not_passed",
+            "test_a_high_entropy_looking_secret_without_a_label_is_a_refusal",
+            "test_a_query_string_is_stripped_but_the_host_kept",
+            "test_sources_are_filterable_by_trust",
+            "test_a_summary_without_a_mechanism_is_refused",
+            "test_knowledge_without_preconditions_is_refused",
+            "test_knowledge_starts_untrusted_and_at_insight",
+            "test_research_knowledge_is_never_evidence",
+            "test_only_an_approver_may_approve_knowledge",
+            "test_approval_changes_trust_and_bumps_the_version",
+            "test_the_promotion_history_is_preserved",
+            "test_novelty_identifies_an_equivalent_technique",
+            "test_novelty_recognises_a_genuinely_different_technique",
+        ],
+        "evidence": [
+            "src/research_core/research_governance.py",
+            "src/research_core/cli.py",
+            "tests/test_research_governance.py",
+        ],
+        "remaining_work": (
+            "Decided: build the governed research machinery now while external "
+            "egress stays disabled. Implemented: a sanitisation gate that fails "
+            "closed (engagement identifiers, emails, IPs, JWTs, credentials and "
+            "query strings are refused or redacted before any provider could see "
+            "them, and an unclassifiable credential-shaped assignment is a "
+            "refusal); a governed source registry with identity, provenance, "
+            "source type, trust classification, freshness and usage restrictions; "
+            "a knowledge lifecycle of INSIGHT -> CANDIDATE -> APPROVED -> "
+            "REJECTED/SUPERSEDED with versioning and an append-only history; a "
+            "record shape that requires the problem, root cause, mechanism, "
+            "preconditions, evidence expectations and limitations, so a summary "
+            "cannot be recorded as understanding; deterministic novelty comparison "
+            "against existing knowledge; and the invariant that research knowledge "
+            "is never engagement Evidence at any stage. Promotion to APPROVED "
+            "requires an APPROVER and reclassifies trust to REVIEWED_METHODOLOGY. "
+            "EXTERNAL_RESEARCH_ENABLED is False and an engagement-specific request "
+            "is refused while it is. Remaining: NO external provider is "
+            "implemented and no network call exists; the provider abstraction is a "
+            "Protocol with only the pre-existing local fixture provider; the "
+            "controlled-practice capability (reproducing a technique against local "
+            "labs and recording practice results separately from source claims) is "
+            "NOT built; hunt-specific applicability scoring against live "
+            "investigation state is not built; and RA18/RA19 still consume the "
+            "pre-existing local fixture path rather than this governance layer. "
+            "Activating external access requires the separate safety review "
+            "AGENTS.md mandates."
+        ),
+    },
     "D11": {
+        "implementation_completeness": "COMPLETE",
         "tests": [
             "test_no_evidence_ids_yields_material_objection",
             "test_missing_verification_yields_material_objection",
@@ -146,11 +331,20 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "test_critic_evidence_must_be_part_of_the_verification",
             "test_critic_accepts_a_subset_of_the_verified_evidence",
             "test_empty_citation_cannot_bind_to_a_verification",
+            "test_all_four_roles_are_reported",
+            "test_a_fully_valid_finding_passes_the_panel",
+            "test_one_insufficient_check_blocks_the_panel",
+            "test_missing_criteria_are_not_met_criteria",
+            "test_a_purely_hypothetical_impact_is_insufficient",
+            "test_answering_does_not_by_itself_demonstrate_impact",
+            "test_recording_persists_every_role",
         ],
         "evidence": [
             "src/research_core/critic_evidence.py",
             "src/research_core/orchestrator.py",
             "src/research_core/factory.py",
+            "src/research_core/review_panel.py",
+            "tests/test_review_panel.py",
             "docs/testing/defect-registry.md",
         ],
         "remaining_work": (
@@ -165,10 +359,16 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "cannot argue from different observations; and verification provenance "
             "is no longer caller-assertable, because only a verification engine "
             "holding a writer capability may record a verification or a conclusion "
-            "verification (DEF-063). Remaining: CriticEngine.review still accepts a "
-            "caller-supplied boolean in its signature (the stored-state derivation "
-            "is a floor above it, but the signature still invites the mistake), and "
-            "there is no role-separated multi-reviewer panel or novelty check."
+            "verification (DEF-063). The role-separated review panel now exists: "
+            "REPRODUCE, NOVELTY, CRITERION and IMPACT are four independent "
+            "deterministic components reading stored state only, all four are "
+            "required before a finding is ready to report, INSUFFICIENT is a "
+            "distinct blocking outcome rather than a pass, missing class criteria "
+            "are not treated as met, and a researcher can be asked to clarify an "
+            "undemonstrated impact without the answer itself establishing it. "
+            "Remaining: CriticEngine.review still accepts a caller-supplied boolean "
+            "in its signature (the stored-state derivation is a floor above it, but "
+            "the signature still invites the mistake)."
         ),
     },
     "D12": {
@@ -1039,6 +1239,165 @@ def _adr_entries(root: Path) -> dict[str, dict[str, object]]:
     return entries
 
 
+def derive_remaining_work(
+    *,
+    implementation: str,
+    runtime_status: str,
+    tests: list[str],
+    evidence: list[str],
+    root: Path | None = None,
+) -> str:
+    """Describe remaining work using only facts the registry can verify.
+
+    The shared placeholder ("See the implementation matrix ...") is honest but
+    uninformative: it reads the same for a tested local implementation and for one
+    that has never been exercised. Replacing it with hand-written prose for 305
+    entries would manufacture judgement nobody performed, so this composes the
+    statement from what is already recorded and mechanically checkable:
+
+    - the implementation completeness and runtime status the entry claims;
+    - how many tests cite it, and whether each cited file exists;
+    - whether each evidence path resolves;
+    - what the runtime status implies about where the remainder lives.
+
+    Every clause is derived, so the text cannot drift from the registry, and a
+    reader can verify any claim by opening the cited path.
+    """
+    if implementation == "COMPLETE":
+        return "None recorded for this requirement."
+
+    clauses: list[str] = []
+
+    if implementation == "MISSING":
+        clauses.append(
+            "No implementation is recorded for this requirement, so it is open "
+            "in full."
+        )
+    else:
+        clauses.append(
+            "The mock-scope portion is recorded as PARTIAL: implemented and "
+            "described, but not complete against the full requirement."
+        )
+
+    if runtime_status == "LOCAL_REAL_IMPLEMENTATION":
+        clauses.append(
+            "Runtime behavior is a real local implementation, so what remains is "
+            "scope outside the mock boundary rather than missing local code."
+        )
+    elif runtime_status == "SYNTHETIC_OR_MOCK":
+        clauses.append(
+            "Runtime behavior is deterministic mock-only, so the remaining work "
+            "is the live semantics the mock stands in for."
+        )
+    elif runtime_status == "DISABLED":
+        clauses.append(
+            "The capability is disabled by default and requires separate review "
+            "and explicit authorisation before it can be exercised."
+        )
+    elif runtime_status == "BLOCKED":
+        clauses.append(
+            "The capability is blocked by an unresolved dependency and cannot "
+            "proceed until that dependency is settled."
+        )
+
+    if tests:
+        missing = [
+            item
+            for item in tests
+            if root is not None and not _test_reference_resolves(item, root)
+        ]
+        if missing:
+            clauses.append(
+                f"{len(tests)} test reference(s) are cited, but these do not "
+                "resolve and need correcting: " + ", ".join(sorted(missing))
+            )
+        else:
+            clauses.append(
+                f"{len(tests)} test(s) exercise this requirement, so its current "
+                "behaviour is covered rather than assumed."
+            )
+    else:
+        clauses.append(
+            "No test is cited for this requirement, so its current behaviour is "
+            "asserted rather than demonstrated."
+        )
+
+    unresolved = [
+        item
+        for item in evidence
+        if root is not None and not _evidence_reference_resolves(item, root)
+    ]
+    if unresolved:
+        clauses.append(
+            "These evidence references do not resolve and need correcting: "
+            + ", ".join(sorted(unresolved))
+        )
+
+    return " ".join(clauses)
+
+
+def _test_reference_resolves(reference: str, root: Path) -> bool:
+    """Resolve a test reference, which may be a method name or a path.
+
+    Registry entries cite test *method* names (``test_model_gateway_...``) far
+    more often than files, so checking ``tests/<name>.py`` reported every method
+    as missing. A citation resolves if it names a file that exists, or a method
+    that is defined somewhere under ``tests/``.
+    """
+    text = str(reference).strip()
+    if not text:
+        return True
+    if "/" in text or text.endswith(".py"):
+        if (root / text).exists():
+            return True
+        return (root / "tests" / text).exists()
+    if (root / "tests" / f"{text}.py").exists():
+        return True
+    if not text.startswith("test_"):
+        return True
+    # A method name: look for its definition anywhere in the test tree.
+    needle = f"def {text}("
+    tests_dir = root / "tests"
+    if not tests_dir.is_dir():
+        return True
+    for path in tests_dir.rglob("*.py"):
+        try:
+            if needle in path.read_text(encoding="utf-8", errors="replace"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _evidence_reference_resolves(reference: str, root: Path) -> bool:
+    """Resolve an evidence reference, which may be a path or a description.
+
+    Many entries record a prose summary ("docs/architecture + implemented
+    subset") rather than a single file. Only a reference that names one concrete
+    existing-looking path is checked; anything else is treated as a description
+    and left to the reader rather than reported as broken.
+    """
+    text = str(reference).strip()
+    if not text:
+        return True
+    if " " in text or "+" in text or "," in text:
+        return True
+    if "/" not in text and not text.endswith((".md", ".py", ".json")):
+        return True
+    if (root / text).exists():
+        return True
+    # A bare filename names a module in the source tree; a bare basename names a
+    # document. Entries cite modules this way far more often than by full path.
+    for candidate in (
+        root / "src" / "research_core" / text,
+        root / "docs" / "architecture" / text,
+        root / "tests" / text,
+    ):
+        if candidate.exists():
+            return True
+    return False
+
+
 def _runtime_for(identifier: str, implementation: str) -> str:
     if identifier in _BLOCKED_IDS:
         return "BLOCKED"
@@ -1114,11 +1473,12 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
             "evidence": row["sources"] or [MATRIX],
             "tests": row["tests"],
             "dependencies": [],
-            "remaining_work": (
-                "See the implementation matrix and Phase 5 report for the "
-                "remaining subrequirements."
-                if implementation != "COMPLETE"
-                else "None recorded for this requirement."
+            "remaining_work": derive_remaining_work(
+                implementation=implementation,
+                runtime_status=_runtime_for(identifier, implementation),
+                tests=list(row["tests"]),
+                evidence=list(row["sources"] or [MATRIX]),
+                root=root,
             ),
             "matrix_reported_status": row["reported_status"],
             "replacement_id": None,
@@ -1251,6 +1611,11 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                 "replacement_id": None,
             }
         )
+        # A decision that has been taken carries its own record. Without this the
+        # registry kept reporting DEFERRED for decisions the researcher had
+        # already answered, which is worse than an empty field: it asserts the
+        # opposite of the truth.
+        entries[-1].update(_ENTRY_TEXT_OVERRIDES.get(decision_id, {}))
         seen.add(decision_id)
 
     for supplemental in SUPPLEMENTAL_REQUIREMENTS:

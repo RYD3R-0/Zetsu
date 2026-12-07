@@ -918,6 +918,133 @@ CREATE TABLE IF NOT EXISTS taxonomy_migrations (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS panel_reviews (
+    panel_review_id TEXT PRIMARY KEY,
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    role TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+    details_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_panel_reviews_finding
+    ON panel_reviews (finding_id, role, created_at);
+
+CREATE TABLE IF NOT EXISTS impact_clarifications (
+    clarification_id TEXT PRIMARY KEY,
+    finding_id TEXT NOT NULL REFERENCES findings(finding_id),
+    question TEXT NOT NULL,
+    requested_by TEXT NOT NULL,
+    answer TEXT,
+    answered_by TEXT,
+    asked_at TEXT NOT NULL,
+    answered_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS research_sources (
+    source_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    trust TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    freshness TEXT NOT NULL,
+    restrictions TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS research_requests (
+    request_id TEXT PRIMARY KEY,
+    engagement_id TEXT REFERENCES engagements(engagement_id),
+    purpose TEXT NOT NULL,
+    sanitised_query TEXT NOT NULL,
+    redactions_json TEXT NOT NULL DEFAULT '[]',
+    generic INTEGER NOT NULL DEFAULT 0,
+    approved_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS research_knowledge (
+    knowledge_id TEXT PRIMARY KEY,
+    engagement_id TEXT REFERENCES engagements(engagement_id),
+    source_id TEXT REFERENCES research_sources(source_id),
+    title TEXT NOT NULL,
+    problem TEXT NOT NULL,
+    root_cause TEXT NOT NULL,
+    mechanism TEXT NOT NULL,
+    preconditions_json TEXT NOT NULL DEFAULT '[]',
+    evidence_expectations_json TEXT NOT NULL DEFAULT '[]',
+    limitations_json TEXT NOT NULL DEFAULT '[]',
+    uncertainty TEXT NOT NULL DEFAULT '',
+    technique_id TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL,
+    trust TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_research_knowledge_stage
+    ON research_knowledge (stage, created_at);
+
+CREATE TABLE IF NOT EXISTS research_knowledge_history (
+    history_id TEXT PRIMARY KEY,
+    knowledge_id TEXT NOT NULL REFERENCES research_knowledge(knowledge_id),
+    from_stage TEXT NOT NULL,
+    to_stage TEXT NOT NULL,
+    approver TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS effect_authorisations (
+    authorisation_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    operation_id TEXT NOT NULL DEFAULT '',
+    permitted INTEGER NOT NULL CHECK (permitted IN (0, 1)),
+    reason TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    assessment_json TEXT NOT NULL,
+    approvals_json TEXT NOT NULL DEFAULT '[]',
+    request_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_effect_authorisations_engagement
+    ON effect_authorisations (engagement_id, created_at);
+
+CREATE TABLE IF NOT EXISTS taxonomy_proposals (
+    proposal_id TEXT PRIMARY KEY,
+    engagement_id TEXT REFERENCES engagements(engagement_id),
+    proposal_kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    reasoning TEXT NOT NULL,
+    evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+    impact_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'PROPOSED',
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    decision_rationale TEXT,
+    applied_version INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_taxonomy_proposals_status
+    ON taxonomy_proposals (status, created_at);
+
+CREATE TABLE IF NOT EXISTS taxonomy_observations (
+    observation_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    observed_subclass_id TEXT NOT NULL,
+    coverage_gap INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE(engagement_id, entity_type, entity_id)
+);
+
 CREATE TABLE IF NOT EXISTS entity_taxonomy (
     classification_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

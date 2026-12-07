@@ -1,7 +1,12 @@
 """Independent verification and adversarial critic for local mock findings."""
 from __future__ import annotations
 
-from research_core.entities import CriticOutcome, FindingQualification, VerificationOutcome
+from research_core.entities import (
+    ChainStepResult,
+    CriticOutcome,
+    FindingQualification,
+    VerificationOutcome,
+)
 from research_core.verification_writer import (
     CHAIN_VERIFICATION_ENGINE,
     VERIFICATION_ENGINE,
@@ -403,45 +408,124 @@ class ChainVerificationService:
         if not steps:
             raise ValueError("A verification chain requires at least one step")
         all_evidence: list[str] = []
-        valid = True
-        for step in steps:
+        # DDR-05: each step reports what its own Evidence established, and the
+        # chain aggregates with a weakest-link rule. Before this, a step that was
+        # tested and came back negative was recorded exactly like a step that was
+        # never tested, so a broken chain and an incomplete one were the same
+        # result.
+        resolved: list[dict[str, object]] = []
+        for index, step in enumerate(steps):
             evidence_ids = step.get("evidence_ids", [])
+            declared = str(step.get("result", "") or "").strip().upper()
+            if declared and declared not in {item.value for item in ChainStepResult}:
+                raise ValueError(
+                    f"Verification chain step {index} has an unknown result "
+                    f"{step.get('result')!r}; expected one of "
+                    + ", ".join(item.value for item in ChainStepResult)
+                )
+            if not declared:
+                # An undeclared step is inferred from whether it cited usable
+                # Evidence: cited-and-readable is support, nothing cited is
+                # untested. Callers that know better declare the result.
+                declared = (
+                    ChainStepResult.SUPPORTED.value
+                    if isinstance(evidence_ids, list) and evidence_ids
+                    else ChainStepResult.UNTESTED.value
+                )
+            readable = True
             if not isinstance(evidence_ids, list) or not evidence_ids:
-                valid = False
-                continue
-            for evidence_id in evidence_ids:
-                record = self.store.get_evidence(str(evidence_id))
-                if record is None or record["engagement_id"] != finding["engagement_id"]:
-                    valid = False
-                    continue
-                try:
-                    self.evidence_store.read_verified(
-                        str(evidence_id),
-                        accessor="chain-verifier",
-                        purpose="chain-verification",
-                    )
-                except (KeyError, ValueError):
-                    valid = False
-                all_evidence.append(str(evidence_id))
-        outcome = "VERIFIED" if valid else "INVALID_VERIFICATION"
+                readable = False
+            else:
+                for evidence_id in evidence_ids:
+                    record = self.store.get_evidence(str(evidence_id))
+                    if (
+                        record is None
+                        or record["engagement_id"] != finding["engagement_id"]
+                    ):
+                        readable = False
+                        continue
+                    try:
+                        self.evidence_store.read_verified(
+                            str(evidence_id),
+                            accessor="chain-verifier",
+                            purpose="chain-verification",
+                        )
+                    except Exception:
+                        # Any failure to verify the artifact means this Evidence
+                        # did not support the step. Catching only two exception
+                        # types let an IO or store error abort the whole run, and
+                        # appending outside the try meant a failed read was still
+                        # cited in the verification row.
+                        readable = False
+                        continue
+                    all_evidence.append(str(evidence_id))
+            if declared == ChainStepResult.SUPPORTED.value and not readable:
+                # Claiming support without usable Evidence is not support; the
+                # step was never actually established.
+                declared = ChainStepResult.UNTESTED.value
+            if declared == ChainStepResult.NEGATED.value and not readable:
+                # Disproof is a claim about the target, so it needs Evidence the
+                # same way support does. Without this, a caller could disprove a
+                # composite finding by declaring NEGATED and citing nothing --
+                # and since one NEGATED step disproves the whole chain, that
+                # single assertion would settle the finding.
+                raise ValueError(
+                    f"Verification chain step {index} declares NEGATED without "
+                    "usable Evidence; a disproven step must rest on something"
+                )
+            resolved.append({**step, "result": declared})
+
+        results = [str(step["result"]) for step in resolved]
+        if ChainStepResult.NEGATED.value in results:
+            # A chain is only as strong as its broken link: one negated step
+            # disproves the composite claim regardless of the others.
+            outcome = ChainStepResult.NEGATED.value
+        elif all(item == ChainStepResult.SUPPORTED.value for item in results):
+            outcome = ChainStepResult.SUPPORTED.value
+        else:
+            outcome = ChainStepResult.UNTESTED.value
         chain = self.store.create_verification_chain(
             finding_id,
-            steps=steps,
+            steps=resolved,
             outcome=outcome,
             rationale=rationale,
+        )
+        # Only a fully supported chain is a VERIFIED finding verification. A
+        # negated or partially tested chain is recorded as NOT_VERIFIED rather
+        # than VERIFIED, so the finding qualification guard cannot read support
+        # where the chain did not establish it.
+        finding_outcome = (
+            VerificationOutcome.VERIFIED.value
+            if outcome == ChainStepResult.SUPPORTED.value
+            else VerificationOutcome.NOT_VERIFIED.value
         )
         with verification_writer(CHAIN_VERIFICATION_ENGINE):
             self.store.create_verification(
                 finding_id,
-                outcome=outcome,
+                outcome=finding_outcome,
                 rationale=rationale,
                 evidence_ids=sorted(set(all_evidence)),
                 verifier_kind="DETERMINISTIC_CHAIN_ENGINE",
                 provider="local-chain-verification-engine",
                 guarantee="DETERMINISTIC_VALIDATION",
             )
-        if outcome == "VERIFIED":
+        if outcome == ChainStepResult.SUPPORTED.value:
             self.store.set_finding_qualification(finding_id, "CONFIRMED")
+        else:
+            # A chain that no longer supports the claim must withdraw an earlier
+            # CONFIRMED. Without this the verification row says NOT_VERIFIED while
+            # the finding still reads CONFIRMED -- the qualification would outlive
+            # the verification that justified it, which is precisely the
+            # state-desynchronisation this project keeps closing. UNRESOLVED rather
+            # than NOT_EXPLOITABLE: a negated or untested chain is not proof the
+            # condition is absent.
+            current = self.store.get_finding(finding_id)
+            if current is not None and str(current.get("qualification")) == "CONFIRMED":
+                self.store.set_finding_qualification(
+                    finding_id,
+                    FindingQualification.UNRESOLVED.value,
+                    reason="A later verification chain did not support the claim.",
+                )
         return chain
 
 

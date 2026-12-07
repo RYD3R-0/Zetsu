@@ -1,13 +1,15 @@
 """`remaining-work-analysis.md` must agree with the registry it describes.
 
-The document's central claim is quantitative: N of the `PARTIAL` entries carry a
-specific `remaining_work` string and the rest carry the shared placeholder. Those
-numbers drifted twice during this session (308→305, 27→30) because they were
+The document's central claim is quantitative: how many `PARTIAL` entries carry a
+hand-written `remaining_work` string versus how many carry text derived
+mechanically from registry facts. Those numbers drifted repeatedly while they were
 maintained by hand.
 
-This test recomputes both figures from the registry and asserts the document's
-statement matches. It reads the *numbers*, not the prose, so rewording the
-document is fine; publishing a stale count is not.
+Note on the placeholder: the shared sentence ("See the implementation matrix ...")
+no longer exists. Every entry now carries either specific prose or a derived
+statement composed from its runtime status, its cited tests and its resolvable
+evidence paths. This test therefore measures the *specific* subset instead, and
+asserts separately that no entry falls back to the old shared sentence.
 """
 from __future__ import annotations
 
@@ -19,10 +21,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "docs/architecture/architecture-requirement-registry.json"
 DOCUMENT = ROOT / "docs/architecture/remaining-work-analysis.md"
+# The retired shared sentence. No entry may carry it any more.
 PLACEHOLDER = (
     "See the implementation matrix and Phase 5 report for the remaining "
     "subrequirements."
 )
+# The opening of the mechanically derived statement, which marks an entry whose
+# remaining work is composed from registry facts rather than written by hand.
+DERIVED_PREFIX = "The mock-scope portion is recorded as PARTIAL"
 
 
 def _measured() -> tuple[int, int, int]:
@@ -33,7 +39,12 @@ def _measured() -> tuple[int, int, int]:
         if entry.get("implementation_completeness") == "PARTIAL"
     ]
     placeholder = [e for e in partial if e.get("remaining_work") == PLACEHOLDER]
-    specific = [e for e in partial if e.get("remaining_work") != PLACEHOLDER]
+    specific = [
+        e
+        for e in partial
+        if not str(e.get("remaining_work") or "").startswith(DERIVED_PREFIX)
+        and e.get("remaining_work") != PLACEHOLDER
+    ]
     return len(partial), len(placeholder), len(specific)
 
 

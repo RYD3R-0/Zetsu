@@ -2223,6 +2223,208 @@ class ResearchStoreMixin:
         return self.get_test_attempt(test_attempt_id)  # type: ignore[return-value]
 
     # Approvals ----------------------------------------------------------------
+    def record_panel_review(
+        self,
+        *,
+        finding_id: str,
+        role: str,
+        outcome: str,
+        rationale: str,
+        evidence_ids: list[str],
+        details: dict[str, Any],
+    ) -> dict[str, Any]:
+        panel_review_id = _id()
+        with self._connect(immediate=True) as connection:
+            finding = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None:
+                raise KeyError("Finding does not exist")
+            connection.execute(
+                """
+                INSERT INTO panel_reviews
+                    (panel_review_id, finding_id, role, outcome, rationale,
+                     evidence_ids_json, details_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    panel_review_id,
+                    finding_id,
+                    role,
+                    outcome,
+                    rationale,
+                    json.dumps(list(evidence_ids), sort_keys=True),
+                    json.dumps(details, sort_keys=True),
+                    _now(),
+                ),
+            )
+        return self.get_panel_review(panel_review_id)  # type: ignore[return-value]
+
+    def get_panel_review(self, panel_review_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM panel_reviews WHERE panel_review_id = ?",
+                (panel_review_id,),
+            ).fetchone()
+        return self._decode_panel_review(row) if row is not None else None
+
+    def list_panel_reviews(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM panel_reviews WHERE finding_id = ? "
+                "ORDER BY created_at, rowid",
+                (finding_id,),
+            ).fetchall()
+        return [self._decode_panel_review(row) for row in rows]
+
+    def latest_panel_review(
+        self, finding_id: str, role: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM panel_reviews WHERE finding_id = ? AND role = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (finding_id, role),
+            ).fetchone()
+        return self._decode_panel_review(row) if row is not None else None
+
+    @staticmethod
+    def _decode_panel_review(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["evidence_ids"] = json.loads(str(item.pop("evidence_ids_json") or "[]"))
+        item["details"] = json.loads(str(item.pop("details_json") or "{}"))
+        return item
+
+    def create_impact_clarification(
+        self, *, finding_id: str, question: str, requested_by: str
+    ) -> dict[str, Any]:
+        clarification_id = _id()
+        with self._connect(immediate=True) as connection:
+            if connection.execute(
+                "SELECT 1 FROM findings WHERE finding_id = ?", (finding_id,)
+            ).fetchone() is None:
+                raise KeyError("Finding does not exist")
+            connection.execute(
+                """
+                INSERT INTO impact_clarifications
+                    (clarification_id, finding_id, question, requested_by, asked_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    clarification_id,
+                    finding_id,
+                    question.strip(),
+                    requested_by.strip(),
+                    _now(),
+                ),
+            )
+        return self.get_impact_clarification(clarification_id)  # type: ignore[return-value]
+
+    def answer_impact_clarification(
+        self, *, clarification_id: str, answer: str, answered_by: str
+    ) -> dict[str, Any]:
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT answer FROM impact_clarifications WHERE clarification_id = ?",
+                (clarification_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Impact clarification does not exist")
+            if row["answer"] is not None:
+                raise ValueError("Impact clarification has already been answered")
+            connection.execute(
+                "UPDATE impact_clarifications SET answer = ?, answered_by = ?, "
+                "answered_at = ? WHERE clarification_id = ?",
+                (answer.strip(), answered_by.strip(), _now(), clarification_id),
+            )
+        return self.get_impact_clarification(clarification_id)  # type: ignore[return-value]
+
+    def get_impact_clarification(
+        self, clarification_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM impact_clarifications WHERE clarification_id = ?",
+                (clarification_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_impact_clarifications(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM impact_clarifications WHERE finding_id = ? "
+                "ORDER BY asked_at, rowid",
+                (finding_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def record_effect_authorisation(
+        self,
+        *,
+        engagement_id: str,
+        operation_id: str,
+        permitted: bool,
+        reason: str,
+        assessment: dict[str, Any],
+        approvals: list[str],
+        request: dict[str, Any],
+    ) -> str:
+        """Record an effect classification and its authorisation decision.
+
+        Written whether the operation was permitted or refused: a refusal is the
+        more important record, because it is what shows the gate was reached.
+        """
+        authorisation_id = _id()
+        with self._connect(immediate=True) as connection:
+            if connection.execute(
+                "SELECT 1 FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone() is None:
+                raise ValueError("Authorisation Engagement does not exist")
+            connection.execute(
+                """
+                INSERT INTO effect_authorisations
+                    (authorisation_id, engagement_id, operation_id, permitted,
+                     reason, tier, confidence, assessment_json, approvals_json,
+                     request_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    authorisation_id,
+                    engagement_id,
+                    operation_id,
+                    int(bool(permitted)),
+                    reason,
+                    str(assessment.get("tier", "")),
+                    str(assessment.get("confidence", "")),
+                    json.dumps(assessment, sort_keys=True),
+                    json.dumps(list(approvals), sort_keys=True),
+                    json.dumps(request, sort_keys=True),
+                    _now(),
+                ),
+            )
+        return authorisation_id
+
+    def list_effect_authorisations(
+        self, engagement_id: str
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM effect_authorisations WHERE engagement_id = ? "
+                "ORDER BY created_at, authorisation_id",
+                (engagement_id,),
+            ).fetchall()
+        decoded = []
+        for row in rows:
+            item = dict(row)
+            item["permitted"] = bool(item["permitted"])
+            item["assessment"] = json.loads(str(item.pop("assessment_json")))
+            item["approvals"] = json.loads(str(item.pop("approvals_json")))
+            item["request"] = json.loads(str(item.pop("request_json")))
+            decoded.append(item)
+        return decoded
+
     def create_approval(
         self,
         engagement_id: str,

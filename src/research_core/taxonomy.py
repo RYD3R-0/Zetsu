@@ -315,6 +315,16 @@ class TaxonomyRegistry:
     ) -> dict[str, object] | None:
         direct = self.get_entry(entry_id, taxonomy_version)
         if direct is not None:
+            # A retired entry that names a canonical replacement resolves to it,
+            # so a historical citation keeps its meaning after the rename. An
+            # active entry resolves to itself even if a migration row exists,
+            # because a recorded migration alone must not silently redirect a
+            # live identifier (DDR-02: applying an alias also retires the entry).
+            alias = direct.get("alias_of")
+            if alias and str(direct.get("lifecycle_status", "ACTIVE")) != "ACTIVE":
+                canonical = self.get_entry(str(alias), taxonomy_version)
+                if canonical is not None:
+                    return {**canonical, "resolved_from": entry_id}
             return direct
         with self.store._connect() as connection:
             migration = connection.execute(

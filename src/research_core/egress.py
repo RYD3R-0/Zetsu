@@ -34,6 +34,7 @@ class EgressPermit:
     issued_at: float
     ttl_seconds: float
     fingerprint: str = ""
+    effect_tier: str = ""
 
 
 class EgressDenied(RuntimeError):
@@ -111,6 +112,38 @@ class LocalEgressBroker:
             self._deny(operation_id, intent, "Destination is explicitly excluded")
         if not any(not rule.excluded and rule.matches(target) for rule in rules):
             self._deny(operation_id, intent, "Destination is outside current scope")
+        # DDR-07: classify the operation's actual effect before issuing a permit.
+        #
+        # Scope answers "may we touch this destination"; this answers "may we do
+        # this to it", which an HTTP-method allow-list cannot. Two different
+        # requirements follow from the classification, and this broker is subject
+        # to only the first of them:
+        #
+        # - The effect must be *establishable*. An operation whose effect cannot
+        #   be determined is refused, because "we could not tell" must never read
+        #   as "safe".
+        # - Approval tiers bind *real* effects. This broker makes no network call
+        #   (`network_request_sent` is always false), so a state-changing
+        #   classification here describes what a live send would have done. It is
+        #   recorded as a rehearsal finding, not enforced as a consent
+        #   requirement -- refusing to dispatch a no-op because no human approved
+        #   the no-op would be ceremony, and it would break the mock pipeline
+        #   without preventing any harm. The live transport, if ever enabled, is
+        #   where the tiers are enforced.
+        from research_core.effect_authorisation import classify_effect
+
+        assessment = classify_effect(
+            method=method,
+            resource=target.path,
+            declared_intent=intent.purpose,
+        )
+        if assessment.confidence.value == "UNKNOWN":
+            self._deny(
+                operation_id,
+                intent,
+                "Effect could not be established for this operation: "
+                + "; ".join(assessment.reasons),
+            )
         permit = EgressPermit(
             permit_id=str(uuid.uuid4()),
             operation_id=operation_id,
@@ -120,6 +153,7 @@ class LocalEgressBroker:
             issued_at=time.monotonic(),
             ttl_seconds=self.permit_ttl_seconds,
             fingerprint=operation_fingerprint(intent),
+            effect_tier=assessment.tier.value,
         )
         self._permits[permit.permit_id] = permit
         self.store.record_egress_event(
