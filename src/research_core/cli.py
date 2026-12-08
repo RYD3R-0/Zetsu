@@ -949,7 +949,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     web_commands = web_parser.add_subparsers(dest="web_action", required=True)
     web_serve = web_commands.add_parser("serve")
-    web_serve.add_argument("--port", type=int, default=8765)
+    def _port(value: str) -> int:
+        """Reject an unusable port at the argument layer.
+
+        Without this, `--port 70000` reached `socket.bind` and surfaced as an
+        OverflowError traceback. A bad port is a typo, so it should read like
+        one: argparse reports it with usage, before any state is touched.
+        """
+        try:
+            port = int(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"port must be an integer: {value!r}")
+        if not 1 <= port <= 65535:
+            raise argparse.ArgumentTypeError(
+                f"port must be between 1 and 65535: {port}"
+            )
+        return port
+
+    web_serve.add_argument("--port", type=_port, default=8765)
     _add_data_dir(web_serve)
 
     console_parser = subparsers.add_parser(
@@ -966,109 +983,121 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "full-demo":
         return _run_full_demo(args.data_dir)
     store = Store(args.data_dir / "state.sqlite3")
-    if args.command == "engagement":
-        return _run_engagement_command(store, args)
-    if args.command == "control":
-        return _run_control_command(store, args)
-    if args.command == "operations":
-        return _run_operations_command(store, args)
-    if args.command == "events":
-        return _run_events_command(store, args)
-    if args.command == "dashboard":
-        return _run_dashboard_command(store, args)
-    if args.command == "health":
-        from research_core.health import SystemHealthService
-        from research_core.factory import build_mock_system
+    # Every command below can raise an expected precondition failure -- an
+    # inactive Engagement, a missing Recon run, a disabled adapter. Those are
+    # user-facing refusals, not crashes, so they are reported as a JSON error
+    # document with a non-zero status rather than a traceback. Handling them
+    # here rather than in 38 separate handlers is what makes the behaviour
+    # uniform: a command added later inherits it automatically.
+    try:
+        if args.command == "engagement":
+            return _run_engagement_command(store, args)
+        if args.command == "control":
+            return _run_control_command(store, args)
+        if args.command == "operations":
+            return _run_operations_command(store, args)
+        if args.command == "events":
+            return _run_events_command(store, args)
+        if args.command == "dashboard":
+            return _run_dashboard_command(store, args)
+        if args.command == "health":
+            from research_core.health import SystemHealthService
+            from research_core.factory import build_mock_system
 
-        system = build_mock_system(store, args.data_dir)
-        _print_json(
-            SystemHealthService(store, args.data_dir, system).summary()
-        )
-        return 0
-    if args.command == "approvals":
-        return _run_approvals_command(store, args)
-    if args.command == "reports":
-        return _run_reports_command(store, args)
-    if args.command == "recovery":
-        return _run_recovery_command(store, args)
-    if args.command == "search":
-        return _run_search_command(store, args)
-    if args.command == "relationships":
-        return _run_relationships_command(store, args)
-    if args.command == "checkpoints":
-        return _run_checkpoints_command(store, args)
-    if args.command == "assets":
-        return _run_assets_command(store, args)
-    if args.command == "coverage":
-        return _run_coverage_command(store, args)
-    if args.command == "class-coverage":
-        return _run_class_coverage_command(store, args)
-    if args.command == "capability":
-        return _run_capability_command(store, args)
-    if args.command == "techniques":
-        return _run_techniques_command(store, args)
-    if args.command == "knowledge":
-        return _run_knowledge_command(store, args)
-    if args.command == "evidence":
-        return _run_evidence_command(store, args)
-    if args.command == "methodology":
-        return _run_methodology_command(store, args)
-    if args.command == "handoff":
-        return _run_handoff_command(store, args)
-    if args.command == "campaign":
-        return _run_campaign_command(store, args)
-    if args.command == "adapters":
-        return _run_adapter_command(store, args)
-    if args.command == "tools":
-        return _run_tools_command(store, args)
-    if args.command == "identity":
-        return _run_identity_command(store, args)
-    if args.command == "mailbox":
-        return _run_mailbox_command(store, args)
-    if args.command == "scheduler":
-        return _run_scheduler_command(store, args)
-    if args.command == "notifications":
-        return _run_notification_command(store, args)
-    if args.command == "auth":
-        return _run_auth_command(store, args)
-    if args.command == "api":
-        return _run_api_command(store, args)
-    if args.command == "sensitive":
-        return _run_sensitive_command(store, args)
-    if args.command == "stateful":
-        return _run_stateful_command(store, args)
-    if args.command == "environment":
-        return _run_environment_command(store, args)
-    if args.command == "panel":
-        return _run_panel_command(store, args)
-    if args.command == "research":
-        if args.research_action in {
-            "sources", "register-source", "sanitise", "knowledge", "promote",
-            "novelty",
-        }:
+            system = build_mock_system(store, args.data_dir)
+            _print_json(
+                SystemHealthService(store, args.data_dir, system).summary()
+            )
+            return 0
+        if args.command == "approvals":
+            return _run_approvals_command(store, args)
+        if args.command == "reports":
+            return _run_reports_command(store, args)
+        if args.command == "recovery":
+            return _run_recovery_command(store, args)
+        if args.command == "search":
+            return _run_search_command(store, args)
+        if args.command == "relationships":
+            return _run_relationships_command(store, args)
+        if args.command == "checkpoints":
+            return _run_checkpoints_command(store, args)
+        if args.command == "assets":
+            return _run_assets_command(store, args)
+        if args.command == "coverage":
+            return _run_coverage_command(store, args)
+        if args.command == "class-coverage":
+            return _run_class_coverage_command(store, args)
+        if args.command == "capability":
+            return _run_capability_command(store, args)
+        if args.command == "techniques":
+            return _run_techniques_command(store, args)
+        if args.command == "knowledge":
+            return _run_knowledge_command(store, args)
+        if args.command == "evidence":
+            return _run_evidence_command(store, args)
+        if args.command == "methodology":
+            return _run_methodology_command(store, args)
+        if args.command == "handoff":
+            return _run_handoff_command(store, args)
+        if args.command == "campaign":
+            return _run_campaign_command(store, args)
+        if args.command == "adapters":
+            return _run_adapter_command(store, args)
+        if args.command == "tools":
+            return _run_tools_command(store, args)
+        if args.command == "identity":
+            return _run_identity_command(store, args)
+        if args.command == "mailbox":
+            return _run_mailbox_command(store, args)
+        if args.command == "scheduler":
+            return _run_scheduler_command(store, args)
+        if args.command == "notifications":
+            return _run_notification_command(store, args)
+        if args.command == "auth":
+            return _run_auth_command(store, args)
+        if args.command == "api":
+            return _run_api_command(store, args)
+        if args.command == "sensitive":
+            return _run_sensitive_command(store, args)
+        if args.command == "stateful":
+            return _run_stateful_command(store, args)
+        if args.command == "environment":
+            return _run_environment_command(store, args)
+        if args.command == "panel":
+            return _run_panel_command(store, args)
+        if args.command == "research":
+            if args.research_action in {
+                "sources", "register-source", "sanitise", "knowledge", "promote",
+                "novelty",
+            }:
+                return _run_research_command(store, args)
+        if args.command == "effect":
+            return _run_effect_command(store, args)
+        if args.command == "taxonomy":
+            return _run_taxonomy_command(store, args)
+        if args.command == "coverage-registry":
+            return _run_coverage_registry_command(store, args)
+        if args.command == "playbooks":
+            return _run_playbooks_command(store, args)
+        if args.command == "research":
             return _run_research_command(store, args)
-    if args.command == "effect":
-        return _run_effect_command(store, args)
-    if args.command == "taxonomy":
-        return _run_taxonomy_command(store, args)
-    if args.command == "coverage-registry":
-        return _run_coverage_registry_command(store, args)
-    if args.command == "playbooks":
-        return _run_playbooks_command(store, args)
-    if args.command == "research":
-        return _run_research_command(store, args)
-    if args.command == "blindspot":
-        return _run_blindspot_command(store, args)
-    if args.command == "synthesis":
-        return _run_synthesis_command(store, args)
-    if args.command == "session":
-        return _run_session_command(store, args)
-    if args.command == "intervention":
-        return _run_intervention_command(store, args)
-    if args.command == "console":
-        return _run_console_command(store, args)
-    if args.command == "web":
-        return _run_web_command(store, args)
+        if args.command == "blindspot":
+            return _run_blindspot_command(store, args)
+        if args.command == "synthesis":
+            return _run_synthesis_command(store, args)
+        if args.command == "session":
+            return _run_session_command(store, args)
+        if args.command == "intervention":
+            return _run_intervention_command(store, args)
+        if args.command == "console":
+            return _run_console_command(store, args)
+        if args.command == "web":
+            return _run_web_command(store, args)
+    except (ValueError, KeyError, PermissionError, RuntimeError) as exc:
+        message = str(exc) or type(exc).__name__
+        print(f"error: {message}", file=sys.stderr)
+        _print_json({"error": message})
+        return 2
     return 2
 
 

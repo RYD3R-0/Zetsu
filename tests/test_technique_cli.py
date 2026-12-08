@@ -124,26 +124,31 @@ class TechniqueCliTests(unittest.TestCase):
                 )
             ],
         )
-        with self.assertRaisesRegex(ValueError, "does not belong"):
-            self._run(
-                [
-                    "techniques",
-                    "for-feature",
-                    other.engagement_id,
-                    str(self.feature["feature_id"]),
-                ]
-            )
+        # The CLI now reports an expected refusal as a structured error with a
+        # non-zero status rather than letting the exception escape. Asserting the
+        # exception would pin the old contract, where an operator saw a traceback.
+        code, output = self._run(
+            [
+                "techniques",
+                "for-feature",
+                other.engagement_id,
+                str(self.feature["feature_id"]),
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("does not belong", output)
 
     def test_for_feature_rejects_missing_feature(self) -> None:
-        with self.assertRaisesRegex(ValueError, "does not exist"):
-            self._run(
-                [
-                    "techniques",
-                    "for-feature",
-                    self.engagement.engagement_id,
-                    "00000000-0000-4000-8000-000000000000",
-                ]
-            )
+        code, output = self._run(
+            [
+                "techniques",
+                "for-feature",
+                self.engagement.engagement_id,
+                "00000000-0000-4000-8000-000000000000",
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("does not exist", output)
 
 
 if __name__ == "__main__":

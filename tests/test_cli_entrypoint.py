@@ -113,3 +113,134 @@ class CliEntryPointTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CliRefusalContractTests(unittest.TestCase):
+    """A user-facing refusal must read as a refusal, not as a crash.
+
+    Every command that needs an active Engagement, a completed Recon run or an
+    enabled adapter can raise an expected precondition failure. Those are
+    refusals the operator caused and can fix, so they are reported as a JSON
+    error document with a non-zero status. A traceback is indistinguishable from
+    a genuine fault and buries the reason.
+
+    The handler lives in `main` rather than in each of the 38 command functions,
+    so a command added later inherits the behaviour rather than having to
+    remember it.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from research_core.domain import ScopeRule
+        from research_core.store import Store
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "cli-refusal",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+        )
+        # Deliberately left un-activated: this is the precondition the sweep needs.
+        self.engagement_id = engagement.engagement_id
+
+    def _run(self, argv: list[str]) -> tuple[int, str, str]:
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+
+        from research_core.cli import main
+
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = main(argv + ["--data-dir", str(self.root)])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_an_inactive_engagement_is_a_structured_refusal(self) -> None:
+        """A denial with its own document keeps that document, not a generic error.
+
+        `class-coverage` handles its PermissionError itself and returns a
+        `DENIED` result with exit 1, which says more than a bare error: it states
+        that no sweep was attempted. The generic handler exists for every other
+        command; this one is deliberately better, and the test pins that.
+        """
+        code, out, err = self._run(["class-coverage", self.engagement_id])
+        self.assertEqual(code, 1)
+        self.assertIn("DENIED", out)
+        self.assertIn("sweep_executed", out)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_missing_engagement_is_a_structured_refusal(self) -> None:
+        """A KeyError reaches the same handler as a ValueError."""
+        code, out, err = self._run(["coverage", "does-not-exist"])
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("error", out)
+
+    def test_a_successful_command_is_unaffected(self) -> None:
+        code, out, err = self._run(["taxonomy", "list"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("error", err)
+
+
+class CliArgumentValidationTests(unittest.TestCase):
+    """Bad arguments must be caught before any state is touched.
+
+    `web serve --port 70000` reached `socket.bind` and surfaced as an
+    OverflowError traceback. A bad port is a typo, so it should read like one:
+    argparse reports it with usage and exit 2, before a store is opened.
+    """
+
+    def _run(self, argv: list[str]) -> tuple[int, str, str]:
+        import tempfile
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+
+        from research_core.cli import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out, err = StringIO(), StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                try:
+                    code = main(argv + ["--data-dir", str(Path(tmp))])
+                except SystemExit as exc:
+                    # argparse reports an argument error by exiting; a CLI test
+                    # should observe that as an exit status, not a test error.
+                    code = int(exc.code or 0)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_an_out_of_range_port_is_refused_by_argparse(self) -> None:
+        code, _, err = self._run(["web", "serve", "--port", "70000"])
+        self.assertEqual(code, 2)
+        self.assertIn("between 1 and 65535", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_non_numeric_port_is_refused_by_argparse(self) -> None:
+        code, _, err = self._run(["web", "serve", "--port", "abc"])
+        self.assertEqual(code, 2)
+        self.assertIn("must be an integer", err)
+        self.assertNotIn("Traceback", err)
+
+
+class LoopbackEnforcementTests(unittest.TestCase):
+    """The control center must not be bindable off-host."""
+
+    def test_a_non_loopback_host_is_refused(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+        from research_core.web_ui import WebControlCenter
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = Store(root / "state.sqlite3")
+            system = build_mock_system(store, root)
+            center = WebControlCenter(system, store)
+            for host in ("0.0.0.0", "::", "192.168.1.5", "example.com"):
+                with self.assertRaises(ValueError):
+                    center.create_server(port=18435, host=host)
