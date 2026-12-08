@@ -654,6 +654,28 @@ def main(argv: list[str] | None = None) -> int:
     taxonomy_apply.add_argument("--role", required=True)
     _add_data_dir(taxonomy_apply)
 
+    environment_parser = subparsers.add_parser(
+        "environment", help="discover the host environment and assess capability"
+    )
+    environment_commands = environment_parser.add_subparsers(
+        dest="environment_action", required=True
+    )
+    environment_probe = environment_commands.add_parser(
+        "probe", help="report the host interface and available capabilities"
+    )
+    environment_probe.add_argument("--binary", action="append", default=[])
+    environment_probe.add_argument("--mcp-server", action="append", default=[])
+    _add_data_dir(environment_probe)
+    environment_skills = environment_commands.add_parser(
+        "skills", help="assess installed Skills by description (never executed)"
+    )
+    environment_skills.add_argument("--skill", action="append", default=[],
+                                   help="name=description of an installed Skill")
+    environment_skills.add_argument("--existing-technique", action="append",
+                                   default=[])
+    environment_skills.add_argument("--record", action="store_true")
+    _add_data_dir(environment_skills)
+
     panel_parser = subparsers.add_parser(
         "panel", help="role-separated review panel (REPRODUCE/NOVELTY/CRITERION/IMPACT)"
     )
@@ -1015,6 +1037,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_sensitive_command(store, args)
     if args.command == "stateful":
         return _run_stateful_command(store, args)
+    if args.command == "environment":
+        return _run_environment_command(store, args)
     if args.command == "panel":
         return _run_panel_command(store, args)
     if args.command == "research":
@@ -1842,6 +1866,55 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
         _print_json({"error": message})
         return 2
     _print_json(applied)
+    return 0
+
+
+def _run_environment_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.environment_discovery import (
+        HostFacts,
+        HostInterface,
+        probe_environment,
+    )
+
+    if args.environment_action == "probe":
+        # MCP servers are named, not connected to: no client is imported and no
+        # handshake happens. The report proposes; it never registers.
+        servers = tuple(
+            {"name": name} for name in args.mcp_server
+        )
+        report = probe_environment(
+            HostFacts(
+                interface=HostInterface.CLI,
+                available_binaries=tuple(args.binary),
+                mcp_servers=servers,
+                can_spawn_subprocess=True,
+            )
+        )
+        _print_json(report.to_dict())
+        return 0
+
+    from research_core.skill_assessment import (
+        SkillAssessor,
+        SkillDescriptor,
+    )
+
+    assessor = SkillAssessor(
+        store, existing_techniques=list(args.existing_technique)
+    )
+    results = []
+    for entry in args.skill:
+        name, _, description = entry.partition("=")
+        descriptor = SkillDescriptor(
+            skill_id=f"skill:{name.strip()}",
+            name=name.strip(),
+            description=description.strip(),
+            source="cli",
+        )
+        assessment = assessor.assess(descriptor)
+        results.append(
+            assessor.record(assessment) if args.record else assessment.to_dict()
+        )
+    _print_json(results)
     return 0
 
 

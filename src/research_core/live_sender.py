@@ -1,0 +1,296 @@
+"""The network implementation the live transport has always been waiting for.
+
+`live_transport.LiveTransport` is a complete gate: it validates the intent,
+consumes a single-use permit, resolves and pins addresses, refuses redirects,
+enforces a hard timeout on the real clock, and poisons itself on an uncertain
+effect. Everything in it assumes there is a *sender* — one object that opens a
+socket and reads a response.
+
+This module is that object, and nothing more.
+
+Why it is a separate module
+---------------------------
+
+The transport's guarantees are only worth anything if the sender actually honours
+them. A sender that re-resolved the host, followed a redirect, or retried would
+quietly undo DNS pinning, redirect refusal and single-use permits respectively --
+all while the transport still reported success. Keeping the sender separate makes
+those obligations explicit and testable on their own.
+
+The contract, in full
+---------------------
+
+1. **Dial the pinned addresses and nothing else.** `request.pinned_addresses` was
+   validated by the transport. Re-resolving here would reopen the DNS-rebinding
+   window between validation and connection, so this module performs no name
+   resolution at all -- there is no `getaddrinfo` call in it.
+2. **One request, no retries, no reuse.** A single connection, a single response.
+3. **Verify TLS, with no fallback.** A certificate failure is a refusal. There is
+   no argument, environment variable or branch that downgrades it.
+4. **Bound the read.** Stop at `MAX_RESPONSE_BYTES` and report how much was
+   discarded, so a caller can tell "exactly at the cap" from "over the cap".
+5. **Build the request from the request.** Method, host header, path and framing
+   all come from the validated object; this module adds nothing a caller controls
+   beyond the permitted headers.
+
+Activation
+----------
+
+This module is inert in the shipped configuration. It is not imported by
+`factory.py`, and `LiveTransport` refuses before any sender is invoked while
+`LIVE_TRANSPORT_ENABLED` is not the boolean `True` in source. Writing the sender
+is not the same act as enabling it, and the two are deliberately separated so
+that the second is a reviewable one-line change by whoever owns the risk.
+"""
+from __future__ import annotations
+
+import errno
+import socket
+import ssl
+import time
+from typing import Any
+
+# Hard budgets, mirrored from the transport so the sender cannot be the looser
+# of the two. They are module constants, not constructor arguments: a caller must
+# not be able to widen an effect-boundary budget.
+MAX_RESPONSE_BYTES = 1_048_576
+MAX_RESPONSE_HEADERS = 256
+MAX_RESPONSE_HEADER_BYTES = 65_536
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+class SenderError(RuntimeError):
+    """Raised when a send cannot be completed as specified.
+
+    The transport wraps this; it must never be interpreted as an HTTP outcome. A
+    status code means the target answered. This exception means it did not.
+    """
+
+
+class SenderRefused(SenderError):
+    """Raised when the sender refuses before opening a connection."""
+
+
+def _require_pinned(request: Any) -> tuple[str, ...]:
+    addresses = tuple(getattr(request, "pinned_addresses", ()) or ())
+    if not addresses:
+        raise SenderRefused(
+            "the request carries no pinned addresses; refusing to resolve a "
+            "name at the effect boundary"
+        )
+    for address in addresses:
+        if not isinstance(address, str) or not address.strip():
+            raise SenderRefused("pinned addresses must be non-empty strings")
+    return addresses
+
+
+def _build_request_head(request: Any) -> bytes:
+    """Assemble the request line and headers.
+
+    The sender owns framing. `Content-Length` and `Transfer-Encoding` are never
+    emitted for a read-only request, which is what makes request smuggling
+    structurally impossible from this side rather than merely filtered.
+    """
+    method = str(request.method)
+    host = str(request.host)
+    port = int(request.port)
+    scheme = str(request.scheme)
+    default_port = _DEFAULT_PORTS.get(scheme, 80)
+    host_header = host if port == default_port else f"{host}:{port}"
+    # `TransportRequest` carries `url`, not a parsed path, so the request target
+    # is derived here. Using `urlsplit` (rather than string splitting) keeps the
+    # query string attached, which is part of the authorised destination and
+    # would be silently dropped by a naive split.
+    from urllib.parse import urlsplit
+
+    split = urlsplit(str(request.url))
+    path = split.path or "/"
+    if split.query:
+        path = f"{path}?{split.query}"
+    if not path.startswith("/"):
+        path = "/" + path
+
+    lines = [
+        f"{method} {path} HTTP/1.1",
+        f"Host: {host_header}",
+        "Connection: close",
+    ]
+    for name, value in getattr(request, "headers", ()) or ():
+        lowered = str(name).lower()
+        if lowered in {"host", "connection", "content-length", "transfer-encoding"}:
+            # Owned by the sender. A caller-supplied copy would let the request
+            # disagree with itself about where it is going or how it is framed.
+            continue
+        lines.append(f"{name}: {value}")
+    return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1", "strict")
+
+
+def _read_response(sock: socket.socket) -> tuple[int, dict[str, str], bytes, int]:
+    """Read one response, bounded.
+
+    Returns (status, headers, body, discarded_bytes). Discarded is reported
+    rather than swallowed: silently truncating would let a caller treat a capped
+    body as complete.
+    """
+    buffer = b""
+    header_end = -1
+    while header_end == -1:
+        chunk = sock.recv(65_536)
+        if not chunk:
+            raise SenderError("connection closed before headers completed")
+        buffer += chunk
+        if len(buffer) > MAX_RESPONSE_HEADER_BYTES:
+            raise SenderError("response headers exceeded the byte budget")
+        header_end = buffer.find(b"\r\n\r\n")
+    head, body = buffer[:header_end], buffer[header_end + 4 :]
+
+    lines = head.split(b"\r\n")
+    status_line = lines[0].decode("latin-1", "replace")
+    parts = status_line.split(" ", 2)
+    if len(parts) < 2 or not parts[0].startswith("HTTP/"):
+        raise SenderError(f"malformed status line: {status_line!r}")
+    try:
+        status = int(parts[1])
+    except ValueError as exc:
+        raise SenderError(f"malformed status code: {parts[1]!r}") from exc
+
+    headers: dict[str, str] = {}
+    for raw in lines[1:]:
+        if not raw:
+            continue
+        name, sep, value = raw.partition(b":")
+        if not sep:
+            raise SenderError(f"malformed header line: {raw!r}"[:200])
+        key = name.decode("latin-1").strip().lower()
+        if key in headers:
+            # Duplicate framing-relevant headers are how responses get
+            # misinterpreted. Refuse rather than pick one.
+            raise SenderError(f"duplicate response header: {key!r}")
+        headers[key] = value.decode("latin-1").strip()
+    if len(headers) > MAX_RESPONSE_HEADERS:
+        raise SenderError("response carried too many headers")
+
+    discarded = 0
+    if len(body) > MAX_RESPONSE_BYTES:
+        discarded = len(body) - MAX_RESPONSE_BYTES
+        body = body[:MAX_RESPONSE_BYTES]
+
+    content_length = headers.get("content-length")
+    expected: int | None = None
+    if content_length is not None:
+        try:
+            expected = int(content_length)
+        except ValueError as exc:
+            raise SenderError(
+                f"malformed content-length: {content_length!r}"
+            ) from exc
+        if expected < 0:
+            raise SenderError(f"negative content-length: {content_length!r}")
+
+    # Read until the declared length is satisfied, EOF arrives, or the cap is
+    # reached. A response with no `Content-Length` must still be read to EOF:
+    # stopping after the first chunk truncated real bodies, and a target chooses
+    # whether to declare a length, so the cap cannot depend on it. A target that
+    # under-declares its length is bounded by the cap rather than by its claim.
+    while len(body) < MAX_RESPONSE_BYTES:
+        if expected is not None and len(body) >= expected:
+            break
+        request_size = 65_536 if expected is None else min(
+            65_536, expected - len(body)
+        )
+        chunk = sock.recv(max(1, request_size))
+        if not chunk:
+            break
+        room = MAX_RESPONSE_BYTES - len(body)
+        body += chunk[:room]
+        if len(chunk) > room:
+            discarded += len(chunk) - room
+
+    # Drain anything still outstanding so the socket closes cleanly and the
+    # discarded count reflects what the target actually sent.
+    if expected is None or len(body) >= MAX_RESPONSE_BYTES:
+        while True:
+            try:
+                extra = sock.recv(65_536)
+            except (socket.timeout, OSError):
+                break
+            if not extra:
+                break
+            discarded += len(extra)
+
+    return status, headers, body, discarded
+
+
+class SocketSender:
+    """One-shot HTTP/1.1 sender bound to the transport's pinned addresses.
+
+    Construction takes no destination, no allowlist and no policy: those belong
+    to the transport, which has already applied them by the time a
+    `TransportRequest` exists. This class can only send what it is handed.
+    """
+
+    def __init__(self, *, tls_context: ssl.SSLContext | None = None):
+        # A caller may inject a context for testing. The default verifies; there
+        # is no argument that turns verification off.
+        self._tls_context = tls_context
+
+    def _context(self) -> ssl.SSLContext:
+        if self._tls_context is not None:
+            return self._tls_context
+        context = ssl.create_default_context()
+        context.check_hostname = True
+        context.verify_mode = ssl.CERT_REQUIRED
+        return context
+
+    def __call__(self, request: Any) -> tuple[int, dict[str, str], bytes]:
+        addresses = _require_pinned(request)
+        if bool(getattr(request, "follow_redirects", False)):
+            raise SenderRefused(
+                "the sender does not follow redirects; a redirect is a result, "
+                "not an instruction"
+            )
+        scheme = str(request.scheme)
+        if scheme not in _DEFAULT_PORTS:
+            raise SenderRefused(f"unsupported scheme {scheme!r}")
+        timeout = float(getattr(request, "timeout_seconds", 0) or 0)
+        if timeout <= 0:
+            raise SenderRefused("a positive timeout is required")
+
+        head = _build_request_head(request)
+        port = int(request.port)
+        host = str(request.host)
+
+        last_error: Exception | None = None
+        for address in addresses:
+            family = socket.AF_INET6 if ":" in address else socket.AF_INET
+            sock = socket.socket(family, socket.SOCK_STREAM)
+            sock.settimeout(timeout)
+            try:
+                sock.connect((address, port))
+                if scheme == "https":
+                    # Server name comes from the validated host, not the pinned
+                    # address: certificate validation must be against the name
+                    # the operator authorised.
+                    sock = self._context().wrap_socket(sock, server_hostname=host)
+                sock.sendall(head)
+                status, headers, body, discarded = _read_response(sock)
+                return status, headers, body
+            except (OSError, ssl.SSLError) as exc:
+                last_error = exc
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                continue
+            finally:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
+        raise SenderError(
+            "no pinned address could be reached: "
+            + (type(last_error).__name__ if last_error else "unknown")
+            + (f" ({last_error})" if last_error else "")
+        )

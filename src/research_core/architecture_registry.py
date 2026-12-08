@@ -318,6 +318,81 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "AGENTS.md mandates."
         ),
     },
+    "D07": {
+        "tests": [
+            "test_no_findings_means_continue",
+            "test_an_unqualified_finding_means_continue",
+            "test_a_confirmed_but_unreported_finding_means_report",
+            "test_all_reportable_findings_mean_close",
+            "test_a_refuted_finding_means_reinvestigate",
+            "test_nothing_can_close_without_a_confirmed_finding",
+            "test_an_unqualified_finding_never_yields_close",
+            "test_findings_from_another_investigation_are_ignored",
+        ],
+        "evidence": [
+            "src/research_core/investigation_planner.py",
+            "src/research_core/research_store.py",
+            "tests/test_investigation_planner.py",
+        ],
+        "remaining_work": (
+            "Closed: the investigation state machine now consumes finding "
+            "qualification. `InvestigationPlanner` derives the next step from the "
+            "findings that trace to the investigation's hypotheses: a confirmed "
+            "but unreported finding yields REPORT with state INVESTIGATING, a "
+            "refuted finding with no confirmation yields REINVESTIGATE with state "
+            "REOPENED, unqualified findings yield CONTINUE, and only a fully "
+            "reportable set yields CLOSE with READY_TO_CLOSE. It is a planner, not "
+            "an actuator: the decision is returned with its reasoning and the "
+            "caller applies it, because the investigation state is a control state "
+            "other workflows branch on. Nothing here can make an investigation look "
+            "more complete than its evidence allows. Remaining: roughly a dozen "
+            "audit-level status columns elsewhere are still free text (DEF-060), "
+            "and the planner is not yet consulted automatically by the task "
+            "pipeline; it is reachable through the service API."
+        ),
+    },
+    "ADP-01": {
+        "implementation_completeness": "PARTIAL",
+        "tests": [
+            "test_a_successful_read_returns_status_headers_and_body",
+            "test_the_request_target_keeps_its_query_string",
+            "test_the_sender_dials_the_pin_and_never_resolves",
+            "test_the_module_performs_no_name_resolution",
+            "test_the_default_context_verifies_certificates_and_hostnames",
+            "test_caller_framing_headers_are_not_forwarded",
+            "test_a_caller_cannot_override_the_host_header",
+            "test_a_duplicate_response_header_is_refused",
+            "test_no_pinned_addresses_is_refused",
+            "test_redirect_following_is_refused",
+            "test_a_silent_server_times_out_at_the_configured_budget",
+            "test_a_response_with_no_content_length_is_capped",
+            "test_the_sender_is_not_wired_into_the_factory",
+        ],
+        "evidence": [
+            "src/research_core/live_sender.py",
+            "src/research_core/live_transport.py",
+            "tests/test_live_sender.py",
+            "docs/architecture/live-capability-design-and-review.md",
+        ],
+        "remaining_work": (
+            "The transport-adapter work is complete and the sender now exists: "
+            "`SocketSender` implements the transport's `Sender` protocol, dials "
+            "only the validated pinned addresses, performs no name resolution, "
+            "refuses redirects, verifies TLS with no downgrade path, owns request "
+            "framing, and bounds the response. It is verified against real "
+            "loopback sockets, including an end-to-end refusal of a self-signed "
+            "certificate and a truncation at exactly the byte cap. Remaining, and "
+            "the reason this stays PARTIAL and DISABLED: the sender is NOT wired "
+            "into the factory, `LIVE_TRANSPORT_ENABLED` is False, the activation "
+            "token is not acknowledged, and no safety review has been signed off. "
+            "Live capability requires the researcher to (1) approve "
+            "`docs/architecture/live-capability-design-and-review.md`, including "
+            "its four open decisions on credentials, first target, human approval "
+            "and rollback; (2) supply an explicit destination allowlist; and "
+            "(3) change the two activation constants deliberately. No code is "
+            "missing for the read-only path -- only authorisation is."
+        ),
+    },
     "D11": {
         "implementation_completeness": "COMPLETE",
         "tests": [
@@ -1647,6 +1722,11 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                 "replacement_id": None,
             }
         )
+        # An override is how a supplemental entry records work that was actually
+        # done. Without this, the registry kept reporting the original
+        # description after the code had moved -- the same staleness the DDR
+        # branch had.
+        entries[-1].update(_ENTRY_TEXT_OVERRIDES.get(identifier, {}))
         seen.add(identifier)
 
     entries.sort(key=lambda item: str(item["id"]))

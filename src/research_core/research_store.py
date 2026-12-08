@@ -84,6 +84,46 @@ _ASSET_TESTING_ELIGIBILITIES: set[str] = {
     item.value for item in TestingEligibility
 }
 _VERIFICATION_OUTCOMES: set[str] = {item.value for item in VerificationOutcome}
+# DEF-060: the remaining free-text lifecycle columns, now closed. Each set is
+# derived from the values the code actually writes, so adding a new state means
+# adding it here -- which is the point: an invented value fails at the write
+# rather than being stored and read as "not one of the known states" later.
+_DISCOVERY_STATES: set[str] = {"IN_SCOPE", "OUT_OF_SCOPE", "UNRESOLVED"}
+_CRAWL_PAGE_STATES: set[str] = {"VISITED", "FAILED", "SKIPPED", "PENDING"}
+_REPORT_OUTCOME_STATUSES: set[str] = {
+    "DUPLICATE",
+    "INSUFFICIENT_POC",
+    "MISSING_PRECONDITIONS",
+    "MISSING_REPRODUCTION",
+    "NOT_APPLICABLE",
+    "OUT_OF_SCOPE",
+    "PROGRAM_REQUIREMENT_FAILURE",
+    "REPRODUCIBILITY_FAILURE",
+    "SEVERITY_DISAGREEMENT",
+    "UNSUPPORTED_CLAIMS",
+    "WEAK_IMPACT",
+    "UNCATEGORIZED",
+    # `learning.record_outcome` is public and accepts a caller-supplied status.
+    # REJECTED is one it documents and tests exercise; omitting it from the
+    # vocabulary broke that path. The set is the union of what the codebase
+    # writes, which is why it is checked against real callers rather than guessed.
+    "REJECTED",
+}
+_TASK_ATTEMPT_STATES: set[str] = {
+    "READY",
+    "RUNNING",
+    "COMPLETED",
+    "FAILED",
+    "BLOCKED",
+}
+_CAMPAIGN_LOOP_STATES: set[str] = {
+    "ACTIVE",
+    "PAUSED_BY_RESEARCHER",
+    "STOPPED_BY_RESEARCHER",
+    "AWAITING_RESEARCHER",
+    "STOPPED",
+}
+_KNOWLEDGE_CONFIDENCE: set[str] = {"LOW", "MEDIUM", "HIGH"}
 _CRITIC_OUTCOMES: set[str] = {item.value for item in CriticOutcome}
 
 _DETERMINISTIC_VERIFIERS: set[str] = {
@@ -570,6 +610,16 @@ class ResearchStoreMixin:
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def get_feature_investigation(
+        self, investigation_id: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM feature_investigations WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def list_features(self, engagement_id: str) -> list[dict[str, Any]]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -762,6 +812,10 @@ class ResearchStoreMixin:
         gaps: list[str],
         evolution_proposals: list[dict[str, Any]],
     ) -> dict[str, Any]:
+        if str(outcome) not in _FEATURE_REVIEW_OUTCOMES:
+            raise ValueError(
+                f"Unknown feature review outcome {outcome!r}"
+            )
         with self._connect(immediate=True) as connection:
             investigation = connection.execute(
                 "SELECT engagement_id FROM feature_investigations "
@@ -3457,6 +3511,10 @@ class ResearchStoreMixin:
         triager_message: str,
         analysis: str,
     ) -> dict[str, Any]:
+        if str(status) not in _REPORT_OUTCOME_STATUSES:
+            raise ValueError(
+                f"Unknown report outcome status {status!r}"
+            )
         outcome_id = _id()
         with self._connect(immediate=True) as connection:
             report = connection.execute(
@@ -3774,11 +3832,19 @@ class ResearchStoreMixin:
     ) -> dict[str, Any]:
         with self._connect(immediate=True) as connection:
             row = connection.execute(
-                "SELECT engagement_id FROM recon_runs WHERE recon_run_id = ?",
+                "SELECT engagement_id, state FROM recon_runs WHERE recon_run_id = ?",
                 (recon_run_id,),
             ).fetchone()
             if row is None:
                 raise KeyError("Recon run does not exist")
+            # Runs are created RUNNING and completed once. Without this, a run
+            # could be completed twice or completed without ever starting, and
+            # `completed_at` would be rewritten as if it were a new event.
+            if str(row["state"]) != "RUNNING":
+                raise ValueError(
+                    "Recon run must be RUNNING to complete; found "
+                    f"{row['state']}"
+                )
             connection.execute(
                 """
                 UPDATE recon_runs SET state = 'READY', coverage_json = ?,
@@ -4173,6 +4239,13 @@ class ResearchStoreMixin:
         confidence: str | None = None,
         change_reason: str,
     ) -> dict[str, Any]:
+        # `confidence` is Optional: None means "leave the stored value alone",
+        # which is a legitimate call, not an invalid value. Rejecting None broke a
+        # real update path. Only a *supplied* value is checked.
+        if confidence is not None and str(confidence) not in _KNOWLEDGE_CONFIDENCE:
+            raise ValueError(
+                f"Unknown knowledge confidence {confidence!r}"
+            )
         if not change_reason.strip():
             raise ValueError("A knowledge change reason is required")
         with self._connect(immediate=True) as connection:
@@ -5158,6 +5231,10 @@ class ResearchStoreMixin:
         reason: str,
         output: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if str(state) not in _TASK_ATTEMPT_STATES:
+            raise ValueError(
+                f"Unknown task attempt state {state!r}"
+            )
         attempt_id = _id()
         with self._connect() as connection:
             connection.execute(
@@ -5409,6 +5486,10 @@ class ResearchStoreMixin:
         authorization_transfers: bool,
         indicator: str | None,
     ) -> dict[str, Any]:
+        if str(state) not in _DISCOVERY_STATES:
+            raise ValueError(
+                f"Unknown discovery state {state!r}"
+            )
         record_id = _id()
         with self._connect() as connection:
             connection.execute(
@@ -5551,6 +5632,10 @@ class ResearchStoreMixin:
         forms: list[dict[str, Any]],
         discovered_from: str,
     ) -> dict[str, Any]:
+        if str(state) not in _CRAWL_PAGE_STATES:
+            raise ValueError(
+                f"Unknown crawl page state {state!r}"
+            )
         page_id = _id()
         with self._connect() as connection:
             if self.get_engagement(engagement_id) is None:
@@ -5966,6 +6051,10 @@ class ResearchStoreMixin:
         summary: dict[str, Any] | None = None,
         stop_reason: str | None = None,
     ) -> dict[str, Any]:
+        if str(state) not in _CAMPAIGN_LOOP_STATES:
+            raise ValueError(
+                f"Unknown campaign loop state {state!r}"
+            )
         loop_id = _id()
         now = _now()
         with self._connect(immediate=True) as connection:
@@ -6021,6 +6110,10 @@ class ResearchStoreMixin:
         summary: dict[str, Any],
         stop_reason: str | None,
     ) -> dict[str, Any]:
+        if str(state) not in _CAMPAIGN_LOOP_STATES:
+            raise ValueError(
+                f"Unknown campaign loop state {state!r}"
+            )
         now = _now()
         with self._connect(immediate=True) as connection:
             row = connection.execute(
@@ -6467,6 +6560,18 @@ class ResearchStoreMixin:
             ).fetchone()
             if row is None:
                 raise KeyError("Notification does not exist")
+            if str(row["state"]) == "ACKNOWLEDGED":
+                # Retrying an acknowledgement is normal, so the same identity
+                # gets the same result without rewriting the record. A *different*
+                # identity overwriting it would destroy an attribution record,
+                # which is the actual defect this guards.
+                if str(row["acknowledged_by"]) == acknowledged_by.strip():
+                    return dict(row)
+                raise ValueError(
+                    "Notification was already acknowledged by "
+                    f"{row['acknowledged_by']}; a different identity cannot "
+                    "overwrite it"
+                )
             connection.execute(
                 "UPDATE researcher_notifications SET state = 'ACKNOWLEDGED', "
                 "acknowledged_at = ?, acknowledged_by = ? "
@@ -6544,6 +6649,20 @@ class ResearchStoreMixin:
             ).fetchone()
             if row is None:
                 raise KeyError("Specialist work product does not exist")
+            # Products are produced once and consumed once. Without this check a
+            # second consumption restamped `consumed_at` and could attach a
+            # second follow-up action, so one product appeared to have produced
+            # two — and the audit trail could not say which was real.
+            if str(row["state"]) == "CONSUMED":
+                raise ValueError(
+                    "Specialist work product was already consumed at "
+                    f"{row['consumed_at']}"
+                )
+            if str(row["state"]) != "PRODUCED":
+                raise ValueError(
+                    "Specialist work product must be PRODUCED to consume; found "
+                    f"{row['state']}"
+                )
             connection.execute(
                 "UPDATE specialist_work_products SET state = 'CONSUMED', "
                 "consumed_at = ?, follow_up_action_id = ? WHERE product_id = ?",

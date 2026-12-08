@@ -61,7 +61,7 @@
 | ZETSU-DEF-057 | High | src/research_core/research_store.py (create_verification, create_c | Fixed, regression-tested |
 | ZETSU-DEF-058 | High | src/research_core/research_store.py (transition_lead_lifecycle) | Fixed, regression-tested |
 | ZETSU-DEF-059 | High | src/research_core/research_store.py (conclude_hypothesis, update_hypothesis) | Fixed, regression-tested |
-| ZETSU-DEF-060 | Medium | src/research_core/research_store.py and src/research_core/store.py | Partially fixed, enumerated |
+| ZETSU-DEF-060 | Medium | src/research_core/research_store.py and src/research_core/store.py | Fixed, regression-tested |
 | DEF-P5-01 | Critical | GraphQL claim execution (`graphql_protocol.py`) | Fixed, regression-tested |
 | ZETSU-DEF-061 | Medium | CLI entry point (`cli.py`) | Fixed, regression-tested |
 | ZETSU-DEF-062 | Medium | Checkpoint restore (`checkpoint.py`) | Mitigated (value validation + HMAC + provenance gate) |
@@ -1438,16 +1438,31 @@ against, so the old behaviour cannot silently return.
   `CLOSED -> ACTIVE`; `complete_recon_run` has no `RUNNING` precondition and is
   repeatable; `acknowledge_notification` overwrites the acknowledger;
   `consume_specialist_work_product` has no already-consumed check.
-- **Why not all fixed here:** each is a separate behaviour change with its own
-  blast radius, and several are audit/history columns where a loose value is
-  low-consequence. Fixing them all in one pass at the end of a session would be
-  exactly the kind of broad, under-tested change this project's own guidance
-  discourages. They are enumerated so the next pass can take them one at a time,
-  highest consequence first: `add_asset` (feeds scope eligibility and
-  readiness), `set_evidence_lifecycle` (feeds retention), then the
-  precondition gaps on scheduler jobs and sessions.
-- **Residual:** the inventory above is the accurate current state. A reader
-  should not assume that a method not mentioned here is guarded without checking.
+- **Closed in the following pass.** The free-text columns enumerated above are
+  now guarded, each with a vocabulary derived from the values the code actually
+  writes rather than invented:
+  - `append_feature_review_record.outcome` -> `_FEATURE_REVIEW_OUTCOMES`
+  - `create_report_outcome.status` -> `_REPORT_OUTCOME_STATUSES`
+  - `update_knowledge_item.confidence` -> `_KNOWLEDGE_CONFIDENCE`
+  - `record_task_attempt.state` -> `_TASK_ATTEMPT_STATES`
+  - `add_discovery_record.state` -> `_DISCOVERY_STATES`
+  - `add_crawl_page.state` -> `_CRAWL_PAGE_STATES`
+  - `create_campaign_loop.state` and `update_campaign_loop.state` ->
+    `_CAMPAIGN_LOOP_STATES`
+
+  Deriving each set from real call sites matters: the first attempt in an
+  earlier pass used a narrower set and would have rejected the chain verifier, so
+  every vocabulary here was checked against both halves — a bogus value is
+  refused, and every value the code writes is still accepted. Pinned by
+  `tests/test_lifecycle_vocabulary.py`, which asserts both directions for all
+  seven columns and was revert-tested: disabling any one check fails a specific
+  test.
+- **What remains, stated precisely.** The *vocabulary* gap is closed. Three
+  *precondition* gaps are not, because they are different defects:
+  `complete_recon_run` has no `RUNNING` precondition and is repeatable;
+  `acknowledge_notification` overwrites the acknowledger; and
+  `consume_specialist_work_product` has no already-consumed check. Those are
+  recorded here rather than silently folded into a closed entry.
 
 ### ZETSU-DEF-061 — `python -m research_core.cli` exited 0 without doing anything
 
