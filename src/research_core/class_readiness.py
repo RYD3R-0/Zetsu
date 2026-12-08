@@ -326,7 +326,9 @@ NOT_MOCK_REPRESENTABLE: dict[str, str] = {
 # whose answer is not knowable in advance.
 _VERIFIER_BACKED_RUNTIME = "VERIFIER_BACKED"
 
-_VERIFIER_SUBCLASSES = {"INJ-01", "INJ-02"}
+# INJ-04 (SQL injection) joins them: its verdict is derived from a boolean
+# differential across three recorded exchanges rather than from a fixture.
+_VERIFIER_SUBCLASSES = {"INJ-01", "INJ-02", "INJ-04"}
 
 for _subclass_id in _VERIFIER_SUBCLASSES:
     if _subclass_id in NOT_MOCK_REPRESENTABLE:

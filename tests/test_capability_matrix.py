@@ -67,11 +67,24 @@ class CapabilityMatrixTests(unittest.TestCase):
             for items in self.matrix["families"].values()
             for item in items
         }
-        # INJ-04 is a synthetic fixture, not real SQL-injection investigation.
-        self.assertEqual(flat["INJ-04"]["level"], CapabilityLevel.FIXTURE_ONLY)
-        self.assertEqual(flat["INJ-04"]["runtime_kind"], "synthetic_fixture")
-        # A fixture's reason must say it does not model real semantics.
-        self.assertIn("does not model", flat["INJ-04"]["reason"])
+        # INJ-04 is verifier-backed now: its verdict comes from a boolean
+        # differential across recorded exchanges, not from a configured fixture.
+        self.assertEqual(
+            flat["INJ-04"]["level"], CapabilityLevel.VERIFIER_BACKED
+        )
+        self.assertEqual(flat["INJ-04"]["runtime_kind"], "exchange_analysis")
+        # A verifier's reason must say what it actually decides, not that it models
+        # real semantics -- it can only observe the responses it is given.
+        self.assertIn("verdict is derived", flat["INJ-04"]["reason"])
+        # A class with no verifier still reads as a fixture, and says so.
+        fixture_backed = [
+            item
+            for item in flat.values()
+            if item["level"] == CapabilityLevel.FIXTURE_ONLY
+        ]
+        self.assertTrue(fixture_backed)
+        for item in fixture_backed:
+            self.assertIn("does not model", item["reason"])
         # INJ-03 is declared unrepresentable with a reason.
         self.assertEqual(
             flat["INJ-03"]["level"], CapabilityLevel.NOT_REPRESENTABLE
