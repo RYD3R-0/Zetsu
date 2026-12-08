@@ -300,3 +300,65 @@ class LifecycleVocabularyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SandboxEffectClassTests(unittest.TestCase):
+    """The sandbox executes read-only mock operations, and must say so.
+
+    `_ALLOWED_METHODS` includes POST/PUT/PATCH/DELETE so a mock handler can
+    *simulate* them, but the runtime itself performs read-only work. Checking only
+    the method left a caller able to declare `operation_class=READ_ONLY` while
+    sending DELETE, or to declare STATE_CHANGING and be accepted — the two
+    dimensions disagreed. The class is now refused.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "sandbox-class",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.sandbox = build_mock_system(self.store, root)["sandbox_runtime"]
+
+    def _intent(self, operation_class):
+        from research_core.domain import OperationIntent
+
+        return OperationIntent(
+            engagement_id=self.engagement_id,
+            method="GET",
+            url="https://app.example.test/api/accounts/1",
+            operation_class=operation_class,
+            purpose="sandbox class fixture",
+        )
+
+    def test_a_read_only_intent_runs(self) -> None:
+        from research_core.dispatch import dispatch_grant
+        from research_core.domain import OperationClass
+
+        with dispatch_grant("test"):
+            exchange = self.sandbox.execute(self._intent(OperationClass.READ_ONLY))
+        self.assertIsNotNone(exchange)
+
+    def test_a_state_changing_intent_is_refused(self) -> None:
+        from research_core.dispatch import dispatch_grant
+        from research_core.domain import OperationClass
+        from research_core.sandbox import SandboxUnavailable
+
+        with self.assertRaises(SandboxUnavailable) as caught:
+            with dispatch_grant("test"):
+                self.sandbox.execute(self._intent(OperationClass.STATE_CHANGING))
+        self.assertIn("read-only", str(caught.exception))

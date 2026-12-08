@@ -131,6 +131,21 @@ class LocalProcessBroker:
         require_dispatch_grant()
         if kind not in _KINDS:
             raise SandboxUnavailable(f"Unknown sandboxed operation kind: {kind}")
+        # The sandbox executes read-only mock operations. Enforcing the method
+        # alone was not enough: `POST`, `PUT`, `PATCH` and `DELETE` are in
+        # `_ALLOWED_METHODS` so a *mock* may simulate them, but an intent that
+        # declares itself STATE_CHANGING is asking for an effect this runtime
+        # does not perform. Refusing the class makes the two agree instead of
+        # letting a caller reach a mutating mock path by declaring a read-only
+        # class while sending DELETE.
+        if getattr(intent, "operation_class", None) is not None:
+            from research_core.domain import OperationClass
+
+            if intent.operation_class is not OperationClass.READ_ONLY:
+                raise SandboxUnavailable(
+                    "The sandbox performs read-only operations only; "
+                    f"got {intent.operation_class}"
+                )
         method = intent.method.upper()
         if method not in _ALLOWED_METHODS:
             raise SandboxUnavailable(f"Method is not allowed in the sandbox: {method}")
