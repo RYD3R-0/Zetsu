@@ -16,6 +16,46 @@ _SESSION_TTL = 8 * 60 * 60
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
+class ControlTaskRefused(ValueError):
+    """A control operation was refused; the handler redirects with the reason.
+
+    Raised from `_dispatch`, which has no response object, and caught where the
+    response is written. Distinct from a bare ValueError so the handler can render
+    it as a banner on the agent page rather than a generic rejection document.
+    """
+
+    def __init__(self, message: str, *, specialist_id: str = "") -> None:
+        super().__init__(message)
+        self.specialist_id = specialist_id
+
+
+def _int_param(raw: str, *, default: int) -> int:
+    """Parse an integer query parameter, failing closed to the default.
+
+    A malformed value must not raise inside a view: the page is a read path and a
+    hand-edited URL should degrade to the default, not produce a 500. Negative and
+    out-of-range values are *not* rejected here -- `rotation` wraps modulo 360 in
+    the page, so clamping at the route would disagree with the page's own rule.
+    """
+    try:
+        return int(str(raw).strip() or default)
+    except (TypeError, ValueError):
+        return default
+
+
+def _refresh_param(raw: str) -> int:
+    """Parse the auto-refresh interval.
+
+    `Off` is 0 and must stay 0: an earlier version clamped a zero interval up to
+    one second, which turned "no refresh" into a request loop. A positive value is
+    capped so a hand-edited URL cannot ask for a sub-second reload.
+    """
+    value = _int_param(raw, default=0)
+    if value <= 0:
+        return 0
+    return min(value, 60)
+
+
 def pages_context(center: "WebControlCenter", engagement_id: str) -> dict | None:
     """Minimal engagement view for an error page header."""
     engagement = center.store.get_engagement(engagement_id)
@@ -405,6 +445,12 @@ class WebControlCenter:
                                     session_id=session_id,
                                     csrf=csrf,
                                     selected=query.get("agent", ""),
+                                    rotation=_int_param(
+                                        query.get("rot", ""), default=40
+                                    ),
+                                    refresh_seconds=_refresh_param(
+                                        query.get("refresh", "")
+                                    ),
                                 ),
                                 engagement=(
                                     summary_view.get("engagement")
@@ -418,6 +464,8 @@ class WebControlCenter:
                                 ),
                                 session_id=session_id,
                                 active="agents",
+                                notice=notice,
+                                error=error,
                             ),
                         )
                         return
@@ -723,6 +771,11 @@ class WebControlCenter:
                     return
                 try:
                     center._dispatch(engagement_id, str(session["session_id"]), token, form)
+                except ControlTaskRefused as exc:
+                    location = "/agents?agent=" + quote(exc.specialist_id)
+                    location += "&error=" + quote(str(exc))
+                    self._send(303, "", extra={"Location": location})
+                    return
                 except Exception as exc:
                     self._send(
                         400,
@@ -744,6 +797,10 @@ class WebControlCenter:
                     ),
                     "register-provider": "/agents?notice=Provider+registered",
                     "remove-provider": "/agents?notice=Provider+removed",
+                    "control-task": (
+                        "/agents?notice=Control+applied&agent="
+                        + quote(str(form.get("specialist_id", "")))
+                    ),
                     "clear-agent-model": (
                         "/agents?notice=Override+cleared&agent="
                         + quote(str(form.get("specialist_id", "")))
@@ -781,6 +838,31 @@ class WebControlCenter:
                 approved=action == "approve",
             )
             return
+        if action == "control-task":
+            from research_core.agent_control import AgentControl, ControlRefused
+
+            claims = self.system["identity_authority"].verify(token)
+            # A refusal is a normal outcome of a stale page -- someone else may have
+            # moved the task a moment ago -- so it is reported as a banner on the
+            # agent page rather than the generic "Action rejected" 400, which loses
+            # the operator's context and the reason.
+            try:
+                AgentControl(self.store).apply(
+                    str(form.get("task_id", "")).strip(),
+                    action=str(form.get("control", "")).strip(),
+                    actor=str(getattr(claims, "principal_id", "") or "researcher"),
+                    rationale=str(form.get("rationale", "")).strip(),
+                    engagement_id=engagement_id,
+                )
+            except (ControlRefused, KeyError) as exc:
+                # `_dispatch` has no response object; it reports by exception. The
+                # handler turns this into a redirect carrying the reason, so the
+                # operator stays on the agent page instead of a bare error document.
+                raise ControlTaskRefused(
+                    str(exc).strip() or type(exc).__name__,
+                    specialist_id=str(form.get("specialist_id", "")),
+                ) from exc
+            return
         if action in {"register-provider", "remove-provider"}:
             from research_core.model_catalogue import (
                 CatalogueRefused,
@@ -789,7 +871,7 @@ class WebControlCenter:
 
             catalogue = ModelCatalogue(self.store)
             claims = self.system["identity_authority"].verify(token)
-            actor = str(claims.get("principal_id") or "researcher")
+            actor = str(getattr(claims, "principal_id", "") or "researcher")
             rationale = str(form.get("rationale", "")).strip()
             if action == "register-provider":
                 catalogue.register_provider(
@@ -819,7 +901,7 @@ class WebControlCenter:
             specialist_id = str(form.get("specialist_id", "")).strip()
             rationale = str(form.get("rationale", "")).strip()
             claims = self.system["identity_authority"].verify(token)
-            actor = str(claims.get("principal_id") or "researcher")
+            actor = str(getattr(claims, "principal_id", "") or "researcher")
             if action == "assign-agent-model":
                 assigner.assign(
                     specialist_id,
@@ -993,6 +1075,8 @@ class WebControlCenter:
         engagement: dict[str, object] | None = None,
         session_id: str = "",
         active: str = "",
+        notice: str = "",
+        error: str = "",
     ) -> str:
         from research_core.app_pages import layout as app_layout
 
@@ -1002,6 +1086,8 @@ class WebControlCenter:
             engagement=engagement,
             active=active,
             session_id=session_id,
+            notice=notice,
+            error=error,
         )
 
     def _render(self, summary: dict, session_id: str, csrf: str) -> str:

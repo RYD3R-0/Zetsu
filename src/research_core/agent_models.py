@@ -12,28 +12,32 @@ later reader can see who changed what and why.
 Resolution order, most specific first
 -------------------------------------
 
-    explicit agent override  ->  per-role default  ->  registry selection by task
-                                                       type  ->  refuse
+    AGENT_OVERRIDE     a researcher assigned this model to this specialist
+    OPENCODE_DEFAULT   the host's configured default model
+    CATALOGUE_FIRST    the first model whose credential is present
+    UNRESOLVED         nothing usable, reported as such
 
-The last step is deliberate. If nothing resolves, the assignment is not "whatever
-happens to be first in the list" -- it is an error, because a silent fallback is
-how an operator ends up believing an agent runs on a model it never chose.
+`UNRESOLVED` is a state, not a silent fallback: the page shows it, so an operator
+is never left believing an agent runs on a model it does not.
 
 What this module refuses to do
 ------------------------------
 
-It never invents a model. An assignment must name a model that the registry knows
-and reports as available, so a typo cannot create a phantom configuration that
-looks applied and silently does nothing.
+It never invents a model and never stores an unusable one. An assignment must name
+a model the catalogue knows *and* whose credential is present, so a typo cannot
+create a phantom configuration that looks applied and can never take effect.
 """
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import dataclass
 from typing import Any
 
 from research_core.model_catalogue import ModelCatalogue
+from research_core.provider_readiness import (
+    SPECIALIST_ROSTER,
+    redact_secrets,
+)
 from research_core.store import Store
 
 
@@ -48,7 +52,7 @@ class EffectiveModel:
     specialist_id: str
     model_id: str
     provider: str
-    source: str  # AGENT_OVERRIDE / ROLE_DEFAULT / REGISTRY / UNRESOLVED
+    source: str  # AGENT_OVERRIDE / OPENCODE_DEFAULT / CATALOGUE_FIRST / UNRESOLVED
     available: bool
     task_type: str
 
@@ -125,13 +129,16 @@ class AgentModelAssigner:
         default_key = str(document.get("model") or "").strip()
         if default_key:
             profile = self._profile(default_key)
-            if profile is not None:
+            # Only adopt the host default when it is actually usable. A default whose
+            # credential is missing would otherwise leave the agent pinned to a model
+            # it cannot call while a credentialed model sat in the catalogue.
+            if profile is not None and profile.credential_present:
                 return EffectiveModel(
                     specialist_id=specialist_id,
                     model_id=profile.model_key,
                     provider=profile.provider_id,
                     source="OPENCODE_DEFAULT",
-                    available=profile.credential_present,
+                    available=True,
                     task_type=task_type,
                 )
         available = [
@@ -165,18 +172,39 @@ class AgentModelAssigner:
         assigned_by: str,
         rationale: str,
     ) -> dict[str, Any]:
-        """Apply a per-agent model assignment, validating it against the registry.
+        """Apply a per-agent model assignment, validated against the catalogue.
 
-        A model the registry does not know is refused rather than stored. Storing
-        an unknown identifier would produce a configuration that reads as applied
-        and can never take effect, which is worse than an error.
+        An unknown model, or one whose credential is absent, is refused rather than
+        stored. Storing an unusable identifier would produce a configuration that
+        reads as applied and can never take effect, which is worse than an error.
         """
         if not specialist_id.strip():
             raise ModelAssignmentRefused("A specialist identifier is required")
+        # The page hides the selector for a deterministic specialist; a forged POST
+        # must be refused for the same reason, not silently stored.
+        contract = next(
+            (
+                item
+                for item in SPECIALIST_ROSTER
+                if item.specialist_id == specialist_id.strip()
+            ),
+            None,
+        )
+        if contract is None:
+            raise ModelAssignmentRefused(
+                f"Unknown specialist {specialist_id!r}"
+            )
+        if not contract.uses_model_provider:
+            raise ModelAssignmentRefused(
+                f"{specialist_id} is deterministic and does not use a model provider"
+            )
         if not assigned_by.strip() or not rationale.strip():
             raise ModelAssignmentRefused(
                 "A model assignment requires who made it and why"
             )
+        # A researcher can paste a key into "why". Redacting at the write boundary
+        # keeps it out of the database, not merely off the page.
+        rationale = redact_secrets(rationale.strip())
         profile = self._profile(model_id)
         if profile is None:
             raise ModelAssignmentRefused(
@@ -209,7 +237,7 @@ class AgentModelAssigner:
                     profile.model_key,
                     profile.provider_id,
                     assigned_by.strip(),
-                    rationale.strip(),
+                    rationale,
                     self._now(),
                 ),
             )
@@ -229,7 +257,7 @@ class AgentModelAssigner:
                     before.model_id,
                     profile.model_key,
                     assigned_by.strip(),
-                    rationale.strip(),
+                    rationale,
                     self._now(),
                 ),
             )
@@ -241,6 +269,7 @@ class AgentModelAssigner:
         """Remove an override so the agent falls back to the default layer."""
         if not cleared_by.strip() or not rationale.strip():
             raise ModelAssignmentRefused("A change requires who made it and why")
+        rationale = redact_secrets(rationale.strip())
         before = self._assignment(specialist_id)
         if before is None:
             return False
@@ -261,7 +290,7 @@ class AgentModelAssigner:
                     specialist_id,
                     str(before["model_id"]),
                     cleared_by.strip(),
-                    rationale.strip(),
+                    rationale,
                     self._now(),
                 ),
             )

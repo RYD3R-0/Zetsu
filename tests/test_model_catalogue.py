@@ -100,6 +100,37 @@ class DiscoveryTests(unittest.TestCase):
 
         self.assertEqual(json.loads(_strip_jsonc(text))["u"], "https://example/a//b")
 
+    def test_a_block_comment_marker_inside_a_string_is_preserved(self) -> None:
+        import json
+
+        text = '{"u": "https://x/a/*/b"}'
+        self.assertEqual(json.loads(_strip_jsonc(text))["u"], "https://x/a/*/b")
+
+    def test_a_protocol_relative_url_is_preserved(self) -> None:
+        import json
+
+        text = '{"u": "//cdn.example/x"}'
+        self.assertEqual(json.loads(_strip_jsonc(text))["u"], "//cdn.example/x")
+
+    def test_a_comment_marker_inside_a_key_is_preserved(self) -> None:
+        import json
+
+        text = '{"//key": 1}'
+        self.assertEqual(json.loads(_strip_jsonc(text))["//key"], 1)
+
+    def test_an_escaped_quote_does_not_end_the_string_scan(self) -> None:
+        """A naive scanner desynchronises here and eats the following comment."""
+        import json
+
+        text = '{"a": "he said \\"//not a comment\\"", } // trailing'
+        self.assertEqual(
+            json.loads(_strip_jsonc(text))["a"], 'he said "//not a comment"'
+        )
+
+    def test_an_unterminated_string_does_not_raise(self) -> None:
+        """A corrupt config must degrade to empty, not crash the dashboard."""
+        _strip_jsonc('{"a": "unterminated')
+
 
 class CredentialHygieneTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -204,6 +235,103 @@ class ResearcherProviderTests(unittest.TestCase):
         self.assertEqual(
             [p.provider_id for p in self.catalogue.providers()], ["alpha", "beta"]
         )
+
+
+class RationaleRedactionTests(unittest.TestCase):
+    """A researcher may paste a key into "why". It must not reach storage.
+
+    The rationale is free text and is displayed in the assignment history. Redacting
+    only at render time would leave the value in the database, in every backup, and
+    in any later export, so the write boundary is redacted too.
+    """
+
+    _SECRETS = (
+        "sk-ant-SUPERSECRET-abcdef1234567890",
+        "sk-proj-abc123def456ghi789",
+        "ghp_abcdefghij1234567890",
+        "xoxb-1234567890-abcdefghij",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdefghijklmnop",
+        "-----BEGIN RSA PRIVATE KEY-----",
+    )
+
+    def setUp(self) -> None:
+        import os
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "redact",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        os.environ["ALPHA_API_KEY"] = "x"
+        self.addCleanup(os.environ.pop, "ALPHA_API_KEY", None)
+        self.assigner = AgentModelAssigner(
+            self.store,
+            catalogue=ModelCatalogue(self.store, config_loader=lambda: _HOST_CONFIG),
+        )
+
+    def test_every_recognised_secret_is_redacted_by_the_shared_helper(self) -> None:
+        from research_core.provider_readiness import redact_secrets
+
+        for secret in self._SECRETS:
+            self.assertEqual(redact_secrets(secret), "[REDACTED_SECRET]", secret)
+
+    def test_several_distinct_secrets_are_all_redacted(self) -> None:
+        """Stopping at the first matching pattern left the others in place."""
+        from research_core.provider_readiness import redact_secrets
+
+        text = (
+            "a sk-ant-abcdefghij1234567890 and ghp_abcdefghij1234567890 "
+            "and eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdefghijklmnop"
+        )
+        redacted = redact_secrets(text)
+        self.assertNotIn("sk-ant", redacted)
+        self.assertNotIn("ghp_", redacted)
+        self.assertNotIn("eyJ", redacted)
+        self.assertEqual(redacted.count("[REDACTED_SECRET]"), 3)
+
+    def test_an_ordinary_rationale_is_left_intact(self) -> None:
+        from research_core.provider_readiness import redact_secrets
+
+        for text in ("cheaper for the critic", "needs reasoning", "no change"):
+            self.assertEqual(redact_secrets(text), text)
+
+    def test_a_secret_in_the_rationale_never_reaches_the_database(self) -> None:
+        import json
+        import sqlite3
+
+        self.assigner.assign(
+            "CRITIC",
+            model_id="alpha/model-two",
+            assigned_by="researcher-1",
+            rationale="my key is sk-ant-SUPERSECRET-abcdef1234567890",
+        )
+        connection = sqlite3.connect(self.root / "state.sqlite3")
+        connection.row_factory = sqlite3.Row
+        self.addCleanup(connection.close)
+        rows = [dict(row) for row in connection.execute(
+            "SELECT * FROM agent_model_assignments"
+        )] + [dict(row) for row in connection.execute(
+            "SELECT * FROM agent_model_assignment_history"
+        )]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertNotIn("SUPERSECRET", json.dumps(row))
+
+    def test_a_secret_in_a_clear_rationale_is_also_redacted(self) -> None:
+        self.assigner.assign(
+            "CRITIC", model_id="alpha/model-two", assigned_by="r", rationale="x"
+        )
+        self.assigner.clear(
+            "CRITIC", cleared_by="r",
+            rationale="reverting, token ghp_abcdefghij1234567890",
+        )
+        history = self.assigner.history("CRITIC")
+        self.assertTrue(any("REDACTED" in row["rationale"] for row in history))
+        self.assertFalse(any("ghp_" in row["rationale"] for row in history))
 
 
 class PerAgentAssignmentTests(unittest.TestCase):

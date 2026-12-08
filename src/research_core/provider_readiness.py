@@ -19,9 +19,28 @@ _SECRET_KEY = re.compile(
 )
 _SECRET_VALUE_PATTERNS = (
     re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"),
-    re.compile(r"\b(?:sk|pk|ghp|gho|xox[baprs])_[A-Za-z0-9_-]{10,}\b"),
+    # Hyphens are part of the key alphabet: `sk-ant-...` and `sk-proj-...` are real
+    # prefixes, and excluding `-` from the class let them through unredacted.
+    re.compile(r"\b(?:sk|pk|ghp|gho|xox[baprs])[_-][A-Za-z0-9_-]{10,}\b"),
     re.compile(r"-----BEGIN [A-Z ]+PRIVATE KEY-----"),
 )
+def redact_secrets(text: str) -> str:
+    """Replace every recognised credential with a marker.
+
+    Rationale fields are free text written by a researcher, and a researcher
+    pasting a key into "why did you choose this model" is a realistic mistake. The
+    redaction patterns are shared with the provider context sanitizer so there is
+    one definition of what a secret looks like in this codebase.
+
+    Every pattern is applied, not just the first that matches: a string can contain
+    more than one credential, and returning early left the others in place.
+    """
+    redacted = text
+    for pattern in _SECRET_VALUE_PATTERNS:
+        redacted = pattern.sub("[REDACTED_SECRET]", redacted)
+    return redacted
+
+
 _AUTHORITY_KEYS = {
     "capability",
     "capability_id",

@@ -128,6 +128,7 @@ class ConsoleNavigationTests(_ConsoleHarness):
             "/reports": "Reports",
             "/coverage": "Coverage",
             "/governance": "Governance",
+            "/agents": "Agents",
             "/operations": "Operations",
             "/audit": "Audit",
         }

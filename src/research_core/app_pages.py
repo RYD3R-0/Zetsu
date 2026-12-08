@@ -181,11 +181,54 @@ footer{max-width:1320px;margin:0 auto;padding:0 1.25rem 2.5rem;
 .empty{background:rgba(13,19,26,.5);border:1px dashed var(--line-2);
   border-radius:3px;padding:.9rem;color:var(--fg-faint);font-size:.78rem}
 
+/* Agent constellation -------------------------------------------------------
+   Server-computed geometry: .scene is a positioned box and each .node/.edge is
+   absolutely placed from a real perspective projection in Python. No script, so
+   these styles are the rendering rather than a fallback for it. */
+.scene-wrap{margin:.8rem 0 0}
+.scene{position:relative;margin:0 auto;border:1px solid var(--line);
+  border-radius:4px;overflow:hidden;max-width:100%;
+  background:
+    radial-gradient(620px 300px at 50% 46%,rgba(56,225,198,.055),transparent 72%),
+    radial-gradient(320px 160px at 50% 46%,rgba(111,214,255,.04),transparent 70%),
+    #070b10}
+.edge{position:absolute;transform-origin:0 50%;border-radius:1px;
+  pointer-events:none;opacity:.9}
+.edge-active{animation:edge-breathe 3.4s ease-in-out infinite}
+@keyframes edge-breathe{0%,100%{opacity:.34}50%{opacity:.8}}
+.node{position:absolute;display:block;border-radius:50%;
+  text-decoration:none;border:1px solid rgba(234,246,242,.14)}
+.node:hover,.node:focus-visible{border-color:#eaf6f2;
+  outline:2px solid rgba(56,225,198,.5);outline-offset:2px}
+.node-label{position:absolute;top:50%;transform:translateY(-50%);
+  white-space:nowrap;color:#8b9aa8;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  letter-spacing:.05em;pointer-events:none;
+  text-shadow:0 1px 3px #070b10,0 0 8px #070b10}
+.node:hover .node-label{color:#eaf6f2}
+.node-live{animation:node-pulse 2.6s ease-in-out infinite}
+@keyframes node-pulse{
+  0%,100%{transform:scale(1);filter:brightness(1)}
+  50%{transform:scale(1.09);filter:brightness(1.35)}
+}
+.node-alert{outline:1px solid rgba(224,176,80,.35);outline-offset:2px}
+.scene-controls{display:flex;gap:.7rem;align-items:center;justify-content:center;
+  flex-wrap:wrap;margin:.45rem 0 0;font-size:.71rem}
+.btn-ghost{color:var(--fg-dim);border:1px solid var(--line-2);
+  border-radius:3px;padding:.16rem .5rem;font-size:.7rem;text-decoration:none}
+.btn-ghost:hover{color:var(--accent);border-color:var(--accent);
+  text-decoration:none}
+@media (prefers-reduced-motion:reduce){
+  .node-live,.edge-active{animation:none}
+}
 @media (max-width:760px){
   nav.tabs{position:static}
   main{padding:0 .75rem 3rem}
   .cards{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
   table{font-size:.72rem}
+  /* The scene has fixed pixel geometry, so it scrolls rather than reflowing:
+     squashing it would break the projection the nodes are placed by. */
+  .scene-wrap{overflow-x:auto}
 }
 """
 
