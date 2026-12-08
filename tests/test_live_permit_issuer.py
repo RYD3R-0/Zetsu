@@ -571,3 +571,118 @@ class LiveEffectAuthorisationTests(unittest.TestCase):
         )
         with self.assertRaises(LiveTransportRefused):
             self.issuer.issue("op-b", other)
+
+
+class LiveProgramPolicyTests(unittest.TestCase):
+    """A live permit cannot be minted outside a reviewed program's policy.
+
+    This is the integration the earlier work left open: the policy parser and the
+    live boundary existed, and nothing joined them. A pure scope lambda would pass
+    these tests only if the policy layer were absent, which is the gap.
+    """
+
+    POLICY = """# Acme
+## In scope
+- target.example.com
+## Rules
+- Only GET and HEAD requests are permitted
+- 2 requests per minute
+- You must include header: X-Acme-Research
+"""
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        import research_core.live_transport as module
+        from research_core.domain import ScopeRule
+        from research_core.policy_enforcement import PolicyEnforcer
+        from research_core.program_policy import ProgramPolicyIngestor
+        from research_core.store import Store
+
+        self.module = module
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "live-policy",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.ingestor = ProgramPolicyIngestor(self.store)
+        self.enforcer = PolicyEnforcer(self.store)
+
+        self.previous_flag = module.LIVE_TRANSPORT_ENABLED
+        module.LIVE_TRANSPORT_ENABLED = True
+        self.addCleanup(self._restore_flag)
+
+        self.issuer = module.LivePermitIssuer(
+            store=self.store,
+            scope_validator=lambda intent, target: True,
+            policy_enforcer=self.enforcer,
+        )
+
+    def _restore_flag(self) -> None:
+        self.module.LIVE_TRANSPORT_ENABLED = self.previous_flag
+
+    def _review(self) -> None:
+        policy = self.ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Acme",
+            source_reference="https://acme.example/policy",
+            text=self.POLICY,
+        )
+        self.ingestor.review(
+            policy["policy_id"],
+            reviewer="researcher-1",
+            role="RESEARCHER",
+            rationale="Reviewed.",
+        )
+
+    def _intent(self, headers=(("X-Acme-Research", "zetsu"),)):
+        from research_core.domain import OperationClass, OperationIntent
+
+        return OperationIntent(
+            engagement_id=self.engagement_id,
+            method="GET",
+            url="https://target.example.com/api/items",
+            operation_class=OperationClass.READ_ONLY,
+            purpose="read items",
+            request_headers=tuple(headers),
+        )
+
+    def test_without_a_reviewed_policy_no_permit_is_issued(self) -> None:
+        from research_core.live_transport import LiveTransportRefused
+
+        with self.assertRaises(LiveTransportRefused) as caught:
+            self.issuer.issue("op-1", self._intent())
+        self.assertIn("program policy refused", str(caught.exception))
+
+    def test_with_a_reviewed_policy_the_permit_is_issued(self) -> None:
+        self._review()
+        permit = self.issuer.issue("op-1", self._intent())
+        self.assertTrue(permit.permit_id)
+
+    def test_a_request_missing_the_required_header_is_refused(self) -> None:
+        self._review()
+        from research_core.live_transport import LiveTransportRefused
+
+        with self.assertRaises(LiveTransportRefused) as caught:
+            self.issuer.issue("op-1", self._intent(headers=()))
+        self.assertIn("X-Acme-Research", str(caught.exception))
+
+    def test_the_rate_limit_is_enforced_through_the_issuer(self) -> None:
+        self._review()
+        from research_core.live_transport import LiveTransportRefused
+
+        for index in range(2):
+            self.issuer.issue(f"op-{index}", self._intent())
+            self.enforcer.record_request(
+                self.engagement_id, origin="https://target.example.com:443"
+            )
+        with self.assertRaises(LiveTransportRefused):
+            self.issuer.issue("op-over", self._intent())

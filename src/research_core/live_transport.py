@@ -1424,6 +1424,7 @@ class LivePermitIssuer:
         scope_validator: Callable[[OperationIntent, ParsedTarget], object],
         ttl_seconds: float = 30.0,
         effect_authoriser: object | None = None,
+        policy_enforcer: object | None = None,
         requester: str = "",
         requested_at: str = "",
     ):
@@ -1435,6 +1436,10 @@ class LivePermitIssuer:
             getattr(effect_authoriser, "authorise", None)
         ):
             raise TypeError("effect_authoriser must expose authorise(...)")
+        if policy_enforcer is not None and not callable(
+            getattr(policy_enforcer, "authorise", None)
+        ):
+            raise TypeError("policy_enforcer must expose authorise(...)")
         ttl = _finite_number(ttl_seconds)
         if ttl is None or ttl <= 0:
             raise ValueError("permit TTL must be a positive finite number")
@@ -1449,6 +1454,12 @@ class LivePermitIssuer:
         self.effect_authoriser = effect_authoriser
         self.requester = requester
         self.requested_at = requested_at
+        # Optional whole-policy enforcement: scope, header and rate constraints
+        # from the reviewed program policy. Attached as one object because the
+        # three belong together -- a validator that checked scope but not the rate
+        # would let Zetsu exceed a program's limit while every request looked
+        # permitted.
+        self.policy_enforcer = policy_enforcer
         self._permits: dict[str, EgressPermit] = {}
         self._consumed: set[str] = set()
         self._lock = threading.Lock()
@@ -1487,6 +1498,23 @@ class LivePermitIssuer:
                 RefusalReason.PERMIT_REJECTED,
                 "destination is not in current scope for this Engagement",
             )
+        # Whole-policy enforcement: scope, required headers and rate limits. A
+        # request that omits a header the program requires is refused here, before
+        # a dispatch could breach the program's terms -- not annotated afterwards.
+        if self.policy_enforcer is not None:
+            try:
+                self.policy_enforcer.authorise(
+                    intent.engagement_id,
+                    host=target.host,
+                    method=method,
+                    origin=f"{target.scheme}://{target.host}:{target.port}",
+                    headers=getattr(intent, "request_headers", ()) or (),
+                )
+            except Exception as exc:
+                raise LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    f"program policy refused: {exc}",
+                ) from exc
         # Effect tier, before the permit exists. Scope answers "may we touch this
         # destination"; this answers "may we do this to it". An operation whose
         # effect cannot be established is refused rather than assumed safe, and a

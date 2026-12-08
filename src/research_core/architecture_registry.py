@@ -408,6 +408,53 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "missing for the read-only path -- only authorisation is."
         ),
     },
+    "ADP-12": {
+        "implementation_completeness": "PARTIAL",
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "governance_status": "APPROVED",
+        "tests": [
+            "test_a_well_formed_policy_is_read_as_written",
+            "test_a_bullet_under_in_scope_is_inclusion_not_exclusion",
+            "test_multiple_permitted_methods_are_all_extracted",
+            "test_vague_scope_is_recorded_as_ambiguous",
+            "test_a_contradiction_is_detected",
+            "test_an_unreviewed_policy_authorises_nothing",
+            "test_activation_is_refused_while_an_ambiguity_is_unresolved",
+            "test_a_policy_with_no_in_scope_asset_authorises_nothing",
+            "test_a_missing_required_header_is_refused_before_dispatch",
+            "test_the_rate_limit_stops_at_the_stated_count",
+            "test_the_rate_window_survives_a_restart",
+            "test_without_a_reviewed_policy_no_permit_is_issued",
+            "test_the_rate_limit_is_enforced_through_the_issuer",
+        ],
+        "evidence": [
+            "src/research_core/program_policy.py",
+            "src/research_core/policy_enforcement.py",
+            "src/research_core/live_transport.py",
+            "tests/test_program_policy.py",
+            "tests/test_policy_enforcement.py",
+        ],
+        "remaining_work": (
+            "Implemented: structured ingestion of a program policy into enforceable "
+            "constraints. The parser extracts in-scope and excluded assets, permitted "
+            "methods, rate limits, required headers and prohibitions; preserves the "
+            "original text with its SHA-256 digest as provenance; separates confident "
+            "entries from ambiguous ones; detects contradictions and in-scope assets "
+            "under excluded parents; and gates activation on a researcher review that "
+            "must resolve every ambiguity. A DRAFT enforces nothing, and a policy "
+            "that enumerates no in-scope asset authorises nothing. Enforcement is "
+            "composed in `policy_enforcement` and joined to the live permit boundary: "
+            "scope, required headers and sliding-window rate limits are checked before "
+            "a permit is minted, with the rate counted from the store so it survives a "
+            "restart. Remaining: the parser is structural, not semantic -- prose such "
+            "as 'be sensible about load' is recorded as an ambiguity for a reviewer "
+            "rather than interpreted. Required headers are enforced as a precondition "
+            "but not injected into the outgoing request, because adding a header is a "
+            "mutation that belongs to request construction rather than policy "
+            "validation. There is no CLI surface for ingest/review yet, and no "
+            "automated ingestion from a program's published URL."
+        ),
+    },
     "D11": {
         "implementation_completeness": "COMPLETE",
         "tests": [
