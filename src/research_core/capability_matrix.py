@@ -32,6 +32,7 @@ class CapabilityLevel:
     FIXTURE_ONLY = "FIXTURE_ONLY"
     SHARED_RUNTIME_ONLY = "SHARED_RUNTIME_ONLY"
     OBSERVATION_ONLY = "OBSERVATION_ONLY"
+    VERIFIER_BACKED = "VERIFIER_BACKED"
     NOT_REPRESENTABLE = "NOT_REPRESENTABLE"
 
 
@@ -43,6 +44,9 @@ _LEVEL_ORDER = {
     CapabilityLevel.OBSERVATION_ONLY: 2,
     CapabilityLevel.SHARED_RUNTIME_ONLY: 3,
     CapabilityLevel.FIXTURE_ONLY: 4,
+    # A verifier outranks a fixture: the verdict is derived from the exchange rather
+    # than configured in advance, so it is closer to an executable class capability.
+    CapabilityLevel.VERIFIER_BACKED: 5,
 }
 
 
@@ -183,6 +187,16 @@ class CapabilityMatrixService:
         supported: dict[str, dict[str, str]],
     ) -> tuple[str, str, str]:
         stages = supported.get(subclass_id)
+        if stages is not None and stages.get("runtime") == "VERIFIER_BACKED":
+            # A verifier reads the recorded exchange and decides from it. That is
+            # strictly more than a fixture: the outcome is not configured in advance,
+            # so the class is executable rather than taxonomy-only.
+            return (
+                CapabilityLevel.VERIFIER_BACKED,
+                "exchange_analysis",
+                "The verdict is derived from the recorded exchange by a real "
+                "verifier: reflection, execution context and escaping are checked.",
+            )
         if stages is not None and stages.get("runtime") == "OBSERVATION_ONLY":
             return (
                 CapabilityLevel.OBSERVATION_ONLY,

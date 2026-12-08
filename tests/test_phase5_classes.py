@@ -81,7 +81,14 @@ class ClassReadinessTests(unittest.TestCase):
         for class_key, fixture in CLASS_FIXTURES.items():
             status = self.readiness.status(fixture.subclass_id)
             self.assertTrue(status["runtime_supported"], class_key)
-            self.assertIn(status["runtime"], {"MOCK", "OBSERVATION_ONLY"}, class_key)
+            # VERIFIER_BACKED is a real verifier over a recorded exchange: the
+            # verdict is derived rather than configured, so it belongs in the set of
+            # runtimes that actually exercise a class.
+            self.assertIn(
+                status["runtime"],
+                {"MOCK", "OBSERVATION_ONLY", "VERIFIER_BACKED"},
+                class_key,
+            )
 
     def test_every_unsupported_subclass_states_a_reason(self) -> None:
         for status in self.readiness.all_statuses():

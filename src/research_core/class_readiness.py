@@ -318,6 +318,28 @@ NOT_MOCK_REPRESENTABLE: dict[str, str] = {
 }
 
 
+# Injection subclasses whose verdict is now derived from a recorded exchange by
+# `injection_verification` rather than from a canned fixture body. INJ-01 (reflected)
+# and INJ-02 (stored) share the same analysis -- stored XSS is a reflection observed
+# on a later retrieval -- so both move to a real verifier. Where they previously read
+# `runtime: MOCK`, that overstated nothing but understated what now exists: a check
+# whose answer is not knowable in advance.
+_VERIFIER_BACKED_RUNTIME = "VERIFIER_BACKED"
+
+_VERIFIER_SUBCLASSES = {"INJ-01", "INJ-02"}
+
+for _subclass_id in _VERIFIER_SUBCLASSES:
+    if _subclass_id in NOT_MOCK_REPRESENTABLE:
+        raise RuntimeError(
+            f"{_subclass_id} is both verifier-backed and declared unrepresentable"
+        )
+    _SUPPORTED[_subclass_id] = {
+        **_SUPPORTED.get(_subclass_id, {}),
+        "runtime": _VERIFIER_BACKED_RUNTIME,
+        "verification": "COMPLETE",
+    }
+
+
 class ClassReadinessRegistry:
     def __init__(self, store: Store | None = None):
         self.store = store

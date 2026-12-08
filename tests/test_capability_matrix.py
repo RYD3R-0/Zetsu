@@ -123,6 +123,7 @@ class CapabilityMatrixTests(unittest.TestCase):
             CapabilityLevel.FIXTURE_ONLY,
             CapabilityLevel.SHARED_RUNTIME_ONLY,
             CapabilityLevel.OBSERVATION_ONLY,
+            CapabilityLevel.VERIFIER_BACKED,
             CapabilityLevel.NOT_REPRESENTABLE,
         }
         for items in self.matrix["families"].values():
