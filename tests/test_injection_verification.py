@@ -238,3 +238,206 @@ class ExchangeTests(unittest.TestCase):
             suffix = probe_suffix(context)
             self.assertNotIn("alert", suffix.replace("-alert(1)-", ""))
             self.assertNotIn("<script", suffix)
+
+
+class ClaimIntegrationTests(unittest.TestCase):
+    """The verifier is consulted by claim verification, for injection claims only.
+
+    The seam matters: a generic "the evidence is in scope" check cannot decide
+    whether a response would execute, and a class verifier that could *grant* a
+    positive would be a second authority beside the generic path.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = __import__("pathlib").Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "claims",
+            [ScopeRule.from_origin("https://a.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.system = build_mock_system(self.store, root)
+        self.engine = self.system["verification"]
+
+    def _scope(self, marker: str) -> dict:
+        return {
+            "dimensions": {
+                "subclass_id": "INJ-01",
+                "vulnerability_class": "INJECTION",
+                "synthetic_payload": marker,
+            },
+            "coverage": {
+                "endpoints": [{"path_template": "/search", "methods": ["GET"]}]
+            },
+        }
+
+    def _mapping(self, marker: str, body: str) -> dict:
+        return {
+            "control": [
+                {
+                    "_payload": {
+                        "request": {"url": "https://a.test/search", "method": "GET"},
+                        "response": {
+                            "status": 200,
+                            "headers": {"content-type": "text/html"},
+                            "body": body,
+                        },
+                    }
+                }
+            ]
+        }
+
+    def test_a_reflected_marker_confirms_the_class_claim(self) -> None:
+        marker = new_marker("text")
+        result = self.engine._verify_injection_claim(
+            scope=self._scope(marker),
+            mapping=self._mapping(marker, f"<div>{marker}</div>"),
+        )
+        self.assertEqual(result["verdict"], "VULNERABLE")
+        self.assertTrue(result["confirms"])
+
+    def test_a_response_without_reflection_does_not_confirm(self) -> None:
+        marker = new_marker("text")
+        result = self.engine._verify_injection_claim(
+            scope=self._scope(marker),
+            mapping=self._mapping(marker, "<div>handled safely</div>"),
+        )
+        self.assertEqual(result["verdict"], "NOT_VULNERABLE")
+        self.assertFalse(result["confirms"])
+
+    def test_an_escaped_reflection_does_not_confirm(self) -> None:
+        marker = new_marker("text")
+        result = self.engine._verify_injection_claim(
+            scope=self._scope(marker),
+            mapping=self._mapping(marker, f"<div>{html.escape(marker)}</div>"),
+        )
+        self.assertFalse(result["confirms"])
+
+    def test_a_claim_without_a_marker_is_inconclusive(self) -> None:
+        scope = self._scope("")
+        result = self.engine._verify_injection_claim(
+            scope=scope, mapping=self._mapping("x", "<div>x</div>")
+        )
+        self.assertFalse(result["confirms"])
+        self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_another_vulnerability_class_is_untouched(self) -> None:
+        """The generic path must not change for families without a verifier."""
+        result = self.engine._verify_injection_claim(
+            scope={"dimensions": {"vulnerability_class": "BUSINESS_LOGIC"}, "coverage": {}},
+            mapping={},
+        )
+        self.assertIsNone(result)
+
+
+class WithholdingTests(unittest.TestCase):
+    """A class verifier may withhold a positive but never grant one.
+
+    Exercised at the seam that decides it: `_verify_injection_claim` returns
+    `confirms=False`, and `verify_claim_evidence` uses exactly that boolean to
+    withhold `reproducible` and `impact_demonstrated`. The second half of the test
+    reads the wiring rather than restating it, so a change that stopped consulting
+    the result would fail here.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = __import__("pathlib").Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "withhold",
+            [ScopeRule.from_origin("https://a.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.system = build_mock_system(self.store, root)
+        self.engine = self.system["verification"]
+
+    def _scope(self, marker: str) -> dict:
+        return {
+            "dimensions": {
+                "subclass_id": "INJ-01",
+                "vulnerability_class": "INJECTION",
+                "synthetic_payload": marker,
+            },
+            "coverage": {
+                "endpoints": [{"path_template": "/search", "methods": ["GET"]}]
+            },
+        }
+
+    def _mapping(self, body: str) -> dict:
+        return {
+            "control": [
+                {
+                    "_payload": {
+                        "request": {"url": "https://a.test/search", "method": "GET"},
+                        "response": {
+                            "status": 200,
+                            "headers": {"content-type": "text/html"},
+                            "body": body,
+                        },
+                    }
+                }
+            ],
+            "positive": [],
+            "coverage_complete": True,
+            "invalid_count": 0,
+        }
+
+    def test_a_non_reflecting_response_reports_no_confirmation(self) -> None:
+        marker = new_marker("text")
+        result = self.engine._verify_injection_claim(
+            scope=self._scope(marker),
+            mapping=self._mapping("<div>handled safely</div>"),
+        )
+        self.assertFalse(result["confirms"])
+
+    def test_a_reflecting_response_reports_confirmation(self) -> None:
+        marker = new_marker("text")
+        result = self.engine._verify_injection_claim(
+            scope=self._scope(marker),
+            mapping=self._mapping(f"<div>{marker}</div>"),
+        )
+        self.assertTrue(result["confirms"])
+
+    def test_the_wiring_withholds_reproducibility_on_a_faulted_class(self) -> None:
+        """Read the call site: `confirmed_by_class` must gate both booleans."""
+        import inspect
+
+        source = inspect.getsource(type(self.engine).verify_claim_evidence)
+        self.assertIn("confirmed_by_class", source)
+        self.assertIn("reproducible=positive and confirmed_by_class", source)
+        self.assertIn(
+            "impact_demonstrated=positive and confirmed_by_class", source
+        )
+
+    def test_the_generic_path_is_unchanged_for_other_classes(self) -> None:
+        self.assertIsNone(
+            self.engine._verify_injection_claim(
+                scope={
+                    "dimensions": {"vulnerability_class": "BUSINESS_LOGIC"},
+                    "coverage": {},
+                },
+                mapping={},
+            )
+        )

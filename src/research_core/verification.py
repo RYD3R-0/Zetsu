@@ -367,24 +367,96 @@ class VerificationEngine:
             ):
                 control_blocks = False
                 break
+        # Class-specific verification, where the class has a real verifier. A
+        # generic "the evidence is in scope" check cannot decide whether a response
+        # would execute; the verifier reads the recorded exchange and answers the
+        # class question. It can only *withhold* a positive: it never upgrades a
+        # verdict the generic path refused.
+        class_verification = self._verify_injection_claim(
+            scope=scope, mapping=mapping
+        )
+        class_confirms = class_verification is None or bool(
+            class_verification.get("confirms")
+        )
+        # A class verifier can only withhold a positive, never grant one. When the
+        # class verifier faults the claim, reproducibility and impact are both
+        # unproven; when it confirms, they fall back to the generic judgement.
+        confirmed_by_class = (
+            class_verification is None
+            or bool(class_verification.get("confirms"))
+        )
         verification = self.verify(
             finding_id,
             evidence_ids=evidence_ids,
-            reproducible=positive,
-            impact_demonstrated=positive,
+            reproducible=positive and confirmed_by_class,
+            impact_demonstrated=positive and confirmed_by_class,
             alternative_explanations_resolved=positive,
             rationale=rationale,
         )
+        checks = {
+            "claim_positive_conditions": positive,
+            "coverage_complete": bool(mapping["coverage_complete"]),
+            "invalid_evidence": int(mapping["invalid_count"]),
+            "control_required": control_required,
+            "control_present": control_present,
+            "control_blocks": control_blocks,
+        }
+        if class_verification is not None:
+            checks["injection_verification"] = class_verification
+        return {**verification, "checks": checks}
+
+    def _verify_injection_claim(
+        self, *, scope: dict, mapping: dict
+    ) -> dict[str, object] | None:
+        """Apply the reflected-XSS verifier when the claim is that class.
+
+        Returns None when the claim is not an injection claim, so the generic path
+        is unchanged for every other family.
+        """
+        from research_core.injection_verification import verify_exchange
+
+        dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+        subclass = str(dimensions.get("subclass_id") or "")
+        vulnerability_class = str(dimensions.get("vulnerability_class") or "")
+        if subclass not in {"INJ-01", "INJ-02"} and vulnerability_class != "INJECTION":
+            return None
+        marker = str(dimensions.get("synthetic_payload") or dimensions.get("marker") or "")
+        if not marker:
+            # Without the marker the engine sent, a reflection cannot be attributed
+            # to this probe, so the honest answer is that it is not established.
+            return {
+                "confirms": False,
+                "verdict": "INCONCLUSIVE",
+                "reason": "the claim does not record the marker that was sent",
+            }
+        endpoint = (
+            scope.get("coverage", {}).get("endpoints", [{}])[0]
+            if isinstance(scope.get("coverage"), dict)
+            else {}
+        )
+        expected_path = str(endpoint.get("path_template", ""))
+        for item in mapping.get("control", []) + mapping.get("positive", []):
+            payload = item.get("_payload") if isinstance(item, dict) else None
+            if not isinstance(payload, dict):
+                continue
+            request = payload.get("request", {})
+            response = payload.get("response", {})
+            if not isinstance(request, dict) or not isinstance(response, dict):
+                continue
+            try:
+                finding = verify_exchange(
+                    marker=marker,
+                    request_url=str(request.get("url", "")),
+                    response=response,
+                    expected_path=expected_path,
+                )
+            except Exception:
+                continue
+            return {"confirms": finding.verdict == "VULNERABLE", **finding.to_dict()}
         return {
-            **verification,
-            "checks": {
-                "claim_positive_conditions": positive,
-                "coverage_complete": bool(mapping["coverage_complete"]),
-                "invalid_evidence": int(mapping["invalid_count"]),
-                "control_required": control_required,
-                "control_present": control_present,
-                "control_blocks": control_blocks,
-            },
+            "confirms": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": "no recorded exchange could be evaluated for reflection",
         }
 
 
