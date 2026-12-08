@@ -943,6 +943,37 @@ CREATE TABLE IF NOT EXISTS impact_clarifications (
     answered_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS researcher_providers (
+    provider_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    credential_env_json TEXT NOT NULL DEFAULT '[]',
+    models_json TEXT NOT NULL DEFAULT '[]',
+    registered_by TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_model_assignments (
+    assignment_id TEXT PRIMARY KEY,
+    specialist_id TEXT NOT NULL UNIQUE,
+    model_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    assigned_by TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_model_assignment_history (
+    history_id TEXT PRIMARY KEY,
+    specialist_id TEXT NOT NULL,
+    from_model TEXT NOT NULL,
+    to_model TEXT NOT NULL,
+    assigned_by TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS program_policies (
     policy_id TEXT PRIMARY KEY,
     engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),

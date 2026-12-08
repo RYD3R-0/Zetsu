@@ -7,7 +7,7 @@ import secrets
 import time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from research_core.app_pages import AppPages, error_page
 from research_core.store import Store
@@ -392,6 +392,35 @@ class WebControlCenter:
                             ),
                         )
                         return
+                    if path == "/agents":
+                        from research_core.agent_pages import agents_page
+
+                        self._send(
+                            200,
+                            center._layout(
+                                "Agents",
+                                agents_page(
+                                    center.store,
+                                    engagement_id,
+                                    session_id=session_id,
+                                    csrf=csrf,
+                                    selected=query.get("agent", ""),
+                                ),
+                                engagement=(
+                                    summary_view.get("engagement")
+                                    if isinstance(
+                                        (summary_view := current_summary()).get(
+                                            "engagement"
+                                        ),
+                                        dict,
+                                    )
+                                    else None
+                                ),
+                                session_id=session_id,
+                                active="agents",
+                            ),
+                        )
+                        return
                     if path == "/operations":
                         self._send(
                             200,
@@ -705,10 +734,21 @@ class WebControlCenter:
                         ),
                     )
                     return
+                chosen_action = str(form.get("action"))
                 destination = {
                     "run-class-fixture": "/coverage?notice=Fixture+run+completed",
                     "draft-report": "/reports?notice=Report+drafted+as+a+draft",
-                }.get(str(form.get("action")), "/")
+                    "assign-agent-model": (
+                        "/agents?notice=Model+assigned&agent="
+                        + quote(str(form.get("specialist_id", "")))
+                    ),
+                    "register-provider": "/agents?notice=Provider+registered",
+                    "remove-provider": "/agents?notice=Provider+removed",
+                    "clear-agent-model": (
+                        "/agents?notice=Override+cleared&agent="
+                        + quote(str(form.get("specialist_id", "")))
+                    ),
+                }.get(chosen_action, "/")
                 self._send(303, "", extra={"Location": destination})
 
         return ThreadingHTTPServer((host, port), Handler)
@@ -740,6 +780,57 @@ class WebControlCenter:
                 token=token,
                 approved=action == "approve",
             )
+            return
+        if action in {"register-provider", "remove-provider"}:
+            from research_core.model_catalogue import (
+                CatalogueRefused,
+                ModelCatalogue,
+            )
+
+            catalogue = ModelCatalogue(self.store)
+            claims = self.system["identity_authority"].verify(token)
+            actor = str(claims.get("principal_id") or "researcher")
+            rationale = str(form.get("rationale", "")).strip()
+            if action == "register-provider":
+                catalogue.register_provider(
+                    provider_id=str(form.get("provider_id", "")).strip(),
+                    name=str(form.get("name", "")).strip(),
+                    base_url=str(form.get("base_url", "")).strip(),
+                    credential_env=str(form.get("credential_env", "")).strip(),
+                    model_ids=[
+                        item.strip()
+                        for item in str(form.get("models", "")).split(",")
+                        if item.strip()
+                    ],
+                    registered_by=actor,
+                    rationale=rationale,
+                )
+            else:
+                catalogue.remove_provider(
+                    str(form.get("provider_id", "")).strip(),
+                    actor=actor,
+                    rationale=rationale,
+                )
+            return
+        if action in {"assign-agent-model", "clear-agent-model"}:
+            from research_core.agent_models import AgentModelAssigner
+
+            assigner = AgentModelAssigner(self.store)
+            specialist_id = str(form.get("specialist_id", "")).strip()
+            rationale = str(form.get("rationale", "")).strip()
+            claims = self.system["identity_authority"].verify(token)
+            actor = str(claims.get("principal_id") or "researcher")
+            if action == "assign-agent-model":
+                assigner.assign(
+                    specialist_id,
+                    model_id=str(form.get("model_id", "")).strip(),
+                    assigned_by=actor,
+                    rationale=rationale,
+                )
+            else:
+                assigner.clear(
+                    specialist_id, cleared_by=actor, rationale=rationale
+                )
             return
         if action == "resolve-objection":
             self.system["intervention"].resolve_objection(

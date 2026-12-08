@@ -29,6 +29,7 @@ NAV: tuple[tuple[str, str, str], ...] = (
     ("reports", "Reports", "/reports"),
     ("coverage", "Coverage", "/coverage"),
     ("governance", "Governance", "/governance"),
+    ("agents", "Agents", "/agents"),
     ("operations", "Operations", "/operations"),
     ("audit", "Audit", "/audit"),
 )
