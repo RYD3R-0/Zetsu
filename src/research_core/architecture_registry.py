@@ -1592,8 +1592,10 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
     "ADP-01": {
         "status": "INACTIVE_BY_APPROVED_DESIGN",
         "reason": (
-            "The read-only HTTP capability is implemented and verified, but no "
-            "module composes the stack and the activation gate is closed."
+            "The read-only HTTP capability is implemented, composed by "
+            "`live_stack`, and exposed through a real `LiveTargetHttpAdapter` "
+            "verified against a local server. The activation gate is closed, so it "
+            "is not active in the shipped configuration."
         ),
         "decision": (
             "docs/architecture/live-capability-design-and-review.md (four open "
@@ -1607,8 +1609,12 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
             "src/research_core/live_sender.py",
             "src/research_core/live_transport.py",
             "src/research_core/live_resolver.py",
+            "src/research_core/live_stack.py",
+            "src/research_core/adapters.py",
             "tests/test_live_sender.py",
             "tests/test_live_transport.py",
+            "tests/test_live_stack.py",
+            "tests/test_live_adapter.py",
         ],
     },
     "ADP-02": {
@@ -1826,10 +1832,22 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
     },
     "CLS-INJ": {
         "status": "NOT_OPERATIONAL",
-        "reason": "Injection classes are registered but explicitly unsupported at runtime.",
-        "decision": "None required: no class engine exists.",
-        "restriction": "The class fails closed and cannot be promoted.",
-        "evidence": ["docs/architecture/v0.7_architecture.md"],
+        "reason": (
+            "Reflected and stored XSS are verifier-backed: the verdict is derived "
+            "from the recorded exchange by `injection_verification`. The remaining "
+            "injection subclasses (SQLi, SSTI, LDAP, command) remain taxonomy-only, "
+            "so the family as a whole is not operational."
+        ),
+        "decision": "None required for the unbuilt subclasses.",
+        "restriction": (
+            "Unbuilt subclasses fail closed and cannot be promoted; the XSS "
+            "verifier can withhold a positive but never grant one."
+        ),
+        "evidence": [
+            "docs/architecture/v0.7_architecture.md",
+            "src/research_core/injection_verification.py",
+            "tests/test_injection_verification.py",
+        ],
     },
     "CLS-SSRF": {
         "status": "NOT_OPERATIONAL",

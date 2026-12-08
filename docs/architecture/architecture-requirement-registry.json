@@ -436,15 +436,19 @@
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "INACTIVE_BY_APPROVED_DESIGN",
-      "availability_reason": "The read-only HTTP capability is implemented and verified, but no module composes the stack and the activation gate is closed.",
+      "availability_reason": "The read-only HTTP capability is implemented, composed by `live_stack`, and exposed through a real `LiveTargetHttpAdapter` verified against a local server. The activation gate is closed, so it is not active in the shipped configuration.",
       "availability_decision": "docs/architecture/live-capability-design-and-review.md (four open researcher decisions) and live_transport.LIVE_TRANSPORT_ENABLED",
       "availability_restriction": "LiveTransport refuses to construct while the flag is False; the permit authority raises before minting; non-GET/HEAD is unreachable.",
       "availability_evidence": [
         "src/research_core/live_sender.py",
         "src/research_core/live_transport.py",
         "src/research_core/live_resolver.py",
+        "src/research_core/live_stack.py",
+        "src/research_core/adapters.py",
         "tests/test_live_sender.py",
-        "tests/test_live_transport.py"
+        "tests/test_live_transport.py",
+        "tests/test_live_stack.py",
+        "tests/test_live_adapter.py"
       ]
     },
     {
@@ -1727,11 +1731,13 @@
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "NOT_OPERATIONAL",
-      "availability_reason": "Injection classes are registered but explicitly unsupported at runtime.",
-      "availability_decision": "None required: no class engine exists.",
-      "availability_restriction": "The class fails closed and cannot be promoted.",
+      "availability_reason": "Reflected and stored XSS are verifier-backed: the verdict is derived from the recorded exchange by `injection_verification`. The remaining injection subclasses (SQLi, SSTI, LDAP, command) remain taxonomy-only, so the family as a whole is not operational.",
+      "availability_decision": "None required for the unbuilt subclasses.",
+      "availability_restriction": "Unbuilt subclasses fail closed and cannot be promoted; the XSS verifier can withhold a positive but never grant one.",
       "availability_evidence": [
-        "docs/architecture/v0.7_architecture.md"
+        "docs/architecture/v0.7_architecture.md",
+        "src/research_core/injection_verification.py",
+        "tests/test_injection_verification.py"
       ]
     },
     {

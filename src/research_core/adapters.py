@@ -349,6 +349,83 @@ class DisabledProductionAdapter(BaseAdapter):
         )
 
 
+class LiveTargetHttpAdapter(BaseAdapter):
+    """A real target-HTTP adapter over the composed live stack.
+
+    This is the adapter that was missing: the contract existed and the category was
+    `DISABLED`, while the transport, resolver, sender and permit issuer were all
+    implemented and tested separately. It adds no authority of its own -- every
+    request still passes the policy gateway, the permit issuer, the scope validator
+    and the transport's own refusal checks -- it only *connects* the adapter contract
+    to the stack that already enforces them.
+
+    It refuses to construct without a live stack, and it reports `external_effect`
+    honestly: a request that reached a socket did have one, and claiming otherwise
+    would let Evidence downstream understate what happened.
+    """
+
+    def __init__(
+        self,
+        *,
+        adapter_id: str,
+        stack: object,
+        capabilities: tuple[str, ...] = ("execute",),
+    ):
+        if not callable(getattr(stack, "runtime", None)):
+            # `LiveStack.runtime` is the ExecutionRuntime; it must be executable.
+            if not callable(getattr(getattr(stack, "runtime", None), "execute", None)):
+                raise TypeError(
+                    "LiveTargetHttpAdapter requires a live stack with an executable "
+                    "runtime"
+                )
+        super().__init__(
+            adapter_id=adapter_id,
+            category=AdapterCategory.TARGET_HTTP,
+            mode=AdapterMode.REAL_ADAPTER_READY_FOR_AUTHORIZED_USE,
+            requires_network=True,
+            capabilities=capabilities,
+        )
+        self.stack = stack
+
+    def execute(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object] | None = None,
+    ) -> AdapterResult:
+        context.validate()
+        if operation != "execute":
+            raise ValueError("Target HTTP adapter only supports execute")
+        intent = (payload or {}).get("intent")
+        from research_core.domain import OperationIntent
+
+        if not isinstance(intent, OperationIntent):
+            raise TypeError("Adapter execution requires a validated OperationIntent")
+        if str(intent.engagement_id) != str(context.engagement_id):
+            raise ValueError(
+                "Intent Engagement does not match the adapter call context"
+            )
+        exchange = self.stack.runtime.execute(intent)
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="LIVE_COMPLETED",
+            data={
+                "request": exchange.request,
+                "response": exchange.response,
+                "adapter_id": self.adapter_id,
+                "external_effect": True,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+
 class AdapterRegistry:
     def __init__(self, store: object | None = None):
         self.store = store
