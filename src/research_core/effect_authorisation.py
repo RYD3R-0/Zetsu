@@ -7,13 +7,32 @@ human consent must be.
 Three tiers
 -----------
 
-    READ_ONLY      observes or retrieves. Proceeds under the existing single-use
-                   egress permit and scope/policy controls.
-    STATE_CHANGING modifies application state or business data. Requires a
-                   per-operation human approval bound to the exact request
-                   fingerprint, with a stated recovery plan.
+    READ_ONLY      observes or retrieves. Executes autonomously under scope, ROE
+                   and policy. No approval prompt: interrupting an ordinary
+                   research request to confirm a GET teaches a reviewer to click
+                   through prompts, which is how the prompts stop meaning anything.
+    STATE_CHANGING modifies application state or business data. Requires a stated
+                   recovery plan, and researcher approval *when the risk
+                   assessment calls for it* (see ``requires_explicit_approval``).
+                   Not every state change is a decision: the assessment decides.
     DESTRUCTIVE    potentially irreversible or unusually high impact. Requires
-                   two distinct approvers.
+                   explicit researcher approval, bound to the exact request
+                   fingerprint.
+
+Approval authority
+------------------
+
+The researcher is the **sole** human approval authority. There is no second
+approver and no administrator whose consent must be added. An earlier version of
+this module required two *distinct* approvers for destructive operations and
+excluded the requester from the approver set; under a single-approver model that
+is a deadlock, because the only authorised approver is also the person asking. A
+researcher may therefore approve an operation they initiated.
+
+That is a deliberate narrowing of the human process, not a weakening of the
+control: what still refuses an operation is scope, ROE, the program's own
+prohibitions, a missing recovery plan, a changed fingerprint, or a prohibited
+effect -- none of which consent can override.
 
 Deny-by-default, and deliberately not a method table
 ----------------------------------------------------
@@ -29,11 +48,11 @@ tier, and absence must never authorise.
 Escalation is bounded by policy, not by consent
 -----------------------------------------------
 
-A researcher may ask for a higher-impact operation, and may supply the extra
-approval a destructive operation needs. That confirmation is necessary and never
-sufficient: scope, Rules of Engagement, program restrictions and hard prohibitions
-are checked independently, and a prohibited operation is refused however many
-people approve it. Consent is not an override.
+A researcher may ask for a higher-impact operation and may approve it. That
+approval is necessary and never sufficient: scope, Rules of Engagement, program
+restrictions and hard prohibitions are checked independently, and a prohibited
+operation is refused however emphatically it was approved. Consent is not an
+override.
 
 What this module does NOT do
 ----------------------------
@@ -140,15 +159,40 @@ class EffectAssessment:
 
     @property
     def requires_human_approval(self) -> bool:
-        return self.tier in {EffectTier.STATE_CHANGING, EffectTier.DESTRUCTIVE}
+        """Whether this assessment needs an explicit researcher approval.
+
+        Risk-based, not tier-based. `DESTRUCTIVE` always does. `STATE_CHANGING`
+        does only when the assessment shows a reason to stop and ask -- a
+        high-impact resource, a destructive signal, or an unstated recovery path.
+        A plain state change with a recovery plan proceeds, because a blanket
+        prompt on every write is how approval fatigue starts.
+        """
+        return self.requires_explicit_approval
+
+    @property
+    def requires_explicit_approval(self) -> bool:
+        if self.tier is EffectTier.DESTRUCTIVE:
+            return True
+        if self.tier is not EffectTier.STATE_CHANGING:
+            return False
+        # State-changing: ask when anything raises the stakes, and skip the
+        # prompt only for a plainly reversible change with a stated recovery.
+        return bool(
+            self.destructive_signals
+            or self.high_impact_resources
+            or self.confidence is EffectConfidence.UNKNOWN
+            or not self.rollback_plan.strip()
+        )
 
     @property
     def required_approvals(self) -> int:
-        if self.tier is EffectTier.DESTRUCTIVE:
-            return 2
-        if self.tier is EffectTier.STATE_CHANGING:
-            return 1
-        return 0
+        """Distinct approvals required. Never more than one.
+
+        Kept as a count rather than a boolean because the store records a list of
+        approvers and a caller should not have to reinterpret it. The value is
+        capped at one by policy: the researcher is the sole approval authority.
+        """
+        return 1 if self.requires_explicit_approval else 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -327,13 +371,20 @@ class EffectAuthoriser:
 
     1. the effect can be established at all;
     2. the operation is permitted by scope, eligibility and policy;
-    3. the required number of *distinct* approvers have approved this exact
-       request fingerprint;
-    4. a state-changing operation has a stated recovery plan.
+    3. a state-changing operation has a stated recovery plan;
+    4. if the risk assessment calls for it, a researcher approval bound to this
+       exact request fingerprint exists.
 
     Consent never overrides (2). This ordering is the point: a prohibited action
-    is refused before the system looks at how many people approved it, so no
-    amount of approval can make it run.
+    is refused before the system looks at whether anyone approved it, so no
+    approval can make it run.
+
+    The requester is **not** excluded from being the approver. Under a
+    single-approver model, excluding the requester makes a researcher-initiated
+    destructive operation impossible to approve at all -- the only authorised
+    approver is the person asking. Independence of *interest* is enforced by
+    scope, ROE and prohibition checks; independence of *identity* was a property
+    of the two-approver rule and is deliberately gone.
     """
 
     def __init__(self, store: Store):
@@ -370,12 +421,24 @@ class EffectAuthoriser:
                 assessment=assessment,
             )
         if assessment.tier is EffectTier.READ_ONLY:
+            # Autonomous by decision. A READ_ONLY operation permitted by scope,
+            # ROE and policy runs without an approval prompt; interrupting every
+            # retrieval would train the reviewer to dismiss prompts.
             return ExecutionAuthorisation(
                 permitted=True,
-                reason="read_only: proceeds under the existing permit and policy gates",
+                reason="read_only: proceeds autonomously under scope, ROE and policy",
                 assessment=assessment,
             )
-        if assessment.tier is EffectTier.STATE_CHANGING and not assessment.rollback_plan.strip():
+        if (
+            assessment.tier in {EffectTier.STATE_CHANGING, EffectTier.DESTRUCTIVE}
+            and not assessment.rollback_plan.strip()
+        ):
+            # A destructive operation needs a recovery plan at least as much as a
+            # reversible one: it is the case where "how would we undo this" is
+            # most likely to have no answer, and that answer must be stated before
+            # the approval is even considered. The check previously covered only
+            # STATE_CHANGING, so an approved destructive delete with no plan
+            # proceeded -- found by an adversarial test, not by review.
             return ExecutionAuthorisation(
                 permitted=False,
                 reason=(
@@ -384,16 +447,23 @@ class EffectAuthoriser:
                 ),
                 assessment=assessment,
             )
+        if not assessment.requires_explicit_approval:
+            # A state change that the risk assessment did not escalate. It still
+            # needed a recovery plan, which was checked above.
+            return ExecutionAuthorisation(
+                permitted=True,
+                reason=(
+                    f"{assessment.tier.value} with an adequate recovery plan and no "
+                    "escalating risk; proceeds without a separate approval"
+                ),
+                assessment=assessment,
+            )
         approvals = self._approvals_for(
             engagement_id,
             operation_fingerprint,
-            requester=requester,
             requested_at=requested_at,
         )
-        required = assessment.required_approvals
-        # `approvals` records the deciding identity in `decided_by`. An approval
-        # with no deciding identity cannot count toward the requirement.
-        distinct = tuple(
+        approvers = tuple(
             sorted(
                 {
                     str(item["decided_by"])
@@ -402,25 +472,26 @@ class EffectAuthoriser:
                 }
             )
         )
-        if len(distinct) < required:
+        if not approvers:
             return ExecutionAuthorisation(
                 permitted=False,
                 reason=(
                     f"approvals_insufficient: {assessment.tier.value} requires "
-                    f"{required} distinct approver(s) for this exact request; "
-                    f"found {len(distinct)}"
+                    "explicit researcher approval bound to this exact request; "
+                    "none recorded"
                 ),
                 assessment=assessment,
-                approvals_recorded=distinct,
+                approvals_recorded=approvers,
             )
         return ExecutionAuthorisation(
             permitted=True,
             reason=(
-                f"approved: {assessment.tier.value} with {len(distinct)} "
-                "distinct approver(s) for this exact request"
+                f"approved: {assessment.tier.value} approved by "
+                + ", ".join(approvers)
+                + " for this exact request"
             ),
             assessment=assessment,
-            approvals_recorded=distinct,
+            approvals_recorded=approvers,
         )
 
     def _approvals_for(
@@ -442,9 +513,12 @@ class EffectAuthoriser:
           approval is spent);
         - **not older than the request**, so a standing historical approval cannot
           be revived by asking again (``requested_at`` binds the approval to this
-          request rather than to the engagement forever);
-        - **not granted by the requester**, so one person cannot supply both
-          signatures of a two-approver rule.
+          request rather than to the engagement forever).
+
+        The requester is deliberately allowed to be the approver. Excluding them
+        made sense only while two independent signatures were required; with the
+        researcher as sole authority it would deadlock every operation the
+        researcher initiates, which is most of them.
         """
         usable = []
         for item in self.store.list_approvals(engagement_id):
@@ -455,8 +529,6 @@ class EffectAuthoriser:
             if str(item.get("consumed_at") or "").strip():
                 continue
             if requested_at and str(item.get("decided_at") or "") < requested_at:
-                continue
-            if requester and str(item.get("decided_by") or "") == requester:
                 continue
             usable.append(item)
         return usable

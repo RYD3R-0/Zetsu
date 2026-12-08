@@ -312,7 +312,11 @@ about the target, so it needs Evidence the same way support does. Declaring
 distinct approvers for a matching fingerprint but never asked *when* they approved,
 whether the approval had already been spent, or who was asking. An approval now
 must be unconsumed, no older than the request, and not granted by the requester, so
-one person cannot supply both signatures of a two-person rule.
+the researcher is the sole approval authority. The two-approver rule was withdrawn
+by decision: with a single authorised approver it deadlocked every operation the
+researcher initiates, since the only person who could approve was also the person
+asking. Independence of identity is no longer a property of the model; scope, ROE
+and prohibition checks carry the control instead.
 
 **`DEPRECATE` stranded historical classifications.** A retired entry with no
 replacement stayed resolvable only to itself while refusing new classifications,

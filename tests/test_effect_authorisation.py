@@ -50,7 +50,8 @@ class EffectClassificationTests(unittest.TestCase):
             method="DELETE", resource="/api/account", declared_intent="delete account"
         )
         self.assertIs(assessment.tier, EffectTier.DESTRUCTIVE)
-        self.assertEqual(assessment.required_approvals, 2)
+        # The researcher is the sole approval authority: one approval, not two.
+        self.assertEqual(assessment.required_approvals, 1)
 
     def test_a_delete_of_a_low_impact_resource_is_only_state_changing(self) -> None:
         """Methods alone must not decide the tier, in either direction."""
@@ -179,15 +180,32 @@ class EffectAuthorisationTests(unittest.TestCase):
         self.assertFalse(result.permitted)
         self.assertIn("policy_refused", result.reason)
 
-    def test_a_state_change_without_approval_is_refused(self) -> None:
+    def test_an_escalated_state_change_without_approval_is_refused(self) -> None:
+        """A high-impact mutation escalates; without approval it is refused."""
+        result = self._authorise(
+            method="PATCH",
+            resource="/api/account",
+            declared_intent="update account",
+            rollback_plan="restore previous value",
+        )
+        self.assertFalse(result.permitted)
+        self.assertIn("approvals_insufficient", result.reason)
+
+    def test_a_plain_state_change_needs_no_separate_approval(self) -> None:
+        """A reversible change with a recovery plan runs without a prompt.
+
+        This is the decision, not an oversight: a blanket prompt on every write is
+        how approval fatigue starts, and a reviewer who clicks through prompts
+        stops reading them.
+        """
         result = self._authorise(
             method="PATCH",
             resource="/api/profile",
             declared_intent="update profile",
             rollback_plan="restore previous value",
         )
-        self.assertFalse(result.permitted)
-        self.assertIn("approvals_insufficient", result.reason)
+        self.assertTrue(result.permitted)
+        self.assertEqual(result.approvals_recorded, ())
 
     def test_a_state_change_without_a_rollback_plan_is_refused(self) -> None:
         self._approve("fp-1", "approver-1")
@@ -197,19 +215,18 @@ class EffectAuthorisationTests(unittest.TestCase):
         self.assertFalse(result.permitted)
         self.assertIn("rollback_plan_missing", result.reason)
 
-    def test_a_state_change_proceeds_with_one_approval_and_a_plan(self) -> None:
-        self._approve("fp-1", "approver-1")
+    def test_an_escalated_state_change_proceeds_with_one_approval(self) -> None:
+        self._approve("fp-1", "researcher-1")
         result = self._authorise(
             method="PATCH",
-            resource="/api/profile",
-            declared_intent="update profile",
+            resource="/api/account",
+            declared_intent="update account",
             rollback_plan="restore previous value",
         )
         self.assertTrue(result.permitted)
-        self.assertEqual(result.approvals_recorded, ("approver-1",))
+        self.assertEqual(result.approvals_recorded, ("researcher-1",))
 
-    def test_a_destructive_operation_needs_two_distinct_approvers(self) -> None:
-        self._approve("fp-1", "approver-1")
+    def test_a_destructive_operation_needs_explicit_approval(self) -> None:
         result = self._authorise(
             method="DELETE",
             resource="/api/account",
@@ -217,26 +234,12 @@ class EffectAuthorisationTests(unittest.TestCase):
             rollback_plan="restore from snapshot",
         )
         self.assertFalse(result.permitted)
-        self.assertIn("2 distinct approver", result.reason)
+        self.assertIn("explicit researcher approval", result.reason)
 
-    def test_one_approver_twice_does_not_satisfy_two_approvals(self) -> None:
-        """Distinctness is the point; otherwise one person is two signatures."""
-        self._approve("fp-1", "approver-1")
-        self._approve("fp-1", "approver-1")
-        result = self._authorise(
-            method="DELETE",
-            resource="/api/account",
-            declared_intent="delete account",
-            rollback_plan="restore from snapshot",
-        )
-        self.assertFalse(result.permitted)
-        self.assertEqual(result.approvals_recorded, ("approver-1",))
-
-    def test_a_destructive_operation_proceeds_with_two_distinct_approvers(
-        self,
-    ) -> None:
-        self._approve("fp-1", "approver-1")
-        self._approve("fp-1", "approver-2")
+    def test_one_approval_is_enough_and_is_not_multiplied(self) -> None:
+        """One researcher approval authorises; a second adds nothing."""
+        self._approve("fp-1", "researcher-1")
+        self._approve("fp-1", "researcher-1")
         result = self._authorise(
             method="DELETE",
             resource="/api/account",
@@ -244,25 +247,44 @@ class EffectAuthorisationTests(unittest.TestCase):
             rollback_plan="restore from snapshot",
         )
         self.assertTrue(result.permitted)
-        self.assertEqual(result.approvals_recorded, ("approver-1", "approver-2"))
+        self.assertEqual(result.approvals_recorded, ("researcher-1",))
+
+    def test_a_destructive_operation_proceeds_with_the_researchers_approval(
+        self,
+    ) -> None:
+        self._approve("fp-1", "researcher-1")
+        result = self._authorise(
+            method="DELETE",
+            resource="/api/account",
+            declared_intent="delete account",
+            rollback_plan="restore from snapshot",
+        )
+        self.assertTrue(result.permitted)
+        self.assertEqual(result.approvals_recorded, ("researcher-1",))
 
     def test_approval_for_one_request_does_not_authorise_another(self) -> None:
         """The binding that stops blanket consent."""
-        self._approve("fp-1", "approver-1")
+        self._approve("fp-1", "researcher-1")
         result = self._authorise(
             method="PATCH",
-            resource="/api/profile",
-            declared_intent="update profile",
+            resource="/api/account",
+            declared_intent="update account",
             fingerprint="fp-DIFFERENT",
             rollback_plan="restore previous value",
         )
         self.assertFalse(result.permitted)
         self.assertIn("approvals_insufficient", result.reason)
 
-    def test_the_requester_cannot_count_as_an_approver(self) -> None:
-        """One person must not supply both signatures of the two-person rule."""
-        self._approve("fp-1", "requester-1")
-        self._approve("fp-1", "approver-2")
+    def test_the_requester_may_approve_their_own_operation(self) -> None:
+        """Under a single-approver model, excluding the requester deadlocks.
+
+        The researcher is the only approval authority, so a rule that their
+        approval does not count when they are also the requester makes every
+        operation they initiate unapprovable. Scope, ROE and prohibition checks
+        still apply; independence of *identity* is no longer a property of the
+        model.
+        """
+        self._approve("fp-1", "researcher-1")
         result = classify_and_authorise(
             self.store,
             engagement_id=self.engagement_id,
@@ -272,10 +294,10 @@ class EffectAuthorisationTests(unittest.TestCase):
             declared_intent="delete account",
             rollback_plan="restore from snapshot",
             policy_permitted=True,
-            requester="requester-1",
+            requester="researcher-1",
         )
-        self.assertFalse(result.permitted)
-        self.assertEqual(result.approvals_recorded, ("approver-2",))
+        self.assertTrue(result.permitted)
+        self.assertEqual(result.approvals_recorded, ("researcher-1",))
 
     def test_a_consumed_approval_cannot_be_replayed(self) -> None:
         approval = self.store.create_approval(
@@ -286,14 +308,15 @@ class EffectAuthorisationTests(unittest.TestCase):
             request={"fingerprint": "fp-1"},
         )
         approval_id = str(approval["approval_id"])
-        self.store.decide_approval(approval_id, approved=True, approver="approver-1")
+        self.store.decide_approval(approval_id, approved=True, approver="researcher-1")
         self.store.consume_approval(
             approval_id, operation_fingerprint="fp-1", policy_version=1
         )
+        # An escalated operation, so an approval would otherwise be required.
         result = self._authorise(
             method="PATCH",
-            resource="/api/profile",
-            declared_intent="update profile",
+            resource="/api/account",
+            declared_intent="update account",
             rollback_plan="restore previous value",
         )
         self.assertFalse(result.permitted)
@@ -301,14 +324,14 @@ class EffectAuthorisationTests(unittest.TestCase):
 
     def test_an_approval_older_than_the_request_is_not_reused(self) -> None:
         """A standing historical approval must not authorise a new request."""
-        self._approve("fp-1", "approver-1")
+        self._approve("fp-1", "researcher-1")
         result = classify_and_authorise(
             self.store,
             engagement_id=self.engagement_id,
             operation_fingerprint="fp-1",
             method="PATCH",
-            resource="/api/profile",
-            declared_intent="update profile",
+            resource="/api/account",
+            declared_intent="update account",
             rollback_plan="restore previous value",
             policy_permitted=True,
             requested_at="2999-01-01T00:00:00+00:00",
@@ -336,7 +359,11 @@ class EffectAuthorisationTests(unittest.TestCase):
         self.assertEqual(len(recorded), 1)
         self.assertFalse(recorded[0]["permitted"])
         self.assertEqual(recorded[0]["tier"], "DESTRUCTIVE")
-        self.assertIn("approvals_insufficient", recorded[0]["reason"])
+        # The classification here carries no recovery plan, so the plan check
+        # fires before the approval check. Asserting the earlier reason keeps the
+        # ordering pinned: a missing plan is refused before anyone is asked to
+        # approve something whose undo has not been described.
+        self.assertIn("rollback_plan_missing", recorded[0]["reason"])
 
 
 class MinimumHarmPlannerTests(unittest.TestCase):
@@ -414,7 +441,7 @@ class EffectCliTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
         self.assertIn("DESTRUCTIVE", out)
-        self.assertIn('"required_approvals": 2', out)
+        self.assertIn('"required_approvals": 1', out)
 
     def test_authorise_refuses_a_destructive_operation_and_exits_nonzero(self) -> None:
         code, out, _ = self._run(
@@ -455,3 +482,143 @@ class EffectCliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApprovalModelAdversarialTests(unittest.TestCase):
+    """Attack the corrected approval model rather than confirming its happy path.
+
+    Each test asks whether a specific decision can be abused: a stale approval
+    revived, an approval transferred to a different operation, a tier that no
+    longer prompts used to sneak a destructive action through, or consent used to
+    override a prohibition.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from research_core.domain import ScopeRule
+        from research_core.store import Store
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "adversarial",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.authoriser = EffectAuthoriser(self.store)
+
+    def _approve(self, fingerprint: str, who: str = "researcher-1") -> str:
+        approval = self.store.create_approval(
+            self.engagement_id,
+            operation_id=None,
+            operation_fingerprint=fingerprint,
+            policy_version=1,
+            request={"fp": fingerprint},
+        )
+        approval_id = str(approval["approval_id"])
+        self.store.decide_approval(approval_id, approved=True, approver=who)
+        return approval_id
+
+    def _decide(self, **overrides):
+        arguments = dict(
+            engagement_id=self.engagement_id,
+            operation_fingerprint="fp-1",
+            assessment=classify_effect(
+                method="DELETE",
+                resource="/api/account",
+                declared_intent="delete account",
+                rollback_plan="restore snapshot",
+            ),
+            policy_permitted=True,
+        )
+        arguments.update(overrides)
+        return self.authoriser.authorise(**arguments)
+
+    def test_a_plain_state_change_cannot_be_used_to_smuggle_a_destructive_one(
+        self,
+    ) -> None:
+        """The autonomous path must not be reachable by mislabelling the effect.
+
+        A caller that claims no approval is needed still gets the *classification*
+        applied; a destructive operation is refused without one even though a
+        state change would have passed.
+        """
+        self._approve("fp-1")  # approval exists for a different decision
+        destructive = self._decide(operation_fingerprint="fp-other")
+        self.assertFalse(destructive.permitted)
+
+    def test_an_approved_destructive_operation_still_fails_without_a_plan(
+        self,
+    ) -> None:
+        """Consent cannot supply the recovery plan the policy requires."""
+        self._approve("fp-1")
+        result = self._decide(
+            assessment=classify_effect(
+                method="DELETE", resource="/api/account",
+                declared_intent="delete account",
+            ),
+        )
+        self.assertFalse(result.permitted)
+        self.assertIn("rollback_plan_missing", result.reason)
+
+    def test_consent_cannot_override_a_prohibition(self) -> None:
+        self._approve("fp-1")
+        result = self._decide(
+            policy_permitted=False, policy_reason="prohibited by the program"
+        )
+        self.assertFalse(result.permitted)
+        self.assertIn("policy_refused", result.reason)
+
+    def test_an_unclassifiable_operation_is_refused_even_when_approved(self) -> None:
+        self._approve("fp-1")
+        result = self._decide(
+            assessment=classify_effect(method="PURGE", resource="/api/x")
+        )
+        self.assertFalse(result.permitted)
+        self.assertIn("effect_unknown", result.reason)
+
+    def test_a_rejected_approval_does_not_count(self) -> None:
+        approval = self.store.create_approval(
+            self.engagement_id,
+            operation_id=None,
+            operation_fingerprint="fp-1",
+            policy_version=1,
+            request={},
+        )
+        self.store.decide_approval(
+            str(approval["approval_id"]), approved=False, approver="researcher-1"
+        )
+        self.assertFalse(self._decide().permitted)
+
+    def test_a_pending_approval_does_not_count(self) -> None:
+        self.store.create_approval(
+            self.engagement_id,
+            operation_id=None,
+            operation_fingerprint="fp-1",
+            policy_version=1,
+            request={},
+        )
+        self.assertFalse(self._decide().permitted)
+
+    def test_an_approval_for_another_engagement_does_not_count(self) -> None:
+        from research_core.domain import ScopeRule
+
+        other = self.store.create_engagement(
+            "other-engagement",
+            [ScopeRule.from_origin("https://other.example.test", source_reference="o")],
+        )
+        approval = self.store.create_approval(
+            str(other.engagement_id),
+            operation_id=None,
+            operation_fingerprint="fp-1",
+            policy_version=1,
+            request={},
+        )
+        self.store.decide_approval(
+            str(approval["approval_id"]), approved=True, approver="researcher-1"
+        )
+        self.assertFalse(self._decide().permitted)

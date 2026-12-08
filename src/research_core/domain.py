@@ -220,6 +220,12 @@ class OperationIntent:
     idempotency_key: str | None = None
     request_headers: tuple[tuple[str, str], ...] = ()
     protocol: str = ""
+    # The recovery plan a state-changing operation must state before it can be
+    # approved (DDR-07). It lives on the intent because the effect classification
+    # happens at the permit boundary, which only sees the intent — without this
+    # the live path could never approve a state change even when the researcher
+    # had described how to undo it.
+    rollback_plan: str = ""
 
 
 @dataclass(frozen=True)

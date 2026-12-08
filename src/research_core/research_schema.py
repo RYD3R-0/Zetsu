@@ -943,6 +943,27 @@ CREATE TABLE IF NOT EXISTS impact_clarifications (
     answered_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS program_policies (
+    policy_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    program_name TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    document_sha256 TEXT NOT NULL,
+    source_text TEXT NOT NULL,
+    entries_json TEXT NOT NULL DEFAULT '[]',
+    contradictions_json TEXT NOT NULL DEFAULT '[]',
+    ambiguities_json TEXT NOT NULL DEFAULT '[]',
+    resolutions_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL DEFAULT 'DRAFT',
+    reviewer TEXT,
+    review_rationale TEXT,
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_program_policies_state
+    ON program_policies (engagement_id, state);
+
 CREATE TABLE IF NOT EXISTS research_sources (
     source_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

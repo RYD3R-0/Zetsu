@@ -441,3 +441,133 @@ class ModuleBoundaryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveEffectAuthorisationTests(unittest.TestCase):
+    """DDR-07 must be enforced at the *live* permit boundary, not only the mock.
+
+    Before this, `LivePermitIssuer` issued on scope and engagement state alone, so
+    the tier model that the mock broker enforced was simply absent on the path that
+    can reach a real target. These tests exercise the issuer with an effect
+    authoriser attached, using the real store and no network.
+
+    The module constant is flipped in-process for the duration of each test and
+    restored afterwards, so the on-disk switch stays False and nothing here can
+    send a request.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        import research_core.live_transport as module
+        from research_core.domain import ScopeRule
+        from research_core.effect_authorisation import EffectAuthoriser
+        from research_core.store import Store
+
+        self.module = module
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "live-effect",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.previous_flag = module.LIVE_TRANSPORT_ENABLED
+        module.LIVE_TRANSPORT_ENABLED = True
+        self.addCleanup(self._restore_flag)
+
+        self.issuer = module.LivePermitIssuer(
+            store=self.store,
+            scope_validator=lambda intent, target: True,
+            effect_authoriser=EffectAuthoriser(self.store),
+            requester="researcher-1",
+        )
+
+    def _restore_flag(self) -> None:
+        self.module.LIVE_TRANSPORT_ENABLED = self.previous_flag
+
+    def _intent(self, *, purpose: str, url: str = "https://target.example.com/api/x",
+                plan: str = ""):
+        from research_core.domain import OperationClass, OperationIntent
+
+        return OperationIntent(
+            engagement_id=self.engagement_id,
+            method="GET",
+            url=url,
+            operation_class=OperationClass.READ_ONLY,
+            purpose=purpose,
+            rollback_plan=plan,
+        )
+
+    def test_a_plain_read_only_operation_is_issued(self) -> None:
+        permit = self.issuer.issue("op-ro", self._intent(purpose="read items"))
+        self.assertTrue(permit.permit_id)
+
+    def test_an_operation_with_no_established_effect_is_refused(self) -> None:
+        """A read verb naming a mutation escalates, and without a plan is refused.
+
+        The plain issuer would have issued this permit, which is the gap this
+        closes.
+        """
+        from research_core.live_transport import LiveTransportRefused
+
+        with self.assertRaises(LiveTransportRefused) as caught:
+            self.issuer.issue("op-esc", self._intent(purpose="delete account"))
+        self.assertIn("effect authorisation refused", str(caught.exception))
+
+    def test_a_destructive_operation_needs_the_researchers_approval(self) -> None:
+        from research_core.authority import operation_fingerprint
+        from research_core.live_transport import LiveTransportRefused
+
+        intent = self._intent(
+            purpose="delete account", url="https://target.example.com/api/account",
+            plan="restore from snapshot",
+        )
+        with self.assertRaises(LiveTransportRefused):
+            self.issuer.issue("op-dest", intent)
+
+        approval = self.store.create_approval(
+            self.engagement_id,
+            operation_id="op-dest",
+            operation_fingerprint=operation_fingerprint(intent),
+            policy_version=1,
+            request={"operation": "op-dest"},
+        )
+        # The researcher approving their own operation is the decided policy.
+        self.store.decide_approval(
+            str(approval["approval_id"]), approved=True, approver="researcher-1"
+        )
+        permit = self.issuer.issue("op-dest", intent)
+        self.assertTrue(permit.permit_id)
+
+    def test_an_approval_does_not_transfer_to_a_different_operation(self) -> None:
+        from research_core.authority import operation_fingerprint
+        from research_core.live_transport import LiveTransportRefused
+
+        first = self._intent(
+            purpose="delete account", url="https://target.example.com/api/account",
+            plan="restore from snapshot",
+        )
+        approval = self.store.create_approval(
+            self.engagement_id,
+            operation_id="op-a",
+            operation_fingerprint=operation_fingerprint(first),
+            policy_version=1,
+            request={},
+        )
+        self.store.decide_approval(
+            str(approval["approval_id"]), approved=True, approver="researcher-1"
+        )
+        other = self._intent(
+            purpose="delete account",
+            url="https://target.example.com/api/account/99",
+            plan="restore from snapshot",
+        )
+        with self.assertRaises(LiveTransportRefused):
+            self.issuer.issue("op-b", other)

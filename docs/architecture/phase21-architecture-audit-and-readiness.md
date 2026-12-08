@@ -50,10 +50,14 @@ learn stage derives each investigation's next step and publishes
 `CLOSE` / `READY_TO_CLOSE`, which is correct because all 10 findings are
 reportable.
 
-**Effect authorisation (DDR-07).** Three tiers, escalation to two distinct
-approvers for destructive operations, approvals bound to the exact request
-fingerprint, policy checked before approvals are counted, and an unclassifiable
-operation refused rather than assumed safe. Enforced at the mock egress broker.
+**Effect authorisation (DDR-07).** Three tiers with the researcher as sole
+approval authority: READ_ONLY runs autonomously, STATE_CHANGING needs a recovery
+plan and escalates to an approval only when the risk assessment says so, and
+DESTRUCTIVE requires explicit researcher approval bound to the exact request
+fingerprint. Approvals are bound to the request, policy is checked before
+approvals are counted, and an unclassifiable operation is refused rather than
+assumed safe. Enforced at the mock egress broker **and** at the live permit
+boundary via `LivePermitIssuer`.
 
 **Research governance (DDR-03).** A sanitisation gate that fails closed, a source
 registry with provenance and trust, a knowledge lifecycle of

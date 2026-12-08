@@ -1423,17 +1423,32 @@ class LivePermitIssuer:
         store: TransportStore,
         scope_validator: Callable[[OperationIntent, ParsedTarget], object],
         ttl_seconds: float = 30.0,
+        effect_authoriser: object | None = None,
+        requester: str = "",
+        requested_at: str = "",
     ):
         if not callable(getattr(store, "get_engagement", None)):
             raise TypeError("store must expose get_engagement()")
         if not callable(scope_validator):
             raise TypeError("scope_validator must be callable")
+        if effect_authoriser is not None and not callable(
+            getattr(effect_authoriser, "authorise", None)
+        ):
+            raise TypeError("effect_authoriser must expose authorise(...)")
         ttl = _finite_number(ttl_seconds)
         if ttl is None or ttl <= 0:
             raise ValueError("permit TTL must be a positive finite number")
         self.store = store
         self.scope_validator = scope_validator
         self.ttl_seconds = ttl
+        # DDR-07 at the live effect boundary. Without this the tier model was
+        # enforced only by the mock broker, so a live permit could be issued for
+        # an operation the model would have refused. `requester` and
+        # `requested_at` bind the approval check to the person and moment asking,
+        # exactly as the broker does.
+        self.effect_authoriser = effect_authoriser
+        self.requester = requester
+        self.requested_at = requested_at
         self._permits: dict[str, EgressPermit] = {}
         self._consumed: set[str] = set()
         self._lock = threading.Lock()
@@ -1472,6 +1487,33 @@ class LivePermitIssuer:
                 RefusalReason.PERMIT_REJECTED,
                 "destination is not in current scope for this Engagement",
             )
+        # Effect tier, before the permit exists. Scope answers "may we touch this
+        # destination"; this answers "may we do this to it". An operation whose
+        # effect cannot be established is refused rather than assumed safe, and a
+        # tier that needs approval is refused when none is bound to this request.
+        if self.effect_authoriser is not None:
+            from research_core.effect_authorisation import classify_effect
+
+            assessment = classify_effect(
+                method=method,
+                resource=target.path,
+                declared_intent=str(getattr(intent, "purpose", "") or ""),
+                rollback_plan=str(getattr(intent, "rollback_plan", "") or ""),
+            )
+            decision = self.effect_authoriser.authorise(
+                engagement_id=intent.engagement_id,
+                operation_fingerprint=operation_fingerprint(intent),
+                assessment=assessment,
+                policy_permitted=True,
+                policy_reason="",
+                requester=self.requester,
+                requested_at=self.requested_at,
+            )
+            if not decision.permitted:
+                raise LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    f"effect authorisation refused: {decision.reason}",
+                )
         self._require_issuable_engagement(intent.engagement_id)
         permit = EgressPermit(
             permit_id=str(uuid.uuid4()),

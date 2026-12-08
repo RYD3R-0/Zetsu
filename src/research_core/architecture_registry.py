@@ -221,8 +221,8 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "test_an_unknown_method_is_not_assumed_safe",
             "test_a_read_only_operation_needs_no_approval",
             "test_policy_refusal_outranks_any_approval",
-            "test_a_destructive_operation_needs_two_distinct_approvers",
-            "test_one_approver_twice_does_not_satisfy_two_approvals",
+            "test_a_destructive_operation_needs_explicit_approval",
+            "test_the_requester_may_approve_their_own_operation",
             "test_approval_for_one_request_does_not_authorise_another",
             "test_a_state_change_without_a_rollback_plan_is_refused",
             "test_a_refusal_is_recorded_not_only_returned",
@@ -231,27 +231,37 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
         ],
         "evidence": [
             "src/research_core/effect_authorisation.py",
+            "src/research_core/live_recovery.py",
             "src/research_core/egress.py",
             "src/research_core/cli.py",
             "tests/test_effect_authorisation.py",
+            "tests/test_live_recovery.py",
         ],
         "remaining_work": (
             "Decided: every operation is classified by its actual expected effect "
             "before authorisation -- READ_ONLY, STATE_CHANGING or DESTRUCTIVE -- "
             "deny-by-default and based on semantics, resource and context rather "
             "than HTTP method. READ_ONLY proceeds under the existing single-use "
-            "permit; STATE_CHANGING requires one per-operation human approval "
-            "bound to the exact request fingerprint plus a stated recovery plan; "
-            "DESTRUCTIVE requires two distinct approvers. Policy, scope and "
+            "permit; STATE_CHANGING requires a stated recovery plan and researcher "
+            "approval only when the risk assessment escalates it; DESTRUCTIVE "
+            "requires explicit researcher approval bound to the exact request "
+            "fingerprint. The researcher is the sole human approval authority: "
+            "there is no second approver, and a researcher may approve an "
+            "operation they initiated, because excluding the requester deadlocked "
+            "every operation the researcher raises. READ_ONLY runs autonomously. "
+            "Policy, scope and "
             "eligibility are checked before approvals are counted, so consent "
             "cannot override a prohibition. An operation whose effect cannot be "
             "established is refused rather than assumed safe, and every "
             "authorisation -- permitted or refused -- is recorded with its tier, "
-            "confidence, reasoning and approvers. The egress broker now classifies "
+            "confidence, reasoning and approvers. The egress broker classifies "
             "before issuing a permit, and `zetsu effect classify|authorise|history` "
-            "exposes the model to an operator. Remaining: LIVE transport is still "
-            "disabled, so the model is enforced at the mock broker and has never "
-            "authorised a real target operation; the ownership and "
+            "exposes the model to an operator. The same policy is now enforced at "
+            "the live permit boundary: `LivePermitIssuer` accepts an effect "
+            "authoriser and refuses a permit when the tier or the approval state "
+            "forbids it, so the model is not mock-only. Remaining: LIVE transport "
+            "is still disabled by the researcher's decision, so no real target "
+            "operation has been authorised; the ownership and "
             "authorization-boundary intelligence the decision also calls for "
             "(distinguishing researcher-controlled from third-party resources, and "
             "evidence-backed ownership graphs) is NOT implemented beyond the "
