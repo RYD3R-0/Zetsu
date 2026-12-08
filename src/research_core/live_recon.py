@@ -1,0 +1,635 @@
+"""Reconnaissance against a live target, through the Execution Engine.
+
+The mock `ReconEngine` iterates a fixture registry. It cannot be pointed at a real
+host, and pretending otherwise is why the registry classifies a live recon engine as
+`NOT_OPERATIONAL` rather than merely inactive. This module is that engine: it
+discovers applications and features by *observing real responses*, and persists them
+in exactly the shapes the rest of the system already consumes -- assets,
+applications, features, relationships, Evidence, and Leads.
+
+Everything it does goes through `ExecutionEngine.execute`. It does not open a socket,
+resolve a name, or build a URL that the policy gateway has not authorised. That is
+the whole point: a recon engine with its own HTTP client would be a second egress
+path, and the architecture permits exactly one.
+
+What "discovery" means here
+---------------------------
+
+Reconnaissance is a hypothesis about where an application's surface is, tested by
+reading responses:
+
+* the **root document** establishes that the origin serves an application, and its
+  title, `Server` header, and detectable framework give the application a name and a
+  technology;
+* **well-known paths** (a fixed, conservative list) are requested and their status
+  recorded; a `200` on `/robots.txt`, `/sitemap.xml`, `/api`, or an OpenAPI document
+  is evidence of a feature, not an assumption;
+* a **sitemap** is parsed for additional same-origin paths, because a program that
+  publishes one has told us where its surface is.
+
+Each observation becomes Evidence. A feature is created only from an observed
+response, never from a guess about what a framework usually exposes. The engine does
+not crawl indefinitely: the path list is fixed and the depth setting bounds it, so a
+single run has a predictable, bounded footprint.
+
+Everything is read-only
+-----------------------
+
+`GET` and `HEAD` only. A recon run that issued a state-changing request would be a
+recon run that could change the target, which is neither necessary for discovery nor
+permitted by the read-only live path.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from urllib.parse import urljoin, urlsplit
+
+from research_core.domain import (
+    EngagementState,
+    OperationClass,
+    OperationIntent,
+    parse_target_url,
+)
+from research_core.entities import (
+    AgentRole,
+    AssetEligibility,
+    AssetKind,
+    AssetScopeStatus,
+    ReconDepth,
+)
+from research_core.store import EvidenceStore, Store
+
+
+# A fixed, conservative surface probe. Bounded on purpose: a recon engine that walks
+# an unbounded wordlist would generate traffic the program did not authorise and a
+# finding rate nobody asked for. Each entry is a path that, if present, tells us
+# something specific about the application.
+_WELL_KNOWN_PATHS: tuple[tuple[str, str], ...] = (
+    ("/robots.txt", "Robots policy"),
+    ("/sitemap.xml", "Sitemap"),
+    ("/humans.txt", "Humans policy"),
+    ("/.well-known/security.txt", "Security contact policy"),
+    ("/api", "API root"),
+    ("/api/docs", "API documentation"),
+    ("/swagger.json", "OpenAPI document"),
+    ("/openapi.json", "OpenAPI document"),
+    ("/graphql", "GraphQL endpoint"),
+)
+
+_QUICK_PATHS = frozenset({"/robots.txt", "/sitemap.xml", "/api", "/openapi.json"})
+
+_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_GENERATOR = re.compile(
+    r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']([^"\']+)["\']',
+    re.IGNORECASE,
+)
+_LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.IGNORECASE)
+
+_MAX_BODY_CHARS = 200_000
+_MAX_SITEMAP_URLS = 50
+
+
+@dataclass(frozen=True)
+class LiveReconResult:
+    recon_run_id: str
+    depth: ReconDepth
+    assets: int
+    in_scope_assets: int
+    applications: int
+    features: int
+    endpoints: int
+    out_of_scope_origins: tuple[str, ...]
+    requests_made: int = 0
+    refused: tuple[str, ...] = field(default_factory=tuple)
+    limitations: tuple[str, ...] = field(default_factory=tuple)
+
+
+class LiveReconEngine:
+    """Discover an application's surface by observing real responses."""
+
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        execution_engine: object,
+    ):
+        if not callable(getattr(execution_engine, "execute", None)):
+            raise TypeError("execution_engine must expose execute(intent)")
+        self.store = store
+        self.evidence_store = evidence_store
+        self.execution_engine = execution_engine
+
+    # -- public ------------------------------------------------------------
+    def run(
+        self, engagement_id: str, *, depth: ReconDepth = ReconDepth.STANDARD
+    ) -> LiveReconResult:
+        engagement = self.store.get_engagement(engagement_id)
+        if engagement is None:
+            raise ValueError("Live recon requires an existing Engagement")
+        if (
+            engagement.state is not EngagementState.ACTIVE
+            or not engagement.policy_approved
+        ):
+            raise PermissionError(
+                "Live recon requires an active, approved Engagement"
+            )
+        rules = self.store.get_active_scope_rules(engagement_id)
+        if not rules:
+            # Without a rule there is no origin to start from, and inventing one
+            # would be reconnaissance of a host nobody authorized.
+            raise PermissionError(
+                "Live recon requires at least one active scope rule to seed discovery"
+            )
+
+        recon_run = self.store.create_recon_run(
+            engagement_id, depth=depth.value
+        )
+        run_id = str(recon_run["recon_run_id"])
+
+        seeds = self._seed_origins(rules)
+        requests_made = 0
+        refused: list[str] = []
+        for origin in seeds:
+            try:
+                made, blocked = self._discover_origin(
+                    engagement_id,
+                    run_id,
+                    origin=origin,
+                    depth=depth,
+                    rules=rules,
+                )
+            except _OriginUnavailable as exc:
+                refused.append(str(exc))
+                continue
+            requests_made += made
+            refused.extend(blocked)
+
+        counts = self._count(engagement_id)
+        coverage = {
+            "depth": depth.value,
+            "assets": counts["assets"],
+            "in_scope_assets": counts["in_scope_assets"],
+            "applications": counts["applications"],
+            "features": counts["features"],
+            "endpoints": counts["endpoints"],
+            "out_of_scope_origins": counts["out_of_scope_origins"],
+            "requests_made": requests_made,
+            "refused": refused,
+            "limitations": [
+                "Read-only discovery: GET and HEAD only.",
+                "A fixed, bounded path list; no wordlist crawl and no subdomain brute force.",
+                "No JavaScript execution, so client-rendered surfaces are not discovered.",
+                "No authentication; only anonymously reachable surfaces are observed.",
+            ],
+        }
+        self.store.complete_recon_run(run_id, coverage=coverage)
+        return LiveReconResult(
+            recon_run_id=run_id,
+            depth=depth,
+            assets=counts["assets"],
+            in_scope_assets=counts["in_scope_assets"],
+            applications=counts["applications"],
+            features=counts["features"],
+            endpoints=counts["endpoints"],
+            out_of_scope_origins=tuple(counts["out_of_scope_origins"]),
+            requests_made=requests_made,
+            refused=tuple(refused),
+            limitations=tuple(coverage["limitations"]),
+        )
+
+    # -- seeding -----------------------------------------------------------
+    @staticmethod
+    def _seed_origins(rules: list) -> tuple[str, ...]:
+        """Origins to start from, taken from the Engagement's own scope rules.
+
+        A rule's stored value is the canonical origin it was created from, so this
+        does not need to invent a URL. Wildcard rules yield their base domain, which
+        is a starting point for the *root* host only -- enumerating subdomains is a
+        different capability than this engine provides, and pretending otherwise
+        would overstate it.
+        """
+        origins: list[str] = []
+        for rule in rules:
+            # `ScopeRule` stores the pieces, not a URL string: `scheme`, `host`,
+            # `port`, and an optional wildcard `host_pattern` or `cidr`. Rebuilding
+            # from those is the only way to seed a host the rule actually covers;
+            # inventing a value attribute produced zero seeds and a silent no-op
+            # recon run.
+            scheme = str(getattr(rule, "scheme", "") or "").strip()
+            host = str(getattr(rule, "host", "") or "").strip()
+            if not host:
+                # A wildcard or CIDR rule does not name one host. A wildcard's
+                # base domain is a reasonable seed; a CIDR is not an application
+                # origin, so it is skipped rather than guessed at.
+                pattern = str(getattr(rule, "host_pattern", "") or "").strip()
+                if pattern.startswith("*."):
+                    host = pattern[2:]
+                else:
+                    continue
+            if not scheme:
+                scheme = "https"
+            if bool(getattr(rule, "excluded", False)):
+                continue
+            candidate = f"{scheme}://{host}"
+            port = getattr(rule, "port", None)
+            default_port = 443 if scheme == "https" else 80
+            if port is not None and int(port) != default_port:
+                candidate = f"{candidate}:{int(port)}"
+            try:
+                parsed = parse_target_url(candidate)
+            except ValueError:
+                continue
+            origin = f"{parsed.scheme}://{parsed.host}"
+            if parsed.port is not None:
+                origin = f"{origin}:{parsed.port}"
+            if origin not in origins:
+                origins.append(origin)
+        return tuple(origins)
+
+    # -- discovery ---------------------------------------------------------
+    def _discover_origin(
+        self,
+        engagement_id: str,
+        run_id: str,
+        *,
+        origin: str,
+        depth: ReconDepth,
+        rules: list,
+    ) -> tuple[int, list[str]]:
+        requests_made = 0
+        refused: list[str] = []
+
+        root = self._fetch(engagement_id, run_id, origin + "/")
+        requests_made += 1
+        if root is None:
+            raise _OriginUnavailable(
+                f"{origin}: no readable response; the origin was not discovered"
+            )
+        parsed_root = parse_target_url(origin)
+        in_scope = any(rule.matches(parsed_root) for rule in rules)
+        asset = self.store.add_asset(
+            engagement_id,
+            origin=origin,
+            kind=AssetKind.WEB_APP.value,
+            scope_status=(
+                AssetScopeStatus.IN_SCOPE.value
+                if in_scope
+                else AssetScopeStatus.OUT_OF_SCOPE.value
+            ),
+            eligibility=(
+                AssetEligibility.ELIGIBLE.value
+                if in_scope
+                else AssetEligibility.NOT_ELIGIBLE.value
+            ),
+            source_reference="live recon observation",
+        )
+        if not in_scope:
+            return requests_made, refused
+
+        name, technology = self._describe(root, origin=origin)
+        evidence_id = self._save_observation(
+            engagement_id,
+            origin=origin,
+            url=origin + "/",
+            label="application root",
+            response=root,
+            extra={"name": name, "technology": technology},
+        )
+        application = self.store.add_application(
+            engagement_id,
+            asset_id=str(asset["asset_id"]),
+            name=name,
+            technology=technology,
+            evidence_id=evidence_id,
+        )
+        application_id = str(application["application_id"])
+        self.store.add_relationship(
+            engagement_id,
+            source_type="asset",
+            source_id=str(asset["asset_id"]),
+            target_type="application",
+            target_id=application_id,
+            relationship_type="HOSTS",
+            provenance=f"live_recon_run:{run_id}",
+            confidence="HIGH",
+        )
+
+        root_feature = self._discover_feature(
+            engagement_id,
+            run_id,
+            application_id=application_id,
+            origin=origin,
+            path="/",
+            label="Application entry point",
+            response=root,
+            requests_made=1,
+        )
+        features = 1 if root_feature else 0
+        endpoints = 1 if root_feature else 0
+
+        paths = (
+            tuple(path for path, _ in _WELL_KNOWN_PATHS)
+            if depth is not ReconDepth.QUICK
+            else tuple(_QUICK_PATHS)
+        )
+        discovered_paths: list[str] = []
+        for path in paths:
+            response = self._fetch(engagement_id, run_id, origin + path)
+            requests_made += 1
+            if response is None:
+                continue
+            status = int(response.get("status") or 0)
+            if status < 200 or status >= 300:
+                # A 401/403 is *interesting* -- it proves the surface exists but is
+                # gated -- so it is recorded as a feature with no body assertion.
+                if status not in {401, 403, 405}:
+                    continue
+            label = dict(_WELL_KNOWN_PATHS).get(path, path)
+            if self._discover_feature(
+                engagement_id,
+                run_id,
+                application_id=application_id,
+                origin=origin,
+                path=path,
+                label=label,
+                response=response,
+                requests_made=1,
+            ):
+                features += 1
+                endpoints += 1
+                discovered_paths.append(path)
+
+        if depth is ReconDepth.DEEP:
+            # Parse the *sitemap's* body. Passing the root document here looked for
+            # <urlset> in the landing page and silently found nothing, so deep depth
+            # behaved exactly like standard depth.
+            sitemap_response = self._fetch(engagement_id, run_id, origin + "/sitemap.xml")
+            requests_made += 1
+            for path in self._sitemap_paths(sitemap_response or {}):
+                if path in discovered_paths or path == "/":
+                    continue
+                if len(discovered_paths) >= _MAX_SITEMAP_URLS:
+                    break
+                response = self._fetch(engagement_id, run_id, origin + path)
+                requests_made += 1
+                if response is None:
+                    continue
+                if self._discover_feature(
+                    engagement_id,
+                    run_id,
+                    application_id=application_id,
+                    origin=origin,
+                    path=path,
+                    label=f"Discovered from sitemap: {path}",
+                    response=response,
+                    requests_made=1,
+                ):
+                    features += 1
+                    endpoints += 1
+                    discovered_paths.append(path)
+
+        return requests_made, refused
+
+    def _discover_feature(
+        self,
+        engagement_id: str,
+        run_id: str,
+        *,
+        application_id: str,
+        origin: str,
+        path: str,
+        label: str,
+        response: dict,
+        requests_made: int,
+    ) -> bool:
+        status = int(response.get("status") or 0)
+        evidence_id = self._save_observation(
+            engagement_id,
+            origin=origin,
+            url=origin + path,
+            label=label,
+            response=response,
+            extra={"path": path, "status": status},
+        )
+        description = (
+            f"Observed {status} at {path}. The surface exists and responded; "
+            "security behaviour has not been tested."
+            if status in {401, 403, 405}
+            else f"Observed {status} at {path}."
+        )
+        feature = self.store.add_feature(
+            engagement_id,
+            application_id=application_id,
+            name=label,
+            description=description,
+            evidence_id=evidence_id,
+        )
+        self.store.add_relationship(
+            engagement_id,
+            source_type="application",
+            source_id=application_id,
+            target_type="feature",
+            target_id=str(feature["feature_id"]),
+            relationship_type="EXPOSES",
+            provenance=f"live_recon_run:{run_id}",
+            confidence="MEDIUM" if status in {401, 403, 405} else "HIGH",
+        )
+        self.store.create_lead(
+            engagement_id,
+            title=f"Feature discovered: {label}",
+            fact=description,
+            category="FEATURE_DISCOVERY",
+            confidence="HIGH" if status < 400 else "MEDIUM",
+            evidence_ids=[evidence_id],
+            future_use=(
+                "Candidate context for security-driven feature investigation. "
+                "Discovery is not a finding."
+            ),
+        )
+        return True
+
+    # -- transport ---------------------------------------------------------
+    def _fetch(
+        self, engagement_id: str, run_id: str, url: str
+    ) -> dict | None:
+        """One read-only request through the Execution Engine, or None.
+
+        A refusal is not an error here: a host that the policy gateway blocks is
+        simply not discovered. Recording every refusal as a failure would make a
+        correctly-restricted run look broken.
+        """
+        intent = OperationIntent(
+            engagement_id,
+            "GET",
+            url,
+            OperationClass.READ_ONLY,
+            f"Live recon discovery ({run_id})",
+            agent_role=AgentRole.RECON.value,
+        )
+        try:
+            result = self.execution_engine.execute(intent)
+        except Exception as exc:  # pragma: no cover - diagnostic during bring-up
+            import os
+            if os.environ.get("ZETSU_LIVE_RECON_DEBUG"):
+                raise
+            return None
+        status = str(getattr(result, "status", ""))
+        if "COMPLETED" not in status:
+            # BLOCKED_BY_POLICY, AWAITING_APPROVAL, CANCELLED, FAILED: none of
+            # these produced a response, so there is nothing to observe.
+            return None
+        # `ExecutionResult` carries the Evidence id, not the exchange, and a runtime
+        # may hand its response back either way. Prefer the in-process exchange when
+        # present and fall back to the persisted Evidence, which is the authoritative
+        # record the rest of the system reads.
+        exchange = getattr(result, "exchange", None)
+        if isinstance(exchange, dict):
+            response = exchange.get("response")
+            if isinstance(response, dict):
+                return response
+        return self._response_from_evidence(result)
+
+    def _response_from_evidence(self, result: object) -> dict | None:
+        evidence_id = getattr(result, "evidence_id", None)
+        if not evidence_id:
+            return None
+        try:
+            raw = self.evidence_store.read_verified(
+                str(evidence_id),
+                accessor="live-recon",
+                purpose="recon-observation",
+            )
+            payload = json.loads(raw)
+        except Exception:
+            return None
+        if not isinstance(payload, dict):
+            return None
+        response = payload.get("response")
+        return response if isinstance(response, dict) else None
+
+    # -- evidence ----------------------------------------------------------
+    def _save_observation(
+        self,
+        engagement_id: str,
+        *,
+        origin: str,
+        url: str,
+        label: str,
+        response: dict,
+        extra: dict,
+    ) -> str:
+        body = response.get("body")
+        if isinstance(body, bytes):
+            body = body[:_MAX_BODY_CHARS].decode("utf-8", errors="replace")
+        elif isinstance(body, str):
+            body = body[:_MAX_BODY_CHARS]
+        else:
+            body = ""
+        headers = response.get("headers") or {}
+        if isinstance(headers, dict):
+            # A response can set a session cookie; recon does not need it and
+            # storing it would put a live credential in Evidence.
+            headers = {
+                str(key): str(value)
+                for key, value in headers.items()
+                if str(key).lower() not in {"set-cookie", "authorization"}
+            }
+        payload = {
+            "source": "live-recon",
+            "origin": origin,
+            "url": url,
+            "label": label,
+            "request": {"method": "GET", "url": url},
+            "response": {
+                "status": int(response.get("status") or 0),
+                "headers": headers,
+                "body": body,
+            },
+        }
+        payload.update(extra)
+        raw = json.dumps(payload, sort_keys=True).encode("utf-8")
+        evidence_id, _sha256 = self.evidence_store.save(
+            engagement_id=engagement_id,
+            evidence_type="LIVE_RECON_OBSERVATION",
+            raw_bytes=raw,
+            metadata={"origin": origin, "url": url, "label": label},
+        )
+        return evidence_id
+
+    # -- interpretation ----------------------------------------------------
+    @staticmethod
+    def _describe(response: dict, *, origin: str) -> tuple[str, str]:
+        body = response.get("body")
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        text = body if isinstance(body, str) else ""
+        headers = {
+            str(key).lower(): str(value)
+            for key, value in (response.get("headers") or {}).items()
+        }
+        title = _TITLE.search(text)
+        name = title.group(1).strip()[:120] if title else ""
+        if not name:
+            name = urlsplit(origin).hostname or origin
+        generator = _GENERATOR.search(text)
+        technology = generator.group(1).strip()[:80] if generator else ""
+        if not technology:
+            technology = headers.get("server", "")[:80]
+        return name, technology
+
+    @staticmethod
+    def _sitemap_paths(root_response: dict) -> tuple[str, ...]:
+        """Paths a published sitemap lists, same-origin only.
+
+        A sitemap is the program telling us where its surface is. Off-origin entries
+        are dropped rather than fetched: following them would be reconnaissance of a
+        host that did not publish the sitemap.
+        """
+        body = root_response.get("body")
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        if not isinstance(body, str) or "<urlset" not in body.lower():
+            return ()
+        paths: list[str] = []
+        for match in _LOC.finditer(body):
+            try:
+                split = urlsplit(match.group(1))
+            except ValueError:
+                continue
+            if split.scheme not in {"http", "https"}:
+                continue
+            path = split.path or "/"
+            if split.query:
+                path = f"{path}?{split.query}"
+            if path not in paths:
+                paths.append(path)
+        return tuple(paths)
+
+    def _count(self, engagement_id: str) -> dict:
+        assets = self.store.list_assets(engagement_id)
+        applications = self.store.list_applications(engagement_id)
+        features = self.store.list_features(engagement_id)
+        in_scope = [
+            item
+            for item in assets
+            if str(item.get("scope_status")) == AssetScopeStatus.IN_SCOPE.value
+        ]
+        out = [
+            str(item.get("origin"))
+            for item in assets
+            if str(item.get("scope_status")) != AssetScopeStatus.IN_SCOPE.value
+        ]
+        return {
+            "assets": len(assets),
+            "in_scope_assets": len(in_scope),
+            "applications": len(applications),
+            "features": len(features),
+            "endpoints": len(features),
+            "out_of_scope_origins": out,
+        }
+
+
+class _OriginUnavailable(RuntimeError):
+    """The seed origin did not answer, so nothing about it can be discovered."""

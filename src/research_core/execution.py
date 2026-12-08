@@ -549,6 +549,50 @@ class MockScriptRuntime:
         )
 
 
+# Headers whose values are credentials rather than observations. A live response
+# routinely sets a session cookie; persisting it would put a working credential into
+# local Evidence and every export or backup of it. The mock path never sends one, so
+# this only changes behaviour where it matters -- and it changes it for the *stored
+# record*, not for the in-process exchange, so a caller that legitimately needs the
+# header still has it.
+_REDACTED_REQUEST_HEADERS = frozenset(
+    {"authorization", "cookie", "proxy-authorization", "x-api-key", "x-auth-token"}
+)
+_REDACTED_RESPONSE_HEADERS = frozenset({"set-cookie", "set-cookie2"})
+
+
+def _redact_exchange_headers(exchange: object) -> object:
+    """Return a copy of an exchange record with credential headers removed.
+
+    Never mutates the caller's object: the live runtime hands the same dict to the
+    engine and to any in-process consumer, and silently editing it would make the
+    recorded exchange disagree with what was actually received.
+    """
+    if not isinstance(exchange, dict):
+        return exchange
+    record = dict(exchange)
+    headers = record.get("headers")
+    if isinstance(headers, dict):
+        record["headers"] = {
+            str(key): value
+            for key, value in headers.items()
+            if str(key).lower() not in _REDACTED_REQUEST_HEADERS
+            and str(key).lower() not in _REDACTED_RESPONSE_HEADERS
+        }
+    elif isinstance(headers, (list, tuple)):
+        record["headers"] = [
+            item
+            for item in headers
+            if not (
+                isinstance(item, (list, tuple))
+                and len(item) == 2
+                and str(item[0]).lower()
+                in (_REDACTED_REQUEST_HEADERS | _REDACTED_RESPONSE_HEADERS)
+            )
+        ]
+    return record
+
+
 class ExecutionEngine:
     def __init__(
         self,
@@ -898,8 +942,8 @@ class ExecutionEngine:
             raw = json.dumps(
                 {
                     "operation_id": operation_id,
-                    "request": exchange.request,
-                    "response": exchange.response,
+                    "request": _redact_exchange_headers(exchange.request),
+                    "response": _redact_exchange_headers(exchange.response),
                 },
                 sort_keys=True,
                 separators=(",", ":"),
