@@ -757,6 +757,44 @@ class MockOrchestrator:
                 evidence_ids=[str(item) for item in execution["evidence_ids"]],
                 impact=str(finding["impact"]),
             )
+            # D07: the investigation's next step is derived from what its
+            # findings actually established, and the decision is recorded rather
+            # than inferred later. It is not applied automatically: the
+            # investigation state is a control state other workflows branch on,
+            # so the pipeline publishes the recommendation and leaves the
+            # transition to the caller that owns it.
+            investigation_id = str(payload.get("investigation_id") or "")
+            if not investigation_id and "investigate_task_id" in payload:
+                investigation_id = str(
+                    output_of(payload["investigate_task_id"]).get(
+                        "investigation_id"
+                    )
+                    or ""
+                )
+            if investigation_id:
+                from research_core.investigation_planner import (
+                    InvestigationPlanner,
+                )
+
+                try:
+                    decision = InvestigationPlanner(self.store).decide(
+                        investigation_id
+                    )
+                except KeyError:
+                    decision = None
+                if decision is not None:
+                    self.store.publish_event(
+                        engagement_id,
+                        event_type="INVESTIGATION_NEXT_STEP",
+                        aggregate_type="feature_investigation",
+                        aggregate_id=investigation_id,
+                        payload=decision.to_dict(),
+                    )
+                    return {
+                        "learned": True,
+                        "next_step": decision.next_step.value,
+                        "recommended_state": decision.recommended_state,
+                    }
             return {"learned": True}
 
         def recon_handler(payload):
@@ -1059,7 +1097,14 @@ class MockOrchestrator:
                 )
                 learn = queue_stage(
                     feature_id, "control_learn", AgentRole.LEARNING,
-                    {"execute_task_id": execute, "report_task_id": report},
+                    {
+                        "execute_task_id": execute,
+                        "report_task_id": report,
+                        # The stage that owns the investigation id, so the learn
+                        # handler can derive this investigation's next step
+                        # instead of a generic one.
+                        "investigate_task_id": investigate,
+                    },
                     [report],
                 )
                 stage_tasks[feature_id] = [

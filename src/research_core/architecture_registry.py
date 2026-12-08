@@ -345,10 +345,15 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "an actuator: the decision is returned with its reasoning and the "
             "caller applies it, because the investigation state is a control state "
             "other workflows branch on. Nothing here can make an investigation look "
-            "more complete than its evidence allows. Remaining: roughly a dozen "
-            "audit-level status columns elsewhere are still free text (DEF-060), "
-            "and the planner is not yet consulted automatically by the task "
-            "pipeline; it is reachable through the service API."
+            "more complete than its evidence allows. The free-text audit columns "
+            "that used to be listed here are closed (DEF-060). Remaining: the "
+            "planner was previously reachable only through the service "
+            "API. It is now consulted by the ordinary task pipeline: the learn "
+            "stage derives the investigation's next step and publishes an "
+            "INVESTIGATION_NEXT_STEP event, verified against a real full-demo run "
+            "(10 investigations, 10 events). The recommendation is recorded rather "
+            "than applied, because the investigation state is a control state "
+            "other workflows branch on."
         ),
     },
     "ADP-01": {

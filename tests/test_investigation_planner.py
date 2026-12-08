@@ -214,6 +214,34 @@ class InvestigationPlannerTests(unittest.TestCase):
             decision.to_dict(), self.planner.decide(self.investigation_id).to_dict()
         )
 
+    def test_the_task_pipeline_publishes_the_next_step(self) -> None:
+        """The planner must be consulted by the ordinary pipeline, not only by API.
+
+        A capability reachable solely through a service call is not integrated.
+        The learn stage derives this investigation's next step and publishes it,
+        so the recommendation exists in the engagement's own event stream.
+        """
+        from research_core.entities import AgentRole
+
+        orchestrator = self.system["orchestrator"]
+        orchestrator.run_mock_engagement(self.engagement_id)
+        # `list_events` is the audit/egress stream; published pipeline events
+        # live in `system_events`, which is what the orchestrator writes to.
+        events = [
+            item
+            for item in self.store.list_system_events(self.engagement_id)
+            if item["event_type"] == "INVESTIGATION_NEXT_STEP"
+        ]
+        self.assertTrue(
+            events,
+            "the learn stage did not publish an investigation next step",
+        )
+        import json
+
+        payload = json.loads(str(events[0]["payload_json"]))
+        self.assertIn(payload["next_step"], {step.value for step in NextStep})
+        self.assertTrue(payload["recommended_state"])
+
     def test_a_missing_investigation_is_refused(self) -> None:
         with self.assertRaises(KeyError):
             self.planner.decide("does-not-exist")
