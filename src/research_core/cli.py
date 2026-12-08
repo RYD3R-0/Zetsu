@@ -654,6 +654,55 @@ def main(argv: list[str] | None = None) -> int:
     taxonomy_apply.add_argument("--role", required=True)
     _add_data_dir(taxonomy_apply)
 
+    policy_parser = subparsers.add_parser(
+        "program-policy",
+        help="ingest, review and inspect a bug-bounty or VDP program policy",
+    )
+    policy_commands = policy_parser.add_subparsers(
+        dest="policy_action", required=True
+    )
+    policy_ingest = policy_commands.add_parser(
+        "ingest", help="parse a program policy into a DRAFT (enforces nothing)"
+    )
+    policy_ingest.add_argument("engagement_id")
+    policy_ingest.add_argument("--name", required=True, help="program name")
+    policy_ingest.add_argument(
+        "--source", required=True, help="URL or reference for the policy text"
+    )
+    policy_ingest.add_argument(
+        "--file", required=True, type=Path, help="path to the policy document"
+    )
+    _add_data_dir(policy_ingest)
+    policy_show = policy_commands.add_parser(
+        "show", help="show a parsed policy, its ambiguities and contradictions"
+    )
+    policy_show.add_argument("policy_id")
+    _add_data_dir(policy_show)
+    policy_review = policy_commands.add_parser(
+        "review", help="activate a reviewed policy (every ambiguity must be resolved)"
+    )
+    policy_review.add_argument("policy_id")
+    policy_review.add_argument("--reviewer", required=True)
+    policy_review.add_argument("--role", required=True)
+    policy_review.add_argument("--rationale", required=True)
+    policy_review.add_argument(
+        "--resolve", action="append", default=[],
+        help="'<ambiguity>=<decision>' for each ambiguity; repeatable",
+    )
+    _add_data_dir(policy_review)
+    policy_reject = policy_commands.add_parser("reject", help="reject a policy")
+    policy_reject.add_argument("policy_id")
+    policy_reject.add_argument("--reviewer", required=True)
+    policy_reject.add_argument("--rationale", required=True)
+    _add_data_dir(policy_reject)
+    policy_check = policy_commands.add_parser(
+        "check", help="ask whether a host and method would be permitted"
+    )
+    policy_check.add_argument("engagement_id")
+    policy_check.add_argument("host")
+    policy_check.add_argument("--method", default="GET")
+    _add_data_dir(policy_check)
+
     environment_parser = subparsers.add_parser(
         "environment", help="discover the host environment and assess capability"
     )
@@ -1061,6 +1110,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_sensitive_command(store, args)
         if args.command == "stateful":
             return _run_stateful_command(store, args)
+        if args.command == "program-policy":
+            return _run_program_policy_command(store, args)
         if args.command == "environment":
             return _run_environment_command(store, args)
         if args.command == "panel":
@@ -1895,6 +1946,95 @@ def _run_taxonomy_command(store: Store, args: argparse.Namespace) -> int:
         _print_json({"error": message})
         return 2
     _print_json(applied)
+    return 0
+
+
+def _run_program_policy_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.program_policy import (
+        PolicyIngestionRefused,
+        ProgramPolicyIngestor,
+    )
+
+    ingestor = ProgramPolicyIngestor(store)
+    action = args.policy_action
+    if action == "ingest":
+        try:
+            text = Path(args.file).read_text(encoding="utf-8")
+        except OSError as exc:
+            message = f"could not read the policy file: {exc}"
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        try:
+            _print_json(
+                ingestor.ingest(
+                    engagement_id=args.engagement_id,
+                    program_name=args.name,
+                    source_reference=args.source,
+                    text=text,
+                )
+            )
+        except (ValueError, PolicyIngestionRefused) as exc:
+            message = str(exc)
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        return 0
+    if action == "show":
+        policy = ingestor.get(args.policy_id)
+        if policy is None:
+            _print_json({"error": "Program policy does not exist"})
+            return 2
+        _print_json(policy)
+        return 0
+    if action == "check":
+        permitted, reason = ingestor.permits(
+            args.engagement_id, host=args.host, method=args.method
+        )
+        _print_json(
+            {"permitted": permitted, "reason": reason,
+             "host": args.host, "method": args.method.upper()}
+        )
+        return 0 if permitted else 2
+    if action == "reject":
+        try:
+            _print_json(
+                ingestor.reject(
+                    args.policy_id,
+                    reviewer=args.reviewer,
+                    rationale=args.rationale,
+                )
+            )
+        except (KeyError, PolicyIngestionRefused) as exc:
+            message = str(exc)
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        return 0
+    resolved: dict[str, str] = {}
+    for item in args.resolve:
+        key, _, decision = item.partition("=")
+        if not key or not decision:
+            message = f"--resolve expects '<ambiguity>=<decision>', got {item!r}"
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        resolved[key] = decision
+    try:
+        _print_json(
+            ingestor.review(
+                args.policy_id,
+                reviewer=args.reviewer,
+                role=args.role,
+                rationale=args.rationale,
+                resolve_ambiguities=resolved,
+            )
+        )
+    except (KeyError, PolicyIngestionRefused) as exc:
+        message = str(exc)
+        print(f"error: {message}", file=sys.stderr)
+        _print_json({"error": message})
+        return 2
     return 0
 
 
