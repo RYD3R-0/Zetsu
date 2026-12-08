@@ -20,11 +20,25 @@ class ModelProfile:
 
 class ModelRegistry:
     def __init__(self, models: list[ModelProfile] | None = None):
-        self.models = models or [
-            ModelProfile("local-reasoning", "local-mock", ("hunting", "hypothesis", "critic")),
-            ModelProfile("local-structured", "local-mock", ("recon", "execution", "report")),
-            ModelProfile("local-verification", "local-mock", ("verification", "evidence")),
-        ]
+        # `models or [...]` silently replaced an explicit empty catalogue with the
+        # mock defaults, so a caller could not express "I have no models". That
+        # matters for a future real-only gateway, where inventing a mock model is
+        # worse than admitting there is none.
+        self.models = (
+            list(models)
+            if models is not None
+            else [
+                ModelProfile(
+                    "local-reasoning", "local-mock", ("hunting", "hypothesis", "critic")
+                ),
+                ModelProfile(
+                    "local-structured", "local-mock", ("recon", "execution", "report")
+                ),
+                ModelProfile(
+                    "local-verification", "local-mock", ("verification", "evidence")
+                ),
+            ]
+        )
 
     def select(self, task_type: str) -> ModelProfile:
         for model in self.models:
@@ -39,9 +53,29 @@ class ModelRegistry:
 class AgentTaskManager:
     """Creates isolated task records; it never runs an Agent."""
 
-    def __init__(self, store: Store, registry: ModelRegistry | None = None):
+    def __init__(
+        self,
+        store: Store,
+        registry: ModelRegistry | None = None,
+        resolver: object | None = None,
+    ):
         self.store = store
         self.registry = registry or ModelRegistry()
+        # The same authority the gateways consult. Without this, the model a task
+        # records and the model the gateway would call are decided by two different
+        # selectors, and a researcher's per-agent assignment is invisible to both.
+        self.resolver = resolver
+
+    def _select(self, role: AgentRole, task_type: str) -> tuple[str, str]:
+        """Resolve (model_id, provider) through the single authority."""
+        if self.resolver is not None:
+            effective = self.resolver.effective(
+                role.value, task_type=task_type
+            )
+            if effective.model_id:
+                return effective.model_id, effective.provider
+        model = self.registry.select(task_type)
+        return model.model_id, model.provider
 
     def queue(
         self,
@@ -52,10 +86,10 @@ class AgentTaskManager:
         task_input: dict[str, object],
         depends_on: list[str] | None = None,
     ) -> dict[str, object]:
-        model = self.registry.select(task_type)
+        model_id, provider = self._select(role, task_type)
         payload = dict(task_input)
-        payload["selected_model"] = model.model_id
-        payload["provider"] = model.provider
+        payload["selected_model"] = model_id
+        payload["provider"] = provider
         task = self.store.create_agent_task(
             engagement_id,
             role=role.value,
@@ -68,6 +102,6 @@ class AgentTaskManager:
         self.store.update_agent_task(
             str(task["task_id"]),
             state=state,
-            output={"selected_model": model.model_id},
+            output={"selected_model": model_id},
         )
         return self.store.get_agent_task(str(task["task_id"]))  # type: ignore[return-value]

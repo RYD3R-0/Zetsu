@@ -23,6 +23,10 @@ class ModelRequest:
     system_prompt: str = ""
     context: dict[str, str] = field(default_factory=dict)
     max_output_tokens: int = 512
+    # The resolved identity, so a provider records and reports the model the
+    # gateway actually selected rather than assuming one of its own.
+    model_id: str = ""
+    provider: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,12 +94,49 @@ class ModelGateway:
         providers: list[ModelProvider] | None = None,
         registry: ModelRegistry | None = None,
         optimizer: object | None = None,
+        resolver: object | None = None,
     ):
         self.store = store
         self.registry = registry or ModelRegistry()
         self.providers = providers or [LocalDeterministicProvider()]
         self.optimizer = optimizer
         self.last_optimization = None
+        # The single model-selection authority. `resolver` answers "which model
+        # should this agent use" and already layers a researcher's per-agent
+        # assignment over the host default; `registry` remains only as the
+        # deterministic mock fallback for callers with no resolver and no agent.
+        self.resolver = resolver
+
+    def resolve(
+        self,
+        task_type: str,
+        *,
+        specialist_id: str = "",
+    ) -> tuple[str, str]:
+        """Return (model_id, provider) from the single authority.
+
+        Precedence, highest first:
+          1. Injected resolver (per-agent assignment -> host default -> catalogue)
+          2. Declared mock `ModelRegistry`, which is deterministic metadata only
+
+        The registry is a *fallback*, never a competing first choice. Before this
+        existed, the task manager stamped a model from the registry while the
+        dashboard wrote a per-agent assignment, so an assignment a researcher made
+        in the UI could never reach execution.
+        """
+        if self.resolver is not None:
+            effective = self.resolver.effective(
+                specialist_id or task_type.upper(), task_type=task_type
+            )
+            if effective.model_id:
+                return effective.model_id, effective.provider
+        if self.registry is not None:
+            try:
+                profile = self.registry.select(task_type)
+            except RuntimeError:
+                return "", ""
+            return profile.model_id, profile.provider
+        return "", ""
 
     def _allowed_context(self, context: dict[str, str] | None) -> dict[str, str]:
         if not context:
@@ -115,10 +156,15 @@ class ModelGateway:
         system_prompt: str = "",
         context: dict[str, str] | None = None,
         max_output_tokens: int = 512,
+        model_id: str = "",
+        provider: str = "",
     ) -> ModelResponse:
         if not prompt.strip():
             raise ValueError("Model prompt is required")
-        profile = self.registry.select(task_type)
+        # A caller that already resolved the model must not have its decision
+        # overridden here: that is how two selection paths disagree in silence.
+        if not model_id:
+            model_id, provider = self.resolve(task_type)
         allowed_context = self._allowed_context(context)
         if self.optimizer is not None:
             optimization = self.optimizer.optimize(allowed_context)
@@ -131,17 +177,22 @@ class ModelGateway:
             system_prompt=system_prompt,
             context=allowed_context,
             max_output_tokens=max_output_tokens,
+            model_id=model_id,
+            provider=provider,
         )
         last_error: Exception | None = None
-        for index, provider in enumerate(self.providers):
+        # `candidate` rather than `provider`: the parameter of the same name carries
+        # the resolved provider id, and shadowing it made the recorded model
+        # inconsistent with the one actually requested.
+        for index, candidate in enumerate(self.providers):
             try:
-                response = provider.complete(request)
+                response = candidate.complete(request)
             except Exception as exc:
                 last_error = exc
                 self.store.record_model_invocation(
                     engagement_id,
-                    provider=provider.name,
-                    model_id=profile.model_id,
+                    provider=candidate.name,
+                    model_id=model_id,
                     task_type=task_type,
                     input_tokens=0,
                     output_tokens=0,

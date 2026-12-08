@@ -11,6 +11,7 @@ from research_core.adapters import (
 )
 from research_core.access_control import EvidenceAccessController, PrincipalRegistry
 from research_core.agents import AgentTaskManager, ModelRegistry
+from research_core.agent_models import AgentModelAssigner
 from research_core.agent_runtime import AgentRuntime
 from research_core.adaptive import AdaptiveInvestigationService
 from research_core.approval_center import ApprovalCenter
@@ -135,7 +136,13 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     policy = PolicyEngine(store)
     gateway = RequestPolicyGateway(store, policy)
     token_optimizer = TokenOptimizer(enabled=True, max_context_tokens=512)
-    model_gateway = ModelGateway(store, optimizer=token_optimizer)
+    # One model-selection authority for the whole system. The gateways and the task
+    # manager both consult it, so a per-agent assignment written from the dashboard
+    # reaches execution instead of being overwritten by a second selector.
+    agent_models = AgentModelAssigner(store)
+    model_gateway = ModelGateway(
+        store, optimizer=token_optimizer, resolver=agent_models
+    )
     # `StructuredReasoningService` rejects non-JSON output, so it needs a
     # provider that emits the reasoning contract. The general gateway's prose
     # provider would raise `ReasoningContractViolation` on every call.
@@ -143,6 +150,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         store,
         providers=[LocalStructuredProvider()],
         optimizer=token_optimizer,
+        resolver=agent_models,
     )
     structured_reasoning = StructuredReasoningService(store, reasoning_gateway)
     provider_readiness = ProviderReadinessService(model_gateway)
@@ -418,7 +426,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     )
     dashboard_service.scheduler = scheduler
     agent_runtime = AgentRuntime(store)
-    agent_manager = AgentTaskManager(store, ModelRegistry())
+    agent_manager = AgentTaskManager(store, ModelRegistry(), resolver=agent_models)
     task_orchestrator = TaskOrchestrator(store, agent_runtime, agent_manager)
 
     def recon_handler(payload):
@@ -492,6 +500,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
 
     system: dict[str, object] = {
         "store": store,
+        "agent_models": agent_models,
         "evidence": evidence_store,
         "policy": policy,
         "gateway": gateway,

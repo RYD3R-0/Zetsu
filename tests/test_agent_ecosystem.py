@@ -60,6 +60,37 @@ class _Base(unittest.TestCase):
         )
 
 
+class VocabularyCoverageTests(unittest.TestCase):
+    """The projection must classify every state the store can actually write.
+
+    The two vocabularies drifted in separate modules, so a state added to the store
+    could fall through to IDLE here -- reporting an unknown in-flight task as
+    finished, which is the most reassuring possible answer.
+    """
+
+    def test_every_store_state_is_classified(self) -> None:
+        from research_core.agent_ecosystem import (
+            _ACTIVE_STATES,
+            _PENDING_STATES,
+            _TERMINAL_STATES,
+        )
+        from research_core.research_store import _AGENT_TASK_STATES
+
+        classified = _ACTIVE_STATES | _PENDING_STATES | _TERMINAL_STATES
+        self.assertEqual(set(_AGENT_TASK_STATES) - classified, set())
+
+    def test_the_buckets_do_not_overlap(self) -> None:
+        from research_core.agent_ecosystem import (
+            _ACTIVE_STATES,
+            _PENDING_STATES,
+            _TERMINAL_STATES,
+        )
+
+        self.assertEqual(_ACTIVE_STATES & _PENDING_STATES, set())
+        self.assertEqual(_ACTIVE_STATES & _TERMINAL_STATES, set())
+        self.assertEqual(_PENDING_STATES & _TERMINAL_STATES, set())
+
+
 class StateDerivationTests(_Base):
     def test_a_role_with_no_tasks_is_dormant(self) -> None:
         self.assertEqual(self._snapshot("RECON").state, AgentState.DORMANT)

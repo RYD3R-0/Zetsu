@@ -64,8 +64,35 @@ _TASK_ROLE_ALIASES = {
     "CROSS_AGENT_SYNTHESIS": "ORCHESTRATOR",
 }
 
+# Derived from the store's own closed vocabulary rather than restated here. The
+# two drifted independently otherwise: the store is the writer that enforces the
+# vocabulary, so it is the authority, and a state added there must not silently
+# become "terminal" in this projection.
+from research_core.research_store import _AGENT_TASK_STATES as _TASK_STATES
+
 _ACTIVE_STATES = frozenset({"RUNNING"})
 _PENDING_STATES = frozenset({"QUEUED", "READY"})
+# Every state the store can write is accounted for in exactly one bucket, so a new
+# state cannot fall through the `IDLE` branch by accident.
+_TERMINAL_STATES = frozenset({"COMPLETED", "FAILED", "BLOCKED", "CANCELLED"})
+
+
+def _assert_vocabulary_is_covered() -> None:
+    """Fail at import if the store gains a state this module does not classify.
+
+    A silent fall-through would report an unknown in-flight state as IDLE, which is
+    the most reassuring possible answer and therefore the most dangerous one.
+    """
+    classified = _ACTIVE_STATES | _PENDING_STATES | _TERMINAL_STATES
+    unclassified = set(_TASK_STATES) - classified
+    if unclassified:
+        raise RuntimeError(
+            "agent_ecosystem does not classify task state(s): "
+            + ", ".join(sorted(unclassified))
+        )
+
+
+_assert_vocabulary_is_covered()
 
 
 @dataclass(frozen=True)

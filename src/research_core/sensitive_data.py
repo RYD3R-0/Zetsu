@@ -57,14 +57,39 @@ def _safe_url(value: str) -> str:
     return f"{parts.scheme}://{parts.netloc}{parts.path}" if parts.scheme else parts.path
 
 
+def _origin_of(url: str) -> str:
+    """The origin of a captured URL, or "" when it cannot be parsed.
+
+    Used only for comparison, never for a new request: Section 32 forbids
+    authorising traffic to an out-of-scope destination from this analysis.
+    """
+    try:
+        split = urlparse(url)
+    except ValueError:
+        return ""
+    if not split.scheme or not split.hostname:
+        return ""
+    # The port is part of the destination. Dropping it would make two services on
+    # one host -- a common shape for a staging panel beside an app -- look like the
+    # same origin, and a flow between them would be misclassified as internal.
+    port = f":{split.port}" if split.port else ""
+    return f"{split.scheme.lower()}://{split.hostname.lower()}{port}"
+
+
 def _context(
     request: dict,
     *,
     location: str,
     evidence_id: str,
     response_body: dict | None = None,
+    engagement_origins: frozenset[str] = frozenset(),
 ) -> dict[str, object]:
     body = response_body if isinstance(response_body, dict) else {}
+    origin = _origin_of(str(request.get("url") or ""))
+    # A destination is "third party" only relative to the Engagement's own
+    # observed origins. Calling every distinct host external would be wrong in the
+    # common case where one program owns several hosts.
+    third_party = bool(origin) and bool(engagement_origins) and origin not in engagement_origins
     return {
         "account": str(request.get("account_context") or ""),
         "tenant": str(request.get("tenant") or ""),
@@ -79,6 +104,8 @@ def _context(
         ),
         "location": location,
         "evidence_id": evidence_id,
+        "origin": origin,
+        "third_party": third_party,
         "is_response": location.startswith("response"),
     }
 
@@ -194,6 +221,27 @@ class SensitiveDataAnalyzer:
         evidence = self.store.list_evidence(engagement_id)
         occurrences: dict[tuple[str, str], list[dict[str, object]]] = {}
         scanned = 0
+        # The Engagement's own origins, gathered in a first pass. A destination
+        # outside this set is third party; a destination inside it is the program
+        # talking to itself, which Section 32 requires to be distinguished.
+        engagement_origins: set[str] = set()
+        for candidate in evidence:
+            try:
+                raw_origin = self.evidence_store.read_verified(
+                    str(candidate["evidence_id"]),
+                    accessor="sensitive-data-analyzer",
+                    purpose="sensitive-data-observation",
+                )
+                parsed_origin = json.loads(raw_origin)
+            except (KeyError, ValueError, FileNotFoundError, json.JSONDecodeError):
+                continue
+            if isinstance(parsed_origin, dict):
+                candidate_request = parsed_origin.get("request")
+                if isinstance(candidate_request, dict):
+                    found_origin = _origin_of(str(candidate_request.get("url") or ""))
+                    if found_origin:
+                        engagement_origins.add(found_origin)
+        origins = frozenset(engagement_origins)
         for record in evidence:
             evidence_id = str(record["evidence_id"])
             try:
@@ -229,7 +277,10 @@ class SensitiveDataAnalyzer:
                         request,
                         location=location,
                         evidence_id=evidence_id,
-                        response_body=response_body if isinstance(response_body, dict) else None,
+                        response_body=(
+                            response_body if isinstance(response_body, dict) else None
+                        ),
+                        engagement_origins=origins,
                     )
                 )
         statuses_seen: set[str] = set()
@@ -263,12 +314,32 @@ class SensitiveDataAnalyzer:
                 else:
                     status = "OBSERVED_VALUE"
                     confidence = "LOW"
+                # Section 32 names POTENTIAL_LEAKAGE separately from a flow, and the
+                # distinction is material: a value crossing contexts *within* the
+                # program's own origins is a flow to understand, while the same value
+                # observed leaving for a destination the program does not own is the
+                # case that could be a report. Neither is a vulnerability without
+                # verification, so the name must not be read as a conclusion.
+                third_party_items = [
+                    item for item in items if bool(item.get("third_party"))
+                ]
+                cross_context = status in {"OBSERVED_EXPOSURE", "OBSERVED_FLOW"}
+                if cross_context and third_party_items:
+                    status = "POTENTIAL_LEAKAGE"
+                    confidence = "MEDIUM"
                 impact = (
-                    "Sensitive value may cross an identity/tenant boundary; "
-                    "claim-specific verification is required."
-                    if status != "OBSERVED_VALUE"
-                    else "Sensitive value observed in a local captured context; "
-                    "presence alone is not a vulnerability."
+                    "Sensitive value was observed crossing a context boundary toward "
+                    "a destination outside the program's own origins. This is a "
+                    "lead, not a finding: third-party reachability and impact "
+                    "require claim-specific verification."
+                    if status == "POTENTIAL_LEAKAGE"
+                    else (
+                        "Sensitive value may cross an identity/tenant boundary; "
+                        "claim-specific verification is required."
+                        if status != "OBSERVED_VALUE"
+                        else "Sensitive value observed in a local captured context; "
+                        "presence alone is not a vulnerability."
+                    )
                 )
                 statuses_seen.add(status)
                 connection.execute(
