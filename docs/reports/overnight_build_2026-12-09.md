@@ -138,9 +138,11 @@ its generator; `--check` passes; 353 entries.
 
 Stated without softening:
 
-1. **Seven of ten injection subclasses** have no verifier. Reflected XSS, stored XSS
-   and SQLi are verifier-backed; SSTI, LDAP/XPath, command injection, HTML injection
-   and the client-side classes remain taxonomy-only, as does the whole `BRW` family.
+1. **Five of ten injection subclasses are only mock-backed** (`INJ-05` to `INJ-09`:
+   SSTI, LDAP/XPath, command injection, HTML injection, client-side data flow), and
+   two are declared unrepresentable without a browser engine (`INJ-03` DOM XSS,
+   `INJ-10` client-side data flow). Three are verifier-backed: `INJ-01`, `INJ-02`,
+   `INJ-04`. The whole `BRW` family remains taxonomy-only.
 2. **No browser engine.** DOM XSS, clickjacking, and client-side data-flow cannot be
    verified without one, and a server-side verifier cannot substitute.
 3. **No live authentication.** Live recon is anonymous-only; authenticated surfaces
