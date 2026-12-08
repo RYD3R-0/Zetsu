@@ -536,6 +536,7 @@ class LiveReconEngine:
                 for key, value in headers.items()
                 if str(key).lower() not in {"set-cookie", "authorization"}
             }
+        status = int(response.get("status") or 0)
         payload = {
             "source": "live-recon",
             "origin": origin,
@@ -543,10 +544,28 @@ class LiveReconEngine:
             "label": label,
             "request": {"method": "GET", "url": url},
             "response": {
-                "status": int(response.get("status") or 0),
+                "status": status,
                 "headers": headers,
                 "body": body,
             },
+            # The hypothesis engine derives bounded claim scopes from an `endpoints`
+            # array. Live recon previously recorded none, so every discovered
+            # feature produced a hypothesis with no executable endpoint and the
+            # planner refused it as imprecise -- correctly, but nothing could ever
+            # progress. The observed path is the endpoint, and only the methods that
+            # actually answered are claimed.
+            "endpoints": [
+                {
+                    "path_template": _normalised_path(url),
+                    "methods": ["GET"] if status < 500 else [],
+                    "function_class": _function_class(status),
+                    "security_notes": (
+                        "Observed during live reconnaissance; security behaviour "
+                        "has not been tested."
+                    ),
+                    "class_key": "",
+                }
+            ],
         }
         payload.update(extra)
         raw = json.dumps(payload, sort_keys=True).encode("utf-8")
@@ -629,6 +648,32 @@ class LiveReconEngine:
             "endpoints": len(features),
             "out_of_scope_origins": out,
         }
+
+
+def _normalised_path(url: str) -> str:
+    """The path a claim scope refers to, without a query string.
+
+    A claim covers an endpoint, not one query string. Including it would make every
+    distinct query a separate endpoint and the scope could never match a recorded
+    exchange.
+    """
+    try:
+        split = urlsplit(url)
+    except ValueError:
+        return "/"
+    return split.path or "/"
+
+
+def _function_class(status: int) -> str:
+    """A conservative function class from the observed status alone.
+
+    Reconnaissance cannot know whether a path is an API, a document, or a form
+    handler without semantics it does not have. `UNKNOWN` is the honest answer, and
+    the hypothesis engine treats it as needing context rather than guessing a class.
+    """
+    if status in {401, 403, 405}:
+        return "UNKNOWN"
+    return "UNKNOWN"
 
 
 class _OriginUnavailable(RuntimeError):

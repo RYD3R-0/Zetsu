@@ -561,6 +561,35 @@ _REDACTED_REQUEST_HEADERS = frozenset(
 _REDACTED_RESPONSE_HEADERS = frozenset({"set-cookie", "set-cookie2"})
 
 
+_SCRIPTED_MOCK_TYPES = (
+    "MockRuntime",
+    "MockAccessControlRuntime",
+    "MockBusinessLogicRuntime",
+    "MockFileHandlingRuntime",
+    "MockBrowserRuntime",
+    "MockToolRuntime",
+    "MockScriptRuntime",
+)
+
+
+def _is_scripted_mock(runtime: object) -> bool:
+    """Whether *runtime* is one of the deterministic fixture runtimes.
+
+    Matched by class name through the MRO so a subclass in a test is still
+    recognised, without importing every runtime into this module's namespace.
+    """
+    return any(
+        base.__name__ in _SCRIPTED_MOCK_TYPES for base in type(runtime).__mro__
+    )
+
+
+def _runtime_is_mock(runtime: object) -> bool:
+    """Whether the engine's default runtime is a mock (so mocks are appropriate)."""
+    if getattr(runtime, "is_mock", False):
+        return True
+    return _is_scripted_mock(runtime) or type(runtime).__name__.startswith("Mock")
+
+
 def _redact_exchange_headers(exchange: object) -> object:
     """Return a copy of an exchange record with credential headers removed.
 
@@ -897,6 +926,33 @@ class ExecutionEngine:
             )
 
         runtime = self.runtimes.get(runtime_key, self.runtime)
+        # A scripted mock class runtime answers with a configured outcome. Against a
+        # live target that outcome is a fabricated finding: the mock does not observe
+        # the target at all. Refuse the combination at the dispatch point rather than
+        # trusting every caller to avoid it -- this is exactly how "Simulated
+        # broken_access_control in /robots.txt" reached REPORTABLE during this sweep.
+        if runtime is not None and _is_scripted_mock(runtime) and not _runtime_is_mock(self.runtime):
+            self.store.transition_execution(
+                operation_id,
+                expected_status=ExecutionStatus.PREPARED,
+                new_status=ExecutionStatus.BLOCKED_BY_POLICY,
+                details={
+                    "reason": (
+                        "A scripted mock runtime cannot be dispatched by a live "
+                        "execution engine; its outcome would be fabricated"
+                    )
+                },
+            )
+            return ExecutionResult(
+                operation_id=operation_id,
+                status=ExecutionStatus.BLOCKED_BY_POLICY,
+                policy_decision=decision,
+                evidence_id=None,
+                evidence_sha256=None,
+                message=(
+                    "Refused: a mock class runtime cannot answer for a live target."
+                ),
+            )
         if self.store.is_operation_cancellation_requested(operation_id):
             self.store.transition_execution(
                 operation_id,
