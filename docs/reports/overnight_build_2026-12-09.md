@@ -12,6 +12,7 @@ are now real, integrated, and verified against live local services.
 | Live orchestrator | mock-only in practice | the real orchestrator drives live recon and the full lifecycle |
 | Target-HTTP adapter | contract, `DISABLED` | `LiveTargetHttpAdapter` dispatches over the composed stack |
 | Reflected-XSS verification | taxonomy-only | real verifier, wired into claim verification |
+| SQL-injection verification | taxonomy-only | boolean-differential verifier |
 | Credential handling | cookies persisted in Evidence | redacted at the execution boundary |
 
 ## 2. Defects discovered and fixed
@@ -53,7 +54,20 @@ endpoint and the planner refused it as imprecise — correctly, and permanently.
 observed path is now an endpoint with only the methods that answered, and an `UNKNOWN`
 function class rather than a guess.
 
-### 2.5 Smaller defects found while building
+### 2.5 SQL injection needs a differential, not a response
+
+A single response cannot prove SQL injection: an error page or a returned row may be
+ordinary behaviour. The verifier compares a baseline against a true and a false
+predicate, plus a control. Two tempting positives are refused: a control that matches
+the true predicate means the endpoint reacts to the quote rather than evaluating a
+predicate, and a baseline that already matches one polarity means the difference may
+be the value rather than the predicate.
+
+It sends nothing destructive -- no `UNION` extraction, no `SLEEP`, no write. A
+time-based payload proves injection by delaying a shared resource, which is a
+denial-of-service risk on a live target.
+
+### 2.6 Smaller defects found while building
 
 - `ModelRegistry(models=[])` was silently replaced by the mock defaults (a caller
   could not express "no models").
@@ -92,6 +106,7 @@ documentation, benchmark, shared or 6to4 ranges — those stay refused in every 
 | `test_live_orchestration.py` | 7 | the orchestrator runs on live recon; **no fabricated findings** |
 | `test_live_adapter.py` | 9 | real dispatch, honest `external_effect`, never the default, engagement mismatch refused |
 | `test_injection_verification.py` | 26 | reflection, escaping, executing context, JSON and 5xx inconclusive; withholds but never grants |
+| `test_sql_verification.py` | 13 | differential verdicts; control and baseline-polarity positives refused; volatile fields ignored |
 
 ### Suites re-run
 
@@ -123,8 +138,9 @@ its generator; `--check` passes; 353 entries.
 
 Stated without softening:
 
-1. **Nine of ten injection subclasses** have no verifier. SQLi, SSTI, LDAP/XPath,
-   command injection, and the whole `BRW` family remain taxonomy-only.
+1. **Seven of ten injection subclasses** have no verifier. Reflected XSS, stored XSS
+   and SQLi are verifier-backed; SSTI, LDAP/XPath, command injection, HTML injection
+   and the client-side classes remain taxonomy-only, as does the whole `BRW` family.
 2. **No browser engine.** DOM XSS, clickjacking, and client-side data-flow cannot be
    verified without one, and a server-side verifier cannot substitute.
 3. **No live authentication.** Live recon is anonymous-only; authenticated surfaces
