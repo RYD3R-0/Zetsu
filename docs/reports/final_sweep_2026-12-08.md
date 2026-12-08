@@ -78,7 +78,17 @@ switch. `validate_registry` rejects an unsupported availability claim and reject
 
 **Tests.** 6 new registry tests; two revert-tested.
 
-### B.3 Task-state vocabulary duplicated across modules (DUPLICATED)
+### B.3 Section 32 elements that were missing (MISSING)
+
+Three approved elements of v0.7 Section 32 were absent and are now implemented:
+origin-relative third-party classification, `POTENTIAL_LEAKAGE` for a cross-context
+observation that also leaves the program's own origins, and the port as part of the
+origin (dropping it made two services on one host look like one destination).
+`VERIFIED_VULNERABILITY` remains deliberately unreachable from this analyzer; a test
+asserts it. A latent bug surfaced: `_origin_of` had no port, so `:8443` and the
+default port compared equal.
+
+### B.4 Task-state vocabulary duplicated across modules (DUPLICATED)
 
 `agent_ecosystem` restated the store's closed state vocabulary. It now imports
 `_AGENT_TASK_STATES` from the store — the writer that enforces it — and asserts at
@@ -86,7 +96,35 @@ import that every store state falls in exactly one of active/pending/terminal. A
 unclassified state previously fell through to `IDLE`, reporting an unknown in-flight
 task as finished. 2 new tests.
 
-## C. Verified and found correct (no change made)
+## C. Integration pairs exercised (Wave 3)
+
+Depth over breadth: these are the lifecycle paths actually run end to end, with
+the observed result. Pairs not listed here were **not** exercised and no claim is
+made about them.
+
+| # | Integration pair | Method | Result |
+|---|---|---|---|
+| 1 | Engagement + policy → Recon → Assets/Features | `full-demo` | 10 investigations, 164 hypotheses, assets/features persisted |
+| 2 | Orchestrator → per-stage dependency-linked tasks | `full-demo` | driven by tasks + dependencies + events, not a monolith |
+| 3 | Execution → Evidence | `full-demo` | 10 test attempts, Evidence content-addressed |
+| 4 | Evidence → Verification → finding qualification | `full-demo` | 10 findings reached `REPORTABLE` |
+| 5 | Finding → Review Panel (4 gates) | `ReviewPanel.review` on a real finding | all four PASS on a sound finding |
+| 6 | Review Panel refuses a weak finding | impact rewritten to a vague claim | `all_passed=False`, `blocked_by=['IMPACT']` |
+| 7 | Panel verdict is bound to finding content | panel run, then finding edited | re-review blocks; a stored PASS cannot outlive its subject |
+| 8 | Finding → Reporting will not bypass the gates | weakened finding, then `reporting.draft` | `PermissionError: panel_criterion, panel_impact, all_passed` |
+| 9 | Dashboard/UI action → persistent backend state | real HTTP POST to `/action` | task `RUNNING → BLOCKED` persisted, `summary.task_counts` agreed |
+| 10 | Program policy → transport boundary | code trace + existing tests | `PolicyEnforcer.authorise` called from `Transport.fetch` |
+| 11 | Request headers → the wire | code trace | `intent.request_headers` → validation → `TransportRequest` → emitted |
+| 12 | Model authority → task stamping → gateway | new tests + live factory | one resolver; task and gateway agree |
+
+**Pairs deliberately not exercised**, and therefore not claimed:
+- any live network path (no target is authorized; the gate is closed)
+- browser, IMAP, MCP, external research, report submission, external storage
+- multi-process worker failure and lease-expiry races under real load
+- the full 13-adapter and 10-class matrix
+- long-run scheduler behaviour across restarts at scale
+
+## D. Verified and found correct (no change made)
 
 These were suspected and cleared by reading the code and its tests, not assumed:
 
