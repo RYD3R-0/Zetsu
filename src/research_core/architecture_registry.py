@@ -34,6 +34,28 @@ IMPLEMENTATION_VALUES = {
     "MISSING",
     "SUPERSEDED",
 }
+
+# Implementation completeness and operational availability are separate questions
+# and were previously conflated: every live-gated capability read as PARTIAL, which
+# made "nobody built it" indistinguishable from "built and deliberately dormant".
+# This dimension answers only *may it run today, and why not*.
+#
+#   ACTIVE              the capability runs in the shipped configuration
+#   INACTIVE_BY_APPROVED_DESIGN
+#                       the implementation is complete and verified, but an
+#                       approval decision keeps it switched off; the reason, the
+#                       decision, and the enforced restriction are recorded
+#   DEFERRED_BY_APPROVED_DESIGN
+#                       the implementation itself was deferred by an approval; it
+#                       is not merely switched off
+#   NOT_OPERATIONAL     the implementation is absent or incomplete, so there is
+#                       nothing to activate
+UNAVAILABILITY_VALUES = {
+    "ACTIVE",
+    "INACTIVE_BY_APPROVED_DESIGN",
+    "DEFERRED_BY_APPROVED_DESIGN",
+    "NOT_OPERATIONAL",
+}
 RUNTIME_VALUES = {
     "LOCAL_REAL_IMPLEMENTATION",
     "SYNTHETIC_OR_MOCK",
@@ -1549,6 +1571,397 @@ def _runtime_for(identifier: str, implementation: str) -> str:
     return "LOCAL_REAL_IMPLEMENTATION"
 
 
+# Implementation completeness and operational availability were previously the same
+# field: every live-gated capability read as PARTIAL, so "nobody built it" and
+# "built, verified, and deliberately dormant" were indistinguishable. This table
+# separates them. A row here must be justified by an approval decision and by code
+# that actually exists; a fixture, a taxonomy entry, a gate, or an interface does
+# NOT qualify as a completed capability.
+#
+# Deliberately absent, and therefore NOT_OPERATIONAL:
+#   * a composed read-only live stack (assembler + wired factory); the sender and
+#     transport are separately verified but no module builds the stack
+#   * LiveReconEngine -- recon iterates the fixture registry, not a transport
+#   * a real Orchestrator -- only MockOrchestrator exists
+#   * every CLS-* class verification engine -- taxonomy only
+_OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
+    # Complete and verified, switched off by the researcher-controlled activation
+    # gate. `SocketSender` dials pinned addresses with no name resolution, no
+    # redirect following, and no TLS downgrade; the transport refuses to construct
+    # while the flag is False; the permit authority raises before minting.
+    "ADP-01": {
+        "status": "INACTIVE_BY_APPROVED_DESIGN",
+        "reason": (
+            "The read-only HTTP capability is implemented and verified, but no "
+            "module composes the stack and the activation gate is closed."
+        ),
+        "decision": (
+            "docs/architecture/live-capability-design-and-review.md (four open "
+            "researcher decisions) and live_transport.LIVE_TRANSPORT_ENABLED"
+        ),
+        "restriction": (
+            "LiveTransport refuses to construct while the flag is False; the "
+            "permit authority raises before minting; non-GET/HEAD is unreachable."
+        ),
+        "evidence": [
+            "src/research_core/live_sender.py",
+            "src/research_core/live_transport.py",
+            "src/research_core/live_resolver.py",
+            "tests/test_live_sender.py",
+            "tests/test_live_transport.py",
+        ],
+    },
+    "ADP-02": {
+        "status": "INACTIVE_BY_APPROVED_DESIGN",
+        "reason": (
+            "Resolution and validation against globally-routable addresses is "
+            "implemented and tested with injected lookups."
+        ),
+        "decision": "docs/architecture/live-capability-design-and-review.md",
+        "restriction": (
+            "The resolver is injected, never constructed by a product path, and "
+            "the transport defaults to no resolver and refuses."
+        ),
+        "evidence": [
+            "src/research_core/live_resolver.py",
+            "tests/test_live_resolver.py",
+        ],
+    },
+    "RA21.03": {
+        "status": "INACTIVE_BY_APPROVED_DESIGN",
+        "reason": (
+            "MCP stays disabled; the local tool catalog and its authorization are "
+            "real, and the external executor does not exist."
+        ),
+        "decision": "DDR-03 / ADP-10 (external acquisition requires approval)",
+        "restriction": (
+            "The MCP adapter handler is a typed refusal; discovery never grants "
+            "execution authority."
+        ),
+        "evidence": [
+            "src/research_core/tool_catalog.py",
+            "src/research_core/adapters.py",
+        ],
+    },
+    "DDR-02": {
+        "status": "ACTIVE",
+        "reason": (
+            "Runtime behaviour is implemented with versioned migrations and "
+            "researcher-controlled changes; only organizational ownership is a "
+            "future multi-user concern."
+        ),
+        "decision": "docs/architecture/decisions/phase0-ddr-review.md",
+        "restriction": "None beyond the append-only taxonomy rules.",
+        "evidence": [
+            "src/research_core/taxonomy.py",
+            "docs/architecture/decisions/phase0-ddr-review.md",
+        ],
+    },
+    # Deferred by an approval: the thing itself was not designed, not merely
+    # switched off.
+    "DDR-03": {
+        "status": "DEFERRED_BY_APPROVED_DESIGN",
+        "reason": "External research activation has no approved provider model.",
+        "decision": "DDR-03 (UNRESOLVED - BLOCKED)",
+        "restriction": (
+            "ADR-002 and the mock-only boundary prohibit external providers, "
+            "scraping, and source fetching; the adapter refuses."
+        ),
+        "evidence": ["docs/architecture/decisions/phase0-ddr-review.md"],
+    },
+    "DDR-05": {
+        "status": "DEFERRED_BY_APPROVED_DESIGN",
+        "reason": (
+            "Aggregate conditions for composite chains were deferred until chains "
+            "exist; weakest-link aggregation is what is implemented."
+        ),
+        "decision": "DDR-05 (UNRESOLVED - DEFERRED)",
+        "restriction": (
+            "A parent cannot inherit a conclusion; components stay independent."
+        ),
+        "evidence": ["docs/architecture/decisions/phase0-ddr-review.md"],
+    },
+    "DDR-07": {
+        "status": "DEFERRED_BY_APPROVED_DESIGN",
+        "reason": (
+            "The live state-changing approval model is not designed; the live "
+            "path is read-only by construction."
+        ),
+        "decision": "DDR-07 (UNRESOLVED - BLOCKED)",
+        "restriction": (
+            "READ_ONLY_METHODS is frozenset({GET, HEAD}); a state-changing method "
+            "cannot reach the transport."
+        ),
+        "evidence": [
+            "src/research_core/live_transport.py",
+            "tests/test_live_transport.py",
+        ],
+    },
+    "RWA09": {
+        "status": "DEFERRED_BY_APPROVED_DESIGN",
+        "reason": "The detailed Report Writing Agent design was deferred.",
+        "decision": "RWA09 (DEFERRED BY RESEARCHER)",
+        "restriction": "Report writing is draft-only; no submission adapter exists.",
+        "evidence": ["docs/architecture/v0.8_architecture_addendum.md"],
+    },
+    "RWA09.01": {
+        "status": "DEFERRED_BY_APPROVED_DESIGN",
+        "reason": "The detailed design remains deferred by researcher decision.",
+        "decision": "RWA09 (DEFERRED BY RESEARCHER)",
+        "restriction": "Report writing is draft-only.",
+        "evidence": ["docs/architecture/v0.8_architecture_addendum.md"],
+    },
+    # Adapter contracts with no implementation behind them. Each is a registered
+    # `DisabledProductionAdapter` and a refusing mock handler; there is no real
+    # browser, IMAP, provider, research, MCP, storage, onboarding, or submission
+    # code to switch on. MARKING THESE INACTIVE WOULD BE THE MOST MISLEADING THING
+    # THIS DIMENSION COULD DO, because it would imply the work is finished.
+    "ADP-03": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "A browser adapter contract exists; no browser engine is implemented.",
+        "decision": "None required: the implementation does not exist.",
+        "restriction": "The adapter is a typed disabled stub; no gateway-mediated browser call is possible.",
+        "evidence": ["src/research_core/adapters.py", "tests/test_phase5_adapters.py"],
+    },
+    "ADP-04": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "An IMAP contract and a synthetic mailbox exist; no IMAP client is implemented.",
+        "decision": "DDR-03 / Researcher activation (credentials required), but implementation is also absent.",
+        "restriction": "The IMAP adapter is disabled and fails closed.",
+        "evidence": ["src/research_core/adapters.py", "src/research_core/mailbox_mock.py"],
+    },
+    "ADP-05": {
+        "status": "ACTIVE",
+        "reason": "The synthetic account lifecycle runs on the same contract intended for external providers.",
+        "decision": "None required for the synthetic path.",
+        "restriction": "No external account provider exists.",
+        "evidence": ["src/research_core/adapters.py", "src/research_core/auth_mock.py"],
+    },
+    "ADP-06": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "A provider contract exists; no external model provider integration is implemented.",
+        "decision": "ADP-06 is disabled by decision, and the implementation is also absent.",
+        "restriction": "The provider adapter records provenance and refuses; context minimization is local only.",
+        "evidence": ["src/research_core/provider_readiness.py", "src/research_core/adapters.py"],
+    },
+    "ADP-07": {
+        "status": "ACTIVE",
+        "reason": (
+            "Methodology research runs as an advisory local fixture with context "
+            "sanitization; the external source path does not exist."
+        ),
+        "decision": "DDR-03 for external sources.",
+        "restriction": "Advisory only; no execution authority, no external retrieval.",
+        "evidence": ["src/research_core/research_agents.py", "src/research_core/adapters.py"],
+    },
+    "ADP-08": {
+        "status": "ACTIVE",
+        "reason": "Blind-spot research runs as an advisory local fixture.",
+        "decision": "DDR-03 for external sources.",
+        "restriction": "Advisory only; no external retrieval.",
+        "evidence": ["src/research_core/research_agents.py", "src/research_core/adapters.py"],
+    },
+    "ADP-09": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "A public-research contract exists; no retrieval implementation exists.",
+        "decision": "DDR-03 (BLOCKED).",
+        "restriction": "No scraping or external retrieval is enabled.",
+        "evidence": ["src/research_core/adapters.py"],
+    },
+    "ADP-10": {
+        "status": "NOT_OPERATIONAL",
+        "reason": (
+            "The local tool catalog and its authorization are real, but the "
+            "external MCP executor does not exist."
+        ),
+        "decision": "ADP-10 / DDR-03.",
+        "restriction": "The MCP mock handler refuses; discovery grants no authority.",
+        "evidence": ["src/research_core/tool_catalog.py", "tests/test_ra21_tool_catalog.py"],
+    },
+    "ADP-11": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "An external evidence-storage contract exists; no external store implementation exists.",
+        "decision": "ADP-11.",
+        "restriction": "The adapter is disabled; local Evidence storage is unchanged.",
+        "evidence": ["src/research_core/adapters.py", "src/research_core/evidence.py"],
+    },
+    "ADP-12": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "A program-onboarding contract exists; no external platform ingestion is implemented.",
+        "decision": "ADP-12.",
+        "restriction": "The adapter is disabled; program policy is ingested locally.",
+        "evidence": ["src/research_core/adapters.py", "src/research_core/program_policy.py"],
+    },
+    "ADP-13": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "A report submission contract exists; no exporter or submitter is implemented.",
+        "decision": "ADP-13 / RWA09.",
+        "restriction": "The adapter is disabled; reports remain drafts.",
+        "evidence": ["src/research_core/adapters.py", "src/research_core/reporting.py"],
+    },
+    # Class verification engines. The taxonomy registration is real; there is no
+    # engine that can execute or verify a finding for these classes. Calling them
+    # "inactive" would imply a working verifier sits behind a switch, which is the
+    # single most misleading thing this dimension could say.
+    "CLS-BRW": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "Browser/protocol classes are taxonomy-only; no browser verifier exists.",
+        "decision": "None required: the capability was never built.",
+        "restriction": "The class cannot be planned or promoted.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-CACHE": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "Cache/smuggling classes are taxonomy-only; no transport differential exists.",
+        "decision": "None required: the capability was never built.",
+        "restriction": "The class cannot be executed.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-DESER": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "Deserialization is taxonomy-only; no untrusted-payload runtime exists.",
+        "decision": "None required: the capability was never built.",
+        "restriction": "The class cannot be executed.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-INJ": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "Injection classes are registered but explicitly unsupported at runtime.",
+        "decision": "None required: no class engine exists.",
+        "restriction": "The class fails closed and cannot be promoted.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-SSRF": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "SSRF is taxonomy-only and cannot be executed.",
+        "decision": "None required: no class engine exists.",
+        "restriction": "The class cannot be executed or promoted.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-TRAV": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "Path traversal is taxonomy-only pending a safe fixture and evaluator.",
+        "decision": "None required: no class engine exists.",
+        "restriction": "The class cannot be executed.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-XSS": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "XSS/DOM classes are taxonomy-only and fail closed.",
+        "decision": "None required: no class engine exists.",
+        "restriction": "The class cannot be executed.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-XXE": {
+        "status": "NOT_OPERATIONAL",
+        "reason": "XXE is taxonomy-only; parser execution is unsupported.",
+        "decision": "None required: no class engine exists.",
+        "restriction": "The class cannot be executed.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-MIS": {
+        "status": "NOT_OPERATIONAL",
+        "reason": (
+            "Misconfiguration subclasses are taxonomy-only apart from the "
+            "sensitive-data observation capability."
+        ),
+        "decision": "None required: no class engine exists.",
+        "restriction": "Only the observation capability runs.",
+        "evidence": ["docs/architecture/v0.7_architecture.md"],
+    },
+    "CLS-CLOUD": {
+        "status": "ACTIVE",
+        "reason": (
+            "Cloud/storage permission observation over synthetic local policy "
+            "documents is implemented and tested; live provider inventory does not "
+            "exist."
+        ),
+        "decision": "None required for the local observation path.",
+        "restriction": "Live provider inventory is disabled and fails closed.",
+        "evidence": ["src/research_core/cloud_observation.py", "tests/test_cls_cloud.py"],
+    },
+    "D06": {
+        "status": "NOT_OPERATIONAL",
+        "reason": (
+            "No external intelligence capability is implemented; there is nothing "
+            "to activate."
+        ),
+        "decision": "D06 / DDR-03",
+        "restriction": "The external-research adapter refuses rather than fabricating.",
+        "evidence": ["docs/architecture/decisions/phase0-ddr-review.md"],
+    },
+}
+
+
+def _availability_fields(identifier: str, implementation: str) -> dict[str, object]:
+    """Build the availability fields for one entry.
+
+    Kept separate from `_availability_for` so the same record shape is applied at
+    every construction site instead of each site inventing its own.
+    """
+    status, reason, decision, restriction, evidence = _availability_for(
+        identifier, implementation
+    )
+    return {
+        "operational_availability": status,
+        "availability_reason": reason,
+        "availability_decision": decision,
+        "availability_restriction": restriction,
+        "availability_evidence": evidence,
+    }
+
+
+def _availability_for(
+    identifier: str, implementation: str
+) -> tuple[str, str, str, str, list[str]]:
+    """Classify operational availability separately from implementation completeness.
+
+    Returns (status, reason, decision, restriction, evidence). An entry not named in
+    the table is ACTIVE when its implementation is complete, and NOT_OPERATIONAL
+    otherwise: silence must never be read as "deliberately disabled", because that
+    would launder a gap into an approved restriction.
+    """
+    declared = _OPERATIONAL_AVAILABILITY.get(identifier)
+    if declared is not None:
+        return (
+            declared["status"],
+            declared["reason"],
+            declared["decision"],
+            declared["restriction"],
+            list(declared["evidence"]),
+        )
+    if implementation == "MISSING":
+        return (
+            "NOT_OPERATIONAL",
+            "No implementation exists, so there is nothing to activate.",
+            "None.",
+            "None.",
+            [],
+        )
+    if implementation == "COMPLETE":
+        return (
+            "ACTIVE",
+            "Implemented and available in the shipped configuration.",
+            "None required.",
+            "None.",
+            [],
+        )
+    # PARTIAL, but running. The capability operates in the shipped (mock-only)
+    # configuration; what is incomplete is its behaviour against the full live
+    # requirement. `implementation_completeness` records that separately, so this
+    # answer stays about whether it runs today rather than how far it reaches.
+    return (
+        "ACTIVE",
+        (
+            "Operational within the shipped configuration; incomplete against the "
+            "full requirement, which is recorded by implementation_completeness."
+        ),
+        "None required for the operational portion.",
+        "Behaviour against a live target is not available.",
+        [],
+    )
+
+
 def _governance_for(identifier: str) -> str:
     return "DEFERRED_BY_RESEARCHER" if identifier in _DEFERRED_IDS else "APPROVED"
 
@@ -1621,6 +2034,7 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
             "replacement_id": None,
         }
         entry.update(_ENTRY_TEXT_OVERRIDES.get(identifier, {}))
+        entry.update(_availability_fields(identifier, entry["implementation_completeness"]))
         entries.append(entry)
         seen.add(identifier)
         for suffix, behavior, owner in _ATOMIC_SPLITS.get(identifier, []):
@@ -1630,6 +2044,7 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
             child_runtime = _ATOMIC_RUNTIME_OVERRIDES.get(
                 child_id, _runtime_for(identifier, implementation)
             )
+            child_implementation = "PARTIAL"
             entries.append(
                 {
                     "id": child_id,
@@ -1651,6 +2066,9 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                     "matrix_reported_status": row["reported_status"],
                     "replacement_id": None,
                 }
+            )
+            entries[-1].update(
+                _availability_fields(child_id, str(child_implementation))
             )
             seen.add(child_id)
 
@@ -1686,6 +2104,7 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                 "replacement_id": None,
             }
         )
+        entries[-1].update(_availability_fields(identifier, "PARTIAL"))
         seen.add(identifier)
 
     for adr_id, item in _adr_entries(root).items():
@@ -1712,6 +2131,9 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
                 "matrix_reported_status": "ADR",
                 "replacement_id": None,
             }
+        )
+        entries[-1].update(
+            _availability_fields(adr_id, str(item["implementation"]))
         )
         seen.add(adr_id)
 
@@ -1753,6 +2175,11 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
         # already answered, which is worse than an empty field: it asserts the
         # opposite of the truth.
         entries[-1].update(_ENTRY_TEXT_OVERRIDES.get(decision_id, {}))
+        entries[-1].update(
+            _availability_fields(
+                decision_id, entries[-1]["implementation_completeness"]
+            )
+        )
         seen.add(decision_id)
 
     for supplemental in SUPPLEMENTAL_REQUIREMENTS:
@@ -1789,12 +2216,20 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
         # description after the code had moved -- the same staleness the DDR
         # branch had.
         entries[-1].update(_ENTRY_TEXT_OVERRIDES.get(identifier, {}))
+        entries[-1].update(
+            _availability_fields(
+                identifier, str(entries[-1]["implementation_completeness"])
+            )
+        )
         seen.add(identifier)
 
     entries.sort(key=lambda item: str(item["id"]))
     counts = Counter(str(item["implementation_completeness"]) for item in entries)
     runtime_counts = Counter(str(item["runtime_status"]) for item in entries)
     governance_counts = Counter(str(item["governance_status"]) for item in entries)
+    availability_counts = Counter(
+        str(item["operational_availability"]) for item in entries
+    )
     return {
         "schema_version": REGISTRY_SCHEMA_VERSION,
         "generated_from": {
@@ -1829,6 +2264,7 @@ def build_registry(root: Path | None = None) -> dict[str, object]:
             "implementation_completeness": dict(sorted(counts.items())),
             "runtime_status": dict(sorted(runtime_counts.items())),
             "governance_status": dict(sorted(governance_counts.items())),
+            "operational_availability": dict(sorted(availability_counts.items())),
         },
     }
 
@@ -1871,9 +2307,38 @@ def validate_registry(registry: dict, root: Path | None = None) -> list[str]:
             ("implementation_completeness", IMPLEMENTATION_VALUES),
             ("runtime_status", RUNTIME_VALUES),
             ("governance_status", GOVERNANCE_VALUES),
+            ("operational_availability", UNAVAILABILITY_VALUES),
         ):
             if str(entry.get(field, "")) not in values:
                 issues.append(f"{identifier}: invalid {field}")
+        # An availability claim is only meaningful with its justification. Without
+        # this, an entry could be marked INACTIVE or DEFERRED with no decision, no
+        # restriction, and no evidence -- which is how a gap gets laundered into an
+        # approved restriction.
+        availability = str(entry.get("operational_availability", ""))
+        if availability in {"INACTIVE_BY_APPROVED_DESIGN", "DEFERRED_BY_APPROVED_DESIGN"}:
+            for field in (
+                "availability_reason",
+                "availability_decision",
+                "availability_restriction",
+            ):
+                if not str(entry.get(field, "")).strip():
+                    issues.append(
+                        f"{identifier}: {availability} requires {field}"
+                    )
+            if not entry.get("availability_evidence"):
+                issues.append(
+                    f"{identifier}: {availability} requires availability_evidence"
+                )
+        # Implementation cannot be COMPLETE while nothing operational exists for a
+        # capability that is supposed to run: that combination is always a mistake,
+        # in either direction.
+        if availability == "NOT_OPERATIONAL" and str(
+            entry.get("implementation_completeness")
+        ) == "COMPLETE":
+            issues.append(
+                f"{identifier}: COMPLETE implementation marked NOT_OPERATIONAL"
+            )
         source = str(entry.get("source_document", ""))
         if source not in source_cache:
             path = root / source

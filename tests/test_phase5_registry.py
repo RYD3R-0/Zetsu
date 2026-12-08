@@ -86,6 +86,141 @@ class ArchitectureRegistryTests(unittest.TestCase):
         # The "MCP remains disabled" child is narrower than its parent.
         self.assertEqual(entries["RA21.03"]["runtime_status"], "DISABLED")
 
+    def test_validator_rejects_an_unsupported_availability_claim(self) -> None:
+        """An INACTIVE/DEFERRED claim without its authority is not allowed.
+
+        The generator supplies the justification, so this can only be reached by a
+        hand-edited or corrupted registry -- which is exactly the case the check
+        exists for.
+        """
+        from research_core.architecture_registry import (
+            build_registry,
+            validate_registry,
+        )
+
+        registry = build_registry()
+        entry = next(
+            item for item in registry["entries"] if item["id"] == "ADP-01"
+        )
+        entry["availability_decision"] = ""
+        entry["availability_evidence"] = []
+        issues = validate_registry(registry)
+        self.assertTrue(
+            any("ADP-01" in issue and "availability_decision" in issue for issue in issues),
+            issues[:5],
+        )
+        self.assertTrue(
+            any("ADP-01" in issue and "availability_evidence" in issue for issue in issues),
+            issues[:5],
+        )
+
+    def test_validator_rejects_complete_marked_not_operational(self) -> None:
+        from research_core.architecture_registry import (
+            build_registry,
+            validate_registry,
+        )
+
+        registry = build_registry()
+        entry = next(
+            item for item in registry["entries"] if item["id"] == "DDR-05"
+        )
+        entry["implementation_completeness"] = "COMPLETE"
+        entry["operational_availability"] = "NOT_OPERATIONAL"
+        issues = validate_registry(registry)
+        self.assertTrue(
+            any("NOT_OPERATIONAL" in issue for issue in issues), issues[:5]
+        )
+
+    def test_availability_is_a_separate_dimension_from_completeness(self) -> None:
+        """The two questions must not be collapsed into one field again.
+
+        Before this dimension existed, every live-gated capability read PARTIAL, so
+        "nobody built it" and "built, verified, and deliberately dormant" were
+        indistinguishable. These assertions pin the distinction.
+        """
+        from research_core.architecture_registry import build_registry
+
+        registry = build_registry()
+        for entry in registry["entries"]:
+            self.assertIn("operational_availability", entry)
+            self.assertIn(
+                entry["operational_availability"],
+                {
+                    "ACTIVE",
+                    "INACTIVE_BY_APPROVED_DESIGN",
+                    "DEFERRED_BY_APPROVED_DESIGN",
+                    "NOT_OPERATIONAL",
+                },
+            )
+        counts = registry["counts"]["operational_availability"]
+        self.assertEqual(
+            sum(counts.values()), len(registry["entries"]), "every entry is classified"
+        )
+
+    def test_a_dormant_but_implemented_capability_is_not_called_partial_only(self) -> None:
+        """ADP-01 has verified code and a closed gate, which is its own state."""
+        from research_core.architecture_registry import build_registry
+
+        entry = next(
+            item
+            for item in build_registry()["entries"]
+            if item["id"] == "ADP-01"
+        )
+        self.assertEqual(
+            entry["operational_availability"], "INACTIVE_BY_APPROVED_DESIGN"
+        )
+        self.assertTrue(entry["availability_decision"].strip())
+        self.assertTrue(entry["availability_restriction"].strip())
+        self.assertTrue(entry["availability_evidence"])
+
+    def test_a_missing_implementation_is_never_called_merely_inactive(self) -> None:
+        """A contract with nothing behind it is absent, not switched off.
+
+        Lumping these together would launder unfinished work into an approved
+        restriction, which is the failure this dimension is meant to prevent.
+        """
+        from research_core.architecture_registry import build_registry
+
+        entries = {item["id"]: item for item in build_registry()["entries"]}
+        for identifier in (
+            "ADP-03",
+            "ADP-04",
+            "ADP-06",
+            "ADP-09",
+            "ADP-10",
+            "ADP-11",
+            "ADP-12",
+            "ADP-13",
+            "CLS-XSS",
+            "CLS-SQLI" if "CLS-SQLI" in entries else "CLS-INJ",
+            "D06",
+        ):
+            self.assertEqual(
+                entries[identifier]["operational_availability"],
+                "NOT_OPERATIONAL",
+                identifier,
+            )
+
+    def test_inactive_and_deferred_entries_carry_their_authority(self) -> None:
+        from research_core.architecture_registry import build_registry
+
+        for entry in build_registry()["entries"]:
+            if entry["operational_availability"] in {
+                "INACTIVE_BY_APPROVED_DESIGN",
+                "DEFERRED_BY_APPROVED_DESIGN",
+            }:
+                for field in (
+                    "availability_reason",
+                    "availability_decision",
+                    "availability_restriction",
+                ):
+                    self.assertTrue(
+                        str(entry[field]).strip(), (entry["id"], field)
+                    )
+                self.assertTrue(
+                    entry["availability_evidence"], entry["id"]
+                )
+
     def test_validator_rejects_duplicate_and_unreplaced_superseded_entries(self) -> None:
         broken = copy.deepcopy(self.registry)
         broken["entries"].append(copy.deepcopy(broken["entries"][0]))
