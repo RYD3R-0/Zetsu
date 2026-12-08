@@ -135,9 +135,27 @@ _HOST_LINE = re.compile(
     r"(?P<path>/[^\s,;]*)?\s*$",
     re.IGNORECASE,
 )
+def _is_ip_literal(value: str) -> bool:
+    """Whether *value* is an IP address rather than a hostname."""
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
 _CIDR_LINE = re.compile(
     r"^(?:[-*•]\s*)?(?P<cidr>(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}|"
     r"[0-9a-f:]+/\d{1,3})\s*$",
+    re.IGNORECASE,
+)
+# A bare IP literal is a valid, extremely common scope entry -- a program that lists
+# `192.0.2.10` or `10.1.2.3` was previously unrecognised as an asset at all, so the
+# policy authorised nothing and review refused it. That is a real defect rather than
+# a safety property: the operator wrote a destination and the parser dropped it.
+_IP_LITERAL_LINE = re.compile(
+    r"^(?:[-*•]\s*)?(?P<host>(?:\d{1,3}\.){3}\d{1,3}|"
+    r"\[[0-9a-f:]+\]|[0-9a-f]*:[0-9a-f:]+)\s*$",
     re.IGNORECASE,
 )
 # "Only GET and HEAD are permitted" names *two* methods. Matching one produced a
@@ -243,6 +261,29 @@ def parse_policy(text: str) -> ParsedPolicy:
                     source_text=raw,
                     confident=True,
                     note="cidr",
+                )
+            )
+            continue
+
+        match = _IP_LITERAL_LINE.match(line)
+        if match:
+            literal = match.group("host").strip().strip("[]")
+            try:
+                ipaddress.ip_address(literal)
+            except ValueError:
+                caution = f"line {number}: {literal!r} looks like an IP but is not valid"
+                ambiguities.append(caution)
+                continue
+            inline_out = bool(re.search(r"(?i)\bexclud|out of scope|not in scope", line))
+            excluded = inline_out or section == "EXCLUDED"
+            entries.append(
+                PolicyEntry(
+                    kind=EntryKind.EXCLUDED_ASSET if excluded else EntryKind.IN_SCOPE_ASSET,
+                    value=literal.lower(),
+                    source_line=number,
+                    source_text=raw,
+                    confident=section in {"INCLUDED", "EXCLUDED"},
+                    note="ip literal",
                 )
             )
             continue
@@ -547,11 +588,40 @@ class ProgramPolicyIngestor:
             for e in policy["entries"]
             if e["kind"] == EntryKind.IN_SCOPE_ASSET.value
         }
-        matched = any(
-            host == item or host.endswith("." + item)
-            for item in included
-            if not item.replace(".", "").isdigit() and "/" not in item
-        )
+        # IP literals are matched exactly. The previous rule skipped every
+        # IP-shaped entry outright, so a policy that listed `192.0.2.10` parsed
+        # successfully, passed review, and then authorised nothing -- the asset
+        # could never match itself. Suffix matching is meaningless for an address:
+        # `10.0.0.1` is not a subdomain of `0.0.1`.
+        matched = False
+        for item in included:
+            if "/" in item:
+                # CIDR entries are handled below, not by string comparison.
+                continue
+            if host == item:
+                matched = True
+                break
+            is_ip_entry = _is_ip_literal(item)
+            if is_ip_entry:
+                continue
+            if host.endswith("." + item):
+                matched = True
+                break
+        if not matched:
+            for entry in included:
+                if "/" not in entry:
+                    continue
+                try:
+                    network = ipaddress.ip_network(entry, strict=False)
+                except ValueError:
+                    continue
+                try:
+                    address = ipaddress.ip_address(host)
+                except ValueError:
+                    continue
+                if address in network:
+                    matched = True
+                    break
         if not matched:
             return False, f"{host} is not listed in the program's in-scope assets"
         methods = {

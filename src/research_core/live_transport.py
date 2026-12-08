@@ -377,6 +377,7 @@ class LiveTransport:
         allowed_cidrs_or_hosts: Iterable[str] | None = None,
         sender: Sender | None = None,
         clock: Callable[[], float] = time.monotonic,
+        allow_private_addresses: bool = False,
     ):
         flag_ok = LIVE_TRANSPORT_ENABLED is True
         token_ok = isinstance(activate, str) and activate == ACTIVATION_TOKEN
@@ -405,6 +406,7 @@ class LiveTransport:
         self.resolver = resolver
         self.sender = sender
         self.allowed_cidrs_or_hosts = _freeze_allowlist_input(allowed_cidrs_or_hosts)
+        self.allow_private_addresses = bool(allow_private_addresses)
         self.clock = clock
         # The token itself is not retained; only the fact that it matched, so
         # an effect-time refusal can report both gate states accurately.
@@ -455,7 +457,10 @@ class LiveTransport:
                 f"expected OperationIntent, got {type(intent).__name__}",
             )
         method = _require_read_only(intent)
-        target = _validate_destination(intent.url)
+        target = _validate_destination(
+            intent.url,
+            allow_private_addresses=self.allow_private_addresses,
+        )
         headers = _validate_request_headers(intent.request_headers)
         _validate_permit(self.clock, permit, intent, target, method)
         _validate_store_state(self.store, intent, permit)
@@ -489,6 +494,7 @@ class LiveTransport:
             target.host,
             allowed_cidrs_or_hosts=self.allowed_cidrs_or_hosts,
             resolver=self.resolver,
+            allow_private_addresses=self.allow_private_addresses,
         )
         request = TransportRequest(
             method=method,
@@ -588,13 +594,25 @@ def resolve_and_validate(
     *,
     allowed_cidrs_or_hosts: Iterable[str] | None = None,
     resolver: Resolver | None = None,
+    allow_private_addresses: bool = False,
 ) -> tuple[str, ...]:
-    """Resolve ``host`` and pin it to explicitly allowed public addresses.
+    """Resolve ``host`` and pin it to explicitly allowed addresses.
 
     No resolution happens without both an injected resolver and an explicit
-    allowlist. Every returned address must be globally routable; this is
-    independent of the allowlist, so loopback, private, link-local, multicast,
-    reserved, unspecified, and IPv4-mapped variants of those are always refused.
+    allowlist. By default every returned address must be globally routable, so
+    loopback, private, link-local, multicast, reserved, unspecified, and
+    IPv4-mapped variants are refused independently of the allowlist.
+
+    ``allow_private_addresses`` is the local-integration mode: it admits RFC 1918
+    and loopback addresses so a live engine can be exercised against a service on
+    this machine. It is an explicit argument rather than an environment variable or
+    an implicit consequence of the allowlist, so a reviewer sees it in the diff.
+
+    It does NOT relax the checks that protect against the dangerous cases:
+    cloud metadata endpoints, link-local, multicast, reserved, this-network,
+    documentation, benchmark, shared and 6to4 ranges remain refused in every mode.
+    Those are not "private networks that someone chose to trust"; they are address
+    families that indicate an SSRF attempt or a misconfiguration.
     """
     normalized_host = _normalize_host(host)
     if resolver is None:
@@ -680,7 +698,7 @@ def resolve_and_validate(
                 f"resolver returned a non-address value: {text!r}",
             ) from exc
         policy_address = _unwrap_ipv4_embedding(address)
-        if not _is_public_unicast(policy_address):
+        if not _is_admissible(policy_address, allow_private=allow_private_addresses):
             raise LiveTransportRefused(
                 RefusalReason.RESOLVED_ADDRESS_NOT_GLOBAL,
                 f"resolved address is not globally routable: {address}",
@@ -748,7 +766,9 @@ def _require_read_only(intent: OperationIntent) -> str:
     return method
 
 
-def _validate_destination(url: str) -> ParsedTarget:
+def _validate_destination(
+    url: str, *, allow_private_addresses: bool = False
+) -> ParsedTarget:
     if not isinstance(url, str) or not url:
         raise LiveTransportRefused(
             RefusalReason.DESTINATION_MALFORMED, "target URL is missing"
@@ -781,7 +801,14 @@ def _validate_destination(url: str) -> ParsedTarget:
             RefusalReason.SCHEME_NOT_SUPPORTED,
             f"scheme {target.scheme!r} is not http/https",
         )
-    if is_local_mock_destination(url):
+    # The mock broker *allows* these destinations; the live transport refuses
+    # them, because a private address on the live path is far more often an SSRF
+    # attempt than a deliberate target. Local integration mode is the one case
+    # where the operator has said otherwise, and it is an explicit argument that
+    # shows up in a diff. Even then `resolve_and_validate` re-judges every address
+    # against `_is_admissible`, so metadata, link-local and reserved ranges remain
+    # refused.
+    if not allow_private_addresses and is_local_mock_destination(url):
         raise LiveTransportRefused(
             RefusalReason.RESERVED_MOCK_DESTINATION,
             "reserved/local mock destinations belong to the mock broker, "
@@ -794,7 +821,7 @@ def _validate_destination(url: str) -> ParsedTarget:
         f"{'[' + target.host + ']' if ':' in target.host else target.host}:"
         f"{target.port}/"
     )
-    if is_local_mock_destination(canonical_origin):
+    if not allow_private_addresses and is_local_mock_destination(canonical_origin):
         raise LiveTransportRefused(
             RefusalReason.RESERVED_MOCK_DESTINATION,
             "canonical destination is reserved for the mock broker",
@@ -1326,6 +1353,58 @@ def _parse_allowlist(
     return _Allowlist(tuple(networks), frozenset(hosts))
 
 
+# Ranges refused in lab mode too. Each one signals an SSRF attempt or a
+# configuration mistake rather than a host the operator chose to trust.
+_LAB_MODE_ALWAYS_REFUSED = (
+    ipaddress.ip_network("169.254.0.0/16"),      # link-local
+    ipaddress.ip_network("100.64.0.0/10"),       # carrier-grade NAT / shared
+    ipaddress.ip_network("192.0.0.0/24"),        # IETF protocol assignments
+    ipaddress.ip_network("198.18.0.0/15"),       # benchmarking
+    ipaddress.ip_network("192.88.99.0/24"),      # deprecated 6to4 relay
+    ipaddress.ip_network("240.0.0.0/4"),         # reserved
+    ipaddress.ip_network("192.0.2.0/24"),        # documentation TEST-NET-1
+    ipaddress.ip_network("198.51.100.0/24"),     # TEST-NET-2
+    ipaddress.ip_network("203.0.113.0/24"),      # TEST-NET-3
+)
+_CLOUD_METADATA_ADDRESSES = frozenset(
+    {
+        ipaddress.ip_address("169.254.169.254"),
+        ipaddress.ip_address("169.254.170.2"),
+        ipaddress.ip_address("fd00:ec2::254"),
+        ipaddress.ip_address("100.100.100.200"),
+    }
+)
+
+
+def _is_admissible(address, *, allow_private: bool) -> bool:
+    """Whether an address may be dialled in this mode.
+
+    The default answer is the global-unicast check. Lab mode widens it to
+    loopback and RFC 1918 while keeping every range that indicates SSRF or
+    misconfiguration refused.
+    """
+    if _is_public_unicast(address):
+        return True
+    if not allow_private:
+        return False
+    if address in _CLOUD_METADATA_ADDRESSES:
+        return False
+    # Loopback before the reserved check: `::1` reports is_reserved *and*
+    # is_loopback, and it is the address a local integration test needs.
+    if address.is_loopback:
+        return True
+    if address.is_multicast or address.is_unspecified or address.is_reserved:
+        return False
+    if address.is_link_local:
+        return False
+    if address.version == 4 and any(
+        address in network for network in _LAB_MODE_ALWAYS_REFUSED
+    ):
+        return False
+    # Remaining admissible case in lab mode: RFC 1918 (v4) and ULA (v6).
+    return bool(address.is_private)
+
+
 def _is_public_unicast(address) -> bool:
     return (
         address.is_global
@@ -1427,6 +1506,7 @@ class LivePermitIssuer:
         policy_enforcer: object | None = None,
         requester: str = "",
         requested_at: str = "",
+        allow_private_addresses: bool = False,
     ):
         if not callable(getattr(store, "get_engagement", None)):
             raise TypeError("store must expose get_engagement()")
@@ -1445,6 +1525,7 @@ class LivePermitIssuer:
             raise ValueError("permit TTL must be a positive finite number")
         self.store = store
         self.scope_validator = scope_validator
+        self.allow_private_addresses = bool(allow_private_addresses)
         self.ttl_seconds = ttl
         # DDR-07 at the live effect boundary. Without this the tier model was
         # enforced only by the mock broker, so a live permit could be issued for
@@ -1483,7 +1564,10 @@ class LivePermitIssuer:
                 f"expected OperationIntent, got {type(intent).__name__}",
             )
         method = _require_read_only(intent)
-        target = _validate_destination(intent.url)
+        target = _validate_destination(
+            intent.url,
+            allow_private_addresses=self.allow_private_addresses,
+        )
         try:
             in_scope = self.scope_validator(intent, target)
         except LiveTransportRefused:

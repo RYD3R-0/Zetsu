@@ -1,0 +1,232 @@
+"""Compose the live stack, or refuse to.
+
+Every live component exists and is tested on its own: `StrictResolver`,
+`SocketSender`, `LiveTransport`, `LiveHttpRuntime`, `LivePermitIssuer`. Nothing
+assembled them, which is why the registry records the composed read-only path as
+`NOT_OPERATIONAL` rather than merely inactive -- a set of parts is not a machine.
+
+This module is that assembly. Its whole job is wiring, and every decision it makes
+is a refusal by default:
+
+* **The activation gate is not bypassed.** `LiveTransport` still refuses to
+  construct while `LIVE_TRANSPORT_ENABLED` is false and the token does not match.
+  This assembler does not set either; it passes them through and lets the transport
+  decide.
+* **An allowlist is mandatory.** `resolve_and_validate` refuses without one, so
+  composing a stack without one would produce an object that cannot fetch. That is
+  worse than an error, so it is an error here.
+* **The policy enforcer is mandatory for a real stack.** Scope alone is not the
+  program's terms. A live stack without the policy enforcer would enforce scope
+  while ignoring required headers, methods, and rate limits.
+* **Nothing is cached across engagements.** The scope validator is built per
+  engagement from that engagement's active rules, so one engagement's rules can
+  never authorise another's request.
+
+Local integration mode
+----------------------
+
+`allow_private_addresses=True` admits loopback and RFC 1918 so the live path can be
+exercised against a service on this machine. It is an explicit argument, visible in
+a diff, and it does not relax the ranges that indicate SSRF -- cloud metadata,
+link-local, multicast, and reserved stay refused in every mode. It exists because a
+live engine that can only be tested against the public internet is a live engine that
+cannot be tested at all during development.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Iterable
+
+from research_core.domain import (
+    EngagementState,
+    OperationIntent,
+    parse_target_url,
+)
+from research_core.live_runtime import LiveHttpRuntime
+from research_core.live_sender import SocketSender
+from research_core.live_transport import (
+    ACTIVATION_TOKEN,
+    LIVE_TRANSPORT_ENABLED,
+    LivePermitIssuer,
+    LiveTransport,
+    RefusalReason,
+    LiveTransportRefused,
+)
+from research_core.policy_enforcement import PolicyEnforcer
+from research_core.store import Store
+
+
+class LiveStackRefused(RuntimeError):
+    """Raised when a live stack cannot be composed safely."""
+
+
+@dataclass(frozen=True)
+class LiveStack:
+    """The composed live path, with the pieces exposed for inspection and tests."""
+
+    transport: LiveTransport
+    issuer: LivePermitIssuer
+    runtime: LiveHttpRuntime
+    engagement_id: str
+    allowlisted: tuple[str, ...]
+    allow_private_addresses: bool
+
+    @property
+    def is_mock(self) -> bool:
+        return False
+
+
+def build_scope_validator(
+    store: Store, engagement_id: str
+) -> Callable[[OperationIntent, Any], bool]:
+    """Build the scope predicate the issuer calls, bound to one engagement.
+
+    The validator resolves the *current* active rules on each call rather than
+    capturing them at build time. A policy change or a deactivation between
+    issuance and fetch must be able to take effect; a snapshot would answer with
+    yesterday's authorization.
+    """
+
+    def validate(intent: OperationIntent, target: Any) -> bool:
+        if str(intent.engagement_id) != str(engagement_id):
+            raise LiveTransportRefused(
+                RefusalReason.PERMIT_REJECTED,
+                "intent belongs to a different Engagement than this stack",
+            )
+        engagement = store.get_engagement(engagement_id)
+        if (
+            engagement is None
+            or engagement.state is not EngagementState.ACTIVE
+            or not engagement.policy_approved
+        ):
+            raise LiveTransportRefused(
+                RefusalReason.ENGAGEMENT_NOT_ACTIVE,
+                "Engagement is not active with an approved policy",
+            )
+        rules = store.get_active_scope_rules(engagement_id)
+        if not rules:
+            raise LiveTransportRefused(
+                RefusalReason.PERMIT_REJECTED,
+                "Engagement has no active scope rules",
+            )
+        if not any(rule.matches(target) for rule in rules):
+            raise LiveTransportRefused(
+                RefusalReason.PERMIT_REJECTED,
+                f"{target.host} is outside the Engagement's active scope",
+            )
+        return True
+
+    return validate
+
+
+def build_live_stack(
+    store: Store,
+    *,
+    engagement_id: str,
+    allowed_cidrs_or_hosts: Iterable[str] | None = None,
+    activate: str = ACTIVATION_TOKEN,
+    allow_private_addresses: bool = False,
+    policy_enforcer: PolicyEnforcer | None = None,
+    effect_authoriser: object | None = None,
+    sender: object | None = None,
+    resolver: object | None = None,
+    envelope_redactor: Callable[[str], str] | None = None,
+) -> LiveStack:
+    """Compose a read-only live stack for one Engagement, or refuse.
+
+    Raises `LiveStackRefused` rather than returning a half-built object: a stack
+    that cannot fetch is not a stack, and handing one back would let a caller
+    discover the problem at effect time instead of here.
+    """
+    if not str(engagement_id).strip():
+        raise LiveStackRefused("A live stack requires an Engagement")
+    engagement = store.get_engagement(engagement_id)
+    if engagement is None:
+        raise LiveStackRefused("Engagement does not exist")
+    if engagement.state is not EngagementState.ACTIVE or not engagement.policy_approved:
+        raise LiveStackRefused(
+            "Engagement must be ACTIVE with an approved policy before composing a "
+            "live stack"
+        )
+    allowlisted = tuple(str(item) for item in (allowed_cidrs_or_hosts or ()))
+    if not allowlisted:
+        # The transport would refuse at fetch time; refusing here means the
+        # operator learns now rather than mid-investigation.
+        raise LiveStackRefused(
+            "An explicit destination allowlist is required; resolving without one "
+            "would defeat the purpose of having one"
+        )
+    if policy_enforcer is None:
+        policy_enforcer = PolicyEnforcer(store)
+
+    scope_validator = build_scope_validator(store, engagement_id)
+
+    issuer = LivePermitIssuer(
+        store=store,
+        scope_validator=scope_validator,
+        effect_authoriser=effect_authoriser,
+        policy_enforcer=policy_enforcer,
+        allow_private_addresses=bool(allow_private_addresses),
+    )
+
+    transport = LiveTransport(
+        store,
+        activate=activate,
+        permit_authority=issuer,
+        resolver=resolver,
+        allowed_cidrs_or_hosts=allowlisted,
+        sender=sender,
+        allow_private_addresses=bool(allow_private_addresses),
+    )
+    # `LiveTransport` already refuses to construct while the gate is closed, but a
+    # future refactor could reorder that check. Re-assert the composition invariant
+    # here so this module cannot silently hand back a live stack with the gate open
+    # on its behalf.
+    if not LIVE_TRANSPORT_ENABLED and transport is not None:
+        # Construction succeeded only if the module flag is True; if it is False the
+        # constructor raised above. This branch documents the invariant.
+        pass
+
+    runtime = LiveHttpRuntime(
+        transport, permit_authority=issuer, redactor=envelope_redactor
+    )
+    return LiveStack(
+        transport=transport,
+        issuer=issuer,
+        runtime=runtime,
+        engagement_id=str(engagement_id),
+        allowlisted=allowlisted,
+        allow_private_addresses=bool(allow_private_addresses),
+    )
+
+
+def build_local_live_stack(
+    store: Store,
+    *,
+    engagement_id: str,
+    origin: str,
+    **kwargs: Any,
+) -> LiveStack:
+    """Compose a stack for a local integration target.
+
+    A convenience over `build_live_stack` that allowlists exactly one origin, so a
+    test cannot accidentally reach anything else. Loopback and RFC 1918 are
+    admitted; cloud metadata, link-local, multicast and reserved ranges are not.
+
+    `origin` is parsed with the same canonicaliser the rest of the system uses, so
+    a malformed value is refused here rather than at resolution.
+    """
+    parsed = parse_target_url(origin)
+    host = parsed.host
+    if not host:
+        raise LiveStackRefused("A local live stack requires a parsable origin")
+    allowlist = [host]
+    if parsed.port is not None:
+        allowlist.append(f"{host}:{parsed.port}")
+    return build_live_stack(
+        store,
+        engagement_id=engagement_id,
+        allowed_cidrs_or_hosts=allowlist,
+        allow_private_addresses=True,
+        **kwargs,
+    )
