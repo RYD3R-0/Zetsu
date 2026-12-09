@@ -112,14 +112,37 @@ _STATE_TONE: dict[str, str] = {
 }
 
 _GEOMETRY = {
-    "column_width": 168,
+    "min_column_width": 104,
     "row_height": 46,
     "node_width": 30,
     "node_height": 14,
     "padding_x": 46,
-    "padding_y": 42,
+    "padding_y": 58,
     "label_offset": 20,
+    # Rough advance of the monospace label at .67rem. Used to reserve enough width for
+    # a label rather than letting it run into the next column. Deliberately a little
+    # generous: a clipped label is worse than a wide column.
+    "char_width": 6.9,
+    "label_max": 26,
+    "column_gap": 34,
 }
+
+# One band should fit a laptop viewport without horizontal scrolling. Chosen so the
+# twelve-stage lifecycle wraps into two bands rather than one 2900px row.
+_TARGET_BOARD_WIDTH = 1180.0
+
+# Vertical space between bands: enough for the next band's column headers.
+_BAND_GAP = 74.0
+
+
+def _kind_of(
+    node_id: object, positions: dict[str, tuple[float, float]], kinds: dict[str, str]
+) -> str:
+    """The kind of a node that is on the board, or empty if it is collapsed away."""
+    key = str(node_id or "")
+    if key not in positions:
+        return ""
+    return kinds.get(key, "")
 
 
 def _short(value: object, limit: int = 26) -> str:
@@ -162,26 +185,97 @@ class CaseBoard:
             items.sort(key=lambda item: -int(item.get("detail", {}).get("degree") or 0))
         return buckets
 
+    def _column_widths(
+        self, buckets: dict[str, list[dict[str, Any]]]
+    ) -> dict[str, float]:
+        """Each column is sized to the labels it will actually carry.
+
+        A fixed column width cannot work: the label of a two-word feature and the label
+        of a full hypothesis title have nothing in common. Sizing each column to its own
+        content is what stops one column's labels overlapping the next column's nodes,
+        which is what a fixed width produced.
+        """
+        geometry = _GEOMETRY
+        widths: dict[str, float] = {}
+        for kind, _label in _COLUMNS:
+            items = (buckets.get(kind) or [])[: self.collapse]
+            longest = max(
+                (len(_short(item.get("label"), geometry["label_max"])) for item in items),
+                default=0,
+            )
+            label_width = longest * geometry["char_width"]
+            widths[kind] = max(
+                geometry["min_column_width"],
+                geometry["node_width"] + geometry["label_offset"] + label_width,
+            )
+        return widths
+
+    def _bands(
+        self, buckets: dict[str, list[dict[str, Any]]], widths: dict[str, float]
+    ) -> list[list[str]]:
+        """Split the lifecycle into horizontal bands that each fit a normal viewport.
+
+        The lifecycle has twelve stages. Laid out as one row it is nearly 2900px wide,
+        so Findings and Reports -- the part a researcher most wants to see -- sit off the
+        right edge. Two bands keep the whole investigation on screen: discovery and
+        investigation across the first, evidence and outcome across the second, reading
+        left to right and then continuing on the next line.
+
+        The split is by measured width, not by a fixed count, so a graph with short
+        labels stays on one band and a graph with long ones wraps sooner.
+        """
+        geometry = _GEOMETRY
+        present = [kind for kind, _ in _COLUMNS if (buckets.get(kind) or [])[: self.collapse]]
+        if not present:
+            return [[]]
+        bands: list[list[str]] = [[]]
+        used = float(geometry["padding_x"])
+        for kind in present:
+            width = widths[kind] + _GEOMETRY["column_gap"]
+            if bands[-1] and used + width > _TARGET_BOARD_WIDTH:
+                bands.append([])
+                used = float(geometry["padding_x"])
+            bands[-1].append(kind)
+            used += width
+        return bands
+
     def _positions(
         self, buckets: dict[str, list[dict[str, Any]]]
-    ) -> tuple[dict[str, tuple[float, float]], float, float]:
+    ) -> tuple[
+        dict[str, tuple[float, float]],
+        float,
+        float,
+        dict[str, float],
+        list[list[str]],
+        dict[str, float],
+    ]:
         geometry = _GEOMETRY
+        widths = self._column_widths(buckets)
+        bands = self._bands(buckets, widths)
         positions: dict[str, tuple[float, float]] = {}
-        max_rows = 1
-        for kind, items in buckets.items():
-            index = _COLUMN_INDEX[kind]
-            shown = items[: self.collapse]
-            max_rows = max(max_rows, len(shown))
-            for row, node in enumerate(shown):
-                x = geometry["padding_x"] + index * geometry["column_width"]
-                y = geometry["padding_y"] + row * geometry["row_height"]
-                positions[str(node["id"])] = (x, y)
-        width = (
-            geometry["padding_x"] * 2
-            + (len(_COLUMNS) - 1) * geometry["column_width"]
-        )
-        height = geometry["padding_y"] * 2 + (max_rows - 1) * geometry["row_height"]
-        return positions, width + 150, height + 40
+        offsets: dict[str, float] = {}
+        band_tops: dict[str, float] = {}
+        y_cursor = float(geometry["padding_y"])
+        widest = float(geometry["padding_x"])
+        for band in bands:
+            x = float(geometry["padding_x"])
+            max_rows = 1
+            for kind in band:
+                offsets[kind] = x
+                band_tops[kind] = y_cursor
+                items = (buckets.get(kind) or [])[: self.collapse]
+                max_rows = max(max_rows, len(items))
+                for row, node in enumerate(items):
+                    positions[str(node["id"])] = (
+                        x,
+                        y_cursor + row * geometry["row_height"],
+                    )
+                x += widths[kind] + geometry["column_gap"]
+            widest = max(widest, x)
+            band_rows = max(1, max_rows)
+            y_cursor += band_rows * geometry["row_height"] + _BAND_GAP
+        height = y_cursor - _BAND_GAP + geometry["padding_y"]
+        return positions, widest + 60, height, offsets, bands, band_tops
 
     # -- render ------------------------------------------------------------
     def render(
@@ -193,7 +287,11 @@ class CaseBoard:
         focus: str = "",
     ) -> str:
         buckets = self._columns(graph)
-        positions, width, height = self._positions(buckets)
+        self._kinds = {
+            str(node["id"]): str(node.get("kind") or "")
+            for node in graph.get("nodes") or []
+        }
+        positions, width, height, offsets, bands, band_tops = self._positions(buckets)
         counts = graph.get("counts") or {}
         hidden = {
             kind: max(0, len(items) - self.collapse) for kind, items in buckets.items()
@@ -201,7 +299,7 @@ class CaseBoard:
 
         edges_html = self._edges(graph, positions)
         nodes_html = self._nodes(buckets, positions, focus=focus)
-        headers_html = self._headers(buckets)
+        headers_html = self._headers(buckets, offsets, band_tops)
         legend_html = self._legend()
         summary_html = self._summary(graph, buckets, hidden, expanded)
         table_html = self._table(graph)
@@ -213,16 +311,24 @@ class CaseBoard:
 <details class="board-table"><summary>Read the graph as a table</summary>{table_html}</details>
 </div>"""
 
-    def _headers(self, buckets: dict[str, list[dict[str, Any]]]) -> str:
+    def _headers(
+        self,
+        buckets: dict[str, list[dict[str, Any]]],
+        offsets: dict[str, float],
+        band_tops: dict[str, float],
+    ) -> str:
         parts = []
         for kind, label in _COLUMNS:
-            index = _COLUMN_INDEX[kind]
             total = len(buckets.get(kind) or [])
             if total == 0:
                 continue
-            x = _GEOMETRY["padding_x"] + index * _GEOMETRY["column_width"]
+            x = offsets.get(kind, _GEOMETRY["padding_x"])
+            top = band_tops.get(kind, 0.0)
+            # The header sits above its own band, not at the top of the scene, so the
+            # second band's stages are labelled where they are.
             parts.append(
-                f'<div class="board-col" style="left:{x - 30:.0f}px">'
+                f'<div class="board-col" style="left:{x - 10:.0f}px;'
+                f'top:{top - 30:.0f}px">'
                 f"<span>{_esc(label)}</span><b>{total}</b></div>"
             )
         return "".join(parts)
@@ -247,7 +353,18 @@ class CaseBoard:
                 continue
             angle = math.degrees(math.atan2(dy, dx))
             recorded = str(edge.get("origin")) == "RECORDED"
+            source_kind = _kind_of(edge.get("source"), positions, self._kinds)
+            target_kind = _kind_of(edge.get("target"), positions, self._kinds)
+            span = 0
+            if source_kind and target_kind:
+                span = abs(
+                    _COLUMN_INDEX.get(target_kind, 0) - _COLUMN_INDEX.get(source_kind, 0)
+                )
+            # Hierarchy, not deletion: a near edge reads as structure, a far edge as
+            # context. Every reported edge is still drawn.
             cls = "board-edge recorded" if recorded else "board-edge"
+            if span >= 3:
+                cls += " distant"
             parts.append(
                 f'<span class="{cls}" style="left:{x1:.1f}px;top:{y1:.1f}px;'
                 f"width:{length:.1f}px;transform:rotate({angle:.2f}deg)\" "
@@ -276,7 +393,8 @@ class CaseBoard:
                 href = _KIND_HREF.get(kind, "").format(id=node_id)
                 inner = (
                     f'<span class="board-dot {tone}" aria-hidden="true"></span>'
-                    f'<span class="board-label">{_esc(_short(node.get("label")))}</span>'
+                    f'<span class="board-label">'
+                    f'{_esc(_short(node.get("label"), _GEOMETRY["label_max"]))}</span>'
                 )
                 style = (
                     f"left:{x - _GEOMETRY['node_width'] / 2:.1f}px;"
@@ -400,14 +518,16 @@ BOARD_STYLE = """
     radial-gradient(600px 300px at 78% 70%,rgba(111,214,255,.035),transparent 70%),
     #070b10}
 .board-scene{position:relative;margin:0}
-.board-col{position:absolute;top:12px;display:flex;flex-direction:column;
-  align-items:center;gap:.1rem;font-size:.58rem;letter-spacing:.16em;
-  text-transform:uppercase;color:var(--fg-faint);width:60px;
+.board-col{position:absolute;display:flex;flex-direction:column;
+  align-items:flex-start;gap:.05rem;font-size:.56rem;letter-spacing:.15em;
+  text-transform:uppercase;color:var(--fg-faint);white-space:nowrap;
   pointer-events:none}
 .board-col b{color:var(--accent);font-size:.6rem;font-variant-numeric:tabular-nums}
-.board-edge{position:absolute;height:1px;background:rgba(125,140,155,.22);
+.board-edge{position:absolute;height:1px;background:rgba(125,140,155,.20);
   transform-origin:0 50%;pointer-events:none}
-.board-edge.recorded{background:rgba(56,225,198,.34);height:1px}
+.board-edge.distant{background:rgba(125,140,155,.09)}
+.board-edge.recorded{background:rgba(56,225,198,.40);height:1px}
+.board-edge.recorded.distant{background:rgba(56,225,198,.18)}
 .board-node{position:absolute;display:flex;align-items:center;gap:.35rem;
   text-decoration:none;white-space:nowrap}
 .board-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;

@@ -358,3 +358,77 @@ class BrowserObservationTests(_Base):
             if str(item["evidence_type"]) == "LIVE_RECON_BROWSER"
         ]
         self.assertEqual(browser_records, [])
+
+
+class CrawlTests(_Base):
+    """DEEP recon follows the application's own links, and only within scope.
+
+    A fixed path list finds the paths its author thought of. A real application links
+    its own surface -- the account page links settings, which links the API it calls --
+    and reading those links is how a recon pass finds a surface nobody enumerated.
+
+    The safety properties matter as much as the discovery: a link is followed only when
+    it is same-origin, and the crawl is bounded in pages, paths and depth, because a
+    crawl whose traffic depends on the target is the same problem as an unbounded
+    wordlist.
+    """
+
+    INDEX = (
+        b"<html><body>"
+        b'<a href="/account">Account</a> <a href="/settings">Settings</a>'
+        b'<a href="https://elsewhere.example/other">Off-site</a>'
+        b'<a href="//another.example/x">Protocol relative</a>'
+        b'<form action="/search"><input name="q"></form>'
+        b"</body></html>"
+    )
+
+    def test_same_origin_links_are_extracted(self) -> None:
+        links = LiveReconEngine._same_origin_links(
+            self.INDEX.decode(), origin="https://app.example.test"
+        )
+        self.assertIn("/account", links)
+        self.assertIn("/settings", links)
+        self.assertIn("/search", links)
+
+    def test_an_off_origin_link_is_not_followed(self) -> None:
+        """Following a hyperlink off-origin is reconnaissance nobody authorized."""
+        links = LiveReconEngine._same_origin_links(
+            self.INDEX.decode(), origin="https://app.example.test"
+        )
+        self.assertNotIn("/other", links)
+        self.assertNotIn("/x", links)
+        for link in links:
+            self.assertTrue(link.startswith("/"))
+
+    def test_a_traversal_sequence_is_not_requested(self) -> None:
+        """A crawler that normalises `..` is guessing; one that sends it is testing."""
+        links = LiveReconEngine._same_origin_links(
+            '<a href="/files/../../etc/passwd">x</a>',
+            origin="https://app.example.test",
+        )
+        self.assertEqual(links, [])
+
+    def test_duplicates_are_collapsed(self) -> None:
+        links = LiveReconEngine._same_origin_links(
+            '<a href="/a">1</a><a href="/a">2</a><a href="/a#frag">3</a>',
+            origin="https://app.example.test",
+        )
+        self.assertEqual(links, ["/a"])
+
+    def test_crawling_only_happens_at_deep_depth(self) -> None:
+        """STANDARD and QUICK stay on the fixed surface.
+
+        A crawl's request count depends on the target rather than on us, so it is the
+        one discovery mechanism that is opt-in by depth.
+        """
+        recon = LiveReconEngine(self.store, self.evidence, self.engine)
+        for depth in (ReconDepth.QUICK, ReconDepth.STANDARD):
+            made, features, endpoints, visited = recon._crawl(
+                self.engagement_id,
+                "run",
+                application_id="app",
+                origin="https://app.example.test",
+                root_response={"body": self.INDEX.decode()},
+                depth=depth,
+            )
+            self.assertEqual((made, features, endpoints, visited), (0, 0, 0, []))

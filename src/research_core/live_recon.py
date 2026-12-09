@@ -88,6 +88,20 @@ _GENERATOR = re.compile(
 _LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.IGNORECASE)
 
 _MAX_BODY_CHARS = 200_000
+
+# Same-origin links, extracted from markup. Only absolute-path or same-host links are
+# returned: a crawl that follows a link to another host leaves the engagement's scope,
+# and a recon engine must not do that by following a hyperlink.
+_LINK = re.compile(
+    r"""<(?:a|link|area|form)\b[^>]*?\b(?:href|action)\s*=\s*["']([^"'#]+)["']""",
+    re.IGNORECASE,
+)
+
+# How many crawled pages DEEP depth will follow. A crawl with no ceiling is a crawler,
+# and this is a bounded recon pass: the ceiling is what keeps the traffic proportional
+# to what the program authorised.
+_MAX_CRAWL_PAGES = 25
+_MAX_CRAWL_PATHS = 60
 _MAX_SITEMAP_URLS = 50
 
 
@@ -235,8 +249,13 @@ class LiveReconEngine:
             "browser_used": bool(self.browser),
             "limitations": [
                 "Read-only discovery: GET and HEAD only.",
-                "A fixed, bounded path list; no wordlist crawl and no subdomain brute force.",
-                "No JavaScript execution, so client-rendered surfaces are not discovered.",
+                "A fixed, bounded path list plus, at DEEP depth, a bounded same-origin "
+                "crawl of links the application itself publishes; no wordlist and no "
+                "subdomain brute force.",
+                (
+                    "Client-rendered surfaces are discovered only when a browser "
+                    "adapter is configured; without one they are not observed."
+                ),
                 "No authentication; only anonymously reachable surfaces are observed.",
             ],
         }
@@ -477,6 +496,21 @@ class LiveReconEngine:
                     endpoints += 1
                     discovered_paths.append(path)
 
+        # Follow the application's own links. This is the one discovery mechanism that
+        # finds a surface nobody enumerated in advance, and it is why DEEP depth exists.
+        crawled_requests, crawled_features, crawled_endpoints, crawled_paths = self._crawl(
+            engagement_id,
+            run_id,
+            application_id=application_id,
+            origin=origin,
+            root_response=root,
+            depth=depth,
+        )
+        requests_made += crawled_requests
+        features += crawled_features
+        endpoints += crawled_endpoints
+        discovered_paths.extend(crawled_paths)
+
         return requests_made, refused
 
     def _discover_feature(
@@ -538,6 +572,116 @@ class LiveReconEngine:
         return True
 
     # -- transport ---------------------------------------------------------
+    @staticmethod
+    def _same_origin_links(body: str, *, origin: str, base_path: str = "/") -> list[str]:
+        """Paths linked from a page, filtered to this origin.
+
+        Absolute URLs are parsed and kept only when the host matches the engagement's
+        own origin. Protocol-relative and off-host links are dropped, because following
+        one is reconnaissance of a host nobody put in scope.
+        """
+        from urllib.parse import urljoin, urlparse
+
+        base = origin + base_path
+        found: list[str] = []
+        seen: set[str] = set()
+        for match in _LINK.finditer(body or ""):
+            raw = match.group(1).strip()
+            if not raw:
+                continue
+            # The traversal check must happen on the *raw* value. `urljoin` normalises
+            # `..` away, so `/files/../../etc/passwd` arrives here as `/etc/passwd` and
+            # a post-join check would never see the sequence it is meant to refuse.
+            # Following it would be testing for traversal, which is a different
+            # operation from crawling and is not what a recon pass does.
+            if ".." in raw:
+                continue
+            absolute = urljoin(base, raw)
+            parsed = urlparse(absolute)
+            if parsed.scheme not in {"http", "https"}:
+                continue
+            if f"{parsed.scheme}://{parsed.netloc}" != origin.rstrip("/"):
+                # A link off this origin. Not crawled, and not an error: most pages
+                # link elsewhere. It is simply not this engagement's surface.
+                continue
+            path = parsed.path or "/"
+            if not path.startswith("/"):
+                continue
+            if path in seen:
+                continue
+            seen.add(path)
+            found.append(path)
+        return found
+
+    def _crawl(
+        self,
+        engagement_id: str,
+        run_id: str,
+        *,
+        application_id: str,
+        origin: str,
+        root_response: dict,
+        depth: ReconDepth,
+    ) -> tuple[int, int, int, list[str]]:
+        """Follow same-origin links a bounded distance, breadth first.
+
+        Why this exists: probing a fixed path list finds the paths the list author
+        thought of. A real application links its own surface -- the account page links
+        the settings page, which links the API it calls -- and reading those links is
+        how a crawler discovers a surface nobody enumerated.
+
+        Bounded in three ways, all deliberate: page count, path count, and depth. An
+        unbounded crawl generates traffic the program did not authorise, which is the
+        same failure as an unbounded wordlist, only harder to interrupt.
+        """
+        if depth is not ReconDepth.DEEP:
+            # STANDARD and QUICK stay on the fixed surface: a crawl is the one part of
+            # recon whose request count depends on the target rather than on us.
+            return 0, 0, 0, []
+        requests_made = 0
+        features = 0
+        endpoints = 0
+        visited: list[str] = []
+        queue = self._same_origin_links(
+            str(root_response.get("body") or ""), origin=origin, base_path="/"
+        )
+        seen = set(queue)
+        pages = 0
+        while queue and pages < _MAX_CRAWL_PAGES and len(visited) < _MAX_CRAWL_PATHS:
+            path = queue.pop(0)
+            if path in visited or path == "/":
+                continue
+            response = self._fetch(engagement_id, run_id, origin + path)
+            requests_made += 1
+            pages += 1
+            if response is None:
+                continue
+            status = int(response.get("status") or 0)
+            if status < 200 or status >= 300:
+                if status not in {401, 403}:
+                    continue
+            visited.append(path)
+            if self._discover_feature(
+                engagement_id,
+                run_id,
+                application_id=application_id,
+                origin=origin,
+                path=path,
+                label=f"Linked page {path}",
+                response=response,
+                requests_made=1,
+            ):
+                features += 1
+                endpoints += 1
+            for child in self._same_origin_links(
+                str(response.get("body") or ""), origin=origin, base_path=path
+            ):
+                if child in seen or child in visited:
+                    continue
+                seen.add(child)
+                queue.append(child)
+        return requests_made, features, endpoints, visited
+
     def _fetch(
         self, engagement_id: str, run_id: str, url: str
     ) -> dict | None:
