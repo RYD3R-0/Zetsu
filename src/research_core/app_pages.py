@@ -1312,6 +1312,7 @@ never simulated.</p>
     ) -> str:
         engagement = self._nav_context(summary)
         readiness = summary.get("class_readiness") or {}
+        registry_for_vectors = self.system.get("class_readiness")
         vectors = {
             str(item["subclass_id"]): item
             for item in summary.get("coverage_vectors") or []
@@ -1335,13 +1336,38 @@ never simulated.</p>
             ]
         )
 
+        # The verifier kind, where the readiness registry knows it. The coverage
+        # vector answers "is there a mock runtime"; a verifier-backed class answers
+        # "is there a real verifier", and reporting only the first made a class that
+        # is implemented and tested read as NOT_IMPLEMENTED on this page.
+        verifier_kind: dict[str, str] = {}
+        if registry_for_vectors is not None:
+            for capability in readiness.get("supported") or []:
+                try:
+                    status = registry_for_vectors.status(str(capability))
+                except Exception:
+                    continue
+                kind = str(status.get("runtime") or "")
+                if kind == "VERIFIER_BACKED":
+                    verifier_kind[str(capability)] = kind
+
         def vector_cell(subclass_id: str) -> str:
             item = vectors.get(subclass_id)
+            kind = verifier_kind.get(str(subclass_id))
             if item is None:
+                if kind:
+                    return f"<strong>{_ESC(kind)}</strong> &middot; verified from recorded exchange"
                 return '<span class="muted">no vector</span>'
             vector = item.get("vector") or {}
             positive = str(vector.get("positive_verification_supported", ""))
             mock_runtime = str(vector.get("mock_runtime_defined", ""))
+            if kind:
+                # Prefer the stronger statement: the class has a real verifier, so
+                # the mock vector's status is no longer the headline.
+                return (
+                    f"<strong>{_ESC(kind)}</strong> &middot; "
+                    f"positive {_ESC(positive)}"
+                )
             return (
                 f"runtime {_ESC(mock_runtime)} &middot; positive {_ESC(positive)}"
             )
@@ -1355,7 +1381,7 @@ never simulated.</p>
             for subclass_id in readiness.get("observation_only") or []
         )
         gaps = readiness.get("not_mock_representable") or []
-        registry = self.system.get("class_readiness")
+        registry = registry_for_vectors
         gap_rows = ""
         for subclass_id in gaps:
             reason = ""
