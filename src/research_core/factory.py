@@ -114,7 +114,19 @@ from research_core.traffic_analysis import TrafficAnalysis
 from research_core.verification import CriticEngine, VerificationEngine
 
 
-def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
+def build_mock_system(
+    store: Store,
+    data_dir: Path,
+    *,
+    host_browser_servers: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    """Build the system, optionally with a real browser adapter.
+
+    `host_browser_servers` is the host's own declaration of its MCP servers. It is
+    supplied by the caller rather than read from a fixed path, which is what keeps
+    Zetsu environment-independent: on a machine with no browser server the adapter
+    is absent and nothing pretends otherwise.
+    """
     evidence_store = EncryptedEvidenceStore(
         Path(data_dir) / "evidence",
         store,
@@ -256,6 +268,38 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
         ),
         default_mock=True,
     )
+    # A real browser adapter is registered only when the host actually offers an MCP
+    # browser server, and even then it is never the default: `register` gates default
+    # selection to mock adapters. Registration is not permission -- the adapter is
+    # reachable only by explicit id and its calls still pass the tool authority.
+    #
+    # The command comes from discovery, which is handed the host's server list. With
+    # no list there is nothing to discover, so the adapter is simply absent rather
+    # than pointing at a path that may not exist.
+    browser_candidate = None
+    try:
+        from research_core.environment_discovery import discover_browser_server
+
+        host_servers = list(host_browser_servers or ())
+        browser_candidate = discover_browser_server(host_servers)
+    except Exception:
+        browser_candidate = None
+    if browser_candidate is not None and browser_candidate.get("command"):
+        from research_core.adapters import McpBrowserAdapter
+        from research_core.mcp_client import McpStdioClient
+
+        command = list(browser_candidate["command"])
+
+        def _browser_client(command=command):
+            return McpStdioClient(command, timeout=90)
+
+        adapters.register(
+            McpBrowserAdapter(
+                adapter_id="real-browser-mcp",
+                client_factory=_browser_client,
+                server_name=str(browser_candidate["server"]),
+            )
+        )
     authentication = MockAuthenticationRuntime(auth, secure=False)
     rest_api = MockRestApiRuntime(auth, stateful, secure=False)
     graphql = MockGraphQLRuntime(auth, stateful, secure=False)
@@ -501,6 +545,7 @@ def build_mock_system(store: Store, data_dir: Path) -> dict[str, object]:
     system: dict[str, object] = {
         "store": store,
         "agent_models": agent_models,
+        "browser_server": browser_candidate,
         "evidence": evidence_store,
         "policy": policy,
         "gateway": gateway,

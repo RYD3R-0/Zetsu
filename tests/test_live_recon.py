@@ -292,3 +292,69 @@ class SafetyTests(_Base):
         )
         result = self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
         self.assertEqual(result.features, 0)
+
+
+class BrowserObservationTests(_Base):
+    """A browser observation becomes Evidence and a feature, not just a log.
+
+    A server response cannot show what a page's own scripts produce. When a browser
+    adapter is configured, the rendered observation is persisted as Evidence so a
+    client-rendered surface is available to hypothesis planning. Whether that surface
+    is *vulnerable* is a separate question for a verifier.
+    """
+
+    def test_a_browser_observation_is_persisted_as_evidence(self) -> None:
+        from tests.test_mcp_browser import _COMMAND
+
+        if _COMMAND is None:
+            self.skipTest("no MCP browser server is installed on this host")
+        from research_core.adapters import McpBrowserAdapter
+        from research_core.mcp_client import McpStdioClient
+
+        command = list(_COMMAND) + [
+            "--browser", "chromium", "--headless", "--isolated",
+            "--output-dir", "/tmp/opencode/pwrecon",
+        ]
+        adapter = McpBrowserAdapter(
+            adapter_id="real-browser-mcp",
+            client_factory=lambda: McpStdioClient(command, timeout=90),
+        )
+        recon = LiveReconEngine(
+            self.store, self.evidence, self.engine, browser=adapter
+        )
+        result = recon.run(self.engagement_id)
+        # The base fixture serves a static page, so the observation proves the
+        # capture path works even when nothing is client-rendered.
+        browser_records = [
+            item
+            for item in self.store.list_evidence(self.engagement_id)
+            if str(item["evidence_type"]) == "LIVE_RECON_BROWSER"
+        ]
+        self.assertTrue(browser_records)
+        import json
+
+        payload = json.loads(
+            self.evidence.read_verified(
+                str(browser_records[0]["evidence_id"]),
+                accessor="test",
+                purpose="assert",
+            )
+        )
+        self.assertIn("snapshot", payload)
+        self.assertTrue(str(payload["snapshot"]).strip())
+        names = [
+            str(item["name"])
+            for item in self.store.list_features(self.engagement_id)
+        ]
+        self.assertIn("Client-rendered observation", names)
+        self.assertGreaterEqual(result.features, 2)
+
+    def test_without_a_browser_no_browser_evidence_is_recorded(self) -> None:
+        """Absent means absent: no fabricated observation."""
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        browser_records = [
+            item
+            for item in self.store.list_evidence(self.engagement_id)
+            if str(item["evidence_type"]) == "LIVE_RECON_BROWSER"
+        ]
+        self.assertEqual(browser_records, [])

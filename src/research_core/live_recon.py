@@ -114,12 +114,67 @@ class LiveReconEngine:
         store: Store,
         evidence_store: EvidenceStore,
         execution_engine: object,
+        browser: object | None = None,
     ):
         if not callable(getattr(execution_engine, "execute", None)):
             raise TypeError("execution_engine must expose execute(intent)")
         self.store = store
         self.evidence_store = evidence_store
         self.execution_engine = execution_engine
+        # Optional. A browser observes what the HTML does not: the DOM after scripts
+        # run, the console, and client-rendered features. Without one, recon reports
+        # only what a server response shows, and says so in its limitations.
+        self.browser = browser
+
+    def _browser_observe(
+        self, engagement_id: str, run_id: str, *, origin: str, adapter: object
+    ) -> str | None:
+        """Capture one rendered observation through a real browser adapter.
+
+        Returns an Evidence id, or None when no browser is configured or the capture
+        failed. A capture failure is not a recon failure: the HTTP observations stand
+        on their own, and pretending the browser succeeded would be worse than
+        recording that it did not.
+        """
+        if adapter is None:
+            return None
+        if not callable(getattr(adapter, "execute", None)):
+            return None
+        try:
+            from research_core.adapters import AdapterCallContext
+
+            result = adapter.execute(
+                AdapterCallContext(
+                    engagement_id=engagement_id,
+                    purpose=f"client-side reconnaissance ({run_id})",
+                    authorization_reference="recon",
+                ),
+                operation="navigate",
+                payload={"url": origin + "/"},
+            )
+        except Exception:
+            return None
+        data = getattr(result, "data", None)
+        if not isinstance(data, dict) or not data.get("snapshot"):
+            return None
+        raw = json.dumps(
+            {
+                "source": "live-recon-browser",
+                "origin": origin,
+                "url": data.get("url", origin + "/"),
+                "snapshot": data.get("snapshot", ""),
+                "console": data.get("console", ""),
+                "navigation": data.get("navigation", ""),
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+        evidence_id, _sha = self.evidence_store.save(
+            engagement_id=engagement_id,
+            evidence_type="LIVE_RECON_BROWSER",
+            raw_bytes=raw,
+            metadata={"origin": origin, "kind": "rendered-observation"},
+        )
+        return evidence_id
 
     # -- public ------------------------------------------------------------
     def run(
@@ -177,6 +232,7 @@ class LiveReconEngine:
             "out_of_scope_origins": counts["out_of_scope_origins"],
             "requests_made": requests_made,
             "refused": refused,
+            "browser_used": bool(self.browser),
             "limitations": [
                 "Read-only discovery: GET and HEAD only.",
                 "A fixed, bounded path list; no wordlist crawl and no subdomain brute force.",
@@ -328,6 +384,37 @@ class LiveReconEngine:
         )
         features = 1 if root_feature else 0
         endpoints = 1 if root_feature else 0
+
+        # A browser sees what the HTML does not. When one is configured, the
+        # rendered observation is captured as its own Evidence and recorded as a
+        # feature, so a client-rendered surface reaches hypothesis planning instead
+        # of being invisible to it.
+        browser_evidence = self._browser_observe(
+            engagement_id, run_id, origin=origin, adapter=self.browser
+        )
+        if browser_evidence:
+            rendered = self.store.add_feature(
+                engagement_id,
+                application_id=application_id,
+                name="Client-rendered observation",
+                description=(
+                    "Observed through a real browser after the page's own scripts "
+                    "ran. Client-side behaviour has not been tested for vulnerabilities."
+                ),
+                evidence_id=browser_evidence,
+            )
+            self.store.add_relationship(
+                engagement_id,
+                source_type="application",
+                source_id=application_id,
+                target_type="feature",
+                target_id=str(rendered["feature_id"]),
+                relationship_type="EXPOSES",
+                provenance=f"live_recon_run:{run_id}",
+                confidence="HIGH",
+            )
+            features += 1
+            endpoints += 1
 
         paths = (
             tuple(path for path, _ in _WELL_KNOWN_PATHS)
