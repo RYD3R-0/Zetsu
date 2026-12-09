@@ -601,9 +601,11 @@ class AppPages:
 <h3>Suggested next steps</h3>
 {_table(("Basis", "Action", "Count"), [step_rows], "No suggestion recorded.")}"""
 
+        host_html = self._host_session_panel(summary, engagement)
         body = f"""<h1>Research overview</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
 — {_ESC(state)}. Everything below is derived from persisted local state.</p>
+{host_html}
 <h2>Action required</h2>{action_html}
 {handoff_html}
 <h2>Workflow</h2>{funnel_html}
@@ -620,6 +622,92 @@ class AppPages:
             notice=notice,
             error=error,
         )
+
+    # -- host session ------------------------------------------------------
+    def _host_session_panel(
+        self,
+        summary: dict[str, object],
+        engagement: dict[str, object] | None,
+    ) -> str:
+        """Which host session is running this engagement, and is it still alive.
+
+        This answers the question a researcher actually asks -- "is the thing I am
+        watching still the thing that is running?" -- without making them read logs.
+        It is rendered from Zetsu's own binding table and the host's confirmation of
+        those session ids; nothing here is inferred from a conversation.
+
+        Three states, deliberately distinct:
+
+          * confirmed   the host knows the session and it is bound to this engagement
+          * stale       the host no longer knows it, so it ended
+          * unconfirmed the host is unreachable, so we do not know
+
+        Collapsing "unreachable" into "ended" would be a guess, and the researcher
+        would act on it.
+        """
+        activity = (summary.get("host_activity") or {}) if summary else {}
+        if not activity:
+            return (
+                '<div class="hostpanel">'
+                "<h2>Running session</h2>"
+                '<p class="muted">No host session is bound to this Engagement. '
+                "Zetsu is running headless or under a host that did not identify "
+                "itself, so there is nothing to follow here.</p></div>"
+            )
+        bindings = activity.get("bindings") or []
+        if not bindings:
+            state_note = (
+                "the host is not reachable, so no session can be shown"
+                if activity.get("host_reachable") is False
+                else "no session is bound to this Engagement"
+            )
+            return (
+                '<div class="hostpanel"><h2>Running session</h2>'
+                f'<p class="muted">{_ESC(state_note)}.</p></div>'
+            )
+        rows = []
+        for item in bindings:
+            identity = item.get("identity") or {}
+            state = str(item.get("state", ""))
+            label, tone = {
+                "CONFIRMED": ("running", "LIVE"),
+                "STALE": ("ended", "STALE"),
+                "UNCONFIRMED": ("unverified", "UNKNOWN"),
+            }.get(state, (state.lower(), "UNKNOWN"))
+            session_id = str(item.get("session_id", ""))
+            rows.append(
+                f"<tr><td><code>{_ESC(session_id)}</code></td>"
+                f"<td>{_ESC(str(identity.get('title', '')))}</td>"
+                f"<td>{_ESC(str(identity.get('agent', '')))}</td>"
+                f"<td>{_ESC(str(identity.get('directory', '') or item.get('directory', '')))}</td>"
+                f"<td>{_pill(tone)} {_ESC(label)}</td>"
+                f"<td>{_ESC(str(item.get('note', '')))}</td></tr>"
+            )
+        work = activity.get("active_work") or []
+        work_html = ""
+        if work:
+            work_rows = "".join(
+                f"<tr><td>{_ESC(str(item.get('agent', '')))}</td>"
+                f"<td>{_ESC(str(item.get('title', '')))}</td>"
+                f"<td><code>{_ESC(str(item.get('session_id', '')))}</code></td></tr>"
+                for item in work
+            )
+            work_html = (
+                "<h3>Parallel work in this session</h3>"
+                + _table(("Agent", "Task", "Session"), [work_rows], "")
+            )
+        directory = str(activity.get("working_directory", ""))
+        directory_html = (
+            f'<p class="muted">Working directory: <code>{_ESC(directory)}</code></p>'
+            if directory
+            else ""
+        )
+        return f"""<div class="hostpanel">
+<h2>Running session</h2>
+{directory_html}
+{_table(("Session", "Title", "Agent", "Directory", "State", "Note"), rows, "")}
+{work_html}
+</div>"""
 
     # -- engagements --------------------------------------------------------
     def engagements(

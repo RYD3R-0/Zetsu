@@ -1190,6 +1190,69 @@ class ResearchStoreMixin:
             )
         return self.get_researcher_session(session_id)  # type: ignore[return-value]
 
+    # -- host session bindings ---------------------------------------------
+    def upsert_runtime_binding(
+        self,
+        *,
+        session_id: str,
+        engagement_id: str,
+        directory: str = "",
+        agent: str = "",
+        title: str = "",
+    ) -> dict[str, Any]:
+        """Record that a host session is running this engagement.
+
+        Upsert rather than insert: re-binding on a restart is normal, and the binding
+        is about *which* session, not *how many times*. `bound_at` is preserved on
+        re-bind so the original attachment time is not rewritten by a restart.
+        """
+        session_id = str(session_id).strip()
+        if not session_id:
+            raise ValueError("A runtime binding requires a session id")
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Binding Engagement does not exist")
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO runtime_bindings
+                    (session_id, engagement_id, directory, agent, title,
+                     bound_at, confirmed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    engagement_id = excluded.engagement_id,
+                    directory = excluded.directory,
+                    agent = excluded.agent,
+                    title = excluded.title,
+                    confirmed_at = excluded.confirmed_at
+                """,
+                (
+                    session_id,
+                    engagement_id,
+                    str(directory),
+                    str(agent),
+                    str(title),
+                    _now(),
+                    _now(),
+                ),
+            )
+        return self.get_runtime_binding(session_id)  # type: ignore[return-value]
+
+    def get_runtime_binding(self, session_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM runtime_bindings WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_runtime_bindings(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM runtime_bindings WHERE engagement_id = ? "
+                "ORDER BY bound_at DESC",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     # -- runtime command queue ---------------------------------------------
     #
     # The Dashboard and the running Zetsu process are separate processes. A command

@@ -384,3 +384,55 @@ class CommandChannelTests(_Server):
         )
         self.assertIn(status, (400, 403))
         self.assertEqual(self.store.list_runtime_commands(self.engagement_id), [])
+
+
+class HostSessionTests(_Server):
+    """The Overview identifies the host session and says whether it is alive.
+
+    This is the question a researcher actually asks when they leave a run going:
+    *is the thing I am watching still the thing that is running?* The page answers it
+    from Zetsu's binding table plus the host's confirmation of those ids, and keeps
+    three states distinct: confirmed, stale, and unconfirmed.
+    """
+
+    def _with_binding(self):
+        binder = self.system["dashboard"].session_binder
+        self.assertIsNotNone(binder, "the factory must attach a session binder")
+        return binder
+
+    def test_the_overview_reports_the_bound_host_session(self) -> None:
+        binder = self._with_binding()
+        if not binder.client.available():
+            self.skipTest("no OpenCode service is reachable on this host")
+        state = binder.bind_launch_session(self.engagement_id)
+        if state is None:
+            self.skipTest("this test process was not launched by a host")
+        _status, body, _headers = self._get("/overview")
+        self.assertIn("Running session", body)
+        self.assertIn(state.session_id, body)
+        self.assertIn("LIVE", body)
+
+    def test_no_binding_is_stated_rather_than_guessed(self) -> None:
+        """With nothing bound the page says so, instead of showing a plausible guess."""
+        _status, body, _headers = self._get("/overview")
+        if self.store.list_runtime_bindings(self.engagement_id):
+            self.skipTest("a binding exists in this fixture")
+        self.assertIn("Running session", body)
+        self.assertIn("no session is bound to this Engagement", body)
+
+    def test_an_unreachable_host_does_not_break_the_page(self) -> None:
+        """Persisted research state is the product; a dead probe is not a page failure."""
+        from research_core.opencode_bridge import OpenCodeSessionClient, SessionBinder
+
+        self.store.upsert_runtime_binding(
+            session_id="ses_bound", engagement_id=self.engagement_id, title="t"
+        )
+        self.system["dashboard"].session_binder = SessionBinder(
+            self.store, OpenCodeSessionClient(runner=lambda _a: (127, ""))
+        )
+        status, body, _headers = self._get("/overview")
+        self.assertEqual(
+            status, 200, "a failed host probe must not turn the overview into an error"
+        )
+        self.assertIn("Running session", body)
+        self.assertIn("unverified", body)

@@ -439,6 +439,14 @@ def build_mock_system(
             store, playbooks=playbooks
         ),
     )
+    # The host session bridge is attached when this process can identify its host
+    # session. On a host that does not declare one, or with no OpenCode service, the
+    # binder still exists but binds nothing: the Dashboard then says no session is
+    # bound, which is true, rather than showing a plausible-looking guess.
+    from research_core.opencode_bridge import SessionBinder
+
+    dashboard_service.session_binder = SessionBinder(store)
+
     researcher_sessions = ResearcherSessionService(
         store, identity_authority, dashboard_service, intervention
     )

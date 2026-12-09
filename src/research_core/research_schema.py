@@ -228,6 +228,23 @@ CREATE TABLE IF NOT EXISTS researcher_sessions (
     closed_at TEXT
 );
 
+-- Which host session is running which Zetsu engagement. A binding is a recorded
+-- fact, not a discovery: it is written when the host declares the session (or the
+-- researcher names one), and confirmed against the host afterwards. Stale bindings
+-- are kept so an ended session is visible as ended rather than silently missing.
+CREATE TABLE IF NOT EXISTS runtime_bindings (
+    session_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    directory TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    bound_at TEXT NOT NULL,
+    confirmed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_bindings_engagement
+    ON runtime_bindings (engagement_id, bound_at);
+
 -- Commands a researcher issues from the Dashboard for the *running* Zetsu process
 -- to consume. Separate from `researcher_commands`, which records a command that the
 -- browser executed itself: these are queue items with a producer and a consumer on

@@ -68,6 +68,10 @@ class DashboardService:
         self.lead_intelligence = lead_intelligence
         self.researcher_handoff = researcher_handoff
         self.capability_matrix = capability_matrix
+        # Optional: the host session bridge. Present when the Dashboard is served in a
+        # process that can identify its host session; absent otherwise, in which case
+        # the page says no session is bound rather than guessing at one.
+        self.session_binder: object | None = None
 
     def summary(self, engagement_id: str) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
@@ -117,7 +121,25 @@ class DashboardService:
             self.stateful.ensure_seeded(engagement_id)
         if self.auth is not None:
             self.auth.ensure_seeded(engagement_id)
+        host_activity: dict[str, object] = {}
+        if self.session_binder is not None:
+            try:
+                host_activity = self.session_binder.activity(engagement_id)
+            except Exception as exc:  # noqa: BLE001 - a host probe must not break the page
+                # The Dashboard must render even when the host integration fails: the
+                # persisted research state is the product, and a broken probe is a
+                # broken probe, not a reason to show nothing.
+                host_activity = {
+                    "bindings": [],
+                    "confirmed": 0,
+                    "stale": 0,
+                    "active_work": [],
+                    "working_directory": "",
+                    "host_reachable": False,
+                    "error": type(exc).__name__,
+                }
         return {
+            "host_activity": host_activity,
             "engagement": {
                 "engagement_id": engagement.engagement_id,
                 "name": engagement.name,
