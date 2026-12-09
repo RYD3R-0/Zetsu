@@ -5194,6 +5194,22 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def latest_event_rowid(self, engagement_id: str) -> int:
+        """The newest event's rowid, or 0 when none exist.
+
+        A reader that wants "everything from now on" needs a starting point that is the
+        present rather than the beginning. Without this, opening a live view on an
+        engagement with a long history replays the whole history first, which is both
+        slow and meaningless: a session timeline showing the last three days is not a
+        timeline of this session.
+        """
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT MAX(rowid) AS head FROM system_events WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+        return int(row["head"]) if row is not None and row["head"] is not None else 0
+
     def get_consumer_offset(self, consumer_name: str, engagement_id: str) -> int:
         with self._connect() as connection:
             row = connection.execute(

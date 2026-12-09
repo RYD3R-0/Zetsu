@@ -742,6 +742,56 @@ class AppPages:
 {work_html}
 </div>"""
 
+    # -- 3D investigation scene ---------------------------------------------
+    def _investigation_scene(self, graph: dict[str, object]) -> str:
+        """The interactive scene, with the layered board as its accessible equivalent.
+
+        The canvas is `aria-hidden` and the layered board carries the semantics: a
+        picture of a graph is not a substitute for the graph, and a screen reader cannot
+        orbit a camera. Both are the same projection of the same records.
+        """
+        from research_core.investigation_board import BOARD_3D_SCRIPT, BOARD_3D_STYLE
+
+        counts = graph.get("counts") or {}
+        by_kind = counts.get("by_kind") or {}
+        kinds = [
+            kind
+            for kind in (
+                "asset", "application", "feature", "investigation", "hypothesis",
+                "test_plan", "attempt", "evidence", "finding", "report", "lead",
+                "objection",
+            )
+            if by_kind.get(kind)
+        ]
+        chips = "".join(
+            f'<button type="button" class="chip" data-b3d-kind="{_ESC(kind)}" '
+            f'aria-pressed="true">{_ESC(kind.replace("_", " "))} '
+            f'{_ESC(str(by_kind.get(kind)))}</button>'
+            for kind in kinds
+        )
+        return f"""<style>{BOARD_3D_STYLE}</style>
+<div class="board3d" id="board3d" data-ready="false">
+<canvas aria-hidden="true" tabindex="0"
+  aria-label="Investigation scene. Use arrow keys to orbit, plus and minus to zoom, Escape to clear the selection."></canvas>
+<div class="hud">
+  <div class="hud-top">
+    <div class="hud-chips">{chips}</div>
+    <div class="hud-right">
+      <input type="search" data-b3d-search placeholder="Find a record&hellip;"
+        aria-label="Find a record in the scene">
+    </div>
+  </div>
+  <aside class="inspector" role="region" aria-label="Selected record"></aside>
+  <div class="timeline" aria-hidden="true"><span class="cursor"></span></div>
+  <div class="hud-bottom">
+    <span class="readout" data-readout></span>
+    <span class="muted">Drag to orbit &middot; scroll to zoom &middot; double-click to
+      reset &middot; select a record to trace its thread</span>
+  </div>
+</div>
+</div>
+{BOARD_3D_SCRIPT}"""
+
     # -- engagements --------------------------------------------------------
     def engagements(
         self,
@@ -905,16 +955,18 @@ policy snapshot from this scope and keeps the single-active-Engagement rule.</p>
 
         counts = graph.get("counts") or {}
         thread_html = self._thread_panel(engagement_id, focus, graph)
+        scene_html = self._investigation_scene(graph)
         body = f"""<h1>Investigation case board</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
 &middot; {_ESC(str(counts.get('nodes', 0)))} records,
 {_ESC(str(counts.get('edges', 0)))} relationships. Every node is a persisted record and
 every edge is a foreign key or a recorded relationship; nothing here is inferred.</p>
 {thread_html}
-{board_html}
-<p class="muted">Selecting a record follows its thread. The board is laid out on the
-server, so it renders with or without script; the table view contains the same
-relationships as text.</p>"""
+{scene_html}
+<p class="muted">Selecting a record follows its thread. The 3D scene is drawn from
+<code>/api/graph</code> and updates as the runtime records events; the layered board is
+the same graph and stays readable without script.</p>
+<div id="board2d-fallback">{board_html}</div>"""
         # The board carries its own styles; they are emitted inside the page body so the
         # shared stylesheet stays the single base and the map's geometry rules do not
         # leak into pages that have no graph.

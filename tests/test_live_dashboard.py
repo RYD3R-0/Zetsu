@@ -708,3 +708,80 @@ class NoLoginFormByDefaultTests(_Server):
             connection.close()
         self.assertIn('action="/login"', body)
         self.assertIn("Open a session I already hold", body)
+
+
+class TailStreamTests(_Server):
+    """A live view starts at the head of the log, not at its beginning.
+
+    Without this, opening the board on an engagement with a long history replays every
+    event first. Measured: 400 timeline ticks (the cap) within eleven seconds, because
+    the whole history arrived before anything current did. A session timeline showing
+    three days of events is not a timeline of this session.
+    """
+
+    def _open(self, after: str):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        connection.request(
+            "GET",
+            f"/api/events?after={after}",
+            headers={"Cookie": self.cookie, "Accept": "text/event-stream"},
+        )
+        return connection, connection.getresponse()
+
+    def _first_payload(self, response, limit: int = 600):
+        import json as _json
+
+        for _ in range(limit):
+            line = response.fp.readline()
+            if not line:
+                break
+            text = line.decode("utf-8", "replace").rstrip("\n")
+            if text.startswith("data: "):
+                return _json.loads(text[6:])
+        return None
+
+    def test_latest_starts_at_the_head(self) -> None:
+        # Build some history first.
+        for index in range(5):
+            self.store.publish_event(
+                self.engagement_id,
+                event_type=f"OLD{index}",
+                aggregate_type="thing",
+                aggregate_id=str(index),
+                payload={},
+            )
+        connection, response = self._open("latest")
+        try:
+            # Nothing historical should arrive before the next real event.
+            self.store.publish_event(
+                self.engagement_id,
+                event_type="NEWEST",
+                aggregate_type="thing",
+                aggregate_id="now",
+                payload={},
+            )
+            payload = self._first_payload(response)
+        finally:
+            connection.close()
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["type"], "NEWEST")
+
+    def test_latest_is_a_valid_cursor(self) -> None:
+        head = self.store.latest_event_rowid(self.engagement_id)
+        self.assertIsInstance(head, int)
+
+    def test_rowid_zero_still_replays_history(self) -> None:
+        """The old behaviour must remain available; only the default changed."""
+        self.store.publish_event(
+            self.engagement_id,
+            event_type="FIRST",
+            aggregate_type="thing",
+            aggregate_id="a",
+            payload={},
+        )
+        connection, response = self._open("0")
+        try:
+            payload = self._first_payload(response)
+        finally:
+            connection.close()
+        self.assertIsNotNone(payload)

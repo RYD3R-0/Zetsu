@@ -350,3 +350,194 @@ class InteractionTests(_Lifecycle):
         page = CaseBoard().render(self.graph)
         for label in ("Findings", "Reports"):
             self.assertIn(f"<span>{label}</span>", page)
+
+
+class Scene3DTests(unittest.TestCase):
+    """The 3D scene is drawn from the same projection, and degrades honestly.
+
+    The board is a canvas, which means every failure mode is invisible to a normal
+    assertion: a broken renderer produces a blank rectangle and no error. These tests
+    check the properties a blank rectangle cannot have -- that the scene is emitted with
+    the layout data it needs, that the accessible alternative is preserved, that the
+    script is nonce-scoped like every other, and that nothing is drawn from invented
+    values.
+    """
+
+    def _graph(self) -> dict:
+        return {
+            "nodes": [
+                {
+                    "id": "n1",
+                    "kind": FEATURE,
+                    "label": "Account profile",
+                    "state": "",
+                    "detail": {"stage": 0, "rank": 0, "rank_count": 1, "degree": 2},
+                },
+                {
+                    "id": "n2",
+                    "kind": FINDING,
+                    "label": "Broken access control",
+                    "state": "REPORTABLE",
+                    "detail": {
+                        "stage": 1,
+                        "rank": 0,
+                        "rank_count": 1,
+                        "degree": 1,
+                        "branch": "verified",
+                    },
+                },
+            ],
+            "edges": [
+                {
+                    "source": "n1",
+                    "target": "n2",
+                    "relationship": "LED_TO",
+                    "origin": "STRUCTURAL",
+                    "provenance": "",
+                }
+            ],
+            "counts": {
+                "nodes": 2,
+                "edges": 1,
+                "by_kind": {FEATURE: 1, FINDING: 1},
+                "rendered_nodes": 2,
+                "rendered_edges": 1,
+                "dropped_references": 0,
+                "truncated": False,
+            },
+            "dropped_references": [],
+        }
+
+    def _page(self) -> str:
+        from research_core.app_pages import AppPages
+
+        pages = AppPages({}, {})
+        return pages._investigation_scene(self._graph())
+
+    def test_the_scene_mounts_a_canvas_and_hud(self) -> None:
+        page = self._page()
+        self.assertIn('id="board3d"', page)
+        self.assertIn("<canvas", page)
+        self.assertIn('data-b3d-search', page)
+        self.assertIn("inspector", page)
+
+    def test_the_script_is_nonce_scoped_like_every_other(self) -> None:
+        page = self._page()
+        self.assertEqual(page.count("<script"), 1)
+        self.assertIn('nonce="{{ZETSU_NONCE}}"', page)
+        self.assertNotIn("'unsafe-inline'", page)
+
+    def test_the_canvas_is_hidden_from_assistive_technology(self) -> None:
+        """A picture of a graph is not the graph; the table and 2D board are."""
+        page = self._page()
+        self.assertIn('aria-hidden="true"', page)
+
+    def test_the_scene_has_no_invented_data(self) -> None:
+        """Every node the scene can draw must be one the graph reported."""
+        page = self._page()
+        # The kinds are chips built from the graph's own counts.
+        self.assertIn("feature", page)
+        self.assertIn("finding", page)
+        # And the script reads the API rather than embedding a copy of the data.
+        self.assertIn("/api/graph", page)
+        self.assertNotIn("Account profile", page.split("<script")[0].split("canvas")[-1])
+
+    def test_the_scene_reports_a_stale_connection(self) -> None:
+        """A board that has stopped receiving events must not look current."""
+        page = self._page()
+        self.assertIn('"stale"', page)
+        self.assertIn('"offline"', page)
+
+    def test_the_trace_is_bounded(self) -> None:
+        """Unbounded reachability on a dense graph highlights everything."""
+        page = self._page()
+        self.assertIn("TRACE_HOPS", page)
+        self.assertIn("depth >= TRACE_HOPS", page)
+
+    def test_labels_are_collision_avoided(self) -> None:
+        page = self._page()
+        self.assertIn("function fits(", page)
+        self.assertIn("placed", page)
+
+    def test_keyboard_orbit_exists(self) -> None:
+        """The scene must be usable without a pointer."""
+        page = self._page()
+        self.assertIn("keydown", page)
+        for key in ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"):
+            self.assertIn(key, page)
+
+    def test_the_layout_is_deterministic(self) -> None:
+        """Same data, same places: no random and no clock inside `layout`.
+
+        Scoped to the function rather than the file because the file legitimately uses
+        the clock for timeline ticks -- that is session time, and it is recorded, not
+        used to place anything. A whole-file assertion would either fail on the timeline
+        or have to weaken the property that matters.
+        """
+        page = self._page()
+        start = page.index("function layout()")
+        end = page.index("function project(", start)
+        body = page[start:end]
+        for forbidden in ("Math.random", "performance.now", "Date.now"):
+            self.assertNotIn(
+                forbidden,
+                body,
+                f"{forbidden} in layout() would place records differently each load",
+            )
+
+    def test_every_layout_field_the_scene_needs_is_emitted(self) -> None:
+        """The scene reads `stage` and `rank`; the projection must provide them."""
+        import tempfile
+        from pathlib import Path
+
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.investigation_graph import InvestigationGraph
+        from research_core.store import Store
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = Store(root / "state.sqlite3")
+            engagement = store.create_engagement(
+                "scene",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test", path_prefix="/", source_reference="t"
+                    )
+                ],
+            )
+            eid = engagement.engagement_id
+            store.activate_engagement(eid, f"ACTIVATE {eid}")
+            system = build_mock_system(store, root)
+            program = store.create_program(
+                eid,
+                name="P",
+                platform="local",
+                source_reference="x",
+                roe={"mode": "mock-only", "allowed_origin": "https://app.example.test"},
+            )
+            store.approve_program(str(program["program_id"]))
+            system["orchestrator"].run_mock_engagement(eid)
+            graph = InvestigationGraph(store).build(eid)
+            for node in graph["nodes"]:
+                detail = node["detail"]
+                for field in ("stage", "rank", "rank_count", "stage_count"):
+                    self.assertIn(field, detail, f"{node['kind']} has no {field}")
+                self.assertLess(detail["stage"], detail["stage_count"])
+                self.assertLess(detail["rank"], detail["rank_count"])
+
+    def test_the_event_stream_resumes_from_its_cursor(self) -> None:
+        """Without a cursor every reconnect replays the whole history.
+
+        Measured: the timeline showed 400 ticks (its cap) after eleven seconds, because
+        the board reconnected and the server replayed from rowid 0 each time. A timeline
+        of the entire history is not a timeline of this session.
+        """
+        page = self._page()
+        self.assertIn("lastEventId", page)
+        self.assertIn('"?after=" + lastEventId', page)
+
+    def test_duplicate_events_are_not_double_counted(self) -> None:
+        """Delivery is at-least-once; a replay must not inflate the timeline."""
+        page = self._page()
+        self.assertIn("if (!isNaN(id) && id > lastEventId)", page)

@@ -528,11 +528,18 @@ class WebControlCenter:
                             401, '{"error":"session unavailable"}', "application/json"
                         )
                         return
-                    try:
-                        cursor = int(str(query.get("after", "0")).strip() or 0)
-                    except (TypeError, ValueError):
-                        cursor = 0
                     engagement_id = str(record["engagement_id"])
+                    raw_after = str(query.get("after", "0")).strip()
+                    if raw_after == "latest":
+                        # "From now on": the head of the log, not its beginning. A live
+                        # view that replays a multi-day history before showing anything
+                        # current is a view of the past.
+                        cursor = center.store.latest_event_rowid(engagement_id)
+                    else:
+                        try:
+                            cursor = int(raw_after or 0)
+                        except (TypeError, ValueError):
+                            cursor = 0
                     return self._stream_events(center, engagement_id, cursor)
 
                 if path == "/api/graph":

@@ -501,6 +501,29 @@ class InvestigationGraph:
         for node in ordered:
             by_kind[node.kind] = by_kind.get(node.kind, 0) + 1
 
+        # Layout hints, computed here rather than in the browser so the *same* graph
+        # always lays out the same way. A renderer needs three numbers per node: which
+        # lifecycle stage it belongs to (depth), its rank within that stage (angle), and
+        # how busy it is (radius). Deriving them from the data means a node moves only
+        # because a record was added -- never because a simulation settled differently
+        # on this load.
+        stage_index: dict[str, int] = {}
+        for kind in KIND_ORDER:
+            if kind in by_kind:
+                stage_index[kind] = len(stage_index)
+        stage_count = max(1, len(stage_index))
+
+        rank_by_kind: dict[str, int] = {}
+        for node in ordered:
+            rank = rank_by_kind.get(node.kind, 0)
+            node.detail["stage"] = stage_index.get(node.kind, stage_count - 1)
+            node.detail["stage_count"] = stage_count
+            node.detail["rank"] = rank
+            rank_by_kind[node.kind] = rank + 1
+        for node in ordered:
+            total = max(1, by_kind.get(node.kind, 1))
+            node.detail["rank_count"] = total
+
         return {
             "engagement_id": engagement_id,
             "nodes": [item.to_dict() for item in kept],
