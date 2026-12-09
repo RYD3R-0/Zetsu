@@ -21,6 +21,7 @@ _ESC = html.escape
 NAV: tuple[tuple[str, str, str], ...] = (
     ("overview", "Overview", "/overview"),
     ("engagements", "Engagements", "/engagements"),
+    ("map", "Case board", "/investigation-map"),
     ("investigations", "Investigations", "/investigations"),
     ("features", "Features", "/features"),
     ("hypotheses", "Hypotheses", "/hypotheses"),
@@ -371,6 +372,11 @@ def _count_card(number: object, label: str, note: str = "", href: str = "") -> s
     if href:
         inner = f'<a href="{_ESC(href)}">{inner}</a>'
     return f'<div class="card">{inner}</div>'
+
+
+def _short_text(value: object, limit: int = 42) -> str:
+    text = " ".join(str(value or "").split())
+    return text if len(text) <= limit else text[: limit - 1] + "\u2026"
 
 
 class AppPages:
@@ -837,6 +843,96 @@ policy snapshot from this scope and keeps the single-active-Engagement rule.</p>
         )
 
     # -- investigations -----------------------------------------------------
+    # -- case board ---------------------------------------------------------
+    def investigation_map(
+        self,
+        summary: dict[str, object],
+        *,
+        session_id: str,
+        expand: str = "",
+        focus: str = "",
+        notice: str = "",
+        error: str = "",
+    ) -> str:
+        """The investigator's case board: the real research graph, laid out.
+
+        This is a *view* of persisted records, not a separate model. If a node is not
+        on the board it is because no record backs it; if an edge is missing it is
+        because the graph did not report one.
+        """
+        from research_core.case_board import BOARD_STYLE, CaseBoard
+        from research_core.investigation_graph import InvestigationGraph
+
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        collapse = 10_000 if expand == "all" else 14
+        board = CaseBoard(collapse=collapse)
+        try:
+            graph = InvestigationGraph(self.store).build(engagement_id)
+            board_html = board.render(graph, expanded=expand, focus=focus)
+        except KeyError as exc:
+            board_html = (
+                f'<div class="empty">{_ESC(str(exc))}</div>'
+            )
+            graph = {"counts": {}, "nodes": [], "edges": []}
+
+        counts = graph.get("counts") or {}
+        thread_html = self._thread_panel(engagement_id, focus, graph)
+        body = f"""<h1>Investigation case board</h1>
+<p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
+&middot; {_ESC(str(counts.get('nodes', 0)))} records,
+{_ESC(str(counts.get('edges', 0)))} relationships. Every node is a persisted record and
+every edge is a foreign key or a recorded relationship; nothing here is inferred.</p>
+{thread_html}
+{board_html}
+<p class="muted">Selecting a record follows its thread. The board is laid out on the
+server, so it renders with or without script; the table view contains the same
+relationships as text.</p>"""
+        # The board carries its own styles; they are emitted inside the page body so the
+        # shared stylesheet stays the single base and the map's geometry rules do not
+        # leak into pages that have no graph.
+        body = f"<style>{BOARD_STYLE}</style>" + body
+        return layout(
+            "Case board",
+            body,
+            engagement=engagement,
+            active="map",
+            session_id=session_id,
+            notice=notice,
+            error=error,
+        )
+
+    def _thread_panel(
+        self, engagement_id: str, focus: str, graph: dict[str, object]
+    ) -> str:
+        """One selected record's thread, and the shape of its path.
+
+        This is the "why does this exist" view: from a finding back to its evidence, or
+        from a discovery forward to everything it produced.
+        """
+        if not focus:
+            return (
+                '<div class="empty">Select any record on the board to follow its '
+                "thread, or use the table below to find one.</div>"
+            )
+        from research_core.investigation_graph import InvestigationGraph
+
+        try:
+            thread = InvestigationGraph(self.store).thread(engagement_id, focus)
+        except KeyError:
+            return '<div class="banner">That record is not part of this Engagement.</div>'
+        root = thread["root"]
+        path_rows = "".join(
+            f"<tr><td>{index + 1}</td><td>{_ESC(str(node.get('kind') or ''))}</td>"
+            f"<td>{_ESC(_short_text(node.get('label'), 60))}</td>"
+            f"<td>{_ESC(str(node.get('state') or ''))}</td></tr>"
+            for index, node in enumerate(thread["nodes"][:24])
+        )
+        return f"""<h2>Thread: {_ESC(str(root.get('kind') or ''))} — {_ESC(_short_text(root.get('label'), 70))}</h2>
+<p class="muted">{_ESC(str(thread['reachable']))} reachable record(s), ordered outward from
+this one. Each step is a real relationship.</p>
+{_table(("Step", "Kind", "Record", "State"), [path_rows], "No connected records.")}"""
+
     def investigations(
         self,
         summary: dict[str, object],

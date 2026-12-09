@@ -378,6 +378,47 @@ class WebControlCenter:
                     engagement_id = str(record["engagement_id"])
                     return self._stream_events(center, engagement_id, cursor)
 
+                if path == "/api/graph":
+                    # The same graph the case board renders, for a client that wants to
+                    # lay it out itself. Read-only, scoped to the session's engagement,
+                    # and built from the same projection -- a second graph builder would
+                    # eventually disagree with the first.
+                    if session is None:
+                        self._send(
+                            401, '{"error":"authentication required"}', "application/json"
+                        )
+                        return
+                    record = center.store.get_researcher_session(
+                        str(session["session_id"])
+                    )
+                    if record is None or record["state"] != "ACTIVE":
+                        self._send(
+                            401, '{"error":"session unavailable"}', "application/json"
+                        )
+                        return
+                    from research_core.investigation_graph import InvestigationGraph
+
+                    engagement_id = str(record["engagement_id"])
+                    focus = (query.get("focus") or "").strip()
+                    try:
+                        graph_builder = InvestigationGraph(center.store)
+                        payload = (
+                            graph_builder.thread(engagement_id, focus)
+                            if focus
+                            else graph_builder.build(engagement_id)
+                        )
+                    except KeyError as exc:
+                        self._send(
+                            404,
+                            json.dumps({"error": str(exc)}),
+                            "application/json",
+                        )
+                        return
+                    self._send(
+                        200, json.dumps(payload, default=str), "application/json"
+                    )
+                    return
+
                 if path == "/api/state":
                     if session is None:
                         self._send(
@@ -510,6 +551,19 @@ class WebControlCenter:
                                 rows=rows,
                                 current_id=engagement_id,
                                 can_switch=claims.engagement_id is None,
+                                notice=notice,
+                                error=error,
+                            ),
+                        )
+                        return
+                    if path == "/investigation-map":
+                        self._send(
+                            200,
+                            pages.investigation_map(
+                                current_summary(),
+                                session_id=session_id,
+                                expand=(query.get("expand") or "")[:16],
+                                focus=(query.get("focus") or "")[:64],
                                 notice=notice,
                                 error=error,
                             ),
