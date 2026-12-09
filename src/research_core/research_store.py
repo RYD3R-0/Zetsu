@@ -1190,6 +1190,128 @@ class ResearchStoreMixin:
             )
         return self.get_researcher_session(session_id)  # type: ignore[return-value]
 
+    # -- runtime command queue ---------------------------------------------
+    #
+    # The Dashboard and the running Zetsu process are separate processes. A command
+    # issued in the browser is a *request*; only the runtime that claims it can say
+    # it happened. These four states make that distinction durable:
+    #
+    #   PENDING    issued, nobody has claimed it
+    #   CLAIMED    a runtime has taken responsibility and is acting on it
+    #   COMPLETED  the runtime performed it and recorded the result
+    #   FAILED     the runtime attempted it and it could not be done
+    #
+    # A command never moves backwards, and a claim is exclusive: two runtimes must not
+    # both perform the same pause.
+    _RUNTIME_COMMAND_STATES = frozenset({"PENDING", "CLAIMED", "COMPLETED", "FAILED"})
+
+    def issue_runtime_command(
+        self,
+        engagement_id: str,
+        *,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        session_id: str = "",
+        issued_by: str = "",
+        rationale: str = "",
+    ) -> dict[str, Any]:
+        if not str(kind).strip():
+            raise ValueError("A runtime command requires a kind")
+        if not str(issued_by).strip():
+            raise ValueError("A runtime command requires an issuer")
+        if self.get_engagement(engagement_id) is None:
+            raise ValueError("Runtime command Engagement does not exist")
+        command_id = _id()
+        with self._connect(immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO runtime_commands
+                    (command_id, engagement_id, session_id, kind, payload_json,
+                     status, issued_by, rationale, result_json, created_at)
+                VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, '{}', ?)
+                """,
+                (
+                    command_id,
+                    engagement_id,
+                    str(session_id),
+                    str(kind),
+                    _dump(payload or {}),
+                    str(issued_by).strip(),
+                    str(rationale).strip(),
+                    _now(),
+                ),
+            )
+        return self.get_runtime_command(command_id)  # type: ignore[return-value]
+
+    def get_runtime_command(self, command_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM runtime_commands WHERE command_id = ?", (command_id,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_runtime_commands(
+        self, engagement_id: str, *, status: str | None = None
+    ) -> list[dict[str, Any]]:
+        query = "SELECT * FROM runtime_commands WHERE engagement_id = ?"
+        params: list[Any] = [engagement_id]
+        if status is not None:
+            if status not in self._RUNTIME_COMMAND_STATES:
+                raise ValueError(f"Unknown runtime command status {status!r}")
+            query += " AND status = ?"
+            params.append(status)
+        query += " ORDER BY created_at, command_id"
+        with self._connect() as connection:
+            rows = connection.execute(query, tuple(params)).fetchall()
+        return [dict(row) for row in rows]
+
+    def claim_runtime_command(
+        self, command_id: str, *, claimed_by: str
+    ) -> dict[str, Any] | None:
+        """Take exclusive responsibility for a pending command.
+
+        Returns None when another runtime claimed it first, so a caller can tell
+        "someone else is doing this" from "there was nothing to do". The UPDATE is
+        guarded on `status = 'PENDING'` in the same statement, which is what makes the
+        claim atomic without a separate read.
+        """
+        if not str(claimed_by).strip():
+            raise ValueError("A claim requires a claimant")
+        with self._connect(immediate=True) as connection:
+            cursor = connection.execute(
+                "UPDATE runtime_commands SET status = 'CLAIMED', claimed_at = ? "
+                "WHERE command_id = ? AND status = 'PENDING'",
+                (_now(), command_id),
+            )
+            if cursor.rowcount == 0:
+                return None
+            connection.execute(
+                "UPDATE runtime_commands SET session_id = ? WHERE command_id = ?",
+                (str(claimed_by).strip(), command_id),
+            )
+        return self.get_runtime_command(command_id)
+
+    def complete_runtime_command(
+        self,
+        command_id: str,
+        *,
+        status: str = "COMPLETED",
+        result: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if status not in {"COMPLETED", "FAILED"}:
+            raise ValueError("A runtime command finishes COMPLETED or FAILED")
+        with self._connect(immediate=True) as connection:
+            cursor = connection.execute(
+                "UPDATE runtime_commands SET status = ?, result_json = ?, "
+                "finished_at = ? WHERE command_id = ? AND status = 'CLAIMED'",
+                (status, _dump(result or {}), _now(), command_id),
+            )
+            if cursor.rowcount == 0:
+                raise ValueError(
+                    "Only a claimed command can be completed; check its current state"
+                )
+        return self.get_runtime_command(command_id)  # type: ignore[return-value]
+
     def create_researcher_command(
         self,
         session_id: str,

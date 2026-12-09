@@ -16,6 +16,22 @@ _SESSION_TTL = 8 * 60 * 60
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
+# Commands a researcher may issue for the running runtime. Deliberately a closed
+# set: an open string would let the dashboard ask the runtime to do something no
+# component implements, and the failure would surface as a silent no-op.
+_RUNTIME_COMMAND_KINDS = frozenset(
+    {
+        "PAUSE_TASKS",
+        "RESUME_TASKS",
+        "CANCEL_TASK",
+        "RETRY_TASK",
+        "REQUEST_RECON",
+        "REQUEST_PAUSE_ENGAGEMENT",
+        "REQUEST_RESUME_ENGAGEMENT",
+    }
+)
+
+
 class ControlTaskRefused(ValueError):
     """A control operation was refused; the handler redirects with the reason.
 
@@ -83,7 +99,21 @@ class WebControlCenter:
             def log_message(self, format, *args):
                 return
 
-            def _send(self, status, body, content_type="text/html; charset=utf-8", extra=None):
+            def _send(
+                self,
+                status,
+                body,
+                content_type="text/html; charset=utf-8",
+                extra=None,
+            ):
+                # The nonce exists only here, so this is the only place it is applied.
+                # A page that needs script carries `{{ZETSU_NONCE}}`; a page that does
+                # not need script carries nothing and never gets `script-src`, so a
+                # template mistake cannot quietly widen the policy.
+                needs_script = "{{ZETSU_NONCE}}" in body
+                nonce = self._script_nonce() if needs_script else ""
+                if needs_script:
+                    body = body.replace("{{ZETSU_NONCE}}", nonce)
                 encoded = body.encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
@@ -93,11 +123,29 @@ class WebControlCenter:
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
-                self.send_header(
-                    "Content-Security-Policy",
-                    "default-src 'none'; style-src 'unsafe-inline'; "
-                    "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+                # The console needs a live connection to the running system, which
+                # requires script. The policy is tightened rather than loosened:
+                #
+                #   * no `unsafe-inline` for script -- every script must carry the
+                #     per-response nonce, so an injected `<script>` cannot execute;
+                #   * `connect-src 'self'` so the event stream can only reach this
+                #     origin, never a third party;
+                #   * `default-src 'none'` still blocks frames, fonts, images, and
+                #     every other subresource.
+                #
+                # A nonce is generated per response and is unguessable, which is what
+                # makes this stronger than the blanket `default-src 'none'` it
+                # replaces: that blocked our own script too, so the previous pages
+                # could not be live at all. Pages that need no script still receive
+                # no `script-src` at all.
+                policy = "default-src 'none'; "
+                if nonce:
+                    policy += f"script-src 'nonce-{nonce}'; connect-src 'self'; "
+                policy += (
+                    "style-src 'unsafe-inline'; "
+                    "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
                 )
+                self.send_header("Content-Security-Policy", policy)
                 for key, value in (extra or {}).items():
                     self.send_header(key, value)
                 self.end_headers()
@@ -127,6 +175,105 @@ class WebControlCenter:
                     f"http://localhost:{port}",
                     f"http://[::1]:{port}",
                 }
+
+            def _stream_events(self, center, engagement_id, cursor):
+                """Stream persisted events as server-sent events.
+
+                Delivery is at-least-once by design: the client sends `Last-Event-ID`
+                (or `?after=`) and the server replays from there, so a dropped
+                connection loses nothing and a duplicate is the client's to ignore.
+                Exactly-once over a browser connection is not achievable, and claiming
+                it would be the kind of false guarantee this project avoids.
+
+                The loop is bounded by an idle timeout rather than unbounded: a browser
+                tab left open on a dead system must not hold a thread forever.
+                """
+                import time as _time
+
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.close_connection = True
+
+                deadline = _time.monotonic() + 25.0
+                last = int(cursor)
+
+                class _ClientGone(Exception):
+                    """The browser closed the connection. Normal, not an error."""
+
+                def emit(chunk: str) -> None:
+                    # A closed tab, a reconnecting client and a network blip all
+                    # raise here. None of them is a server fault, and letting the
+                    # exception escape printed a traceback for every page the
+                    # researcher navigated away from.
+                    try:
+                        self.wfile.write(chunk.encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError) as exc:
+                        raise _ClientGone from exc
+
+                try:
+                    self._stream_events_loop(
+                        center, engagement_id, last, deadline, emit
+                    )
+                except _ClientGone:
+                    return
+
+            def _stream_events_loop(
+                self, center, engagement_id, last, deadline, emit
+            ) -> None:
+                """The read loop, separated so the caller owns the disconnect handling."""
+                import json as _json
+                import time as _time
+
+                emit(": connected\n\n")
+                while _time.monotonic() < deadline:
+                    try:
+                        batch = center.store.events_after(
+                            engagement_id, last, limit=100
+                        )
+                    except Exception:
+                        # A store that is briefly unavailable must not kill the
+                        # stream silently; report it and let the client reconnect.
+                        emit("event: error\ndata: {}\n\n")
+                        break
+                    if not batch:
+                        emit(": keepalive\n\n")
+                        _time.sleep(0.4)
+                        continue
+                    for item in batch:
+                        last = int(item["event_rowid"])
+                        payload = {
+                            "id": last,
+                            "type": str(item.get("event_type", "")),
+                            "aggregate": {
+                                "type": str(item.get("aggregate_type", "")),
+                                "id": str(item.get("aggregate_id", "")),
+                            },
+                            "at": str(item.get("occurred_at", "")),
+                            "payload": item.get("payload")
+                            if isinstance(item.get("payload"), dict)
+                            else _json.loads(str(item.get("payload_json") or "{}")),
+                        }
+                        emit(
+                            f"id: {last}\nevent: zetsu\n"
+                            f"data: {_json.dumps(payload, sort_keys=True)}\n\n"
+                        )
+                emit("event: closed\ndata: {}\n\n")
+
+            def _script_nonce(self) -> str:
+                """A fresh, unguessable nonce for this response.
+
+                Per response, not per session: reusing a nonce across responses would
+                let a script learned from one page authorise itself on another.
+                """
+                import secrets
+
+                return secrets.token_urlsafe(18)
 
             def _browser_session(self):
                 header = self.headers.get("Cookie", "")
@@ -206,6 +353,31 @@ class WebControlCenter:
                             "application/json",
                         )
                     return
+                if path == "/api/events":
+                    # Server-sent events over the persisted event table. The cursor is
+                    # the rowid, which is monotonic and survives a restart, so a client
+                    # that reconnects with its last id receives exactly what it missed
+                    # and nothing twice.
+                    if session is None:
+                        self._send(
+                            401, '{"error":"authentication required"}', "application/json"
+                        )
+                        return
+                    record = center.store.get_researcher_session(
+                        str(session["session_id"])
+                    )
+                    if record is None or record["state"] != "ACTIVE":
+                        self._send(
+                            401, '{"error":"session unavailable"}', "application/json"
+                        )
+                        return
+                    try:
+                        cursor = int(str(query.get("after", "0")).strip() or 0)
+                    except (TypeError, ValueError):
+                        cursor = 0
+                    engagement_id = str(record["engagement_id"])
+                    return self._stream_events(center, engagement_id, cursor)
+
                 if path == "/api/state":
                     if session is None:
                         self._send(
@@ -770,7 +942,9 @@ class WebControlCenter:
                     )
                     return
                 try:
-                    center._dispatch(engagement_id, str(session["session_id"]), token, form)
+                    returned = center._dispatch(
+                        engagement_id, str(session["session_id"]), token, form
+                    )
                 except ControlTaskRefused as exc:
                     location = "/agents?agent=" + quote(exc.specialist_id)
                     location += "&error=" + quote(str(exc))
@@ -788,7 +962,7 @@ class WebControlCenter:
                     )
                     return
                 chosen_action = str(form.get("action"))
-                destination = {
+                destination = returned or {
                     "run-class-fixture": "/coverage?notice=Fixture+run+completed",
                     "draft-report": "/reports?notice=Report+drafted+as+a+draft",
                     "assign-agent-model": (
@@ -838,6 +1012,36 @@ class WebControlCenter:
                 approved=action == "approve",
             )
             return
+        if action == "runtime-command":
+            # A command for the *running* Zetsu process. This records a request; it
+            # does not claim to have performed it. The response says PENDING, and only
+            # the runtime that claims and completes it can say otherwise -- which is
+            # the difference between a dashboard that reports and one that lies.
+            kind = str(form.get("kind", "")).strip()
+            if kind not in _RUNTIME_COMMAND_KINDS:
+                raise ValueError(f"Unknown runtime command {kind!r}")
+            claims = self.system["identity_authority"].verify(token)
+            command = self.store.issue_runtime_command(
+                engagement_id,
+                kind=kind,
+                payload={
+                    str(key): str(form.get(key, ""))
+                    for key in ("task_id", "specialist_id", "note")
+                    if form.get(key)
+                },
+                session_id=session_id,
+                issued_by=str(getattr(claims, "principal_id", "") or "researcher"),
+                rationale=str(form.get("rationale", "")).strip(),
+            )
+            # `_dispatch` has no response object: it returns a redirect target that the
+            # request handler sends. The wording is "queued", never "done", because at
+            # this instant nothing has been performed.
+            return (
+                "/agents?notice="
+                + quote(f"Command {kind} queued ({str(command['command_id'])[:8]})")
+                + "&agent="
+                + quote(str(form.get("specialist_id", "")))
+            )
         if action == "control-task":
             from research_core.agent_control import AgentControl, ControlRefused
 
@@ -1077,7 +1281,20 @@ class WebControlCenter:
         active: str = "",
         notice: str = "",
         error: str = "",
+        live: bool = True,
     ) -> str:
+        """Wrap a page body in the shared shell.
+
+        Every authenticated page is live by default. The shell includes the client
+        that subscribes to the runtime's event stream and reconciles against
+        `/api/state`, so the page reflects the system rather than the moment it was
+        rendered. `live=False` is for pages where a connection would be misleading --
+        a login page, an error page -- and those are labelled as snapshots rather than
+        left looking live.
+
+        The nonce placeholder is substituted by the HTTP layer, which is the only
+        place a nonce exists; this method never sees one.
+        """
         from research_core.app_pages import layout as app_layout
 
         return app_layout(
@@ -1088,6 +1305,7 @@ class WebControlCenter:
             session_id=session_id,
             notice=notice,
             error=error,
+            live=live,
         )
 
     def _render(self, summary: dict, session_id: str, csrf: str) -> str:

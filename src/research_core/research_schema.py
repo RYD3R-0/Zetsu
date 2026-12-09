@@ -228,6 +228,29 @@ CREATE TABLE IF NOT EXISTS researcher_sessions (
     closed_at TEXT
 );
 
+-- Commands a researcher issues from the Dashboard for the *running* Zetsu process
+-- to consume. Separate from `researcher_commands`, which records a command that the
+-- browser executed itself: these are queue items with a producer and a consumer on
+-- opposite sides of a process boundary, and mixing the two states would make
+-- "accepted by the server" indistinguishable from "performed by the system".
+CREATE TABLE IF NOT EXISTS runtime_commands (
+    command_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    session_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL,
+    issued_by TEXT NOT NULL,
+    rationale TEXT NOT NULL DEFAULT '',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    claimed_at TEXT,
+    finished_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_commands_pending
+    ON runtime_commands (engagement_id, status, created_at);
+
 CREATE TABLE IF NOT EXISTS researcher_commands (
     command_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES researcher_sessions(session_id),

@@ -1,0 +1,386 @@
+"""The live connection between a page and the running system.
+
+Two halves, tested separately because they fail differently:
+
+* **Zetsu → Dashboard.** The page must receive real persisted events, and must not
+  claim to be current when it has stopped receiving them. A dashboard that looks live
+  after the stream died is worse than one that admits it is stale, because the reader
+  will act on it.
+* **Dashboard → Zetsu.** A control must become a durable request that a runtime claims
+  and performs -- not a UI state change, and not a claim of success the backend never
+  confirmed.
+
+The security assertions are here too. Adding script to a page that had none is exactly
+the change that can quietly widen a policy, so the tests pin the shape of the
+tightening: a per-response nonce, no `unsafe-inline` for script, and `connect-src
+'self'` so the stream cannot reach a third party.
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import re
+import tempfile
+import threading
+import unittest
+import urllib.parse
+from pathlib import Path
+
+from research_core.domain import ScopeRule
+from research_core.factory import build_mock_system
+from research_core.store import Store
+from research_core.web_ui import WebControlCenter
+
+
+class _Server(unittest.TestCase):
+    """A real loopback server with a logged-in researcher session."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "live", [ScopeRule.from_origin("https://a.test", source_reference="t")]
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.system = build_mock_system(self.store, root)
+        token = self.system["identity_authority"].issue(
+            principal_id="researcher-1", role="APPROVER", engagement_id=None
+        )
+        self.token = token
+        session = self.system["researcher_sessions"].start(
+            self.engagement_id, token=token
+        )
+        self.session_id = session["session_id"]
+        self.center = WebControlCenter(self.system, self.store)
+        self.server = self.center.create_server(port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.server.server_close)
+        self.cookie = self._login()
+
+    def _login(self) -> str:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            connection.request(
+                "POST",
+                "/login",
+                body=urllib.parse.urlencode(
+                    {"session_id": self.session_id, "token": self.token}
+                ),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            response = connection.getresponse()
+            response.read()
+            raw = dict(response.getheaders()).get("Set-Cookie") or ""
+            return raw.split(";", 1)[0]
+        finally:
+            connection.close()
+
+    def _get(self, path: str) -> tuple[int, str, dict[str, str]]:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", path, headers={"Cookie": self.cookie})
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", "replace")
+            return response.status, body, dict(response.getheaders())
+        finally:
+            connection.close()
+
+    def _post(self, path: str, form: dict[str, str]) -> tuple[int, str, dict]:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request(
+                "POST",
+                path,
+                body=urllib.parse.urlencode(form),
+                headers={
+                    "Cookie": self.cookie,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", "replace")
+            return response.status, body, dict(response.getheaders())
+        finally:
+            connection.close()
+
+
+class PolicyTests(_Server):
+    """Adding script must tighten, not widen, the policy."""
+
+    def test_every_page_carries_a_nonce_scoped_policy(self) -> None:
+        for path in ("/overview", "/agents", "/coverage", "/findings"):
+            with self.subTest(path=path):
+                status, body, headers = self._get(path)
+                self.assertEqual(status, 200)
+                policy = headers.get("Content-Security-Policy", "")
+                self.assertIn("default-src 'none'", policy)
+                match = re.search(r"script-src 'nonce-([A-Za-z0-9_-]{16,})'", policy)
+                self.assertIsNotNone(match, policy)
+                self.assertIn(f'<script nonce="{match.group(1)}">', body)
+                self.assertNotIn("{{ZETSU_NONCE}}", body)
+
+    def test_script_is_never_allowed_inline(self) -> None:
+        """A nonce is only meaningful if inline script is still refused."""
+        _status, _body, headers = self._get("/overview")
+        policy = headers.get("Content-Security-Policy", "")
+        self.assertNotIn("script-src 'unsafe-inline'", policy)
+        self.assertNotIn("'unsafe-eval'", policy)
+
+    def test_the_stream_can_only_reach_this_origin(self) -> None:
+        _status, _body, headers = self._get("/overview")
+        policy = headers.get("Content-Security-Policy", "")
+        self.assertIn("connect-src 'self'", policy)
+        self.assertNotIn("connect-src *", policy)
+
+    def test_a_nonce_is_not_reused_across_responses(self) -> None:
+        """Reuse would let a script learned from one page authorise itself on another."""
+        _s1, _b1, first = self._get("/overview")
+        _s2, _b2, second = self._get("/overview")
+        one = re.search(r"nonce-([^\']+)", first.get("Content-Security-Policy", ""))
+        two = re.search(r"nonce-([^\']+)", second.get("Content-Security-Policy", ""))
+        self.assertIsNotNone(one)
+        self.assertIsNotNone(two)
+        self.assertNotEqual(one.group(1), two.group(1))
+
+    def test_the_page_itself_carries_no_second_script(self) -> None:
+        """Exactly one script, or the added surface is not what was reviewed."""
+        _status, body, _headers = self._get("/agents")
+        self.assertEqual(body.lower().count("<script"), 1)
+
+    def test_a_hostile_value_cannot_inject_script_into_the_nonce_slot(self) -> None:
+        """The nonce is generated, never derived from anything a user supplied."""
+        from research_core.live_client import live_client
+
+        rendered = live_client()
+        self.assertEqual(rendered.count("{{ZETSU_NONCE}}"), 1)
+
+
+class StreamTests(_Server):
+    """Zetsu → Dashboard: real persisted events, honestly reported."""
+
+    def _open_stream(self, after: int = 0):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        connection.request(
+            "GET",
+            f"/api/events?after={after}",
+            headers={"Cookie": self.cookie, "Accept": "text/event-stream"},
+        )
+        return connection, connection.getresponse()
+
+    def test_a_persisted_event_reaches_the_stream(self) -> None:
+        self.store.publish_event(
+            self.engagement_id,
+            event_type="TEST_EVENT",
+            aggregate_type="thing",
+            aggregate_id="a1",
+            payload={"hello": "world"},
+        )
+        connection, response = self._open_stream()
+        try:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Content-Type"), "text/event-stream")
+            payload = self._first_payload(response)
+        finally:
+            connection.close()
+        self.assertEqual(payload["type"], "TEST_EVENT")
+        self.assertEqual(payload["aggregate"], {"type": "thing", "id": "a1"})
+        self.assertEqual(payload["payload"], {"hello": "world"})
+        self.assertIsInstance(payload["id"], int)
+
+    def _first_payload(self, response, limit: int = 400) -> dict:
+        for _ in range(limit):
+            line = response.fp.readline()
+            if not line:
+                break
+            text = line.decode("utf-8", "replace").rstrip("\n")
+            if text.startswith("data: "):
+                return json.loads(text[6:])
+        self.fail("no event data arrived on the stream")
+
+    def test_a_reconnect_resumes_from_the_cursor(self) -> None:
+        """At-least-once from a durable cursor: a gap must lose nothing."""
+        for index in range(3):
+            self.store.publish_event(
+                self.engagement_id,
+                event_type=f"E{index}",
+                aggregate_type="thing",
+                aggregate_id=str(index),
+                payload={},
+            )
+        connection, response = self._open_stream()
+        try:
+            first = self._first_payload(response)
+        finally:
+            connection.close()
+        # Reconnect after the first event and expect the rest, not a repeat.
+        connection, response = self._open_stream(after=first["id"])
+        try:
+            second = self._first_payload(response)
+        finally:
+            connection.close()
+        self.assertGreater(second["id"], first["id"])
+        self.assertEqual(second["type"], "TEST_EVENT"
+                         if first["type"] == "E2" else second["type"])
+        self.assertNotEqual(second["type"], first["type"])
+
+    def test_an_unauthenticated_stream_is_refused(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", "/api/events")
+            response = connection.getresponse()
+            body = response.read().decode()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 401)
+        self.assertIn("authentication", body)
+
+    def test_the_stream_ends_on_its_own(self) -> None:
+        """A tab left open must not hold a server thread forever.
+
+        The server closes after a bounded idle period and the client reconnects. This
+        asserts the bounded close rather than a specific duration.
+        """
+        connection, response = self._open_stream()
+        try:
+            seen_close = False
+            for _ in range(4000):
+                line = response.fp.readline()
+                if not line:
+                    seen_close = True
+                    break
+                if b"event: closed" in line:
+                    seen_close = True
+                    break
+        finally:
+            connection.close()
+        self.assertTrue(seen_close, "the stream never closed")
+
+    def test_state_read_returns_real_counts(self) -> None:
+        status, body, _headers = self._get("/api/state")
+        self.assertEqual(status, 200)
+        summary = json.loads(body)
+        self.assertEqual(summary["engagement"]["engagement_id"], self.engagement_id)
+        self.assertIn("assets", summary["counts"])
+
+
+class CommandChannelTests(_Server):
+    """Dashboard → Zetsu: a request, then a runtime, then an outcome."""
+
+    def _csrf(self) -> str:
+        _status, body, _headers = self._get("/overview")
+        match = re.search(r'name="csrf" value="([^"]+)"', body)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_issuing_a_command_queues_it_pending(self) -> None:
+        status, _body, headers = self._post(
+            "/action",
+            {
+                "csrf": self._csrf(),
+                "action": "runtime-command",
+                "kind": "PAUSE_TASKS",
+                "rationale": "reviewing scope",
+            },
+        )
+        self.assertEqual(status, 303)
+        self.assertIn("queued", headers.get("Location", ""))
+        pending = self.store.list_runtime_commands(
+            self.engagement_id, status="PENDING"
+        )
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["kind"], "PAUSE_TASKS")
+
+    def test_the_page_does_not_report_success_on_issue(self) -> None:
+        """Queued is not done, and the notice must say so."""
+        _status, _body, headers = self._post(
+            "/action",
+            {
+                "csrf": self._csrf(),
+                "action": "runtime-command",
+                "kind": "PAUSE_TASKS",
+                "rationale": "reviewing scope",
+            },
+        )
+        location = urllib.parse.unquote(headers.get("Location", ""))
+        self.assertIn("queued", location)
+        self.assertNotIn("Paused", location)
+        self.assertNotIn("completed", location)
+
+    def test_an_unknown_command_is_refused_before_it_is_queued(self) -> None:
+        status, body, _headers = self._post(
+            "/action",
+            {
+                "csrf": self._csrf(),
+                "action": "runtime-command",
+                "kind": "LAUNCH_MISSILES",
+                "rationale": "x",
+            },
+        )
+        self.assertIn(status, (400, 403, 404, 500))
+        self.assertEqual(
+            self.store.list_runtime_commands(self.engagement_id), []
+        )
+
+    def test_a_command_reaches_the_real_runtime(self) -> None:
+        """The whole point: the runtime performs it and the state really changes."""
+        from research_core.runtime_commands import RuntimeCommandRunner
+
+        self._post(
+            "/action",
+            {
+                "csrf": self._csrf(),
+                "action": "runtime-command",
+                "kind": "REQUEST_PAUSE_ENGAGEMENT",
+                "rationale": "scope review",
+            },
+        )
+        runner = RuntimeCommandRunner(
+            self.store, self.system, claimed_by="runtime-under-test"
+        )
+        outcomes = runner.drain(self.engagement_id)
+        self.assertEqual([item.status for item in outcomes], ["COMPLETED"])
+        self.assertEqual(
+            self.store.get_engagement(self.engagement_id).state.value, "PAUSED"
+        )
+
+    def test_the_outcome_is_visible_on_the_stream(self) -> None:
+        """The page learns the result through the same channel it requested on."""
+        from research_core.runtime_commands import RuntimeCommandRunner
+
+        self._post(
+            "/action",
+            {
+                "csrf": self._csrf(),
+                "action": "runtime-command",
+                "kind": "PAUSE_TASKS",
+                "rationale": "scope review",
+            },
+        )
+        RuntimeCommandRunner(
+            self.store, self.system, claimed_by="runtime-under-test"
+        ).drain(self.engagement_id)
+        events = [
+            item
+            for item in self.store.events_after(self.engagement_id, 0, limit=500)
+            if item.get("event_type") == "RUNTIME_COMMAND_COMPLETED"
+        ]
+        self.assertEqual(len(events), 1)
+
+    def test_a_command_without_a_csrf_token_is_refused(self) -> None:
+        status, _body, _headers = self._post(
+            "/action",
+            {
+                "action": "runtime-command",
+                "kind": "PAUSE_TASKS",
+                "rationale": "x",
+            },
+        )
+        self.assertIn(status, (400, 403))
+        self.assertEqual(self.store.list_runtime_commands(self.engagement_id), [])

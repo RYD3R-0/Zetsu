@@ -1,12 +1,14 @@
-"""The agent control centre renders real state, never script, and never clips.
+"""The agent control centre renders real state, carries only authorised script, and
+never clips.
 
 Three kinds of assertion, because the page has three failure modes that matter:
 
-1. **Dead client code.** The console sends `Content-Security-Policy: default-src
-   'none'` with no `script-src`, so a script tag in the page is not a cosmetic
-   problem -- it is code the browser will refuse to run, which is what happened to
-   the first canvas-based version of this page. The page must contain no script at
-   all, and every interactive affordance must be a real link or a real form post.
+1. **Script the browser would refuse, or script it would run uninvited.** The console
+   sends a nonce-scoped CSP. The agent page's own markup must contain no script and no
+   inline handler: its interactivity is real links and real form posts, so it works
+   with the policy as written and without JavaScript at all. The shared shell adds the
+   live client, which carries the per-response nonce; that is the *only* script in a
+   delivered page, and the tests that cover it live with the shell, not here.
 
 2. **A projection that draws outside its own box.** A perspective divide can put a
    node arbitrarily far from the centre depending on depth. `test_no_node_is_clipped

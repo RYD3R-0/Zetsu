@@ -230,6 +230,32 @@ footer{max-width:1320px;margin:0 auto;padding:0 1.25rem 2.5rem;
      squashing it would break the projection the nodes are placed by. */
   .scene-wrap{overflow-x:auto}
 }
+
+/* Live connection bar. The colour states are the point: a page that has stopped
+   receiving updates must not look like one that is current. */
+.livebar{display:flex;align-items:center;gap:.5rem;font-size:.72rem;
+  color:var(--fg-dim);border:1px solid var(--line-2);border-radius:3px;
+  padding:.3rem .6rem;margin:0 0 .9rem;background:rgba(10,15,21,.6)}
+.livebar .dot{width:7px;height:7px;border-radius:50%;background:#7d8a96;
+  flex:0 0 auto}
+.livebar[data-state="live"]{border-color:rgba(56,225,198,.35);color:var(--accent)}
+.livebar[data-state="live"] .dot{background:var(--accent);
+  box-shadow:0 0 6px rgba(56,225,198,.7)}
+.livebar[data-state="connecting"] .dot{background:#e0b050;
+  animation:dot-pulse 1.4s ease-in-out infinite}
+.livebar[data-state="offline"]{border-color:rgba(224,120,80,.4);color:#e08050}
+.livebar[data-state="offline"] .dot{background:#e08050}
+.livebar[data-state="stale"]{border-color:rgba(224,176,80,.4);color:#e0b050}
+.livebar[data-state="stale"] .dot{background:#e0b050}
+.livebar[data-state="static"]{opacity:.75}
+.live-meta{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:.66rem;opacity:.8}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@keyframes dot-pulse{0%,100%{opacity:.4}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .livebar[data-state="connecting"] .dot{animation:none}
+}
 """
 
 
@@ -243,6 +269,8 @@ def layout(
     session_id: str,
     notice: str = "",
     error: str = "",
+    extra_style: str = "",
+    live: bool = True,
 ) -> str:
     links = "".join(
         f'<a href="{href}"'
@@ -259,6 +287,14 @@ def layout(
         )
     else:
         eng_summary = "No Engagement selected"
+    # The live client is injected here rather than in every page, so a page cannot
+    # forget it and silently render as a snapshot while looking live. The nonce
+    # placeholder is substituted by the HTTP layer; a caller that renders this shell
+    # without going through the server (tests, exports) keeps the placeholder, and the
+    # script simply will not run -- which is the safe direction.
+    from research_core.live_client import live_client, static_notice
+
+    live_bar = live_client() if live else static_notice()
     notice_html = (
         f'<div class="banner ok">{_ESC(notice)}</div>' if notice else ""
     )
@@ -267,7 +303,7 @@ def layout(
     )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{_ESC(title)} — Zetsu</title><style>{_STYLE}</style></head><body>
+<title>{_ESC(title)} — Zetsu</title><style>{_STYLE}{extra_style}</style></head><body>
 <header class="app-header">
 <div class="brand"><a href="/overview">Zetsu</a><span class="tag">MOCK-ONLY</span></div>
 <div class="eng">{eng_summary}</div>
@@ -275,7 +311,7 @@ def layout(
 <a href="/logout">Log out</a></div>
 </header>
 <nav class="tabs">{links}</nav>
-<main>{notice_html}{error_html}{body}</main>
+<main>{live_bar}{notice_html}{error_html}{body}</main>
 <footer>Zetsu loopback Mock-Only control center. No live target, provider,
 mailbox, MCP, cloud, or submission operation is enabled. Raw Evidence bytes are
 never rendered here; use the protected Evidence viewer.</footer>
