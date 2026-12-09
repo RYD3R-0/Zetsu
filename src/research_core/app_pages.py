@@ -865,7 +865,7 @@ policy snapshot from this scope and keeps the single-active-Engagement rule.</p>
 
         engagement = self._nav_context(summary)
         engagement_id = str((engagement or {}).get("engagement_id", ""))
-        collapse = 10_000 if expand == "all" else 14
+        collapse = 10_000 if expand == "all" else 9
         board = CaseBoard(collapse=collapse)
         try:
             graph = InvestigationGraph(self.store).build(engagement_id)

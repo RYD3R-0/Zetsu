@@ -296,3 +296,57 @@ class ScaleTests(unittest.TestCase):
         self.assertEqual(graph["edges"], [])
         page = CaseBoard().render(graph)
         self.assertNotIn('class="board-node', page)
+
+
+class InteractionTests(_Lifecycle):
+    """The board works with and without its script.
+
+    A case board needs pan, zoom and filtering once a graph is larger than a screen.
+    None of that may be load-bearing: the geometry is in the HTML and every node is a
+    real link, so a browser that refuses the script loses capability rather than
+    content. These tests pin both halves.
+    """
+
+    def test_the_controls_exist(self) -> None:
+        page = CaseBoard().render(self.graph)
+        self.assertIn("data-board=\"in\"", page)
+        self.assertIn("data-board=\"out\"", page)
+        self.assertIn("data-board=\"reset\"", page)
+        self.assertIn("data-board-search", page)
+
+    def test_every_rendered_kind_can_be_filtered(self) -> None:
+        page = CaseBoard().render(self.graph)
+        for kind in (FEATURE, HYPOTHESIS, EVIDENCE, FINDING, REPORT):
+            self.assertIn(f'data-filter-kind="{kind}"', page)
+
+    def test_nodes_carry_their_kind_for_filtering(self) -> None:
+        page = CaseBoard().render(self.graph)
+        self.assertIn('data-kind="finding"', page)
+        self.assertIn('data-kind="hypothesis"', page)
+
+    def test_the_script_is_nonce_scoped_like_every_other(self) -> None:
+        """The board must not become the one page that weakens the policy."""
+        page = CaseBoard().render(self.graph)
+        self.assertEqual(page.count("<script"), 1)
+        self.assertIn('nonce="{{ZETSU_NONCE}}"', page)
+        self.assertNotIn("'unsafe-inline'", page)
+
+    def test_the_board_reads_without_the_script(self) -> None:
+        """Strip the script: the geometry, the links and the table remain."""
+        page = CaseBoard().render(self.graph)
+        stripped = re.sub(r"<script.*?</script>", "", page, flags=re.DOTALL)
+        self.assertGreater(stripped.count('class="board-node'), 20)
+        self.assertIn('href="/finding?finding_id=', stripped)
+        self.assertIn("Read the graph as a table", stripped)
+
+    def test_the_board_fits_a_laptop_viewport(self) -> None:
+        """Outcome stages must not sit off the right edge of a normal screen."""
+        page = CaseBoard().render(self.graph)
+        match = re.search(r"width:(\d+)px", page)
+        self.assertIsNotNone(match)
+        self.assertLess(int(match.group(1)), 1400)
+
+    def test_the_outcome_stages_are_present(self) -> None:
+        page = CaseBoard().render(self.graph)
+        for label in ("Findings", "Reports"):
+            self.assertIn(f"<span>{label}</span>", page)

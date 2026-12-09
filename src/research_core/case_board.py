@@ -169,7 +169,12 @@ class CaseBoard:
     fact that it is large.
     """
 
-    def __init__(self, *, collapse: int = 14):
+    def __init__(self, *, collapse: int = 9):
+        # Nine rows per column, not more. The board has to answer "what is the state of
+        # this investigation" on one screen: at fourteen rows the outcome band fell
+        # below the fold, which put the findings -- the part that matters most -- out of
+        # sight. The remainder is offered as "+N" per column, so the cap costs nothing
+        # but a click.
         self.collapse = max(1, int(collapse))
 
     # -- layout ------------------------------------------------------------
@@ -304,11 +309,12 @@ class CaseBoard:
         summary_html = self._summary(graph, buckets, hidden, expanded)
         table_html = self._table(graph)
 
-        return f"""<div class="board">{summary_html}{legend_html}
+        return f"""<div class="board">{summary_html}{self._controls(buckets)}{legend_html}
 <div class="board-scroll"><div class="board-scene" style="width:{width:.0f}px;height:{height:.0f}px" role="img" aria-label="Investigation graph: {_esc(counts.get('rendered_nodes', 0))} of {_esc(counts.get('nodes', 0))} records, {_esc(counts.get('rendered_edges', 0))} relationships">
 {headers_html}{edges_html}{nodes_html}
 </div></div>
 <details class="board-table"><summary>Read the graph as a table</summary>{table_html}</details>
+{BOARD_SCRIPT}
 </div>"""
 
     def _headers(
@@ -406,17 +412,44 @@ class CaseBoard:
                 )
                 if node_id == focus:
                     style += "outline:2px solid var(--accent);outline-offset:3px;"
+                marker = f' data-kind="{_esc(kind)}"'
                 if href:
                     parts.append(
                         f'<a class="board-node{" focused" if node_id == focus else ""}" '
-                        f'href="{_esc(href)}" style="{style}" title="{title}">{inner}</a>'
+                        f'href="{_esc(href)}"{marker} style="{style}" '
+                        f'title="{title}">{inner}</a>'
                     )
                 else:
                     parts.append(
-                        f'<span class="board-node" style="{style}" '
+                        f'<span class="board-node"{marker} style="{style}" '
                         f'title="{title}">{inner}</span>'
                     )
         return "".join(parts)
+
+    def _controls(self, buckets: dict[str, list[dict[str, Any]]]) -> str:
+        """Zoom, filter and search, all of which are enhancements over a working board."""
+        filter_boxes = "".join(
+            f'<label class="board-filter"><input type="checkbox" '
+            f'data-filter-kind="{_esc(kind)}" checked> {_esc(label)}</label>'
+            for kind, label in _COLUMNS
+            if (buckets.get(kind) or [])[: self.collapse]
+        )
+        return (
+            '<div class="board-controls">'
+            '<span class="board-zoom">'
+            '<button type="button" class="btn-ghost" data-board="out" '
+            'aria-label="Zoom out">&minus;</button>'
+            '<span data-zoom-readout>100%</span>'
+            '<button type="button" class="btn-ghost" data-board="in" '
+            'aria-label="Zoom in">+</button>'
+            '<button type="button" class="btn-ghost" data-board="reset">Reset</button>'
+            "</span>"
+            '<input type="search" data-board-search placeholder="Find a record&hellip;" '
+            'aria-label="Find a record on the board">'
+            '<span class="muted" data-board-matches></span>'
+            "</div>"
+            f'<div class="board-filters">{filter_boxes}</div>'
+        )
 
     def _legend(self) -> str:
         items = [
@@ -504,6 +537,146 @@ class CaseBoard:
         )
 
 
+# Progressive enhancement. The board is fully readable without this: the geometry is
+# already in the HTML and every node is a real link. What the script adds is the
+# manipulation a case board needs when a graph is too large for one screen -- pan, zoom,
+# filter by kind, and find a record by name. It is applied on top of a board that already
+# works, so a browser that refuses the script loses capability, never content.
+BOARD_SCRIPT = """
+<script nonce="{{ZETSU_NONCE}}">
+(function () {
+  "use strict";
+  var board = document.querySelector(".board");
+  if (!board) { return; }
+  var viewport = board.querySelector(".board-scroll");
+  var scene = board.querySelector(".board-scene");
+  if (!viewport || !scene) { return; }
+
+  var scale = 1;
+  var offsetX = 0;
+  var offsetY = 0;
+  var dragging = false;
+  var startX = 0;
+  var startY = 0;
+
+  function applyTransform() {
+    scene.style.transform =
+      "translate(" + offsetX + "px," + offsetY + "px) scale(" + scale + ")";
+    scene.style.transformOrigin = "0 0";
+    var readout = board.querySelector("[data-zoom-readout]");
+    if (readout) { readout.textContent = Math.round(scale * 100) + "%"; }
+  }
+
+  function zoomBy(factor, originX, originY) {
+    var previous = scale;
+    scale = Math.min(3, Math.max(0.25, scale * factor));
+    if (scale === previous) { return; }
+    // Keep the point under the cursor still: without this, zooming drifts the graph
+    // away from whatever the researcher was looking at.
+    if (typeof originX === "number") {
+      offsetX = originX - (originX - offsetX) * (scale / previous);
+      offsetY = originY - (originY - offsetY) * (scale / previous);
+    }
+    applyTransform();
+  }
+
+  board.addEventListener("wheel", function (event) {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) { return; }
+    event.preventDefault();
+    var rect = viewport.getBoundingClientRect();
+    zoomBy(
+      event.deltaY < 0 ? 1.12 : 1 / 1.12,
+      event.clientX - rect.left,
+      event.clientY - rect.top
+    );
+  }, { passive: false });
+
+  viewport.addEventListener("pointerdown", function (event) {
+    // A drag on a link must still navigate, so a press on a node is not a pan.
+    if (event.target.closest("a")) { return; }
+    dragging = true;
+    startX = event.clientX - offsetX;
+    startY = event.clientY - offsetY;
+    viewport.setPointerCapture(event.pointerId);
+    viewport.style.cursor = "grabbing";
+  });
+  viewport.addEventListener("pointermove", function (event) {
+    if (!dragging) { return; }
+    offsetX = event.clientX - startX;
+    offsetY = event.clientY - startY;
+    applyTransform();
+  });
+  viewport.addEventListener("pointerup", function (event) {
+    dragging = false;
+    viewport.style.cursor = "";
+    try { viewport.releasePointerCapture(event.pointerId); } catch (e) {}
+  });
+
+  board.addEventListener("click", function (event) {
+    var action = event.target.closest("[data-board]");
+    if (!action) { return; }
+    var kind = action.getAttribute("data-board");
+    if (kind === "in") { zoomBy(1.2); }
+    if (kind === "out") { zoomBy(1 / 1.2); }
+    if (kind === "reset") {
+      scale = 1; offsetX = 0; offsetY = 0;
+      applyTransform();
+    }
+    event.preventDefault();
+  });
+
+  // Filtering dims rather than removes: a researcher who narrows to "findings" should
+  // still see where the findings sit in the graph, not a graph with everything else
+  // amputated.
+  var filters = board.querySelectorAll("[data-filter-kind]");
+  function applyFilters() {
+    var active = {};
+    var any = false;
+    filters.forEach(function (box) {
+      active[box.getAttribute("data-filter-kind")] = box.checked;
+      if (box.checked) { any = true; }
+    });
+    var nodes = scene.querySelectorAll(".board-node");
+    nodes.forEach(function (node) {
+      var kind = node.getAttribute("data-kind") || "";
+      var shown = !any || active[kind];
+      node.classList.toggle("dimmed", !shown);
+    });
+    var edges = scene.querySelectorAll(".board-edge");
+    edges.forEach(function (edge) { edge.classList.toggle("dimmed", any); });
+  }
+  filters.forEach(function (box) {
+    box.addEventListener("change", applyFilters);
+  });
+
+  var search = board.querySelector("[data-board-search]");
+  if (search) {
+    search.addEventListener("input", function () {
+      var term = search.value.trim().toLowerCase();
+      var nodes = scene.querySelectorAll(".board-node");
+      var matches = 0;
+      nodes.forEach(function (node) {
+        var text = (node.textContent || "").toLowerCase();
+        var hit = !term || text.indexOf(term) !== -1;
+        node.classList.toggle("filtered-out", !hit);
+        if (hit && term) {
+          matches += 1;
+          node.classList.add("match");
+        } else {
+          node.classList.remove("match");
+        }
+      });
+      var count = board.querySelector("[data-board-matches]");
+      if (count) {
+        count.textContent = term ? matches + " match" + (matches === 1 ? "" : "es") : "";
+      }
+    });
+  }
+})();
+</script>
+"""
+
+
 BOARD_STYLE = """
 .board{margin:.6rem 0}
 .board-title{font-size:.8rem;color:var(--fg-dim);margin-bottom:.4rem}
@@ -542,6 +715,20 @@ a.board-node:hover .board-label{color:#eaf6f2}
 a.board-node:focus-visible{outline:2px solid var(--accent);outline-offset:3px;
   border-radius:2px}
 .board-node.focused .board-label{color:var(--accent)}
+.board-controls{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;
+  margin:.5rem 0 .3rem}
+.board-zoom{display:inline-flex;align-items:center;gap:.35rem;font-size:.7rem;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg-dim)}
+.board-zoom .btn-ghost{cursor:pointer;background:transparent}
+.board-controls input[type="search"]{min-width:190px}
+.board-filters{display:flex;gap:.7rem;flex-wrap:wrap;font-size:.66rem;
+  color:var(--fg-faint);margin:.2rem 0 .5rem}
+.board-filter{display:inline-flex;align-items:center;gap:.28rem;cursor:pointer}
+.board-node.dimmed{opacity:.22}
+.board-node.filtered-out{opacity:.12}
+.board-node.match .board-label{color:var(--accent);font-weight:600}
+.board-edge.dimmed{opacity:.12}
+.board-scroll{cursor:grab}
 .board-table{margin-top:.7rem}
 .board-table summary{font-size:.72rem}
 @media (prefers-reduced-motion:reduce){
