@@ -167,6 +167,13 @@ deleted by the next refactor without anyone noticing.
 | `test_injection_verification.py` | 26 | reflection, escaping, executing context, JSON and 5xx inconclusive; withholds but never grants |
 | `test_sql_verification.py` | 13 | differential verdicts; control and baseline-polarity positives refused; volatile fields ignored |
 
+### Final certification
+
+**1,709 tests, 0 failures, `EXIT=0`** against `d12c918`. The commit did not change
+during the run; the only working-tree difference before and after was this report
+being written, and `git diff d12c918..HEAD -- src/ tests/` confirms source and tests
+are byte-identical to the certified commit.
+
 ### Suites re-run
 
 `test_full_mock_integration` **94 tests, OK** · `test_operations` **64, OK** ·
@@ -215,12 +222,40 @@ Stated without softening:
    and DDR-07's approval model is not designed.
 7. **Live mode is not activated** in the shipped configuration.
 
+## 6a. Delivery
+
+| Commit | Purpose |
+|---|---|
+| `bb168ec` | compose the live stack; local live integration |
+| `1255731` | live reconnaissance engine; credential redaction |
+| `6d71a5c` | reflected-XSS verifier |
+| `5e7da99` | wire the verifier into claim verification |
+| `d121e33` | live recon drives the orchestrator; no fabricated findings |
+| `70c5c3d` | real target-HTTP adapter |
+| `49f5a5d` | SQL-injection differential verifier |
+| `b79f9bc` | remove the duplicated classification rule the suite caught |
+| `1057608` | live CLI entry point; unify mock classification |
+| `04d8213` | read the exchange mapping the verifier is given |
+| `d12c918` | dispatch SQL claims to the differential |
+
+Branch `main`, pushed to `origin/main`. No force-push, no history rewrite, no
+destructive checkout. Each commit was scanned for credential-shaped strings before
+being committed; none were present, and no runtime state or Evidence is tracked.
+
 ## 7. Readiness verdict
 
 **READY WITH DOCUMENTED RESTRICTIONS**, with one material change from the previous
 sweep: the read-only live path is no longer a set of parts. It composes, it
 reconnoitres a real host, it drives the real orchestrator, it exposes a real adapter,
-and it does not fabricate findings.
+it has a CLI entry point, and it does not fabricate findings.
+
+The most consequential result of this session is not a feature. It is that three of
+the defects found were cases where **a component existed, was tested, and was not
+connected to anything** -- the live stack, the XSS verifier's exchange mapping, and
+the SQL verifier's registration. Each looked complete in isolation. A capability that
+nothing calls is not a capability, and the registry should stop recording it as one:
+the honest classification for library code with no entry point is `NOT_OPERATIONAL`,
+and that is now what the adapter and CLI work closed.
 
 It is still not ready to hunt a real target, because reconnaissance is anonymous and
 bounded, nine injection subclasses have no verifier, no browser engine exists, and
