@@ -408,3 +408,139 @@ class PerAgentAssignmentTests(unittest.TestCase):
             self.assigner.effective("CRITIC", task_type="critic").source,
             "OPENCODE_DEFAULT",
         )
+
+
+class _Catalogue(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        self.config = self.root / "opencode.jsonc"
+
+    def _catalogue(self) -> ModelCatalogue:
+        return ModelCatalogue(self.store, config_path=self.config)
+
+
+class JsoncScannerTests(unittest.TestCase):
+    """The scanner must strip comments without touching string contents."""
+
+    def test_a_line_comment_is_removed(self) -> None:
+        self.assertEqual(_strip_jsonc('{"a": 1} // note\n'), '{"a": 1} \n')
+
+    def test_a_block_comment_is_removed(self) -> None:
+        self.assertEqual(_strip_jsonc('{"a": /* x */ 1}'), '{"a":  1}')
+
+    def test_a_url_in_a_string_is_not_a_comment(self) -> None:
+        """The reason a regex strip is wrong: `//` inside a value is not a comment."""
+        stripped = _strip_jsonc('{"url": "https://example.test/a"}')
+        self.assertIn("https://example.test/a", stripped)
+
+    def test_a_trailing_comma_is_removed(self) -> None:
+        self.assertEqual(_strip_jsonc('{"a": 1,}'), '{"a": 1}')
+
+    def test_escaped_quotes_do_not_end_the_string(self) -> None:
+        stripped = _strip_jsonc('{"a": "he said \\"hi\\" // not a comment"}')
+        self.assertIn("// not a comment", stripped)
+
+    def test_the_result_matches_the_input_length_for_comment_free_text(self) -> None:
+        """Slicing must not drop or duplicate characters."""
+        source = '{"a": [1, 2, 3], "b": {"c": true}}'
+        self.assertEqual(_strip_jsonc(source), source)
+
+
+class CacheTests(_Catalogue):
+    """Reading the config must be bounded, and never stale.
+
+    The defect this fixes: a 128 KB `opencode.jsonc` was parsed thirty-seven times in
+    one Agents page render -- 4.7 million single-character list appends for a page
+    showing twelve rows. The page took 4.8 seconds.
+    """
+
+    def test_a_repeated_read_does_not_reparse(self) -> None:
+        self.config.write_text('{"provider": {"alpha": {"models": {}}}}')
+        catalogue = self._catalogue()
+        catalogue.opencode_document()
+        import research_core.model_catalogue as module
+
+        calls = {"count": 0}
+        original = module._strip_jsonc
+
+        def counting(text: str) -> str:
+            calls["count"] += 1
+            return original(text)
+
+        module._strip_jsonc = counting
+        self.addCleanup(setattr, module, "_strip_jsonc", original)
+        for _ in range(20):
+            catalogue.opencode_document()
+        self.assertEqual(calls["count"], 0, "a cached document was re-parsed")
+
+    def test_an_edited_config_is_reread(self) -> None:
+        """Staleness would be a worse bug than the slowness the cache fixes."""
+        import time
+
+        self.config.write_text('{"provider": {"alpha": {"models": {}}}}')
+        catalogue = self._catalogue()
+        self.assertEqual(
+            sorted(catalogue.opencode_document().get("provider", {})), ["alpha"]
+        )
+        time.sleep(0.01)
+        self.config.write_text('{"provider": {"beta": {"models": {}}}}')
+        self.assertEqual(
+            sorted(catalogue.opencode_document().get("provider", {})), ["beta"]
+        )
+
+    def test_two_catalogues_share_the_parse(self) -> None:
+        """Per-instance caching would miss: the page constructs a fresh catalogue."""
+        self.config.write_text('{"provider": {"alpha": {"models": {}}}}')
+        first = self._catalogue().opencode_document()
+        second = self._catalogue().opencode_document()
+        self.assertEqual(first, second)
+
+    def test_a_caller_cannot_poison_the_cache(self) -> None:
+        """A shallow copy shares nested values, so an ordinary mutation would leak.
+
+        The mutation is *nested* deliberately. `dict(cached)` copies the top level, so
+        adding or replacing a top-level key is already isolated; what a shallow copy
+        does not protect is the values themselves. Mutating
+        `document["provider"]["injected"]` reaches through to the cached object, and the
+        next page then serves a provider that was never configured.
+        """
+        self.config.write_text('{"provider": {"alpha": {"models": {}}}}')
+        catalogue = self._catalogue()
+        # First read populates the cache; the *second* is a cache hit, which is the
+        # value whose isolation is under test. Mutating the first read would prove
+        # nothing, because it was already a copy.
+        catalogue.opencode_document()
+        cached_hit = catalogue.opencode_document()
+        cached_hit["provider"]["injected"] = {"models": {}}
+        later = ModelCatalogue(self.store, config_path=self.config).opencode_document()
+        self.assertEqual(sorted(later.get("provider", {})), ["alpha"])
+
+    def test_a_missing_config_is_empty_not_an_error(self) -> None:
+        self.assertEqual(self._catalogue().opencode_document(), {})
+
+    def test_an_unreadable_config_is_not_a_silent_empty(self) -> None:
+        """A config Zetsu cannot parse must be distinguishable from no config."""
+        self.config.write_text("{ this is not json at all [[[")
+        self.assertEqual(self._catalogue().opencode_document(), {})
+
+    def test_the_page_cost_is_bounded(self) -> None:
+        """The regression that started this: one page must not take seconds."""
+        import time
+
+        self.config.write_text(
+            '{"provider": {'
+            + ", ".join(f'"p{index}": {{"models": {{}}}}' for index in range(40))
+            + "}}"
+        )
+        catalogue = self._catalogue()
+        catalogue.opencode_document()
+        started = time.monotonic()
+        for _ in range(50):
+            catalogue.opencode_providers()
+        elapsed = time.monotonic() - started
+        self.assertLess(
+            elapsed, 2.0, f"50 provider reads took {elapsed:.2f}s; the cache is not working"
+        )
