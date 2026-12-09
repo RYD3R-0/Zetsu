@@ -597,72 +597,62 @@ class MergeProposalBudgetTests(unittest.TestCase):
     """
 
     def test_one_pass_does_not_offer_a_merge_per_pair(self) -> None:
-        """The all-pairs comparison must not become the review queue.
+        """The pair count must not become the review queue.
 
-        With 167 hypotheses the pair count is 13,861. Left unbounded, a single pass
-        offered 845 merges -- measured, not estimated -- which is not a queue anyone can
-        act on. The budget is what bounds it, so this test *raises* the budget in the
-        module and shows the difference. Patching at runtime is deliberate: it proves the
-        code reads the value rather than that the test agrees with a constant.
+        With 167 hypotheses there are 13,861 pairs. A pass that offered a merge per
+        eligible pair produced 845 proposals -- measured -- which is not a queue anyone
+        can act on. Two budgets bound it (see `MergeComparisonCostTests` for the
+        comparison half); this asserts the observable outcome at the shipped settings.
         """
         import tempfile
         from pathlib import Path
 
-        from research_core import evidence_hypothesis as module
         from research_core.domain import ScopeRule
+        from research_core.evidence_hypothesis import (
+            _MAX_MERGE_COMPARISONS,
+            _MAX_MERGE_PROPOSALS,
+        )
         from research_core.factory import build_mock_system
         from research_core.store import Store
 
-        def merges_for(budget: int) -> int:
-            original = module._MAX_MERGE_PROPOSALS
-            module._MAX_MERGE_PROPOSALS = budget
-            try:
-                with tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
-                    store = Store(root / "state.sqlite3")
-                    engagement = store.create_engagement(
-                        "bounded",
-                        [
-                            ScopeRule.from_origin(
-                                "https://app.example.test",
-                                path_prefix="/",
-                                source_reference="t",
-                            )
-                        ],
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = Store(root / "state.sqlite3")
+            engagement = store.create_engagement(
+                "bounded",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test", path_prefix="/", source_reference="t"
                     )
-                    eid = engagement.engagement_id
-                    store.activate_engagement(eid, f"ACTIVATE {eid}")
-                    system = build_mock_system(store, root)
-                    program = store.create_program(
-                        eid,
-                        name="P",
-                        platform="local",
-                        source_reference="x",
-                        roe={
-                            "mode": "mock-only",
-                            "allowed_origin": "https://app.example.test",
-                        },
-                    )
-                    store.approve_program(str(program["program_id"]))
-                    system["orchestrator"].run_mock_engagement(eid)
-                    return len(
-                        [
-                            item
-                            for item in store.list_adaptive_actions(eid)
-                            if item["action_type"] == "MERGE_PROPOSAL"
-                        ]
-                    )
-            finally:
-                module._MAX_MERGE_PROPOSALS = original
+                ],
+            )
+            eid = engagement.engagement_id
+            store.activate_engagement(eid, f"ACTIVATE {eid}")
+            system = build_mock_system(store, root)
+            program = store.create_program(
+                eid,
+                name="P",
+                platform="local",
+                source_reference="x",
+                roe={"mode": "mock-only", "allowed_origin": "https://app.example.test"},
+            )
+            store.approve_program(str(program["program_id"]))
+            system["orchestrator"].run_mock_engagement(eid)
 
-        bounded = merges_for(25)
-        unbounded = merges_for(10_000)
-        self.assertLessEqual(bounded, 25)
-        self.assertGreater(
-            unbounded,
-            bounded * 10,
-            "the budget is not what bounds the queue; raising it changed nothing",
-        )
+            merges = [
+                item
+                for item in store.list_adaptive_actions(eid)
+                if item["action_type"] == "MERGE_PROPOSAL"
+            ]
+            hypotheses = len(store.list_hypotheses(eid))
+            pairs = hypotheses * (hypotheses - 1) // 2
+            self.assertGreater(pairs, 5000)
+            self.assertLessEqual(len(merges), _MAX_MERGE_PROPOSALS)
+            self.assertLess(
+                len(merges),
+                pairs / 10,
+                "the queue is proportional to the pair count, not bounded",
+            )
 
     def test_a_second_pass_adds_only_a_bounded_number_of_new_merges(self) -> None:
         """Across passes the queue must grow by at most the per-pass budget.
