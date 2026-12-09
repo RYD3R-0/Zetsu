@@ -757,6 +757,49 @@ def main(argv: list[str] | None = None) -> int:
         "status", help="report whether the live path is composed and why not"
     )
     _add_data_dir(live_status)
+    # The runtime side of the Dashboard's command channel. Without something that
+    # claims pending commands, a Dashboard control is a request nobody performs -- and
+    # the page would sit on "queued" forever, which is honest but useless.
+    live_commands_parser = live_commands
+    runtime_commands_parser = subparsers.add_parser(
+        "runtime",
+        help=(
+            "consume commands a researcher issued from the Dashboard and perform them "
+            "against this process's runtime"
+        ),
+    )
+    runtime_sub = runtime_commands_parser.add_subparsers(
+        dest="runtime_action", required=True
+    )
+    runtime_drain = runtime_sub.add_parser(
+        "drain",
+        help=(
+            "claim and perform pending Dashboard commands for an Engagement, then "
+            "exit; reports what was done and what failed"
+        ),
+    )
+    runtime_drain.add_argument("engagement_id")
+    runtime_drain.add_argument(
+        "--limit", type=int, default=20, help="maximum commands to perform in this pass"
+    )
+    runtime_drain.add_argument(
+        "--as",
+        dest="claimed_by",
+        default="",
+        help="identity of this runtime in the command record (defaults to host+pid)",
+    )
+    _add_data_dir(runtime_drain)
+    runtime_watch = runtime_sub.add_parser(
+        "watch",
+        help=(
+            "drain continuously until interrupted; the loop a running Engagement uses "
+            "to stay responsive to the Dashboard"
+        ),
+    )
+    runtime_watch.add_argument("engagement_id")
+    runtime_watch.add_argument("--interval", type=float, default=2.0)
+    runtime_watch.add_argument("--as", dest="claimed_by", default="")
+    _add_data_dir(runtime_watch)
 
     environment_parser = subparsers.add_parser(
         "environment", help="discover the host environment and assess capability"
@@ -1169,6 +1212,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_program_policy_command(store, args)
         if args.command == "live":
             return _run_live_command(store, args)
+        if args.command == "runtime":
+            return _run_runtime_command(store, args, data_dir=args.data_dir)
         if args.command == "environment":
             return _run_environment_command(store, args)
         if args.command == "panel":
@@ -2093,6 +2138,61 @@ def _run_program_policy_command(store: Store, args: argparse.Namespace) -> int:
         _print_json({"error": message})
         return 2
     return 0
+
+
+def _run_runtime_command(store, args, *, data_dir) -> int:
+    """Perform Dashboard commands against this process's runtime.
+
+    This is the other half of the Dashboard's command channel. The Dashboard writes a
+    request; this claims it, performs it through the same services the CLI uses, and
+    records the outcome. Nothing here is Dashboard-specific: a command cannot do
+    anything a CLI invocation could not.
+    """
+    import os
+    import time as _time
+
+    from research_core.factory import build_mock_system
+    from research_core.runtime_commands import RuntimeCommandRunner
+
+    engagement_id = str(args.engagement_id)
+    engagement = store.get_engagement(engagement_id)
+    if engagement is None:
+        print(f"error: no such Engagement {engagement_id!r}", file=sys.stderr)
+        return 2
+    claimed_by = str(getattr(args, "claimed_by", "") or "").strip() or (
+        f"{os.uname().nodename}:{os.getpid()}"
+    )
+    system = build_mock_system(store, Path(data_dir))
+    runner = RuntimeCommandRunner(store, system, claimed_by=claimed_by)
+
+    def drain_once() -> int:
+        outcomes = runner.drain(engagement_id, limit=int(getattr(args, "limit", 20)))
+        for outcome in outcomes:
+            # One object per line rather than pretty-printed: this output is consumed
+            # by an operator watching a stream or by `jq`, and a multi-line record per
+            # outcome breaks both.
+            print(json.dumps(outcome.to_dict(), sort_keys=True), flush=True)
+        return len(outcomes)
+
+    if args.runtime_action == "drain":
+        performed = drain_once()
+        if performed == 0:
+            _print_json({"performed": 0, "note": "no pending commands"})
+        return 0
+
+    interval = max(0.2, float(getattr(args, "interval", 2.0)))
+    print(
+        f"watching Dashboard commands for {engagement_id} as {claimed_by} "
+        f"(every {interval:g}s; Ctrl-C to stop)",
+        file=sys.stderr,
+    )
+    try:
+        while True:
+            drain_once()
+            _time.sleep(interval)
+    except KeyboardInterrupt:
+        print("stopped", file=sys.stderr)
+        return 0
 
 
 def _run_live_command(store: Store, args: argparse.Namespace) -> int:
