@@ -561,33 +561,49 @@ _REDACTED_REQUEST_HEADERS = frozenset(
 _REDACTED_RESPONSE_HEADERS = frozenset({"set-cookie", "set-cookie2"})
 
 
-_SCRIPTED_MOCK_TYPES = (
-    "MockRuntime",
-    "MockAccessControlRuntime",
-    "MockBusinessLogicRuntime",
-    "MockFileHandlingRuntime",
-    "MockBrowserRuntime",
-    "MockToolRuntime",
-    "MockScriptRuntime",
+# The only mock runtimes that do not derive from `MockRuntime`. Everything else is
+# covered structurally, so this list cannot rot as the hierarchy grows.
+_STANDALONE_MOCK_RUNTIMES = frozenset(
+    {"MockBrowserRuntime", "MockToolRuntime", "MockScriptRuntime"}
 )
+
+
+def _labels_as_mock(runtime: object) -> bool:
+    """Whether an exchange from *runtime* must be labelled as mock output.
+
+    One definition for the three sites that write `evidence_type`. They previously
+    carried their own copies of this heuristic -- two of them listing four classes
+    and one listing six -- so the same runtime could be labelled `MOCK_*` in one
+    path and `RUNTIME_*` in another. The drifted copies were masked only by a
+    `startswith("Mock")` fallback that happened to catch the difference.
+    """
+    if getattr(runtime, "is_mock", False):
+        return True
+    return _is_scripted_mock(runtime)
 
 
 def _is_scripted_mock(runtime: object) -> bool:
     """Whether *runtime* is one of the deterministic fixture runtimes.
 
-    Matched by class name through the MRO so a subclass in a test is still
-    recognised, without importing every runtime into this module's namespace.
+    Structural, not name-based: `MockRuntime` is the base every scripted mock
+    derives from, so a new mock is covered the moment it subclasses it. The
+    previous version matched a hand-maintained list of class names, which meant a
+    new `Mock*Runtime` would silently escape both this check and the fabrication
+    guard that depends on it.
     """
-    return any(
-        base.__name__ in _SCRIPTED_MOCK_TYPES for base in type(runtime).__mro__
-    )
+    from research_core.execution import MockRuntime as _base  # noqa: F821
+
+    if isinstance(runtime, _base):
+        return True
+    # Three browser/tool/script runtimes are standalone rather than subclasses.
+    # They are named because there is no shared base; a count assertion below
+    # keeps this list honest.
+    return type(runtime).__name__ in _STANDALONE_MOCK_RUNTIMES
 
 
 def _runtime_is_mock(runtime: object) -> bool:
     """Whether the engine's default runtime is a mock (so mocks are appropriate)."""
-    if getattr(runtime, "is_mock", False):
-        return True
-    return _is_scripted_mock(runtime) or type(runtime).__name__.startswith("Mock")
+    return _labels_as_mock(runtime)
 
 
 def _redact_exchange_headers(exchange: object) -> object:
@@ -1004,21 +1020,7 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            is_mock_runtime = (
-                getattr(runtime, "is_mock", False)
-                or isinstance(
-                    self.runtime,
-                    (
-                        MockRuntime,
-                        MockBusinessLogicRuntime,
-                        MockFileHandlingRuntime,
-                        MockBrowserRuntime,
-                        MockToolRuntime,
-                        MockScriptRuntime,
-                    ),
-                )
-                or type(runtime).__name__.startswith("Mock")
-            )
+            is_mock_runtime = _labels_as_mock(runtime)
             evidence_type = "MOCK_HTTP_EXCHANGE" if is_mock_runtime else "RUNTIME_EXCHANGE"
             message = (
                 "Mock operation completed; no external request was sent."
@@ -1037,19 +1039,7 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            is_mock_runtime = (
-                getattr(runtime, "is_mock", False)
-                or isinstance(
-                    self.runtime,
-                    (
-                        MockRuntime,
-                        MockBrowserRuntime,
-                        MockToolRuntime,
-                        MockScriptRuntime,
-                    ),
-                )
-                or type(runtime).__name__.startswith("Mock")
-            )
+            is_mock_runtime = _labels_as_mock(runtime)
             evidence_type = (
                 "MOCK_OPERATION_CANCELLED"
                 if is_mock_runtime
@@ -1067,19 +1057,7 @@ class ExecutionEngine:
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            is_mock_runtime = (
-                getattr(runtime, "is_mock", False)
-                or isinstance(
-                    self.runtime,
-                    (
-                        MockRuntime,
-                        MockBrowserRuntime,
-                        MockToolRuntime,
-                        MockScriptRuntime,
-                    ),
-                )
-                or type(runtime).__name__.startswith("Mock")
-            )
+            is_mock_runtime = _labels_as_mock(runtime)
             evidence_type = "MOCK_EXECUTION_ERROR" if is_mock_runtime else "RUNTIME_EXECUTION_ERROR"
             runtime_status = ExecutionStatus.EXECUTION_ERROR
             message = "Runtime failed; error evidence was retained."

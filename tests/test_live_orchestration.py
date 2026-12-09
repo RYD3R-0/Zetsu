@@ -257,3 +257,113 @@ class LifecycleTests(_Base):
         self.assertEqual(len(self.store.list_findings(self.engagement_id)), 0)
         for finding in self.store.list_findings(self.engagement_id):
             self.assertNotIn("Simulated", str(finding.get("title")), finding)
+
+
+class MockClassificationTests(unittest.TestCase):
+    """Every mock runtime must be recognised structurally, not by a stale list.
+
+    The fabrication guard depends on knowing which runtimes are scripted. That was a
+    hand-maintained list of class names, so a new `Mock*Runtime` would have escaped
+    it silently. These assertions fail the moment the hierarchy and the declaration
+    disagree.
+    """
+
+    def test_every_mock_runtime_is_classified_as_scripted(self) -> None:
+        from research_core import execution
+
+        runtimes = [
+            value
+            for name, value in vars(execution).items()
+            if name.startswith("Mock")
+            and "Runtime" in name
+            and isinstance(value, type)
+        ]
+        self.assertGreaterEqual(len(runtimes), 5)
+        for runtime in runtimes:
+            with self.subTest(runtime=runtime.__name__):
+                self.assertTrue(
+                    _is_scripted_mock(runtime()),
+                    f"{runtime.__name__} is a mock but is not classified as one",
+                )
+
+    def test_the_standalone_list_is_exactly_the_non_subclasses(self) -> None:
+        """A new subclass must not also need adding to the standalone set."""
+        from research_core import execution
+
+        listed = execution._STANDALONE_MOCK_RUNTIMES
+        for name in listed:
+            runtime = getattr(execution, name, None)
+            self.assertIsNotNone(runtime, f"{name} is listed but does not exist")
+            self.assertNotIsInstance(
+                runtime(),
+                execution.MockRuntime,
+                f"{name} derives from MockRuntime and need not be listed",
+            )
+        for name, value in vars(execution).items():
+            if not (name.startswith("Mock") and "Runtime" in name):
+                continue
+            if not isinstance(value, type) or value is execution.MockRuntime:
+                continue
+            derives = issubclass(value, execution.MockRuntime)
+            self.assertEqual(
+                derives,
+                name not in listed,
+                f"{name}: subclass={derives} but listed={name in listed}",
+            )
+
+    def test_a_live_runtime_is_never_labelled_as_mock(self) -> None:
+        from research_core.execution import RuntimeExchange
+
+        class LiveLike:
+            is_mock = False
+
+            def execute(self, intent):  # noqa: ANN001
+                return RuntimeExchange(request={}, response={})
+
+        self.assertFalse(_is_scripted_mock(LiveLike()))
+
+
+class LiveEngineBuilderTests(_Base):
+    """The live engine must not be blocked by the mock broker.
+
+    The broker is a separate process that isolates *mock* dispatch at OS level. The
+    live path has its own authority in the permit issuer and the transport's
+    effect-boundary checks, so the broker is not required there. Leaving the default
+    made every live CLI request fail with "Broker authorization unavailable" -- a
+    correct refusal for the wrong reason, and one that hid the whole capability.
+    """
+
+    def test_the_live_engine_does_not_require_the_mock_broker(self) -> None:
+        from research_core.live_stack import build_live_execution_engine
+
+        engine = build_live_execution_engine(
+            self.store, stack=self.stack, evidence_store=self.system["evidence"]
+        )
+        self.assertFalse(engine.broker_required)
+        self.assertIs(engine.runtime, self.stack.runtime)
+
+    def test_a_live_engine_cannot_be_built_without_a_stack(self) -> None:
+        from research_core.live_stack import build_live_execution_engine
+
+        with self.assertRaises(TypeError):
+            build_live_execution_engine(
+                self.store, stack=object(), evidence_store=self.system["evidence"]
+            )
+
+    def test_a_live_request_completes_through_that_engine(self) -> None:
+        from research_core.domain import OperationClass, OperationIntent
+        from research_core.live_stack import build_live_execution_engine
+
+        engine = build_live_execution_engine(
+            self.store, stack=self.stack, evidence_store=self.system["evidence"]
+        )
+        intent = OperationIntent(
+            self.engagement_id,
+            "GET",
+            f"{self.origin}/",
+            OperationClass.READ_ONLY,
+            "engine builder test",
+        )
+        result = engine.execute(intent)
+        self.assertIn("COMPLETED", str(result.status))
+        self.assertIsNotNone(result.evidence_id)

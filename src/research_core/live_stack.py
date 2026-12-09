@@ -119,6 +119,39 @@ def build_scope_validator(
     return validate
 
 
+def build_live_execution_engine(
+    store: Store,
+    *,
+    stack: LiveStack,
+    evidence_store: object,
+) -> object:
+    """An ExecutionEngine wired to the live stack.
+
+    `broker_required=False` is deliberate and specific to this path. The execution
+    broker is a separate process that isolates *mock* dispatch at the OS level; the
+    live path has its own equivalent gate in `LivePermitIssuer` plus the transport's
+    effect-boundary checks, and the broker has no live permit to issue. Leaving the
+    default `True` produced "Broker authorization unavailable; dispatch failed
+    closed" on every live request -- a correct refusal, but one that made the entire
+    live path unreachable through the CLI.
+
+    The broker is therefore not *bypassed*: it is not required because a stricter
+    authority is present. A caller that omits the stack cannot construct this.
+    """
+    from research_core.execution import ExecutionEngine
+    from research_core.policy import PolicyEngine, RequestPolicyGateway
+
+    if not hasattr(stack, "runtime"):
+        raise TypeError("A live execution engine requires a composed live stack")
+    return ExecutionEngine(
+        store,
+        evidence_store,
+        RequestPolicyGateway(store, PolicyEngine(store)),
+        stack.runtime,
+        broker_required=False,
+    )
+
+
 def build_live_stack(
     store: Store,
     *,

@@ -703,6 +703,51 @@ def main(argv: list[str] | None = None) -> int:
     policy_check.add_argument("--method", default="GET")
     _add_data_dir(policy_check)
 
+    live_parser = subparsers.add_parser(
+        "live",
+        help=(
+            "compose the read-only live stack and reconnoitre an Engagement's own "
+            "in-scope origins (refuses unless live mode is activated in source)"
+        ),
+    )
+    live_commands = live_parser.add_subparsers(dest="live_action", required=True)
+    live_recon = live_commands.add_parser(
+        "recon",
+        help=(
+            "discover assets and features from real responses; GET-only, through "
+            "the policy gateway"
+        ),
+    )
+    live_recon.add_argument("engagement_id")
+    live_recon.add_argument(
+        "--depth",
+        choices=["QUICK", "STANDARD", "DEEP"],
+        default="STANDARD",
+        help="how much of the surface to probe",
+    )
+    live_recon.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        help=(
+            "explicit destination allowlist entry (required); repeatable. Nothing "
+            "outside this list is resolved."
+        ),
+    )
+    live_recon.add_argument(
+        "--local-lab",
+        action="store_true",
+        help=(
+            "admit loopback and RFC 1918 destinations for local integration. "
+            "Cloud metadata, link-local and reserved ranges stay refused."
+        ),
+    )
+    _add_data_dir(live_recon)
+    live_status = live_commands.add_parser(
+        "status", help="report whether the live path is composed and why not"
+    )
+    _add_data_dir(live_status)
+
     environment_parser = subparsers.add_parser(
         "environment", help="discover the host environment and assess capability"
     )
@@ -1112,6 +1157,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_stateful_command(store, args)
         if args.command == "program-policy":
             return _run_program_policy_command(store, args)
+        if args.command == "live":
+            return _run_live_command(store, args)
         if args.command == "environment":
             return _run_environment_command(store, args)
         if args.command == "panel":
@@ -2035,6 +2082,116 @@ def _run_program_policy_command(store: Store, args: argparse.Namespace) -> int:
         print(f"error: {message}", file=sys.stderr)
         _print_json({"error": message})
         return 2
+    return 0
+
+
+def _run_live_command(store: Store, args: argparse.Namespace) -> int:
+    """The researcher-facing entry point for the read-only live path.
+
+    Before this existed, `live_stack` and `LiveReconEngine` were reachable only from
+    tests: the capability was implemented and nothing could invoke it. That is the
+    disconnection this command closes.
+
+    It refuses in every direction that matters. No allowlist means no stack, because
+    `resolve_and_validate` refuses without one and inventing it would defeat the
+    point. A closed activation gate is reported as a refusal with the reason, not as
+    an empty result that looks like "nothing found".
+    """
+    from research_core.entities import ReconDepth
+    from research_core.live_stack import (
+        LiveStackRefused,
+        build_live_stack,
+    )
+    from research_core.live_transport import (
+        LIVE_TRANSPORT_ENABLED,
+        LiveTransportDisabled,
+    )
+
+    if args.live_action == "status":
+        _print_json(
+            {
+                "live_transport_enabled": bool(LIVE_TRANSPORT_ENABLED),
+                "gate": (
+                    "OPEN"
+                    if LIVE_TRANSPORT_ENABLED
+                    else "CLOSED: LIVE_TRANSPORT_ENABLED is False in source"
+                ),
+                "composed_by_this_process": False,
+                "read_only_methods": ["GET", "HEAD"],
+                "note": (
+                    "Composing a stack also requires an explicit destination "
+                    "allowlist and a reviewed program policy for the Engagement."
+                ),
+            }
+        )
+        return 0
+
+    engagement_id = str(args.engagement_id)
+    allowlist = [str(item) for item in (args.allow_host or []) if str(item).strip()]
+    if not allowlist:
+        # Report a structured refusal rather than letting the stack raise deeper.
+        print(
+            "error: an explicit destination allowlist is required; pass "
+            "--allow-host for each destination and nothing else will be resolved",
+            file=sys.stderr,
+        )
+        _print_json({"error": "allowlist required"})
+        return 2
+
+    from research_core.live_recon import LiveReconEngine
+    from research_core.live_stack import build_live_execution_engine
+    from research_core.live_resolver import StrictResolver
+    from research_core.live_sender import SocketSender
+    from research_core.policy import PolicyEngine, RequestPolicyGateway
+    from research_core.evidence_crypto import (
+        EncryptedEvidenceStore,
+        EvidenceKeyManager,
+    )
+
+    resolved_root = args.data_dir.expanduser()
+    evidence = EncryptedEvidenceStore(
+        resolved_root / "evidence", store, EvidenceKeyManager(resolved_root / "keys")
+    )
+    try:
+        stack = build_live_stack(
+            store,
+            engagement_id=engagement_id,
+            allowed_cidrs_or_hosts=allowlist,
+            allow_private_addresses=bool(args.local_lab),
+            resolver=StrictResolver(allow_private=bool(args.local_lab)),
+            sender=SocketSender(),
+        )
+    except LiveTransportDisabled as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": "live transport disabled", "detail": str(exc)})
+        return 2
+    except LiveStackRefused as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": "live stack refused", "detail": str(exc)})
+        return 2
+
+    engine = build_live_execution_engine(
+        store, stack=stack, evidence_store=evidence
+    )
+    recon = LiveReconEngine(store, evidence, engine)
+    result = recon.run(
+        engagement_id, depth=ReconDepth(str(args.depth))
+    )
+    _print_json(
+        {
+            "recon_run_id": result.recon_run_id,
+            "depth": result.depth.value,
+            "assets": result.assets,
+            "in_scope_assets": result.in_scope_assets,
+            "applications": result.applications,
+            "features": result.features,
+            "requests_made": result.requests_made,
+            "refused": list(result.refused),
+            "limitations": list(result.limitations),
+            "network_request_sent": True,
+            "read_only": True,
+        }
+    )
     return 0
 
 
