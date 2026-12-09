@@ -89,6 +89,49 @@ class WebControlCenter:
         self.system = system
         self.store = store
         self.sessions: dict[str, dict[str, object]] = {}
+        # One-time launch tokens: token -> {session_id, token, expires_at}.
+        # In memory, like the sessions they mint. A capability that outlived the
+        # process would be a way in to a console that no longer exists.
+        self.capabilities: dict[str, dict[str, object]] = {}
+
+    def launch_url(
+        self,
+        *,
+        session_id: str,
+        token: str,
+        host: str,
+        port: int,
+        path: str = "/overview",
+        ttl_seconds: int = 900,
+    ) -> str:
+        """Mint a one-time link that opens the console already signed in.
+
+        This is the whole point of the integration: Zetsu knows which engagement and
+        researcher it is running for, so it can hand the researcher a link straight to
+        their own live system. Making them copy a token from a terminal into a form
+        adds a step without adding a guard.
+
+        The link is a *capability*: unguessable, single-use, short-lived, and exchanged
+        for a SameSite=Strict cookie on first use. Anyone who can see the terminal it
+        was printed in can already drive Zetsu, so the token is not protecting against
+        that person; it is protecting against another local process that scanned the
+        port, and against a URL leaking through history or a Referer.
+        """
+        capability = secrets.token_urlsafe(32)
+        self.capabilities[capability] = {
+            "session_id": session_id,
+            "token": token,
+            "expires_at": time.time() + max(30, int(ttl_seconds)),
+        }
+        # A single stale link is a minor leak; a growing table of them in a long-lived
+        # process is not. Bounded, oldest first.
+        if len(self.capabilities) > 32:
+            for stale in sorted(
+                self.capabilities,
+                key=lambda key: float(self.capabilities[key]["expires_at"]),
+            )[: len(self.capabilities) - 32]:
+                self.capabilities.pop(stale, None)
+        return f"http://{host}:{port}{path}?t={capability}"
 
     def create_server(self, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
         if host not in _LOOPBACK_HOSTS:
@@ -341,6 +384,57 @@ class WebControlCenter:
             def _clear_cookie():
                 return "zetsu_browser=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"
 
+            def _accept_capability(self, query) -> bool:
+                """Redeem a launch token from the URL, if one is present.
+
+                Zetsu starts this console itself, under the CLI or under OpenCode, and
+                it knows which engagement and researcher that process is working for.
+                Making the researcher copy a token out of a terminal into a form proves
+                nothing -- whoever can read that terminal can already drive Zetsu -- it
+                only adds a step between them and their own system.
+
+                The thing that *does* need proving is that the browser is the one the
+                researcher opened, rather than some other local process that scanned
+                the port. That is what the token is: an unguessable capability in the
+                link Zetsu printed. Exchanging it for a SameSite=Strict cookie and
+                redirecting to the clean URL keeps it out of history and out of any
+                subsequent Referer.
+
+                A token is single-use and short-lived; a stale one lands on the
+                "link expired" page with the reason, rather than silently failing.
+                """
+                token = str(query.get("t") or "").strip()
+                if not token:
+                    return False
+                entry = center.capabilities.pop(token, None)
+                if entry is None:
+                    return False
+                if time.time() > float(entry["expires_at"]):
+                    return False
+                cookie_value = secrets.token_urlsafe(32)
+                center.sessions[cookie_value] = {
+                    "session_id": entry["session_id"],
+                    "token": entry["token"],
+                    "csrf": secrets.token_urlsafe(24),
+                    "issued": time.time(),
+                }
+                # Redirect to the same path without the token, so a refresh or a
+                # bookmark does not replay it and a shared URL does not carry it.
+                target = self.path.split("?", 1)[0] or "/"
+                self._send(
+                    303,
+                    "",
+                    extra={
+                        "Location": target,
+                        "Set-Cookie": "zetsu_browser="
+                        + cookie_value
+                        + "; Max-Age="
+                        + str(_SESSION_TTL)
+                        + "; HttpOnly; SameSite=Strict; Path=/",
+                    },
+                )
+                return True
+
             def do_GET(self):
                 # HEAD reuses GET routing, but suppression must not leak into a
                 # later request on the same connection.
@@ -479,6 +573,10 @@ class WebControlCenter:
                     self._send(
                         200, json.dumps(summary, default=str), "application/json"
                     )
+                    return
+                if session is None and self._accept_capability(query):
+                    # A launch link from Zetsu itself: exchanged for a cookie and
+                    # redirected, so the token is not left in the address bar.
                     return
                 if session is None:
                     self._send(200, center._login_page())
@@ -1078,13 +1176,57 @@ class WebControlCenter:
 
     @staticmethod
     def _login_page() -> str:
-        return """<!doctype html><meta charset="utf-8">
-<h1>Zetsu control center — local login</h1>
-<p>Loopback-only mock dashboard. Enter a durable researcher session.</p>
+        """The page shown when a browser arrives without a valid launch link.
+
+        This is not a login form, because there is nothing here to log in with that the
+        researcher does not already have: they are sitting at the machine, and the
+        process that owns this console can hand them a signed link. The page says where
+        to get one instead of asking them to transcribe a token.
+
+        The manual form stays available behind an explicit disclosure, for the case
+        where someone is driving the console deliberately from a session id they hold.
+        """
+        from research_core.live_client import static_notice
+
+        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zetsu — open from your session</title>
+<style>
+html{{background:#06090d;color:#c9d6e2;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}}
+.card{{max-width:560px;padding:2rem;border:1px solid #26333f;border-radius:4px;
+  background:linear-gradient(180deg,#111821,#0d131a)}}
+h1{{font-size:1rem;letter-spacing:.1em;text-transform:uppercase;color:#e7f2ef;
+  margin:0 0 .3rem}}
+h1::before{{content:"";display:inline-block;width:8px;height:8px;margin-right:.55rem;
+  border-radius:50%;background:#e0b050;box-shadow:0 0 10px #e0b050}}
+p{{font-size:.8rem;line-height:1.6;color:#7d8c9b}}
+code{{color:#38e1c6;background:#0a0f15;padding:.1rem .3rem;border-radius:2px}}
+details{{margin-top:1.4rem;border-top:1px solid #1c2733;padding-top:.9rem}}
+summary{{cursor:pointer;font-size:.72rem;color:#5a6875;
+  letter-spacing:.06em;text-transform:uppercase}}
+input{{display:block;width:100%;box-sizing:border-box;margin:.35rem 0;padding:.4rem .5rem;
+  font:inherit;font-size:.75rem;background:#0a0f15;color:#c9d6e2;
+  border:1px solid #26333f;border-radius:3px}}
+button{{margin-top:.5rem;font:inherit;font-size:.72rem;text-transform:uppercase;
+  letter-spacing:.08em;padding:.4rem .8rem;cursor:pointer;border-radius:3px;
+  border:1px solid rgba(56,225,198,.45);background:rgba(56,225,198,.1);color:#38e1c6}}
+</style></head><body><div class="card">
+{static_notice()}
+<h1>Open Zetsu from its own session</h1>
+<p>This console was started by a Zetsu process, and that process prints a link that
+opens it already signed in. Run <code>zetsu web serve</code>, or start Zetsu from
+OpenCode, and follow the URL it prints.</p>
+<p>If you had a link, it may have expired: launch links are single-use and last fifteen
+minutes. Start the console again for a fresh one.</p>
+<details><summary>Open a session I already hold</summary>
 <form method="post" action="/login">
-<label>Session ID <input name="session_id" size="50"></label><br>
-<label>Identity token <input name="token" type="password" size="50"></label><br>
-<button>Open session</button></form>"""
+<label>Session ID <input name="session_id" size="50"></label>
+<label>Identity token <input name="token" type="password" size="50"></label>
+<button>Open session</button></form>
+</details>
+</div></body></html>"""
 
     def _dispatch(self, engagement_id, session_id, token, form):
         action = form.get("action", "")

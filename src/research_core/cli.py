@@ -1114,6 +1114,15 @@ def main(argv: list[str] | None = None) -> int:
         return port
 
     web_serve.add_argument("--port", type=_port, default=8765)
+    web_serve.add_argument(
+        "--engagement",
+        dest="engagement_id",
+        default="",
+        help=(
+            "Engagement to serve; defaults to the first active one. The launch link "
+            "opens this Engagement already signed in."
+        ),
+    )
     _add_data_dir(web_serve)
 
     console_parser = subparsers.add_parser(
@@ -1743,13 +1752,69 @@ def _run_class_coverage_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _run_web_command(store: Store, args: argparse.Namespace) -> int:
+    """Serve the console and hand the researcher a link straight into it.
+
+    Zetsu starts this itself, so it already knows the engagement and the researcher it
+    is running for. Printing a link that is already signed in is the difference between
+    "here is your dashboard" and "here is a form; go and find a token". The link is a
+    single-use capability, not a standing credential: it expires, it works once, and it
+    is exchanged for a SameSite=Strict cookie on first load.
+    """
+    import time as _time
+
     from research_core.web_ui import WebControlCenter
 
     system = build_mock_system(store, args.data_dir)
-    server = WebControlCenter(system, store).create_server(port=args.port)
+    engagement_id = str(getattr(args, "engagement_id", "") or "").strip()
+    if not engagement_id:
+        active = [
+            item for item in store.list_engagements()
+            if item.state.value in {"ACTIVE", "AWAITING_RESEARCHER", "PAUSED"}
+        ]
+        if active:
+            engagement_id = active[0].engagement_id
+    if not engagement_id:
+        print(
+            "error: no Engagement to serve. Create or activate one first, or pass "
+            "--engagement.",
+            file=sys.stderr,
+        )
+        return 2
+
+    token = system["identity_authority"].issue(
+        principal_id="researcher", role="APPROVER", engagement_id=None
+    )
+    session = system["researcher_sessions"].start(engagement_id, token=token)
+    system["dashboard"].session_binder.bind_launch_session(engagement_id)
+
+    center = WebControlCenter(system, store)
+    server = center.create_server(port=args.port)
     host, port = server.server_address
-    print(f"Zetsu loopback control center: http://{host}:{port}/")
-    print("Press Ctrl-C to stop. No external listener is opened.")
+    link = center.launch_url(
+        session_id=str(session["session_id"]), token=token, host=host, port=port
+    )
+    # The link is also written next to the database, owner-only, so a host that started
+    # this console on the researcher's behalf (an agent under OpenCode, an editor task)
+    # can read it and present it without either side inventing a protocol. The file is
+    # not a credential store: it holds one short-lived link and is rewritten on every
+    # start.
+    link_path = args.data_dir / "console-link.txt"
+    try:
+        link_path.write_text(link + chr(10), encoding="utf-8")
+        link_path.chmod(0o600)
+    except OSError:
+        # A read-only data directory must not stop the console from starting; the
+        # link is still printed.
+        pass
+
+    print("Zetsu research console")
+    print(f"  Engagement: {engagement_id}")
+    print()
+    print(f"  Open:  {link}")
+    print()
+    print("  The link signs you in directly; it is single-use and expires in 15")
+    print("  minutes. Re-run this command for a fresh one. Loopback only -- no")
+    print("  external listener is opened. Ctrl-C to stop.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

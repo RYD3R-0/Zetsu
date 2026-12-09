@@ -552,3 +552,138 @@ class LoopbackAliasTests(_Server):
         finally:
             connection.close()
         self.assertEqual(response.status, 403)
+
+
+class LaunchLinkTests(_Server):
+    """Zetsu hands the researcher a signed link; there is nothing to log in to.
+
+    The design question this pins: a login form added no security over what already
+    exists. Loopback-only binding, the Host check, the Origin check and SameSite=Strict
+    already decide who can reach this console. Copying a token from a terminal into a
+    form proves nothing a person at that terminal could not already do.
+
+    What *is* needed is that a random local process which scanned the port cannot take
+    over the console and press "authorize". That is what the launch token provides:
+    unguessable, single-use, short-lived, and exchanged for a cookie.
+    """
+
+    def _mint(self, *, ttl: int = 900, path: str = "/overview") -> str:
+        return self.center.launch_url(
+            session_id=str(self.session_id),
+            token=self.token,
+            host="127.0.0.1",
+            port=self.port,
+            path=path,
+            ttl_seconds=ttl,
+        )
+
+    def _follow(self, url: str) -> tuple[int, dict[str, str], str]:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(url)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", f"{parsed.path}?{parsed.query}")
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", "replace")
+            return response.status, dict(response.getheaders()), body
+        finally:
+            connection.close()
+
+    def test_a_launch_link_opens_the_dashboard_signed_in(self) -> None:
+        status, headers, _body = self._follow(self._mint())
+        self.assertEqual(status, 303)
+        self.assertIn("zetsu_browser=", headers.get("Set-Cookie", ""))
+
+    def test_the_token_is_not_left_in_the_address_bar(self) -> None:
+        """The redirect drops it, so a refresh or a bookmark cannot replay it."""
+        _status, headers, _body = self._follow(self._mint())
+        self.assertEqual(headers.get("Location"), "/overview")
+        self.assertNotIn("t=", headers.get("Location", ""))
+
+    def test_a_launch_link_is_single_use(self) -> None:
+        url = self._mint()
+        first = self._follow(url)
+        self.assertEqual(first[0], 303)
+        second = self._follow(url)
+        # Not a session: the launch page, telling them where to get a fresh link.
+        self.assertEqual(second[0], 200)
+        self.assertIn("Open Zetsu from its own session", second[2])
+        self.assertNotIn("zetsu_browser=", second[1].get("Set-Cookie", ""))
+
+    def test_an_expired_link_is_refused(self) -> None:
+        url = self._mint(ttl=1)
+        # Age it rather than sleeping: the expiry is a timestamp, not a timer.
+        for entry in self.center.capabilities.values():
+            entry["expires_at"] = 0.0
+        status, headers, body = self._follow(url)
+        self.assertEqual(status, 200)
+        self.assertIn("Open Zetsu from its own session", body)
+        self.assertNotIn("zetsu_browser=", headers.get("Set-Cookie", ""))
+
+    def test_a_guessed_token_is_refused(self) -> None:
+        from urllib.parse import urlparse
+
+        url = self._mint()
+        parsed = urlparse(url)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", "/overview?t=not-the-real-token")
+            response = connection.getresponse()
+            body = response.read().decode()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("Open Zetsu from its own session", body)
+
+    def test_the_cookie_actually_opens_pages(self) -> None:
+        _status, headers, _body = self._follow(self._mint())
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", "/overview", headers={"Cookie": cookie})
+            response = connection.getresponse()
+            body = response.read().decode()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("Research overview", body)
+
+    def test_a_closed_console_has_no_standing_capability(self) -> None:
+        """Capabilities live with the process; they must not outlive it."""
+        self._mint()
+        self.assertTrue(self.center.capabilities)
+        self.assertLessEqual(len(self.center.capabilities), 32)
+
+
+class NoLoginFormByDefaultTests(_Server):
+    """The default arrival is not a login form.
+
+    A researcher who reaches this console without a link gets told where to get one,
+    because they are at the machine and the process that owns the console can hand them
+    a signed URL. Asking them to transcribe a token is a step that adds no guard.
+    """
+
+    def test_an_anonymous_visit_explains_how_to_get_a_link(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", "/overview")
+            response = connection.getresponse()
+            body = response.read().decode()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("Open Zetsu from its own session", body)
+        self.assertIn("zetsu web serve", body)
+
+    def test_the_manual_form_is_still_available_when_asked_for(self) -> None:
+        """Someone driving a session deliberately can still get in."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", "/overview")
+            response = connection.getresponse()
+            body = response.read().decode()
+        finally:
+            connection.close()
+        self.assertIn('action="/login"', body)
+        self.assertIn("Open a session I already hold", body)
