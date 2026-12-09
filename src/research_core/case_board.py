@@ -242,7 +242,43 @@ class CaseBoard:
                 used = float(geometry["padding_x"])
             bands[-1].append(kind)
             used += width
-        return bands
+        # Rebalance: move a column from a tall band to a short one when it fits and
+        # reduces the overall height. A band is as tall as its tallest column, so one
+        # crowded stage next to an empty one wastes the whole row. Moving a column is
+        # cheaper than drawing the graph on three screens.
+        def band_height(band: list[str]) -> int:
+            return max(
+                (len((buckets.get(kind) or [])[: self.collapse]) for kind in band),
+                default=0,
+            )
+
+        for _ in range(len(present)):
+            changed = False
+            heights = [band_height(band) for band in bands]
+            tallest = max(range(len(bands)), key=lambda index: heights[index])
+            for index in range(len(bands)):
+                if index == tallest:
+                    continue
+                source = bands[tallest]
+                if len(source) <= 1:
+                    break
+                # Only the last column of the tall band may move: the lifecycle order
+                # within a band must stay readable left to right.
+                candidate = source[-1]
+                width = widths[candidate] + _GEOMETRY["column_gap"]
+                if bands[index]:
+                    used_width = sum(
+                        widths[kind] + _GEOMETRY["column_gap"] for kind in bands[index]
+                    )
+                    if used_width + width > _TARGET_BOARD_WIDTH:
+                        continue
+                source.pop()
+                bands[index].append(candidate)
+                changed = True
+                break
+            if not changed:
+                break
+        return [band for band in bands if band]
 
     def _positions(
         self, buckets: dict[str, list[dict[str, Any]]]
@@ -278,6 +314,10 @@ class CaseBoard:
                 x += widths[kind] + geometry["column_gap"]
             widest = max(widest, x)
             band_rows = max(1, max_rows)
+            # A band is as tall as its tallest column: a short column beside a tall one
+            # leaves whitespace, and that is the honest cost of keeping lifecycle order
+            # readable left to right. Rebalancing moves columns between bands to reduce
+            # it; it cannot make a band shorter than its own tallest stage.
             y_cursor += band_rows * geometry["row_height"] + _BAND_GAP
         height = y_cursor - _BAND_GAP + geometry["padding_y"]
         return positions, widest + 60, height, offsets, bands, band_tops
