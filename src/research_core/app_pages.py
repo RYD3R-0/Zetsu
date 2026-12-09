@@ -439,8 +439,21 @@ class AppPages:
                 "<td><a href=\"/governance\">Resolve</a></td></tr>"
             )
         if actions:
+            # Grouped by kind, not one anonymous count. "953 proposed" tells a
+            # researcher nothing about what they are being asked to decide, and a
+            # queue that large is not reviewable one row at a time anyway.
+            by_kind: dict[str, int] = {}
+            for action in actions:
+                by_kind[str(action.get("action_type") or "OTHER")] = (
+                    by_kind.get(str(action.get("action_type") or "OTHER"), 0) + 1
+                )
+            summary = ", ".join(
+                f"{count} {kind.replace('_', ' ').lower()}"
+                for kind, count in sorted(by_kind.items(), key=lambda kv: -kv[1])[:3]
+            )
             action_rows.append(
-                f"<tr><td>Hypothesis proposals</td><td>{len(actions)} proposed</td>"
+                f"<tr><td>Hypothesis proposals</td><td>{len(actions)} proposed"
+                f' <span class="muted">({_ESC(summary)})</span></td>'
                 "<td><a href=\"/hypotheses\">Review proposals</a></td></tr>"
             )
         if needs:
@@ -611,14 +624,14 @@ class AppPages:
         body = f"""<h1>Research overview</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
 — {_ESC(state)}. Everything below is derived from persisted local state.</p>
-{host_html}
 <h2>Action required</h2>{action_html}
 {handoff_html}
 <h2>Workflow</h2>{funnel_html}
 <h2>Coverage</h2><div class="cards">{coverage_cards}</div>
 <h2>Engagement controls</h2>{controls_html}
 <h2>Investigations</h2>{review_html}
-<h2>Recent activity</h2>{events_html}"""
+<h2>Recent activity</h2>{events_html}
+{host_html}"""
         return layout(
             "Overview",
             body,
@@ -692,15 +705,29 @@ class AppPages:
         work = activity.get("active_work") or []
         work_html = ""
         if work:
+            # Bounded, and collapsed. This table grows with every subagent a session
+            # ever started, and it was pushing the research state -- the actual product
+            # of this page -- below the fold. Ten shown, the rest counted.
+            shown = work[:10]
             work_rows = "".join(
                 f"<tr><td>{_ESC(str(item.get('agent', '')))}</td>"
                 f"<td>{_ESC(str(item.get('title', '')))}</td>"
-                f"<td><code>{_ESC(str(item.get('session_id', '')))}</code></td></tr>"
-                for item in work
+                f"<td><code>{_ESC(str(item.get('session_id', ''))[:16])}</code></td></tr>"
+                for item in shown
+            )
+            remainder = len(work) - len(shown)
+            more = (
+                f'<p class="muted">{remainder} more subagent '
+                f'{"session" if remainder == 1 else "sessions"} in this host session.</p>'
+                if remainder > 0
+                else ""
             )
             work_html = (
-                "<h3>Parallel work in this session</h3>"
+                "<details><summary>Parallel work in this session "
+                f"({len(work)})</summary>"
                 + _table(("Agent", "Task", "Session"), [work_rows], "")
+                + more
+                + "</details>"
             )
         directory = str(activity.get("working_directory", ""))
         directory_html = (

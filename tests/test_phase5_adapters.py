@@ -137,10 +137,22 @@ class AdapterBoundaryTests(unittest.TestCase):
             )
 
     def test_mock_only_assertion_and_default_selection(self) -> None:
+        """The boundary is "nothing executes by default", not "nothing is installed".
+
+        A real adapter being *available* is a capability; a real adapter being a
+        *default* is an exposure. This registry now registers a real DNS adapter over
+        the strict resolver, which is correct and does not execute anything unless
+        named. Asserting an empty `ready_adapters` conflated the two and would fail
+        every time a capability was legitimately added.
+        """
         state = self.registry.assert_mock_only()
-        self.assertTrue(state["mock_only"])
-        self.assertEqual(state["ready_adapters"], [])
+        self.assertTrue(state["mock_only"], "a default selection is not a mock")
         self.assertTrue(state["default_selections_are_mock"])
+        self.assertEqual(
+            state["execution_enabled"],
+            [],
+            "a real adapter is reachable without being named",
+        )
         health = {item["adapter_id"]: item for item in self.registry.health()}
         self.assertEqual(health["mock-target-http"]["state"], "READY")
         self.assertEqual(health["real-target-http"]["state"], "DISABLED")

@@ -470,8 +470,14 @@ class WebControlCenter:
                         )
                         payload = {
                             "status": health.get("status", "UNKNOWN"),
+                            # `mock_only` is "no default selection is a real adapter";
+                            # `external_ready` lists capabilities that exist but are not
+                            # defaults; `execution_enabled` is the exposure, and must be
+                            # empty. Reporting only the first two let a reader mistake a
+                            # registered capability for an enabled one.
                             "mock_only": bool(boundary.get("mock_only", False)),
                             "external_ready": boundary.get("ready_adapters", []),
+                            "execution_enabled": boundary.get("execution_enabled", []),
                         }
                         self._send(
                             200,

@@ -714,6 +714,28 @@ class AdapterRegistry:
         return [adapter.health() for adapter in self._adapters.values()]
 
     def assert_mock_only(self) -> dict[str, object]:
+        """Report the execution boundary, distinguishing *availability* from *use*.
+
+        These are three different questions and conflating them was wrong:
+
+          * `mock_only` -- is every *default* selection a mock? This is the property
+            that decides what happens when the rest of the system asks for an adapter
+            without naming one, and it must stay true.
+
+          * `external_ready` -- does a real adapter exist that could perform an
+            external operation if explicitly invoked? A browser or DNS adapter being
+            *available* does not mean anything is being executed, and a system that
+            reports FAIL merely because a capability is installed would train its
+            operators to ignore the health check.
+
+          * `execution_enabled` -- is any real adapter actually reachable by a default
+            or automatic path? This is the one that must be false.
+
+        The safety claim this system makes is "no external effect happens without an
+        explicit, authorised call", not "no external capability exists". Reporting the
+        first as the second was a false alarm, and the earlier `mock_only: not ready`
+        made every health check fail the moment a real adapter was registered.
+        """
         configured_but_disabled = [
             adapter.adapter_id
             for adapter in self._adapters.values()
@@ -724,14 +746,27 @@ class AdapterRegistry:
             for adapter in self._adapters.values()
             if adapter.mode is AdapterMode.REAL_ADAPTER_READY_FOR_AUTHORIZED_USE
         ]
+        # A real adapter is *enabled* only if it is reachable without being named,
+        # which is exactly "it is a default selection". `register` refuses to make a
+        # non-mock adapter a default, so this is expected to be empty; asserting it
+        # from the actual selection table rather than assuming it keeps the check
+        # honest if that ever changes.
+        enabled_by_default = [
+            adapter_id
+            for adapter_id in self._selected.values()
+            if self.get(adapter_id).mode is not AdapterMode.MOCK_ENABLED
+        ]
+        defaults_are_mock = not enabled_by_default
         return {
-            "mock_only": not ready,
+            "mock_only": defaults_are_mock,
             "external_ready": ready,
             "configured_but_disabled": configured_but_disabled,
             "ready_adapters": ready,
-            "default_selections_are_mock": all(
-                self.get(adapter_id).mode is AdapterMode.MOCK_ENABLED
-                for adapter_id in self._selected.values()
+            "default_selections_are_mock": defaults_are_mock,
+            "execution_enabled": list(enabled_by_default),
+            "note": (
+                "Real adapters may be registered and ready; none is a default and "
+                "none executes without an explicit, authorised call."
             ),
         }
 

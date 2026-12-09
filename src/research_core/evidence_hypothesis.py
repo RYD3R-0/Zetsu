@@ -9,6 +9,21 @@ from research_core.identity import IdentityDenied, LocalIdentityAuthority
 from research_core.store import EvidenceStore, Store
 
 
+# How many merge proposals one analysis pass will offer.
+#
+# Deduplication alone does not bound this. `_propose` returns the existing action for a
+# (type, reference) pair, so a merge already offered is never re-created -- but each
+# pass examines a *different* candidate set (new hypotheses, changed review outcomes)
+# and therefore finds distinct pairs the previous pass never saw. Measured: a first
+# pass produced 25, a second pass took the total to 35. Over a long engagement that
+# grows without limit, and a queue that grows without limit is not a review queue.
+#
+# So the budget is a per-pass cap, and it is what keeps the total from climbing
+# indefinitely. Splits are not budgeted: a split needs a specific structural defect,
+# and there are few of those.
+_MAX_MERGE_PROPOSALS = 25
+
+
 class EvidenceDrivenHypothesisService:
     def __init__(
         self,
@@ -135,8 +150,19 @@ class EvidenceDrivenHypothesisService:
                             },
                         )
                     )
+            merge_proposals = 0
             for index, first in enumerate(candidates):
+                if merge_proposals >= _MAX_MERGE_PROPOSALS:
+                    # An all-pairs scan is O(n^2) in the hypothesis count. With 167
+                    # hypotheses it proposed 845 merges, which is not a review queue a
+                    # researcher can act on -- it is noise with a scrollbar. The budget
+                    # bounds what is *offered*, never what is *considered*: splitting
+                    # has already run over every candidate, and the next pass proposes
+                    # more once these are decided.
+                    break
                 for second in candidates[index + 1 :]:
+                    if merge_proposals >= _MAX_MERGE_PROPOSALS:
+                        break
                     merge = self.evolution_advisor.merge_suggestion(
                         [
                             str(first["hypothesis_id"]),
@@ -177,6 +203,7 @@ class EvidenceDrivenHypothesisService:
                             },
                         )
                     )
+                    merge_proposals += 1
             action_types: dict[str, int] = {}
             for item in proposed:
                 key = str(item["action_type"])

@@ -163,8 +163,12 @@ class ConsoleNavigationTests(_ConsoleHarness):
         self.assertEqual(headers["Content-Type"], "application/json")
         payload = json.loads(body)
         self.assertEqual(payload["status"], "PASS")
+        # `mock_only` means no *default* selection is a real adapter, which is the
+        # property that keeps execution fail-closed. `external_ready` lists adapters
+        # that could run if explicitly invoked -- a real DNS adapter over the strict
+        # resolver is expected there, and its presence is not a failure.
         self.assertTrue(payload["mock_only"])
-        self.assertEqual(payload["external_ready"], [])
+        self.assertEqual(payload["execution_enabled"], [])
         self.assertNotIn(self.engagement.engagement_id, body)
 
     def test_overview_surfaces_real_action_items(self) -> None:

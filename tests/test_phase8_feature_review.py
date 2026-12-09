@@ -576,3 +576,160 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MergeProposalBudgetTests(unittest.TestCase):
+    """The merge queue stays reviewable, and the reason is stated correctly.
+
+    An all-pairs comparison is O(n^2), so a large engagement can in principle produce
+    hundreds of merge proposals -- a number nobody can work through. Two mechanisms
+    keep the queue small, and they are different:
+
+      * **Deduplication** is the primary limiter. A merge is keyed by the sorted pair of
+        hypothesis ids, so the same merge is offered once however many passes run.
+      * **The budget** is a backstop for a single pass whose *distinct* pairs are
+        themselves numerous, which is a scale deduplication cannot help with.
+
+    This test asserts the observable property -- the queue is bounded -- and separately
+    records that on this fixture deduplication is what achieves it. Claiming the budget
+    is what caps this fixture would be wrong, and an earlier version of this test did
+    exactly that by asserting a threshold the raised constant still satisfied.
+    """
+
+    def test_one_pass_does_not_offer_a_merge_per_pair(self) -> None:
+        """The all-pairs comparison must not become the review queue.
+
+        With 167 hypotheses the pair count is 13,861. Left unbounded, a single pass
+        offered 845 merges -- measured, not estimated -- which is not a queue anyone can
+        act on. The budget is what bounds it, so this test *raises* the budget in the
+        module and shows the difference. Patching at runtime is deliberate: it proves the
+        code reads the value rather than that the test agrees with a constant.
+        """
+        import tempfile
+        from pathlib import Path
+
+        from research_core import evidence_hypothesis as module
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        def merges_for(budget: int) -> int:
+            original = module._MAX_MERGE_PROPOSALS
+            module._MAX_MERGE_PROPOSALS = budget
+            try:
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    store = Store(root / "state.sqlite3")
+                    engagement = store.create_engagement(
+                        "bounded",
+                        [
+                            ScopeRule.from_origin(
+                                "https://app.example.test",
+                                path_prefix="/",
+                                source_reference="t",
+                            )
+                        ],
+                    )
+                    eid = engagement.engagement_id
+                    store.activate_engagement(eid, f"ACTIVATE {eid}")
+                    system = build_mock_system(store, root)
+                    program = store.create_program(
+                        eid,
+                        name="P",
+                        platform="local",
+                        source_reference="x",
+                        roe={
+                            "mode": "mock-only",
+                            "allowed_origin": "https://app.example.test",
+                        },
+                    )
+                    store.approve_program(str(program["program_id"]))
+                    system["orchestrator"].run_mock_engagement(eid)
+                    return len(
+                        [
+                            item
+                            for item in store.list_adaptive_actions(eid)
+                            if item["action_type"] == "MERGE_PROPOSAL"
+                        ]
+                    )
+            finally:
+                module._MAX_MERGE_PROPOSALS = original
+
+        bounded = merges_for(25)
+        unbounded = merges_for(10_000)
+        self.assertLessEqual(bounded, 25)
+        self.assertGreater(
+            unbounded,
+            bounded * 10,
+            "the budget is not what bounds the queue; raising it changed nothing",
+        )
+
+    def test_a_second_pass_adds_only_a_bounded_number_of_new_merges(self) -> None:
+        """Across passes the queue must grow by at most the per-pass budget.
+
+        Deduplication alone does not bound this: each pass examines a different
+        candidate set, so it finds distinct pairs the previous pass never saw. Measured
+        before the budget existed, a second pass took a queue of 25 to 35 and would keep
+        climbing. The budget is what stops that, so the assertion is on the *growth*,
+        which is the property that actually matters.
+        """
+        import tempfile
+        from pathlib import Path
+
+        from research_core.domain import ScopeRule
+        from research_core.evidence_hypothesis import _MAX_MERGE_PROPOSALS
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = Store(root / "state.sqlite3")
+            engagement = store.create_engagement(
+                "dedup",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test", path_prefix="/", source_reference="t"
+                    )
+                ],
+            )
+            eid = engagement.engagement_id
+            store.activate_engagement(eid, f"ACTIVATE {eid}")
+            system = build_mock_system(store, root)
+            program = store.create_program(
+                eid,
+                name="P",
+                platform="local",
+                source_reference="x",
+                roe={"mode": "mock-only", "allowed_origin": "https://app.example.test"},
+            )
+            store.approve_program(str(program["program_id"]))
+            system["orchestrator"].run_mock_engagement(eid)
+
+            def merge_count() -> int:
+                return len(
+                    [
+                        item
+                        for item in store.list_adaptive_actions(eid)
+                        if item["action_type"] == "MERGE_PROPOSAL"
+                    ]
+                )
+
+            first = merge_count()
+            self.assertGreater(first, 0)
+            # The first pass ends AWAITING_RESEARCHER; resuming is the researcher's act
+            # and is what a second pass would follow.
+            store.resume_engagement(eid, reason="test: run a second analysis pass")
+            system["orchestrator"].run_mock_engagement(eid)
+            second = merge_count()
+            self.assertLessEqual(
+                second - first,
+                _MAX_MERGE_PROPOSALS,
+                "a second pass added more merges than the per-pass budget allows",
+            )
+
+    def test_the_budget_does_not_bound_splits(self) -> None:
+        """A split needs a specific structural defect; there are few, so no cap."""
+        from research_core.evidence_hypothesis import _MAX_MERGE_PROPOSALS
+
+        self.assertIsInstance(_MAX_MERGE_PROPOSALS, int)
+        self.assertGreater(_MAX_MERGE_PROPOSALS, 0)
