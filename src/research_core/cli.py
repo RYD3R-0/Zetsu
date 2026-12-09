@@ -1113,6 +1113,25 @@ def main(argv: list[str] | None = None) -> int:
             )
         return port
 
+    web_demo = web_commands.add_parser(
+        "demo",
+        help=(
+            "serve the console against synthetic demonstration data, signed in, with a "
+            "live event stream; for looking at the Dashboard, not for research"
+        ),
+    )
+    web_demo.add_argument("--port", type=_port, default=8899)
+    web_demo.add_argument(
+        "--fresh", action="store_true", help="re-seed the demo data (slow)"
+    )
+    web_demo.add_argument(
+        "--event-interval",
+        type=float,
+        default=2.5,
+        help="seconds between demonstration events; 0 disables them",
+    )
+    _add_data_dir(web_demo)
+
     web_serve.add_argument("--port", type=_port, default=8765)
     web_serve.add_argument(
         "--engagement",
@@ -1254,6 +1273,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "console":
             return _run_console_command(store, args)
         if args.command == "web":
+            if args.web_action == "demo":
+                return _run_web_demo(store, args)
             return _run_web_command(store, args)
     except (ValueError, KeyError, PermissionError, RuntimeError) as exc:
         message = str(exc) or type(exc).__name__
@@ -1749,6 +1770,96 @@ def _run_class_coverage_command(store: Store, args: argparse.Namespace) -> int:
         return 1
     _print_json(result)
     return 0 if result["classes_not_completed"] == 0 else 1
+
+
+def _run_web_demo(store: Store, args: argparse.Namespace) -> int:
+    """Serve the console against synthetic demonstration data, signed in, live.
+
+    This is a *demonstration* path, and it says so in three places: the engagement name,
+    every event payload, and the banner it prints. It exists so the Dashboard can be
+    inspected against a system that is visibly working, which is not something an empty
+    engagement or a unit test can show.
+
+    It is not a research path. Nothing here contacts a network, and the data is a
+    deterministic fixture.
+    """
+    import shutil
+
+    from research_core.demo_fixture import describe, live_writer, seed
+    from research_core.web_ui import WebControlCenter
+
+    root = args.data_dir
+    if args.fresh and root.exists():
+        shutil.rmtree(root)
+    if not (root / "state.sqlite3").is_file():
+        result = seed(root)
+        store = result["store"]
+        engagement_id = str(result["engagement_id"])
+        system = result["system"]
+    else:
+        engagement_id = ""
+        for item in store.list_engagements():
+            if item.state.value in {"ACTIVE", "AWAITING_RESEARCHER", "PAUSED"}:
+                engagement_id = item.engagement_id
+                break
+        if not engagement_id:
+            print(
+                "error: the demo data directory has no active engagement; re-run with "
+                "--fresh",
+                file=sys.stderr,
+            )
+            return 2
+        system = build_mock_system(store, root)
+
+    if args.event_interval > 0:
+        live_writer(store, engagement_id, interval=float(args.event_interval))
+
+    token = system["identity_authority"].issue(
+        principal_id="researcher", role="APPROVER", engagement_id=None
+    )
+    session = system["researcher_sessions"].start(engagement_id, token=token)
+    system["dashboard"].session_binder.bind_launch_session(engagement_id)
+
+    center = WebControlCenter(system, store)
+    server = center.create_server(port=args.port)
+    host, port = server.server_address
+    link = center.launch_url(
+        session_id=str(session["session_id"]),
+        token=token,
+        host=host,
+        port=port,
+        ttl_seconds=12 * 60 * 60,
+    )
+    try:
+        link_file = root / "console-link.txt"
+        link_file.write_text(link + chr(10), encoding="utf-8")
+        link_file.chmod(0o600)
+    except OSError:
+        pass
+
+    print()
+    print("=" * 74)
+    print("  ZETSU DASHBOARD - DEMONSTRATION DATA")
+    print("=" * 74)
+    print("  Synthetic fixtures only. No real target, no authorization, no network.")
+    print()
+    print(f"  Open:  {link}")
+    print()
+    print("  Already signed in. Single-use link; re-run for a fresh one.")
+    print(f"  At a glance: {describe(store, engagement_id)}")
+    print("=" * 74)
+    print(
+        f"  A demonstration event is recorded every {args.event_interval:g}s so the "
+        "live indicator has something to show."
+    )
+    print("  Ctrl-C to stop.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nstopped", flush=True)
+    finally:
+        server.server_close()
+    return 0
 
 
 def _run_web_command(store: Store, args: argparse.Namespace) -> int:

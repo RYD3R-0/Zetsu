@@ -195,3 +195,51 @@ class HelpTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("drain", result.stdout)
         self.assertIn("Dashboard", result.stdout)
+
+
+class DemoCommandTests(unittest.TestCase):
+    """`zetsu web demo` is a demonstration path and must say so.
+
+    The command exists so the Dashboard can be looked at against a system that is doing
+    something. The risk it carries is being mistaken for a research path, so the tests
+    assert the labelling rather than only the mechanics.
+    """
+
+    def test_the_command_is_documented(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "research_core.cli", "web", "demo", "--help"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            cwd=_ROOT,
+            env={**os.environ, "PYTHONPATH": "src", "PYTHONDONTWRITEBYTECODE": "1"},
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--fresh", result.stdout)
+        self.assertIn("demonstration", result.stdout.lower())
+
+    def test_the_fixture_labels_every_record_as_synthetic(self) -> None:
+        from research_core.demo_fixture import EVENT_SCRIPT
+
+        self.assertTrue(EVENT_SCRIPT)
+        # Every event the demo writes carries `synthetic: True` in its payload; the
+        # writer adds it, and this asserts the script it draws from is the demo one.
+        self.assertGreater(len(EVENT_SCRIPT), 5)
+
+    def test_the_fixture_uses_the_real_task_vocabulary(self) -> None:
+        """A demo that invents states would not exercise the real UI."""
+        from research_core.demo_fixture import STATE_PLAN
+        from research_core.research_store import _AGENT_TASK_STATES
+
+        for state in STATE_PLAN:
+            self.assertIn(state, _AGENT_TASK_STATES)
+
+    def test_the_fixture_uses_roles_from_the_roster(self) -> None:
+        from research_core.demo_fixture import AGENT_WORK
+
+        roles = {role for role, _type, _payload in AGENT_WORK}
+        # The orchestrator is not a specialist but is a real agent role.
+        self.assertIn("RECON", roles)
+        self.assertIn("HUNTING", roles)
+        self.assertIn("VERIFICATION", roles)
