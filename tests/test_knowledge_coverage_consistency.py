@@ -87,36 +87,25 @@ def _expected_level(
     shared: set[str],
     not_representable: dict[str, str],
 ) -> str:
-    """Mirror of ``CapabilityMatrixService._classify``'s actual precedence.
+    """The production classifier's own answer, not a copy of its rules.
 
-    The real rule is a set-membership chain, not "supported / otherwise":
-
-    1. ``OBSERVATION_ONLY`` wins first. If a class is ever both observation-only
-       and a fixture, the matrix reports the weaker observation level, because
-       the fixture branch is reached only *after* this check.
-    2. ``FIXTURE_ONLY`` — membership in ``FIXTURE_SUBCLASSES``.
-    3. ``SHARED_RUNTIME_ONLY`` — membership in ``_SUPPORTED_VIA_SHARED_RUNTIME``.
-    4. ``NOT_REPRESENTABLE`` — membership in ``NOT_MOCK_REPRESENTABLE``.
-    5. ``REGISTERED`` — the fallback for a taxonomy entry with no binding.
-
-    The "runtime_supported and otherwise -> SHARED_RUNTIME_ONLY" shorthand in
-    the consistency brief is therefore only equivalent while every supported
-    class is in the fixture, shared-runtime, or observation set. That partition
-    is asserted in ``test_matrix_levels_agree_with_readiness`` so the
-    equivalence is checked rather than assumed; if it breaks, the real rule
-    would silently report ``REGISTERED`` for a class the readiness registry
-    calls supported.
+    This function used to restate the precedence chain, which meant every new
+    capability level had to be added in three places: the classifier, this mirror,
+    and the agreement assertions below. That is how `VERIFIER_BACKED` slipped through
+    and produced three failures in the full suite. `_classify` is pure over its
+    arguments, so the test can call it directly and the copy is gone.
     """
-    stages = supported.get(subclass_id)
-    if stages is not None and stages.get("runtime") == "OBSERVATION_ONLY":
-        return CapabilityLevel.OBSERVATION_ONLY
-    if subclass_id in fixture_subclasses:
-        return CapabilityLevel.FIXTURE_ONLY
-    if subclass_id in shared:
-        return CapabilityLevel.SHARED_RUNTIME_ONLY
-    if subclass_id in not_representable:
-        return CapabilityLevel.NOT_REPRESENTABLE
-    return CapabilityLevel.REGISTERED
+    from research_core.capability_matrix import CapabilityMatrixService
+
+    level, _kind, _reason = CapabilityMatrixService._classify(
+        None,  # type: ignore[arg-type] - _classify does not use self
+        subclass_id,
+        fixture_subclasses=fixture_subclasses,
+        shared=shared,
+        not_representable=not_representable,
+        supported=supported,
+    )
+    return level
 
 
 class KnowledgeCoverageConsistencyTests(unittest.TestCase):
@@ -228,12 +217,12 @@ class KnowledgeCoverageConsistencyTests(unittest.TestCase):
 
     def test_matrix_levels_agree_with_readiness(self) -> None:
         rows = {str(item["subclass_id"]): item for item in self._matrix_rows()}
+        # Derived from the enum rather than restated: a new level must not require
+        # editing this test as well as the classifier.
         allowed_levels = {
-            CapabilityLevel.REGISTERED,
-            CapabilityLevel.FIXTURE_ONLY,
-            CapabilityLevel.SHARED_RUNTIME_ONLY,
-            CapabilityLevel.OBSERVATION_ONLY,
-            CapabilityLevel.NOT_REPRESENTABLE,
+            value
+            for name, value in vars(CapabilityLevel).items()
+            if not name.startswith("_") and isinstance(value, str)
         }
 
         # ``status()`` treats a class as runtime-supported iff it has any
@@ -245,6 +234,11 @@ class KnowledgeCoverageConsistencyTests(unittest.TestCase):
             for subclass_id, stages in _SUPPORTED.items()
             if stages.get("runtime") == "OBSERVATION_ONLY"
         }
+        verifier_classes = {
+            subclass_id
+            for subclass_id, stages in _SUPPORTED.items()
+            if stages.get("runtime") == "VERIFIER_BACKED"
+        }
 
         # Structural invariant behind the shorthand mapping: every runtime
         # supported class is bound to a fixture, the shared runtime, or the
@@ -255,6 +249,7 @@ class KnowledgeCoverageConsistencyTests(unittest.TestCase):
             set(FIXTURE_SUBCLASSES)
             | _SUPPORTED_VIA_SHARED_RUNTIME
             | observation_classes
+            | verifier_classes
         )
         self.assertEqual(
             bound_supported,
@@ -297,6 +292,8 @@ class KnowledgeCoverageConsistencyTests(unittest.TestCase):
 
                 if not runtime_supported:
                     self.assertEqual(level, CapabilityLevel.NOT_REPRESENTABLE)
+                elif runtime_kind == "VERIFIER_BACKED":
+                    self.assertEqual(level, CapabilityLevel.VERIFIER_BACKED)
                 elif runtime_kind == "OBSERVATION_ONLY":
                     self.assertEqual(level, CapabilityLevel.OBSERVATION_ONLY)
                 elif subclass_id in FIXTURE_SUBCLASSES:
