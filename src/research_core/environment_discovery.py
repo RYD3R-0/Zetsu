@@ -267,6 +267,63 @@ def probe_environment(facts: HostFacts) -> EnvironmentReport:
     )
 
 
+# Tool names that identify a browser-automation MCP server. Matched as a
+# declaration of *kind*, never as trust: a server that calls itself a browser server
+# is still unregistered until the Tool Authority says otherwise.
+_BROWSER_MCP_TOOL_HINTS = ("browser_navigate", "browser_snapshot", "browser_click")
+_BROWSER_MCP_NAME_HINTS = ("playwright", "puppeteer", "browser")
+
+
+def discover_browser_server(
+    servers: tuple[dict[str, Any], ...] | list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Find a browser-automation MCP server among the host's configured servers.
+
+    Returns a *proposal*: which server, why it was identified, and what it would
+    take to use it. It does not connect, does not attach an executor, and does not
+    mark anything ready.
+
+    Identification uses the declared tool surface first and the server name second,
+    because a name is a label and a tool list is a contract. A server named
+    "browser" with no browser tools is not a browser server.
+    """
+    for server in servers:
+        name = str(server.get("name") or "").strip()
+        if not name:
+            continue
+        tools = [str(item) for item in server.get("tools") or []]
+        declared = {tool.lower() for tool in tools}
+        by_tool = any(hint in declared for hint in _BROWSER_MCP_TOOL_HINTS)
+        by_name = any(hint in name.lower() for hint in _BROWSER_MCP_NAME_HINTS)
+        if not (by_tool or by_name):
+            continue
+        return {
+            "server": name,
+            "identified_by": "tool_surface" if by_tool else "server_name",
+            "tools": tools,
+            "command": list(server.get("command") or []),
+            "effect": McpEffect.READ_ONLY.value
+            if by_tool
+            else McpEffect.UNKNOWN.value,
+            "requires_researcher_approval": True,
+            "registered": False,
+            "executable": False,
+            "limitations": [
+                "Navigation is read-only, but a browser executes page JavaScript.",
+                "A page can reach the network itself; the browser must be pointed at "
+                "an authorised destination and nothing else.",
+                "Client-side discovery is only meaningful against a target the "
+                "researcher has authorised.",
+            ],
+            "note": (
+                "Candidate only. Registration requires an explicit "
+                "SharedToolCatalog.register_external_mcp call and execution "
+                "requires approval, exactly as for any other external tool."
+            ),
+        }
+    return None
+
+
 def discover_mcp_servers(
     servers: tuple[dict[str, Any], ...] | list[dict[str, Any]],
 ) -> list[dict[str, Any]]:

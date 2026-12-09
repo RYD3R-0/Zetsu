@@ -182,8 +182,10 @@ class ArchitectureRegistryTests(unittest.TestCase):
         from research_core.architecture_registry import build_registry
 
         entries = {item["id"]: item for item in build_registry()["entries"]}
+        # ADP-03 (browser) is deliberately absent from this list: it has a real
+        # adapter over an MCP browser server, so it is inactive rather than
+        # unimplemented. The rest remain contracts with nothing behind them.
         for identifier in (
-            "ADP-03",
             "ADP-04",
             "ADP-06",
             "ADP-09",

@@ -1723,11 +1723,29 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
     # code to switch on. MARKING THESE INACTIVE WOULD BE THE MOST MISLEADING THING
     # THIS DIMENSION COULD DO, because it would imply the work is finished.
     "ADP-03": {
-        "status": "NOT_OPERATIONAL",
-        "reason": "A browser adapter contract exists; no browser engine is implemented.",
-        "decision": "None required: the implementation does not exist.",
-        "restriction": "The adapter is a typed disabled stub; no gateway-mediated browser call is possible.",
-        "evidence": ["src/research_core/adapters.py", "tests/test_phase5_adapters.py"],
+        "status": "INACTIVE_BY_APPROVED_DESIGN",
+        "reason": (
+            "A real browser adapter exists: `McpBrowserAdapter` drives a browser "
+            "through a Model Context Protocol server discovered from the host, not "
+            "a hardcoded path. It is inactive because the live gate is closed and "
+            "external tool execution requires approval."
+        ),
+        "decision": (
+            "Live activation (docs/architecture/live-capability-design-and-review.md) "
+            "and tool-authority approval for external MCP execution."
+        ),
+        "restriction": (
+            "The adapter exposes only read-only browser tools; "
+            "`browser_run_code_unsafe` and form submission are refused. Discovery "
+            "registers nothing, and the adapter is never the default selection."
+        ),
+        "evidence": [
+            "src/research_core/mcp_client.py",
+            "src/research_core/adapters.py",
+            "src/research_core/dom_xss_verification.py",
+            "tests/test_mcp_browser.py",
+            "tests/test_dom_xss_verification.py",
+        ],
     },
     "ADP-04": {
         "status": "NOT_OPERATIONAL",
@@ -1833,10 +1851,12 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
     "CLS-INJ": {
         "status": "NOT_OPERATIONAL",
         "reason": (
-            "Reflected and stored XSS are verifier-backed: the verdict is derived "
-            "from the recorded exchange by `injection_verification`. The remaining "
-            "injection subclasses (SQLi, SSTI, LDAP, command) remain taxonomy-only, "
-            "so the family as a whole is not operational."
+            "Reflected, stored, DOM and SQL injection are verifier-backed: the "
+            "verdict is derived from a recorded exchange or a rendered page. DOM XSS "
+            "is decided by `dom_xss_verification` from a real browser snapshot. The "
+            "remaining injection subclasses (SSTI, LDAP/XPath, command, HTML, "
+            "client-side data flow) remain taxonomy-only, so the family as a whole "
+            "is not operational."
         ),
         "decision": "None required for the unbuilt subclasses.",
         "restriction": (

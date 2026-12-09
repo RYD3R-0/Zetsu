@@ -743,6 +743,16 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     _add_data_dir(live_recon)
+    live_browser = live_commands.add_parser(
+        "browser",
+        help=(
+            "discover and report an MCP browser server, and capture a page through "
+            "it; read-only, requires approval like any external tool"
+        ),
+    )
+    live_browser.add_argument("--server", default="", help="server name from discovery")
+    live_browser.add_argument("--url", default="", help="page to capture, if any")
+    _add_data_dir(live_browser)
     live_status = live_commands.add_parser(
         "status", help="report whether the live path is composed and why not"
     )
@@ -2126,6 +2136,9 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         )
         return 0
 
+    if args.live_action == "browser":
+        return _run_live_browser(store, args)
+
     engagement_id = str(args.engagement_id)
     allowlist = [str(item) for item in (args.allow_host or []) if str(item).strip()]
     if not allowlist:
@@ -2190,6 +2203,89 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
             "limitations": list(result.limitations),
             "network_request_sent": True,
             "read_only": True,
+        }
+    )
+    return 0
+
+
+def _run_live_browser(store: Store, args: argparse.Namespace) -> int:
+    """Report the discovered browser server, and optionally capture one page.
+
+    Discovery is a proposal, never a registration: this command can say what the
+    host offers and can drive it for one read-only capture, but it does not grant
+    itself permission and does not change any stored configuration.
+    """
+    import shutil
+
+    from research_core.environment_discovery import discover_browser_server
+
+    servers: list[dict[str, object]] = []
+    # Configured servers are supplied by the caller's host, not read from a fixed
+    # path here. Without that input there is nothing to discover, and saying so is
+    # more useful than guessing.
+    for entry in getattr(args, "server", None) and [str(args.server)] or []:
+        servers.append({"name": entry, "tools": []})
+    if not servers:
+        _print_json(
+            {
+                "discovered": None,
+                "note": (
+                    "No server was named. Discovery reads a host-provided list; pass "
+                    "--server with a configured name to inspect one."
+                ),
+                "browsers_available": bool(shutil.which("node")),
+            }
+        )
+        return 0
+    proposal = discover_browser_server(servers)
+    if proposal is None:
+        _print_json({"discovered": None, "servers_considered": servers})
+        return 0
+    if not args.url:
+        _print_json({"discovered": proposal})
+        return 0
+
+    from research_core.adapters import AdapterCallContext, McpBrowserAdapter
+    from research_core.mcp_client import McpError, McpStdioClient
+
+    command = list(proposal.get("command") or [])
+    if not command:
+        _print_json(
+            {
+                "discovered": proposal,
+                "error": (
+                    "the host supplied no command for this server, so it cannot be "
+                    "launched; discovery reports, it does not invent a path"
+                ),
+            }
+        )
+        return 2
+    adapter = McpBrowserAdapter(
+        adapter_id="cli-browser",
+        client_factory=lambda: McpStdioClient(command, timeout=90),
+        server_name=str(proposal["server"]),
+    )
+    try:
+        result = adapter.execute(
+            AdapterCallContext(
+                engagement_id="cli",
+                purpose="researcher-initiated browser capture",
+                authorization_reference="cli",
+            ),
+            operation="navigate",
+            payload={"url": str(args.url)},
+        )
+    except (McpError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": str(exc)})
+        return 2
+    _print_json(
+        {
+            "server": proposal["server"],
+            "url": result.data["url"],
+            "snapshot": result.data["snapshot"],
+            "external_effect": result.external_effect,
+            "registered": False,
         }
     )
     return 0

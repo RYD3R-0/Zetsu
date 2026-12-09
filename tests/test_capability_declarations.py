@@ -74,7 +74,10 @@ _EXPECTED_UNCHANGED = {
     "BRW-09": (True, "COMPLETE", "MOCK_SUPPORTED"),
     "INJ-01": (True, "COMPLETE", "MOCK_SUPPORTED"),
     "INJ-02": (True, "COMPLETE", "MOCK_SUPPORTED"),
-    "INJ-03": (False, "MISSING", "NOT_MOCK_REPRESENTABLE"),
+    # INJ-03 moved from unrepresentable to verifier-backed when a browser engine
+    # and `dom_xss_verification` were added. Recorded here rather than excluded so
+    # the measurement stays complete.
+    "INJ-03": (True, "COMPLETE", "MOCK_SUPPORTED"),
     "INJ-04": (True, "COMPLETE", "MOCK_SUPPORTED"),
     "INJ-05": (True, "COMPLETE", "MOCK_SUPPORTED"),
     "INJ-06": (True, "COMPLETE", "MOCK_SUPPORTED"),

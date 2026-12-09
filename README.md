@@ -198,6 +198,7 @@ LIVE_TRANSPORT_ENABLED = False
 ./scripts/zetsu live status                  # is the gate open, and why not
 ./scripts/zetsu live recon <engagement-id> \
     --allow-host app.example.com             # read-only discovery, GET/HEAD only
+./scripts/zetsu live browser --server playwright   # what the host offers, as a proposal
 ```
 
 `live recon` refuses without an explicit allowlist, and every request passes the
@@ -247,12 +248,16 @@ playbooks, scheduling, checkpoints and recovery, the dashboard, and the CLI.
 - **Subdomain enumeration and crawling** — live recon seeds from the engagement's own
   scope origins and probes a fixed path list. There is no wordlist crawl and no
   wildcard enumeration.
-- **Most vulnerability-class verifiers** — reflected XSS, stored XSS and SQL
-  injection have real verifiers. SSRF, XXE, traversal, deserialization, SSTI, LDAP
-  and XPath injection, command injection, and the whole browser family do not, and
-  DOM XSS cannot be verified without a browser engine.
-- **Browser, IMAP, MCP, external research, report submission, external Evidence
-  storage** — contracts and typed refusals, no implementation.
+- **Most vulnerability-class verifiers** — reflected XSS, stored XSS, DOM XSS and
+  SQL injection have real verifiers. SSRF, XXE, traversal, deserialization, SSTI,
+  LDAP/XPath, command and HTML injection, and client-side data flow do not.
+- **Browser** — a real adapter drives a browser through a discovered MCP server and
+  produces rendered snapshots as Evidence. It is read-only, refuses
+  `browser_run_code_unsafe`, and is inactive while the live gate is closed. A page
+  executes its own JavaScript and can reach the network itself, so pointing a browser
+  at a destination is a stronger act than fetching it; the discovery report says so.
+- **IMAP, external research, report submission, external Evidence storage** —
+  contracts and typed refusals, no implementation.
 - **External model providers** — the catalogue and assignment layer are real;
   invocation is not wired to an external provider.
 
@@ -266,6 +271,7 @@ playbooks, scheduling, checkpoints and recovery, the dashboard, and the CLI.
 | `docs/architecture/decisions/` | researcher decisions (DDRs) |
 | `docs/architecture/architecture-requirement-registry.json` | generated requirement registry |
 | `docs/architecture/agent-control-centre.md` | the agents page and model layer |
+| `docs/architecture/browser-capability.md` | the MCP browser adapter and DOM XSS |
 | `docs/security/` | execution security boundaries |
 | `docs/testing/` | defect registry and test reports |
 | `docs/reports/final_sweep_2026-12-08.md` | architecture and registry sweep |

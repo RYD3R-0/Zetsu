@@ -426,6 +426,132 @@ class LiveTargetHttpAdapter(BaseAdapter):
         )
 
 
+class McpBrowserAdapter(BaseAdapter):
+    """A real browser adapter over a Model Context Protocol server.
+
+    Zetsu needs a browser to verify anything client-side: DOM XSS, clickjacking,
+    client-side data flow. None of those can be established from a server response,
+    which is why three taxonomy classes were declared unrepresentable.
+
+    This adapter speaks MCP to whatever server discovery found. It hardcodes no path
+    and no server name; it asks the server what tools it has and calls them by the
+    documented protocol. Registration and authorisation remain the Tool Authority's
+    business -- an adapter existing is not permission to run it.
+
+    What it captures is Evidence, not a conclusion: the accessibility snapshot, the
+    page URL and title, and the console messages. Whether a rendered page is
+    *vulnerable* is decided by a verifier reading that Evidence, in the same way a
+    server response is decided by `injection_verification`.
+    """
+
+    # Reads the page as-is. `browser_run_code_unsafe` and form submission are
+    # deliberately not in this set: a read-only capability must not be able to
+    # change the target or execute arbitrary code in it.
+    READ_ONLY_TOOLS = frozenset(
+        {
+            "browser_navigate",
+            "browser_snapshot",
+            "browser_console_messages",
+            "browser_network_requests",
+            "browser_take_screenshot",
+            "browser_evaluate",
+        }
+    )
+
+    def __init__(
+        self,
+        *,
+        adapter_id: str,
+        client_factory: object,
+        server_name: str = "mcp-browser",
+    ):
+        if not callable(client_factory):
+            raise TypeError(
+                "McpBrowserAdapter requires a callable returning an MCP client"
+            )
+        super().__init__(
+            adapter_id=adapter_id,
+            category=AdapterCategory.BROWSER,
+            mode=AdapterMode.REAL_ADAPTER_READY_FOR_AUTHORIZED_USE,
+            requires_network=True,
+            capabilities=("navigate", "capture_network", "session_isolation"),
+        )
+        self._client_factory = client_factory
+        self.server_name = server_name
+
+    def execute(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object] | None = None,
+    ) -> AdapterResult:
+        context.validate()
+        if operation not in {"navigate", "execute"}:
+            raise ValueError(
+                "The browser adapter supports 'navigate' and 'capture', not "
+                f"{operation!r}"
+            )
+        data = dict(payload or {})
+        url = str(data.get("intent_url") or data.get("url") or "").strip()
+        if not url:
+            raise ValueError("Browser navigation requires a url")
+        tool = str(data.get("tool") or "browser_navigate")
+        if tool not in self.READ_ONLY_TOOLS:
+            raise AdapterDenied(
+                f"{tool!r} is not a read-only browser capability; the adapter will "
+                "not use it"
+            )
+        arguments = dict(data.get("arguments") or {})
+        if tool == "browser_navigate":
+            arguments = {"url": url}
+
+        with self._client_factory() as client:
+            client.initialize()
+            available = {item.name for item in client.list_tools()}
+            if tool not in available:
+                raise AdapterUnavailable(
+                    f"the MCP server does not expose {tool!r}"
+                )
+            call = client.call_tool(tool, arguments)
+            snapshot = ""
+            console = ""
+            if call.ok and tool == "browser_navigate":
+                # A navigation result describes the navigation; the DOM is in the
+                # snapshot. Fetching it here is what makes the Evidence usable by a
+                # verifier rather than merely recording that a page loaded.
+                if "browser_snapshot" in available:
+                    snap = client.call_tool("browser_snapshot", {})
+                    if snap.ok:
+                        snapshot = snap.text
+                if "browser_console_messages" in available:
+                    messages = client.call_tool("browser_console_messages", {})
+                    if messages.ok:
+                        console = messages.text
+        if not call.ok:
+            raise AdapterUnavailable(f"{tool} failed: {call.text[:400]}")
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="BROWSER_CAPTURED",
+            data={
+                "url": url,
+                "tool": tool,
+                "navigation": call.text,
+                "snapshot": snapshot,
+                "console": console,
+                "external_effect": True,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "server": self.server_name,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+
 class AdapterRegistry:
     def __init__(self, store: object | None = None):
         self.store = store

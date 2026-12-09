@@ -61,12 +61,14 @@ class ClassReadinessTests(unittest.TestCase):
         supported = self.readiness.status("AZ-01")
         self.assertTrue(supported["runtime_supported"])
         self.assertEqual(supported["readiness"], "MOCK_SUPPORTED")
-        # DOM XSS cannot be represented by a server-side fixture, so it is
-        # declared as explicitly non-representable rather than left as an
-        # unexplained "MISSING" runtime.
-        unsupported = self.readiness.status("INJ-03")
+        # DOM XSS is now browser-verified rather than unrepresentable. The class
+        # that remains genuinely non-representable is the other client-side one,
+        # which needs a live DOM and browser APIs this verifier does not model.
+        browser_verified = self.readiness.status("INJ-03")
+        self.assertTrue(browser_verified["runtime_supported"])
+        self.assertEqual(browser_verified["runtime"], "VERIFIER_BACKED")
+        unsupported = self.readiness.status("INJ-10")
         self.assertFalse(unsupported["runtime_supported"])
-        self.assertEqual(unsupported["runtime"], "MISSING")
         self.assertEqual(unsupported["readiness"], "NOT_MOCK_REPRESENTABLE")
         self.assertTrue(unsupported["reason"])
         observation = self.readiness.status("MIS-01")
@@ -104,8 +106,9 @@ class ClassReadinessTests(unittest.TestCase):
         statuses = self.readiness.require_scope(scope)
         self.assertEqual(statuses[0]["subclass_id"], "AZ-01")
         with self.assertRaises(UnsupportedVulnerabilityClass):
+            # A class with no verifier and no browser path is still refused.
             self.readiness.require_scope(
-                {"dimensions": {"subclass_ids": ["INJ-03"]}}
+                {"dimensions": {"subclass_ids": ["INJ-10"]}}
             )
         with self.assertRaises(UnsupportedVulnerabilityClass):
             self.readiness.require_scope({"dimensions": {"subclass_ids": []}})
@@ -135,7 +138,7 @@ class ClassReadinessTests(unittest.TestCase):
                 "actor_context": "account-a",
                 "principal_context": "account-b",
                 "security_invariant": "fixture",
-                "subclass_ids": ["INJ-03"],
+                "subclass_ids": ["INJ-10"],
             },
             "required_dimensions": [
                 "feature",

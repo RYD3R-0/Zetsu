@@ -405,6 +405,59 @@ class VerificationEngine:
             checks["injection_verification"] = class_verification
         return {**verification, "checks": checks}
 
+    def _verify_dom_xss_claim(
+        self, *, scope: dict, mapping: dict
+    ) -> dict[str, object]:
+        """Apply the DOM XSS verifier to a claim whose Evidence came from a browser.
+
+        The Evidence for this class is produced by `McpBrowserAdapter`: a rendered
+        accessibility snapshot plus the canary value read back from the page. A claim
+        whose Evidence is a plain server exchange cannot answer the class question and
+        reports INCONCLUSIVE rather than guessing.
+        """
+        from research_core.dom_xss_verification import classify_rendered_page
+
+        def first(records: object) -> dict | None:
+            items = records if isinstance(records, list) else []
+            for item in items:
+                if isinstance(item, dict) and isinstance(item.get("_payload"), dict):
+                    return item["_payload"]
+            return None
+
+        payload = first(mapping.get("baseline")) or first(mapping.get("mapped"))
+        if not isinstance(payload, dict):
+            return {
+                "confirms": False,
+                "verdict": "INCONCLUSIVE",
+                "reason": "no recorded browser observation could be evaluated",
+            }
+        response = payload.get("response")
+        if not isinstance(response, dict) or "snapshot" not in response:
+            return {
+                "confirms": False,
+                "verdict": "INCONCLUSIVE",
+                "reason": (
+                    "the recorded exchange carries no rendered snapshot, so this is "
+                    "not browser Evidence and DOM XSS cannot be decided from it"
+                ),
+            }
+        dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+        canary = str(dimensions.get("canary") or "")
+        if not canary:
+            return {
+                "confirms": False,
+                "verdict": "INCONCLUSIVE",
+                "reason": "the claim does not record the canary the browser was given",
+            }
+        finding = classify_rendered_page(
+            canary=canary,
+            snapshot=str(response.get("snapshot") or ""),
+            canary_value=response.get("canary_value"),
+            baseline_value=response.get("baseline_value"),
+            marker=str(dimensions.get("synthetic_payload") or ""),
+        )
+        return {"confirms": finding.verdict == "VULNERABLE", **finding.to_dict()}
+
     def _verify_sql_claim(
         self, *, scope: dict, mapping: dict
     ) -> dict[str, object]:
@@ -465,6 +518,11 @@ class VerificationEngine:
         dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
         subclass = str(dimensions.get("subclass_id") or "")
         vulnerability_class = str(dimensions.get("vulnerability_class") or "")
+        if subclass == "INJ-03":
+            # DOM XSS is decided from a rendered page, not from a response body: the
+            # sink runs after the page's own JavaScript, so no server-side check can
+            # see it. The Evidence carries the snapshot and the canary reads.
+            return self._verify_dom_xss_claim(scope=scope, mapping=mapping)
         if subclass == "INJ-04":
             # SQL injection needs a differential, not a reflection check: two
             # predicates and a control are compared. A registered verifier that

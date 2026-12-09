@@ -85,11 +85,16 @@ class CapabilityMatrixTests(unittest.TestCase):
         self.assertTrue(fixture_backed)
         for item in fixture_backed:
             self.assertIn("does not model", item["reason"])
-        # INJ-03 is declared unrepresentable with a reason.
-        self.assertEqual(
-            flat["INJ-03"]["level"], CapabilityLevel.NOT_REPRESENTABLE
-        )
+        # INJ-03 (DOM XSS) is verifier-backed now that a browser engine exists:
+        # its verdict is derived from a rendered page. It is no longer declared
+        # unrepresentable, and leaving that declaration would say a capability is
+        # impossible while it is implemented and tested.
+        self.assertEqual(flat["INJ-03"]["level"], CapabilityLevel.VERIFIER_BACKED)
         self.assertTrue(flat["INJ-03"]["reason"])
+        # A class with no verifier and no browser path stays unrepresentable.
+        self.assertEqual(
+            flat["INJ-10"]["level"], CapabilityLevel.NOT_REPRESENTABLE
+        )
         # MIS-01 is observation-only, not an executed control decision.
         self.assertEqual(flat["MIS-01"]["level"], CapabilityLevel.OBSERVATION_ONLY)
 

@@ -299,10 +299,10 @@ for _subclass_id in FIXTURE_SUBCLASSES:
 # reason instead of silently reporting an unexplained "MISSING" runtime, so the
 # gap is documented in the registry rather than hidden.
 NOT_MOCK_REPRESENTABLE: dict[str, str] = {
-    "INJ-03": (
-        "DOM XSS needs real client-side source-to-sink execution in a browser "
-        "engine; a server fixture cannot demonstrate the client flow."
-    ),
+    # INJ-03 is no longer here: a browser engine exists and `dom_xss_verification`
+    # decides the class from a rendered page. Removing the declaration is the
+    # honest change -- leaving it would say the capability is impossible while it is
+    # implemented and tested.
     "INJ-10": (
         "Client-side data-flow/browser-API violations need a live DOM and browser "
         "API surface, not a server-side fixture."
@@ -328,14 +328,22 @@ _VERIFIER_BACKED_RUNTIME = "VERIFIER_BACKED"
 
 # INJ-04 (SQL injection) joins them: its verdict is derived from a boolean
 # differential across three recorded exchanges rather than from a fixture.
-_VERIFIER_SUBCLASSES = {"INJ-01", "INJ-02", "INJ-04"}
+# INJ-03 (DOM XSS) joins them once a browser engine exists: its verdict is derived
+# from a rendered page by `dom_xss_verification`, which no server-side check can
+# substitute for.
+_VERIFIER_SUBCLASSES = {"INJ-01", "INJ-02", "INJ-03", "INJ-04"}
 
 for _subclass_id in _VERIFIER_SUBCLASSES:
     if _subclass_id in NOT_MOCK_REPRESENTABLE:
         raise RuntimeError(
             f"{_subclass_id} is both verifier-backed and declared unrepresentable"
         )
+    # A verifier-backed class still needs every other stage. Starting from the
+    # mock stage table and overriding only `runtime`/`verification` is what keeps
+    # `claim_generation` and the rest present; replacing the whole entry lost them
+    # for a subclass that had no prior declaration.
     _SUPPORTED[_subclass_id] = {
+        **_MOCK_STAGES,
         **_SUPPORTED.get(_subclass_id, {}),
         "runtime": _VERIFIER_BACKED_RUNTIME,
         "verification": "COMPLETE",

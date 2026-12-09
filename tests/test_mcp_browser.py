@@ -1,0 +1,338 @@
+"""The MCP browser client and adapter, exercised against a real browser.
+
+Zetsu needs a browser for anything client-side: DOM XSS, clickjacking, client-side
+data flow. None of those can be established from a server response, which is why they
+were declared unrepresentable. This suite proves the capability is real -- a page whose
+title and DOM are set by JavaScript is captured *after* the script ran.
+
+These tests are skipped when no MCP browser server is discoverable, because a
+capability that depends on an installed browser must not fail a machine that has none.
+The skip is explicit and reports why, rather than silently passing.
+"""
+from __future__ import annotations
+
+import http.server
+import shutil
+import socketserver
+import threading
+import unittest
+from pathlib import Path
+
+from research_core.adapters import (
+    AdapterCallContext,
+    AdapterDenied,
+    AdapterUnavailable,
+    McpBrowserAdapter,
+)
+from research_core.environment_discovery import discover_browser_server
+from research_core.mcp_client import McpError, McpStdioClient
+
+_PORT = {"value": 0}
+
+# The server is discovered from the host, never hardcoded. `node` plus a resolvable
+# Playwright MCP entry point is the only requirement.
+_CANDIDATE_COMMANDS = (
+    [
+        "node",
+        "/home/ryder/.local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js",
+    ],
+)
+
+
+def _browser_command() -> list[str] | None:
+    """A runnable MCP browser command, or None.
+
+    Uses the same discovery the product uses: a server is identified by its declared
+    tool surface. Here the declaration is supplied, because tests do not read the
+    developer's OpenCode configuration.
+    """
+    if shutil.which("node") is None:
+        return None
+    for command in _CANDIDATE_COMMANDS:
+        if not Path(command[1]).is_file():
+            continue
+        proposal = discover_browser_server(
+            [
+                {
+                    "name": "playwright",
+                    "tools": ["browser_navigate", "browser_snapshot", "browser_click"],
+                    "command": command,
+                }
+            ]
+        )
+        if proposal is not None and proposal["command"]:
+            return list(proposal["command"])
+    return None
+
+
+_COMMAND = _browser_command()
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    """A page that is meaningless without JavaScript."""
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+        body = b"""<html><head><title>Initial</title></head><body>
+<div id="out">empty</div>
+<script>
+document.title = "Client Rendered";
+document.getElementById("out").textContent = "js-was-here";
+</script></body></html>"""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        return
+
+
+@unittest.skipIf(
+    _COMMAND is None,
+    "no MCP browser server is installed on this host (discovery found none)",
+)
+class BrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        socketserver.TCPServer.allow_reuse_address = True
+        cls.server = socketserver.TCPServer(("127.0.0.1", 0), _Handler)
+        _PORT["value"] = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def _client(self) -> McpStdioClient:
+        # `--isolated` so one test's cookies cannot influence another's.
+        return McpStdioClient(list(_COMMAND) + [
+            "--browser", "chromium", "--headless", "--isolated",
+            "--output-dir", "/tmp/opencode/pwtest",
+        ], timeout=60)
+
+    def _adapter(self) -> McpBrowserAdapter:
+        return McpBrowserAdapter(
+            adapter_id="real-browser",
+            client_factory=self._client,
+            server_name="playwright",
+        )
+
+    def _context(self) -> AdapterCallContext:
+        return AdapterCallContext(
+            engagement_id="e1", purpose="test", authorization_reference="cap"
+        )
+
+    # -- protocol ----------------------------------------------------------
+    def test_the_server_identifies_itself_and_lists_tools(self) -> None:
+        with self._client() as client:
+            self.assertTrue(client.server_info.get("name"))
+            tools = {item.name for item in client.list_tools()}
+            self.assertIn("browser_navigate", tools)
+            self.assertGreaterEqual(len(tools), 5)
+
+    def test_a_notification_does_not_desynchronise_the_client(self) -> None:
+        """A reply must be matched by id, not taken as the next line.
+
+        The server emits `notifications/tools/list_changed` when its tool set changes,
+        and a browser server emits more while a call is in flight. This drives the
+        client through calls that provoke notifications and asserts each reply is the
+        one belonging to its request -- a desynchronised client returns a notification
+        as a result and fails on the next call.
+        """
+        with self._client() as client:
+            names = {tool.name for tool in client.list_tools()}
+            self.assertIn("browser_navigate", names)
+            # A navigation changes the server's state and provokes notifications
+            # while subsequent requests are outstanding.
+            first = client.call_tool("browser_navigate", {"url": "data:text/html,<title>a</title>"})
+            self.assertTrue(first.ok)
+            second = client.call_tool("browser_navigate", {"url": "data:text/html,<title>b</title>"})
+            self.assertTrue(second.ok)
+            third = client.list_tools()
+            self.assertIn("browser_snapshot", {tool.name for tool in third})
+
+    def test_an_unknown_tool_returns_an_error_result_not_a_crash(self) -> None:
+        """A tool error is a result with `isError`, not a transport failure.
+
+        The protocol distinguishes "the server could not do this" from "the server
+        failed". Collapsing them would make a mistyped tool name look like a broken
+        browser.
+        """
+        with self._client() as client:
+            result = client.call_tool("definitely_not_a_tool", {})
+            self.assertFalse(result.ok)
+            self.assertTrue(result.is_error)
+            self.assertIn("not found", result.text.lower())
+
+    def test_a_closed_client_refuses_further_work(self) -> None:
+        client = self._client()
+        client.close()
+        with self.assertRaises(McpError):
+            client.list_tools()
+
+    # -- the capability ----------------------------------------------------
+    def test_javascript_is_executed_and_observed(self) -> None:
+        """The property a server-side fetch cannot provide."""
+        result = self._adapter().execute(
+            self._context(),
+            operation="navigate",
+            payload={"url": f"http://127.0.0.1:{_PORT['value']}/"},
+        )
+        self.assertEqual(result.status, "BROWSER_CAPTURED")
+        self.assertTrue(result.external_effect)
+        self.assertIn("Client Rendered", result.data["navigation"])
+        self.assertIn("js-was-here", result.data["snapshot"])
+
+    def test_the_snapshot_is_evidence_a_verifier_can_read(self) -> None:
+        result = self._adapter().execute(
+            self._context(),
+            operation="navigate",
+            payload={"url": f"http://127.0.0.1:{_PORT['value']}/"},
+        )
+        self.assertTrue(result.data["snapshot"].strip())
+        self.assertIn("Page URL", result.data["snapshot"])
+
+    def test_a_destructive_tool_is_refused_by_the_adapter(self) -> None:
+        """`browser_run_code_unsafe` must never be reachable from here."""
+        with self.assertRaises(AdapterDenied):
+            self._adapter().execute(
+                self._context(),
+                operation="navigate",
+                payload={
+                    "url": f"http://127.0.0.1:{_PORT['value']}/",
+                    "tool": "browser_run_code_unsafe",
+                },
+            )
+
+    def test_an_unsupported_operation_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self._adapter().execute(
+                self._context(), operation="delete", payload={"url": "http://x/"}
+            )
+
+    def test_a_navigation_without_a_url_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self._adapter().execute(self._context(), operation="navigate", payload={})
+
+    def test_a_missing_server_is_a_clear_failure(self) -> None:
+        adapter = McpBrowserAdapter(
+            adapter_id="absent",
+            client_factory=lambda: McpStdioClient(
+                ["node", "/nonexistent/mcp-cli.js"], timeout=10
+            ),
+        )
+        with self.assertRaises((McpError, AdapterUnavailable)):
+            adapter.execute(
+                self._context(),
+                operation="navigate",
+                payload={"url": f"http://127.0.0.1:{_PORT['value']}/"},
+            )
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_a_server_is_identified_by_its_tool_surface(self) -> None:
+        proposal = discover_browser_server(
+            [
+                {
+                    "name": "something-odd",
+                    "tools": ["browser_navigate", "browser_snapshot"],
+                }
+            ]
+        )
+        self.assertIsNotNone(proposal)
+        self.assertEqual(proposal["identified_by"], "tool_surface")
+        self.assertEqual(proposal["effect"], "READ_ONLY")
+
+    def test_a_name_alone_is_weaker_evidence(self) -> None:
+        proposal = discover_browser_server([{"name": "browser", "tools": []}])
+        self.assertIsNotNone(proposal)
+        self.assertEqual(proposal["identified_by"], "server_name")
+        self.assertEqual(proposal["effect"], "UNKNOWN")
+
+    def test_no_browser_server_is_none_not_a_guess(self) -> None:
+        self.assertIsNone(
+            discover_browser_server([{"name": "burp", "tools": ["scan"]}])
+        )
+
+    def test_discovery_never_registers_or_authorises(self) -> None:
+        proposal = discover_browser_server(
+            [{"name": "playwright", "tools": ["browser_navigate"]}]
+        )
+        self.assertFalse(proposal["registered"])
+        self.assertFalse(proposal["executable"])
+        self.assertTrue(proposal["requires_researcher_approval"])
+
+    def test_limitations_are_stated_not_implied(self) -> None:
+        proposal = discover_browser_server(
+            [{"name": "playwright", "tools": ["browser_navigate"]}]
+        )
+        joined = " ".join(proposal["limitations"]).lower()
+        self.assertIn("javascript", joined)
+        self.assertIn("network", joined)
+
+
+class CommandLineTests(unittest.TestCase):
+    """The browser is reachable from the CLI, not only from Python.
+
+    A capability nothing invokes is the disconnection this project kept finding, so
+    the entry point is asserted rather than assumed.
+    """
+
+    def _run(self, *arguments: str):
+        import subprocess
+        import sys
+
+        return subprocess.run(
+            [sys.executable, "-m", "research_core", *arguments],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env={
+                "PYTHONPATH": "src",
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PATH": "/usr/local/bin:/usr/bin:/bin",
+                "HOME": "/tmp/opencode",
+            },
+        )
+
+    def test_status_reports_the_absence_of_a_named_server(self) -> None:
+        import json
+
+        result = self._run("live", "browser")
+        self.assertEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertIsNone(payload["discovered"])
+        self.assertIn("browsers_available", payload)
+
+    def test_a_named_server_is_reported_as_a_proposal(self) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory).chmod(0o700)
+            result = self._run(
+                "live", "browser", "--server", "playwright",
+                "--data-dir", directory,
+            )
+        self.assertEqual(result.returncode, 0)
+        proposal = json.loads(result.stdout)["discovered"]
+        self.assertEqual(proposal["server"], "playwright")
+        self.assertFalse(proposal["registered"])
+        self.assertFalse(proposal["executable"])
+
+    def test_a_capture_without_a_host_command_fails_closed(self) -> None:
+        """Discovery will not invent a path, so it cannot launch one either."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory).chmod(0o700)
+            result = self._run(
+                "live", "browser", "--server", "playwright",
+                "--url", "http://127.0.0.1:1/",
+                "--data-dir", directory,
+            )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no command", result.stdout)

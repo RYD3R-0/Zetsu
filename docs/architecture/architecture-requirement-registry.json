@@ -515,13 +515,16 @@
       "remaining_work": "Browser process isolation and network interception.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
-      "operational_availability": "NOT_OPERATIONAL",
-      "availability_reason": "A browser adapter contract exists; no browser engine is implemented.",
-      "availability_decision": "None required: the implementation does not exist.",
-      "availability_restriction": "The adapter is a typed disabled stub; no gateway-mediated browser call is possible.",
+      "operational_availability": "INACTIVE_BY_APPROVED_DESIGN",
+      "availability_reason": "A real browser adapter exists: `McpBrowserAdapter` drives a browser through a Model Context Protocol server discovered from the host, not a hardcoded path. It is inactive because the live gate is closed and external tool execution requires approval.",
+      "availability_decision": "Live activation (docs/architecture/live-capability-design-and-review.md) and tool-authority approval for external MCP execution.",
+      "availability_restriction": "The adapter exposes only read-only browser tools; `browser_run_code_unsafe` and form submission are refused. Discovery registers nothing, and the adapter is never the default selection.",
       "availability_evidence": [
+        "src/research_core/mcp_client.py",
         "src/research_core/adapters.py",
-        "tests/test_phase5_adapters.py"
+        "src/research_core/dom_xss_verification.py",
+        "tests/test_mcp_browser.py",
+        "tests/test_dom_xss_verification.py"
       ]
     },
     {
@@ -1731,7 +1734,7 @@
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "NOT_OPERATIONAL",
-      "availability_reason": "Reflected and stored XSS are verifier-backed: the verdict is derived from the recorded exchange by `injection_verification`. The remaining injection subclasses (SQLi, SSTI, LDAP, command) remain taxonomy-only, so the family as a whole is not operational.",
+      "availability_reason": "Reflected, stored, DOM and SQL injection are verifier-backed: the verdict is derived from a recorded exchange or a rendered page. DOM XSS is decided by `dom_xss_verification` from a real browser snapshot. The remaining injection subclasses (SSTI, LDAP/XPath, command, HTML, client-side data flow) remain taxonomy-only, so the family as a whole is not operational.",
       "availability_decision": "None required for the unbuilt subclasses.",
       "availability_restriction": "Unbuilt subclasses fail closed and cannot be promoted; the XSS verifier can withhold a positive but never grant one.",
       "availability_evidence": [
@@ -12579,8 +12582,8 @@
     "operational_availability": {
       "ACTIVE": 327,
       "DEFERRED_BY_APPROVED_DESIGN": 5,
-      "INACTIVE_BY_APPROVED_DESIGN": 3,
-      "NOT_OPERATIONAL": 18
+      "INACTIVE_BY_APPROVED_DESIGN": 4,
+      "NOT_OPERATIONAL": 17
     }
   }
 }
