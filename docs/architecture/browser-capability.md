@@ -87,17 +87,33 @@ Verified against a real browser:
   transport gate covers Zetsu's own requests; it does not cover what a page's script
   does. Pointing a browser at a destination is a stronger act than fetching it, and
   the adapter's limitations list says so rather than leaving it implied.
-- **`INJ-10` (client-side data flow) remains unrepresentable.** It needs browser APIs
-  and a source-to-sink model this verifier does not build. One class was unblocked,
-  not the whole family.
+- **`INJ-10` (client-side data flow) remains unrepresentable.** It needs a
+  source-to-sink model this verifier does not build. One class was unblocked, not the
+  whole family.
+- **No authenticated discovery.** The browser and recon both visit anonymously, so a
+  surface behind a login is not reached. Live credential handling is a separate
+  capability that does not exist yet.
 - **No authentication.** The browser visits anonymously; surfaces behind a login are
   not reached.
 - **The capability is inactive in the shipped configuration.** The live gate is
   closed and external tool execution requires approval.
 
+## Integration, not just navigation
+
+The adapter is registered in the `AdapterRegistry`, reachable by the execution engine,
+and its observations reach the research lifecycle: `LiveReconEngine` records a
+rendered observation as `LIVE_RECON_BROWSER` Evidence and a "Client-rendered
+observation" feature, so a client-rendered surface is available to hypothesis planning.
+A capture failure is not a recon failure -- the HTTP observations stand alone.
+
+Verified against a local application whose content is produced by `fetch` and assigned
+with `textContent`: the captured snapshot contains the fetched items, which a
+server-side response cannot show.
+
 ## Tests
 
-`tests/test_mcp_browser.py` (18) and `tests/test_dom_xss_verification.py` (20), both
-skipped with a stated reason when no MCP browser server is installed. Five guards
-revert-tested: the baseline canary, the markup-versus-text distinction, the evaluate
-result parser, the claim dispatch, and notification handling in the protocol client.
+`tests/test_mcp_browser.py`, `tests/test_dom_xss_verification.py`,
+`tests/test_class_verifiers.py` and `tests/test_verifier_integration.py`; browser tests
+skip with a stated reason when no MCP server is installed. Guards revert-tested: the
+baseline canary, the markup-versus-text distinction, the evaluate result parser, the
+claim dispatch, notification handling, and the recon browser observation.

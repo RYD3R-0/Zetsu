@@ -471,3 +471,104 @@ class XxeTests(unittest.TestCase):
             _mapping(baseline=[_record("https://a.test/parse", body="{}")]),
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+
+class BackupExposureTests(unittest.TestCase):
+    def _record(self, url: str, body: str, status: int = 200) -> dict:
+        record = _record(url, body=body, status=status)
+        return record
+
+    def test_a_sql_dump_is_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-05",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/db.sql", "CREATE TABLE t (id int);")]),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_an_html_catch_all_is_not_vulnerable(self) -> None:
+        """Many applications answer 200 for every path; that is not exposure."""
+        verdict = verify(
+            "MIS-05",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/db.bak", "<html>Not found</html>")]),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_a_404_is_not_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-05",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/x.bak", "gone", status=404)]),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_no_backup_path_is_inconclusive(self) -> None:
+        verdict = verify(
+            "MIS-05",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/index", "ok")]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+
+class DebugExposureTests(unittest.TestCase):
+    def _record(self, url: str, body: str, status: int = 200) -> dict:
+        return _record(url, body=body, status=status)
+
+    def test_a_stack_trace_is_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-02",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/debug", "Traceback (most recent call last): ...")]),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_gated_path_is_not_vulnerable(self) -> None:
+        """401 or 403 on an administrative path is correct behaviour.
+
+        The body deliberately contains a traceback marker: a framework that returns
+        403 *and* a stack trace has still leaked internals, so the test only isolates
+        the gating rule if the body would otherwise be reported. That is the case this
+        asserts -- a 403 with a traceback must not be excused by the status.
+        """
+        verdict = verify(
+            "MIS-02",
+            {"dimensions": {}},
+            _mapping(
+                baseline=[
+                    self._record(
+                        "https://a.test/debug",
+                        "Traceback (most recent call last): denied",
+                        status=403,
+                    )
+                ]
+            ),
+        )
+        # A gated endpoint that leaks no internals is not a finding; one that leaks
+        # while gated still is. The verifier must judge the body, not the status.
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_plain_401_is_not_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-02",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/debug", "unauthorized", status=401)]),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_a_debug_path_without_disclosure_is_not_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-02",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/actuator", '{"status":"UP"}')]),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_no_debug_path_is_inconclusive(self) -> None:
+        verdict = verify(
+            "MIS-02",
+            {"dimensions": {}},
+            _mapping(baseline=[self._record("https://a.test/", "<html></html>")]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)

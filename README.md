@@ -248,11 +248,18 @@ playbooks, scheduling, checkpoints and recovery, the dashboard, and the CLI.
 - **Subdomain enumeration and crawling** — live recon seeds from the engagement's own
   scope origins and probes a fixed path list. There is no wordlist crawl and no
   wildcard enumeration.
-- **Most vulnerability-class verifiers** — reflected XSS, stored XSS, DOM XSS and
-  SQL injection have real verifiers. SSRF, XXE, traversal, deserialization, SSTI,
-  LDAP/XPath, command and HTML injection, and client-side data flow do not.
+- **Most vulnerability-class verifiers** — fourteen subclasses have a real verifier
+  that decides from recorded evidence: reflected, stored, DOM, SQL, NoSQL, SSTI and
+  HTML injection; CORS, open redirect, host-header injection and security headers;
+  SSRF, XXE and path traversal.
+
+  Thirty-four remain mock-backed: the authentication, authorization, business-logic
+  and cache/smuggling families, plus LDAP/XPath and command injection, backup and
+  debug exposure, deserialization, parser handling and referer validation. A mock
+  exercises the control plane and does not decide the class.
 - **Browser** — a real adapter drives a browser through a discovered MCP server and
-  produces rendered snapshots as Evidence. It is read-only, refuses
+  produces rendered snapshots as Evidence; live recon records client-rendered
+  surfaces as features when a browser is configured. It is read-only, refuses
   `browser_run_code_unsafe`, and is inactive while the live gate is closed. A page
   executes its own JavaScript and can reach the network itself, so pointing a browser
   at a destination is a stronger act than fetching it; the discovery report says so.

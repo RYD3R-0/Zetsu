@@ -740,6 +740,140 @@ def verify_xxe(scope: dict, mapping: dict) -> ClassVerdict:
     )
 
 
+# -- Backup / sensitive file exposure -------------------------------------
+# Files whose mere presence is the finding. Matched on the *response body or the
+# requested path*, because a backup is often served with a generic content type and a
+# directory that 200s on everything would otherwise look vulnerable.
+_BACKUP_PATTERNS = (
+    re.compile(r"<\?php", re.IGNORECASE),
+    re.compile(r"^\s*(?:CREATE TABLE|INSERT INTO|SET FOREIGN_KEY_CHECKS)", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"DB_(?:PASSWORD|NAME|HOST)\s*=", re.IGNORECASE),
+    re.compile(r"^\s*\[mysqld\]", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY"),
+)
+_BACKUP_PATH = re.compile(
+    r"(?i)\.(?:bak|backup|old|orig|save|swp|sql|sql\.gz|tar|tar\.gz|tgz|zip|7z|"
+    r"env|ini|cfg|conf|log|dump)(?:\?|$)"
+)
+
+
+def verify_backup_exposure(scope: dict, mapping: dict) -> ClassVerdict:
+    """Backup or sensitive-file exposure, decided by what the path returned.
+
+    The tempting wrong answer is "the URL returned 200". Many applications answer 200
+    for every path with a friendly error page, so a status alone would make every
+    backup path look exposed. What proves exposure is either source-like content or a
+    backup-shaped path returning content that is not the application's own page.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("MIS-05", INCONCLUSIVE, "no recorded exchange to evaluate")
+    attempted = False
+    for payload in payloads:
+        request_url = _url(payload)
+        if not _BACKUP_PATH.search(request_url):
+            continue
+        attempted = True
+        response = _response(payload) or {}
+        status = int(response.get("status") or 0)
+        if status >= 400:
+            continue
+        body = _body(response)
+        if not body.strip():
+            continue
+        for pattern in _BACKUP_PATTERNS:
+            if pattern.search(body):
+                return _verdict(
+                    "MIS-05",
+                    VULNERABLE,
+                    "a backup-shaped path returned content that is not a rendered page",
+                    status=status,
+                )
+        # A backup-shaped path that serves a full HTML document is more likely the
+        # application's catch-all than an exposed file.
+        if "<html" in body.lower()[:300]:
+            continue
+        return _verdict(
+            "MIS-05",
+            VULNERABLE,
+            "a backup-shaped path returned non-page content with a success status",
+            status=status,
+        )
+    if not attempted:
+        return _verdict(
+            "MIS-05",
+            INCONCLUSIVE,
+            "no recorded request addressed a backup-shaped path",
+        )
+    return _verdict(
+        "MIS-05",
+        NOT_VULNERABLE,
+        "backup-shaped paths were requested and none returned file content",
+    )
+
+
+# -- Debug / administrative exposure --------------------------------------
+_DEBUG_MARKERS = (
+    re.compile(r"Traceback \(most recent call last\)"),
+    re.compile(r"<b>(?:Fatal error|Parse error|Warning)</b>:\s+\w+"),
+    re.compile(r"at [\w.$]+\([\w.]+\.java:\d+\)"),
+    re.compile(r"Stack trace:", re.IGNORECASE),
+    re.compile(r"Django Version:|DEBUG = True|SQLSTATE\["),
+    re.compile(r'"trace"\s*:\s*"', re.IGNORECASE),
+)
+_DEBUG_PATH = re.compile(
+    r"(?i)/(?:debug|phpinfo|server-status|server-info|actuator|console|"
+    r"trace|env|metrics|health/detail)(?:\?|/|$)"
+)
+
+
+def verify_debug_exposure(scope: dict, mapping: dict) -> ClassVerdict:
+    """Debug or administrative exposure, decided by what leaked.
+
+    An administrative path answering 401 is *correct* behaviour, not a finding. The
+    evidence that matters is disclosure: a stack trace, framework version, or
+    configuration value that a visitor should never see.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("MIS-02", INCONCLUSIVE, "no recorded exchange to evaluate")
+    attempted = False
+    for payload in payloads:
+        if not _DEBUG_PATH.search(_url(payload)):
+            continue
+        attempted = True
+        response = _response(payload) or {}
+        status = int(response.get("status") or 0)
+        body = _body(response)
+        # The body is judged first, whatever the status. A gated endpoint that still
+        # returns a stack trace has leaked internals; skipping it because it answered
+        # 403 would excuse the disclosure.
+        for marker in _DEBUG_MARKERS:
+            if marker.search(body):
+                return _verdict(
+                    "MIS-02",
+                    VULNERABLE,
+                    "a debug or administrative path disclosed internal detail"
+                    + (" despite a gating status" if status in {401, 403} else ""),
+                    status=status,
+                )
+        # A gating status with no leak simply falls through: nothing was disclosed,
+        # so this exchange does not support the claim. No `continue` is needed -- the
+        # body check above is the only thing that can return early.
+        _ = status
+    if not attempted:
+        return _verdict(
+            "MIS-02",
+            INCONCLUSIVE,
+            "no recorded request addressed a debug or administrative path",
+        )
+    return _verdict(
+        "MIS-02",
+        NOT_VULNERABLE,
+        "debug paths were requested and none disclosed internal detail",
+    )
+
+
 # -- the registry ---------------------------------------------------------
 Verifier = Callable[[dict, dict], ClassVerdict]
 
@@ -750,7 +884,9 @@ VERIFIERS: dict[str, Verifier] = {
     "BRW-02": verify_cors,
     "BRW-04": verify_open_redirect,
     "BRW-06": verify_host_header,
+    "MIS-02": verify_debug_exposure,
     "MIS-04": verify_security_headers,
+    "MIS-05": verify_backup_exposure,
     "SRF-01": verify_ssrf,
     "SRF-02": verify_xxe,
     "SRF-03": verify_path_traversal,
