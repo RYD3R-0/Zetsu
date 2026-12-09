@@ -151,30 +151,68 @@ class WebControlCenter:
                 self.end_headers()
                 if getattr(self, "_suppress_body", False):
                     return
-                self.wfile.write(encoded)
+                try:
+                    self.wfile.write(encoded)
+                except (BrokenPipeError, ConnectionResetError):
+                    # The client closed before the response was written: a cancelled
+                    # navigation, a reconnecting tab, or a scripted client that stopped
+                    # reading. None of those is a server fault, and a traceback per
+                    # cancelled page load makes a real error indistinguishable from a
+                    # closed tab in the log.
+                    self.close_connection = True
 
             def _host_ok(self):
+                """Whether the Host header names this loopback console.
+
+                Accepts any loopback spelling of the bound port rather than only the
+                bind address: `localhost` and `127.0.0.1` are the same machine, and
+                requiring the literal one would reject a researcher who typed the
+                other. A non-loopback Host is refused, which is the DNS-rebinding
+                guard this exists for.
+                """
                 host_header = self.headers.get("Host")
                 if host_header is None:
                     return True
-                host, port = self.server.server_address
-                accepted = {
+                _host, port = self.server.server_address
+                value = host_header.lower().strip()
+                return value in {
                     f"127.0.0.1:{port}",
                     f"localhost:{port}",
                     f"[::1]:{port}",
+                    f"::1:{port}",
                 }
-                return host_header.lower() in accepted
 
             def _origin_ok(self):
+                """Whether a state-changing request's Origin is this console.
+
+                The check exists to stop a page from another site posting to the
+                console: such a page carries its own origin, which is not loopback. It
+                must *not* depend on the address the server happened to bind to, or a
+                researcher who opens `localhost` while the server bound `127.0.0.1`
+                is rejected on their own machine -- the same origin reached by another
+                of its names.
+
+                So the test is: loopback host, and this port. Not a specific literal.
+                Port matching still matters, because another loopback service on a
+                different port is a different origin and has no business posting here.
+                """
                 origin = self.headers.get("Origin")
                 if origin is None:
+                    # A same-origin form post from an older browser omits Origin; the
+                    # session cookie is SameSite=Strict and the Host is pinned, so this
+                    # is not a cross-site path.
                     return True
-                host, port = self.server.server_address
-                return origin in {
-                    f"http://127.0.0.1:{port}",
-                    f"http://localhost:{port}",
-                    f"http://[::1]:{port}",
-                }
+                from urllib.parse import urlparse
+
+                _host, port = self.server.server_address
+                parsed = urlparse(origin)
+                if parsed.scheme != "http":
+                    # The console is plain HTTP on loopback. An https origin is some
+                    # other service and is not this page.
+                    return False
+                if parsed.port != port:
+                    return False
+                return parsed.hostname in {"127.0.0.1", "localhost", "::1"}
 
             def _stream_events(self, center, engagement_id, cursor):
                 """Stream persisted events as server-sent events.

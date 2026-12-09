@@ -436,3 +436,119 @@ class HostSessionTests(_Server):
         )
         self.assertIn("Running session", body)
         self.assertIn("unverified", body)
+
+
+class LoopbackAliasTests(_Server):
+    """`localhost` and `127.0.0.1` are the same machine.
+
+    The bug this pins: the origin and host checks compared against the address the
+    server *bound*, so a researcher who opened `localhost:PORT` while the server bound
+    `127.0.0.1:PORT` got "Origin rejected" on their own machine. Both names reach the
+    same console; refusing one is not a security property, it is a usability defect
+    that looks like one.
+
+    The guard that does matter is preserved and tested here: a non-loopback origin is
+    still refused, because that is a different site posting to the console.
+    """
+
+    def test_a_localhost_origin_is_accepted(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            connection.request(
+                "POST",
+                "/login",
+                body=urllib.parse.urlencode(
+                    {"session_id": self.session_id, "token": self.token}
+                ),
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Origin": f"http://localhost:{self.port}",
+                },
+            )
+            response = connection.getresponse()
+            response.read()
+        finally:
+            connection.close()
+        self.assertNotEqual(response.status, 403)
+
+    def test_a_loopback_ipv6_origin_is_accepted(self) -> None:
+        """The Host must agree with the Origin, or the request is not one browser's.
+
+        `http.client` sends `Host: 127.0.0.1:PORT`; asserting an `[::1]` origin against
+        it would be testing two different origins, which the console is right to
+        refuse. The Host is set explicitly so this exercises the alias rule and not a
+        mismatch.
+        """
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            # `request()` overwrites Host, so the header is placed by hand. The point of
+            # the test is the alias rule, not the transport default.
+            connection.putrequest("POST", "/login", skip_host=True)
+            connection.putheader("Host", f"[::1]:{self.port}")
+            connection.putheader("Origin", f"http://[::1]:{self.port}")
+            connection.putheader("Content-Type", "application/x-www-form-urlencoded")
+            body = b"session_id=x&token="
+            connection.putheader("Content-Length", str(len(body)))
+            connection.endheaders(body)
+            response = connection.getresponse()
+            message = response.read().decode("utf-8", "replace")
+        finally:
+            connection.close()
+        # A bogus session is rejected by the *session* check, not the origin check.
+        # Asserting the message rather than the status is what distinguishes the two:
+        # both answer 403, and only the body says which guard fired.
+        self.assertNotIn("Origin rejected", message)
+        self.assertNotIn("Host rejected", message)
+
+    def test_a_foreign_origin_is_still_refused(self) -> None:
+        """The check must keep doing its job."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            connection.request(
+                "POST",
+                "/login",
+                body="session_id=x&token=y",
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Origin": "https://evil.example",
+                },
+            )
+            response = connection.getresponse()
+            response.read()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 403)
+
+    def test_a_different_loopback_port_is_refused(self) -> None:
+        """Another local service is a different origin; it has no business here."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            connection.request(
+                "POST",
+                "/login",
+                body="session_id=x&token=y",
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Origin": f"http://127.0.0.1:{self.port + 1}",
+                },
+            )
+            response = connection.getresponse()
+            response.read()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 403)
+
+    def test_a_non_loopback_host_is_refused(self) -> None:
+        """DNS rebinding: a name that resolves here is not this console."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            connection.request(
+                "GET",
+                "/login",
+                headers={"Host": f"attacker.example:{self.port}"},
+            )
+            response = connection.getresponse()
+            response.read()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 403)

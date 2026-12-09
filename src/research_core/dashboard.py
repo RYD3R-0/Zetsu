@@ -12,6 +12,62 @@ from research_core.feature_review import compare_feature_reviews
 from research_core.store import Store
 
 
+def _payload_hypothesis_ids(action: dict[str, object]) -> set[str]:
+    """The hypothesis ids an adaptive action refers to.
+
+    Parsed once per action, not once per comparison. The previous expression called
+    `json.loads` inside a triple-nested loop -- per hypothesis, per action, per
+    investigation -- which came to roughly 142,000 parses for a graph with 167
+    hypotheses and 51 actions. That is what made the Overview take ten seconds.
+    """
+    ids: set[str] = set()
+    primary = str(action.get("hypothesis_id") or "").strip()
+    if primary:
+        ids.add(primary)
+    raw = action.get("payload_json")
+    if isinstance(raw, str) and raw.strip():
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            # A malformed payload must not hide the action: its primary id still
+            # counts, and a broken payload is a data defect, not a page failure.
+            return ids
+        if isinstance(payload, dict):
+            extra = payload.get("hypothesis_ids")
+            if isinstance(extra, list):
+                ids.update(str(item) for item in extra if str(item).strip())
+    return ids
+
+
+def _open_proposals_for(
+    investigation_id: object,
+    adaptive_actions: list[dict[str, object]],
+    hypotheses: list[dict[str, object]],
+) -> int:
+    """How many open split/merge proposals belong to one investigation.
+
+    Computed from pre-indexed sets rather than by scanning every hypothesis for every
+    action. The answer is identical; the cost is linear in the records instead of
+    cubic.
+    """
+    by_investigation: dict[str, set[str]] = {}
+    for hypothesis in hypotheses:
+        key = str(hypothesis.get("investigation_id") or "")
+        by_investigation.setdefault(key, set()).add(
+            str(hypothesis.get("hypothesis_id") or "")
+        )
+    own = by_investigation.get(str(investigation_id), set())
+    if not own:
+        return 0
+    count = 0
+    for action in adaptive_actions:
+        if action.get("action_type") not in {"SPLIT_PROPOSAL", "MERGE_PROPOSAL"}:
+            continue
+        if _payload_hypothesis_ids(action) & own:
+            count += 1
+    return count
+
+
 class DashboardService:
     def __init__(
         self,
@@ -250,23 +306,8 @@ class DashboardService:
                         for hypothesis in hypotheses
                         if hypothesis["investigation_id"] == item["investigation_id"]
                     ),
-                    "open_proposals": sum(
-                        1
-                        for action in adaptive_actions
-                        if action["action_type"]
-                        in {"SPLIT_PROPOSAL", "MERGE_PROPOSAL"}
-                        and any(
-                            hypothesis["investigation_id"]
-                            == item["investigation_id"]
-                            and hypothesis["hypothesis_id"]
-                            in (
-                                str(action["hypothesis_id"]),
-                                *json.loads(
-                                    str(action.get("payload_json") or "{}")
-                                ).get("hypothesis_ids", []),
-                            )
-                            for hypothesis in hypotheses
-                        )
+                    "open_proposals": _open_proposals_for(
+                        item["investigation_id"], adaptive_actions, hypotheses
                     ),
                 }
                 for item in investigations
