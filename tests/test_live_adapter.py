@@ -250,3 +250,84 @@ class SelectionTests(_Base):
         boundary = registry.assert_mock_only()
         self.assertFalse(boundary["mock_only"])
         self.assertIn("real-target-http", boundary["ready_adapters"])
+
+
+class DnsAdapterTests(unittest.TestCase):
+    """A real DNS adapter over the strict resolver.
+
+    Resolution needs no external service, so this adapter is always available while
+    remaining non-default. The important property is that it inherits the resolver's
+    address policy rather than deciding its own: a second place where admissibility is
+    judged would drift from the first.
+    """
+
+    def _adapter(self, *, allow_private: bool = True):
+        from research_core.adapters import DnsAdapter
+        from research_core.live_resolver import StrictResolver
+
+        return DnsAdapter(
+            adapter_id="real-dns-strict",
+            resolver=StrictResolver(allow_private=allow_private),
+            allow_private=allow_private,
+        )
+
+    def _context(self):
+        from research_core.adapters import AdapterCallContext
+
+        return AdapterCallContext(
+            engagement_id="e1", purpose="dns test", authorization_reference="cap"
+        )
+
+    def test_a_literal_resolves_to_itself_without_a_lookup(self) -> None:
+        result = self._adapter().execute(
+            self._context(), operation="resolve", payload={"host": "127.0.0.1"}
+        )
+        self.assertEqual(result.data["addresses"], ["127.0.0.1"])
+        self.assertTrue(result.external_effect)
+
+    def test_cloud_metadata_is_refused(self) -> None:
+        with self.assertRaises(Exception):
+            self._adapter().execute(
+                self._context(),
+                operation="resolve",
+                payload={"host": "169.254.169.254"},
+            )
+
+    def test_a_private_address_is_refused_without_lab_mode(self) -> None:
+        with self.assertRaises(Exception):
+            self._adapter(allow_private=False).execute(
+                self._context(), operation="resolve", payload={"host": "10.0.0.1"}
+            )
+
+    def test_a_missing_host_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self._adapter().execute(self._context(), operation="resolve", payload={})
+
+    def test_construction_requires_a_resolver(self) -> None:
+        from research_core.adapters import DnsAdapter
+
+        with self.assertRaises(TypeError):
+            DnsAdapter(adapter_id="x", resolver=object())
+
+    def test_the_adapter_is_registered_but_never_the_default(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            system = build_mock_system(Store(root / "state.sqlite3"), root)
+        ready = [
+            item["adapter_id"]
+            for item in system["adapters"].adapters()
+            if item["mode"] == "REAL_ADAPTER_READY_FOR_AUTHORIZED_USE"
+        ]
+        self.assertIn("real-dns-strict", ready)
+        from research_core.adapters import AdapterCategory
+
+        self.assertEqual(
+            system["adapters"].selected(AdapterCategory.DNS).mode.value,
+            "MOCK_ENABLED",
+        )

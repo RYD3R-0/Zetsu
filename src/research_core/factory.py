@@ -284,6 +284,24 @@ def build_mock_system(
         browser_candidate = discover_browser_server(host_servers)
     except Exception:
         browser_candidate = None
+    # A real DNS adapter over the strict resolver. Registered always: resolution
+    # needs no external service beyond the resolver the process already has, and the
+    # resolver's own policy decides what is admissible. It is not the default, so no
+    # existing consumer changes behaviour.
+    try:
+        from research_core.adapters import DnsAdapter
+        from research_core.live_resolver import StrictResolver
+
+        adapters.register(
+            DnsAdapter(
+                adapter_id="real-dns-strict",
+                resolver=StrictResolver(),
+                allow_private=False,
+            )
+        )
+    except Exception:
+        pass
+
     if browser_candidate is not None and browser_candidate.get("command"):
         from research_core.adapters import McpBrowserAdapter
         from research_core.mcp_client import McpStdioClient

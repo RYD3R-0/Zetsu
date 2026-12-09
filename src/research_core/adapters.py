@@ -426,6 +426,72 @@ class LiveTargetHttpAdapter(BaseAdapter):
         )
 
 
+class DnsAdapter(BaseAdapter):
+    """A real DNS adapter over the strict resolver.
+
+    `StrictResolver` performs real resolution and refuses every address that is not
+    admissible in the current mode. Wrapping it here is not busywork: it makes DNS
+    resolution available through the adapter contract the rest of the system uses, so
+    a consumer reaches it the same way it reaches any other adapter, and the
+    adapter's own audit and category rules apply.
+
+    It does not open a socket itself and performs no lookup of its own. Resolution is
+    the resolver's job, and duplicating it here would create a second place where
+    address policy is decided.
+    """
+
+    def __init__(
+        self,
+        *,
+        adapter_id: str,
+        resolver: object,
+        allow_private: bool = False,
+    ):
+        if not callable(getattr(resolver, "resolve", None)):
+            raise TypeError("DnsAdapter requires an object exposing resolve(host)")
+        super().__init__(
+            adapter_id=adapter_id,
+            category=AdapterCategory.DNS,
+            mode=AdapterMode.REAL_ADAPTER_READY_FOR_AUTHORIZED_USE,
+            requires_network=True,
+            capabilities=("resolve", "validate"),
+        )
+        self.resolver = resolver
+        self.allow_private = bool(allow_private)
+
+    def execute(
+        self,
+        context: AdapterCallContext,
+        *,
+        operation: str,
+        payload: dict[str, object] | None = None,
+    ) -> AdapterResult:
+        context.validate()
+        if operation not in {"resolve", "execute"}:
+            raise ValueError(f"DnsAdapter does not support {operation!r}")
+        host = str((payload or {}).get("host") or "").strip()
+        if not host:
+            raise ValueError("DNS resolution requires a host")
+        addresses = self.resolver.resolve(host)
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="RESOLVED",
+            data={
+                "host": host,
+                "addresses": list(addresses),
+                "allow_private": self.allow_private,
+                "external_effect": True,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+
 class McpBrowserAdapter(BaseAdapter):
     """A real browser adapter over a Model Context Protocol server.
 
