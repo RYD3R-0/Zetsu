@@ -14,6 +14,7 @@ are now real, integrated, and verified against live local services.
 | Reflected-XSS verification | taxonomy-only | real verifier, wired into claim verification |
 | SQL-injection verification | taxonomy-only | boolean-differential verifier |
 | Credential handling | cookies persisted in Evidence | redacted at the execution boundary |
+| Live entry point | none: library code only | `zetsu live status` and `zetsu live recon` |
 
 ## 2. Defects discovered and fixed
 
@@ -67,7 +68,35 @@ It sends nothing destructive -- no `UNION` extraction, no `SLEEP`, no write. A
 time-based payload proves injection by delaying a shared resource, which is a
 denial-of-service risk on a live target.
 
-### 2.6 Smaller defects found while building
+### 2.6 The live path had no entry point
+
+`live_stack` and `LiveReconEngine` were reachable only from tests. A grep for
+production callers returned nothing: the capability was implemented, verified, and
+impossible to invoke through the CLI or dashboard. `zetsu live status` and
+`zetsu live recon` close that.
+
+Driving the command then produced a second real defect: every request failed with
+"Broker authorization unavailable; dispatch failed closed". The broker is a separate
+process that isolates *mock* dispatch at OS level; the live path has its own
+equivalent authority in the permit issuer plus the transport's effect-boundary
+checks. Requiring the broker made the whole live path unreachable.
+`build_live_execution_engine` states `broker_required=False` at the one place that
+knows a stricter authority is present.
+
+### 2.7 Three copies of the mock-classification rule, already disagreeing
+
+`is_mock_runtime` appeared three times with hand-written class tuples: one listed six
+runtimes and two listed four. `MockAccessControlRuntime`, `MockBusinessLogicRuntime`
+and `MockFileHandlingRuntime` were therefore labelled `MOCK_*` on the success path and
+`RUNTIME_*` on the cancel and error paths — a fabricated exchange recorded as though
+it were real. A `startswith("Mock")` fallback masked the drift, so the behaviour was
+accidentally correct while the code asserted two different things.
+
+There is one definition now, structural rather than a name list: anything deriving
+from `MockRuntime` is a scripted mock, and the three standalone runtimes are declared
+with a test that fails if the declaration and the hierarchy disagree.
+
+### 2.8 Smaller defects found while building
 
 - `ModelRegistry(models=[])` was silently replaced by the mock defaults (a caller
   could not express "no models").

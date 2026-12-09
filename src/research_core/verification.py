@@ -435,7 +435,27 @@ class VerificationEngine:
             else {}
         )
         expected_path = str(endpoint.get("path_template", ""))
-        for item in mapping.get("control", []) + mapping.get("positive", []):
+        # `map_attempt_evidence` produces `baseline`, `alternate`, `control` and
+        # `mapped`. An earlier version of this loop read `positive`, which does not
+        # exist in that mapping, so only the control exchange was ever inspected --
+        # the reflection itself was never looked at. Reading every recorded exchange
+        # is what makes the verifier see the response it is meant to judge.
+        # Each of `baseline`, `alternate` and `control` is a *list* of mapped
+        # exchanges, not a single record. Treating them as dicts skipped every one
+        # of them, so the loop fell through to `mapped` only -- and a mapping built
+        # without `mapped` produced INCONCLUSIVE for a response that plainly
+        # reflected. Both shapes are accepted here because the mapping is produced
+        # in more than one place.
+        candidates: list[dict] = []
+        for key in ("baseline", "alternate", "control", "mapped"):
+            value = mapping.get(key)
+            if isinstance(value, dict):
+                candidates.append(value)
+            elif isinstance(value, list):
+                candidates.extend(
+                    item for item in value if isinstance(item, dict)
+                )
+        for item in candidates:
             payload = item.get("_payload") if isinstance(item, dict) else None
             if not isinstance(payload, dict):
                 continue

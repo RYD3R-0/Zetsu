@@ -187,11 +187,23 @@ restart.
 
 ## The live boundary
 
-The live transport is implemented and tested but **dormant by design**:
+The live path composes, reconnoitres, and drives the real orchestrator, but is
+**dormant by design**:
 
 ```python
 LIVE_TRANSPORT_ENABLED = False
 ```
+
+```bash
+./scripts/zetsu live status                  # is the gate open, and why not
+./scripts/zetsu live recon <engagement-id> \
+    --allow-host app.example.com             # read-only discovery, GET/HEAD only
+```
+
+`live recon` refuses without an explicit allowlist, and every request passes the
+policy gateway, the permit issuer, the scope validator and the transport's own
+refusals. Local integration uses `--local-lab`, which admits loopback and RFC 1918
+while still refusing cloud metadata, link-local, multicast and reserved ranges.
 
 `LiveTransport` refuses to construct while that is `False`, even when handed a valid
 activation token, resolver, allowlist, and sender. `SocketSender` dials only
@@ -227,12 +239,18 @@ playbooks, scheduling, checkpoints and recovery, the dashboard, and the CLI.
 
 ### What is not, and why
 
-- **Live target execution** — one closed gate, no target authorized. The transport,
-  resolver, sender, and permit issuer are implemented and tested.
-- **Real reconnaissance** — recon iterates the fixture registry. A live recon engine
-  does not exist; this is a genuine gap, not a switch.
-- **Vulnerability-class verification engines** — ten classes are taxonomy-only. No
-  XSS, SQLi, SSRF, XXE, traversal, or deserialization verifier exists.
+- **Live execution in the shipped configuration** — one closed gate, no target
+  authorized. The transport, resolver, sender, permit issuer and adapter are
+  implemented, composed and tested against a local server.
+- **Authenticated reconnaissance** — discovery is anonymous. Surfaces behind a login
+  are not found, and no live account or session handling exists yet.
+- **Subdomain enumeration and crawling** — live recon seeds from the engagement's own
+  scope origins and probes a fixed path list. There is no wordlist crawl and no
+  wildcard enumeration.
+- **Most vulnerability-class verifiers** — reflected XSS, stored XSS and SQL
+  injection have real verifiers. SSRF, XXE, traversal, deserialization, SSTI, LDAP
+  and XPath injection, command injection, and the whole browser family do not, and
+  DOM XSS cannot be verified without a browser engine.
 - **Browser, IMAP, MCP, external research, report submission, external Evidence
   storage** — contracts and typed refusals, no implementation.
 - **External model providers** — the catalogue and assignment layer are real;
@@ -250,7 +268,8 @@ playbooks, scheduling, checkpoints and recovery, the dashboard, and the CLI.
 | `docs/architecture/agent-control-centre.md` | the agents page and model layer |
 | `docs/security/` | execution security boundaries |
 | `docs/testing/` | defect registry and test reports |
-| `docs/reports/final_sweep_2026-12-08.md` | the latest full sweep, with evidence |
+| `docs/reports/final_sweep_2026-12-08.md` | architecture and registry sweep |
+| `docs/reports/overnight_build_2026-12-09.md` | live path, verifiers, and their evidence |
 
 ## Project layout
 

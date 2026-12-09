@@ -283,8 +283,14 @@ class ClaimIntegrationTests(unittest.TestCase):
         }
 
     def _mapping(self, marker: str, body: str) -> dict:
+        """A mapping in the shape `map_attempt_evidence` actually produces.
+
+        The keys are `baseline`, `alternate`, `control`, `mapped`. An earlier version
+        of this helper used `control` only, which let a verifier that read a
+        non-existent `positive` key pass every test while inspecting nothing.
+        """
         return {
-            "control": [
+            "baseline": [
                 {
                     "_payload": {
                         "request": {"url": "https://a.test/search", "method": "GET"},
@@ -387,7 +393,7 @@ class WithholdingTests(unittest.TestCase):
 
     def _mapping(self, body: str) -> dict:
         return {
-            "control": [
+            "baseline": [
                 {
                     "_payload": {
                         "request": {"url": "https://a.test/search", "method": "GET"},
