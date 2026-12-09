@@ -96,7 +96,21 @@ There is one definition now, structural rather than a name list: anything derivi
 from `MockRuntime` is a scripted mock, and the three standalone runtimes are declared
 with a test that fails if the declaration and the hierarchy disagree.
 
-### 2.8 Smaller defects found while building
+### 2.8 The XSS verifier inspected nothing
+
+The verifier read a mapping key that `map_attempt_evidence` does not produce. The
+mapping provides `baseline`, `alternate`, `control` and `mapped`; the verifier read
+`control` plus a non-existent `positive`, so it only ever looked at the control
+exchange and never at the reflection it exists to judge.
+
+Fixing the key names exposed a second error in the same loop: those keys hold *lists*
+of exchanges, not single records, so a dict-only check skipped all of them.
+
+**The tests passed while the verifier inspected nothing**, because the test helper
+built its mapping with a key that matched the bug. The helper now uses the real shape
+and the fix is verified against a mapping produced by the production code path.
+
+### 2.9 Smaller defects found while building
 
 - `ModelRegistry(models=[])` was silently replaced by the mock defaults (a caller
   could not express "no models").
@@ -123,6 +137,22 @@ Local-lab mode (`allow_private_addresses`) admits loopback and RFC 1918 so the l
 path can be exercised at all. It is an explicit argument, visible in a diff, and it
 does **not** relax cloud metadata, link-local, multicast, reserved, this-network,
 documentation, benchmark, shared or 6to4 ranges — those stay refused in every mode.
+
+## 3a. Defects the tests did not catch, and why
+
+Four defects in this session were **invisible to the suite while it was green**:
+
+| Defect | Why the tests missed it |
+|---|---|
+| XSS verifier inspected no exchange | the test helper built a mapping with the same wrong key |
+| Three `is_mock_runtime` copies disagreed | a `startswith("Mock")` fallback masked the difference |
+| `VERIFIER_BACKED` broke three tests | the classification rule was copied into four places |
+| Volatile-field stripping untested | three successive test versions passed with the rule removed |
+
+Each was found by reading the code against its contract, or by the full suite after a
+change that should have been local. That is the argument for the revert-test
+discipline this session used: a guard that no test detects is a guard that will be
+deleted by the next refactor without anyone noticing.
 
 ## 4. Tests and results
 

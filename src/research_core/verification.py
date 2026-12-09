@@ -405,6 +405,55 @@ class VerificationEngine:
             checks["injection_verification"] = class_verification
         return {**verification, "checks": checks}
 
+    def _verify_sql_claim(
+        self, *, scope: dict, mapping: dict
+    ) -> dict[str, object]:
+        """Apply the boolean-differential verifier to a SQL-injection claim.
+
+        The three exchanges are the baseline, the true predicate, and the false
+        predicate; the control is whatever `map_attempt_evidence` classified as the
+        control role, which for a class fixture is the assertion that the approved
+        payload is blocked.
+        """
+        from research_core.sql_verification import verify_boolean_differential
+
+        def body_of(records: object) -> str | None:
+            items = records if isinstance(records, list) else []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                payload = item.get("_payload")
+                if not isinstance(payload, dict):
+                    continue
+                response = payload.get("response")
+                if not isinstance(response, dict):
+                    continue
+                body = response.get("body")
+                if isinstance(body, bytes):
+                    body = body.decode("utf-8", errors="replace")
+                if isinstance(body, str):
+                    return body
+            return None
+
+        baseline = body_of(mapping.get("baseline"))
+        true_body = body_of(mapping.get("alternate"))
+        false_body = body_of(mapping.get("control"))
+        if baseline is None or true_body is None or false_body is None:
+            return {
+                "confirms": False,
+                "verdict": "INCONCLUSIVE",
+                "reason": (
+                    "the differential requires a baseline, a true-predicate and a "
+                    "false-predicate response; at least one was not recorded"
+                ),
+            }
+        finding = verify_boolean_differential(
+            baseline=baseline,
+            true_response=true_body,
+            false_response=false_body,
+        )
+        return {"confirms": finding.verdict == "VULNERABLE", **finding.to_dict()}
+
     def _verify_injection_claim(
         self, *, scope: dict, mapping: dict
     ) -> dict[str, object] | None:
@@ -413,13 +462,18 @@ class VerificationEngine:
         Returns None when the claim is not an injection claim, so the generic path
         is unchanged for every other family.
         """
-        from research_core.injection_verification import verify_exchange
-
         dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
         subclass = str(dimensions.get("subclass_id") or "")
         vulnerability_class = str(dimensions.get("vulnerability_class") or "")
+        if subclass == "INJ-04":
+            # SQL injection needs a differential, not a reflection check: two
+            # predicates and a control are compared. A registered verifier that
+            # nothing calls is the disconnection this sweep keeps finding, so the
+            # dispatch happens here rather than leaving it as library code.
+            return self._verify_sql_claim(scope=scope, mapping=mapping)
         if subclass not in {"INJ-01", "INJ-02"} and vulnerability_class != "INJECTION":
             return None
+        from research_core.injection_verification import verify_exchange
         marker = str(dimensions.get("synthetic_payload") or dimensions.get("marker") or "")
         if not marker:
             # Without the marker the engine sent, a reflection cannot be attributed

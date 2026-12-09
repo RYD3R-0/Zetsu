@@ -158,3 +158,106 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("predicate", finding.reason.lower())
         for backend in ("mysql", "postgres", "sqlite", "oracle", "mssql"):
             self.assertNotIn(backend, finding.reason.lower())
+
+
+class ClaimDispatchTests(unittest.TestCase):
+    """The SQL verifier is reachable from claim verification, not library-only.
+
+    A verifier nothing calls is the disconnection this sweep kept finding, so the
+    dispatch is asserted rather than assumed.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "sqli", [ScopeRule.from_origin("https://a.test", source_reference="t")]
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.engine = build_mock_system(self.store, root)["verification"]
+
+    @staticmethod
+    def _record(url: str, body: str) -> dict:
+        return {
+            "valid": True,
+            "_payload": {
+                "request": {"url": url, "method": "GET"},
+                "response": {
+                    "status": 200,
+                    "headers": {"content-type": "text/html"},
+                    "body": body,
+                },
+            },
+        }
+
+    def _mapping(self, baseline: str, true_body: str, false_body: str) -> dict:
+        url = "https://a.test/search"
+        return {
+            "baseline": [self._record(url, baseline)],
+            "alternate": [self._record(url, true_body)],
+            "control": [self._record(url, false_body)],
+            "mapped": [],
+            "coverage_complete": True,
+            "invalid_count": 0,
+        }
+
+    def _scope(self) -> dict:
+        return {
+            "dimensions": {"subclass_id": "INJ-04", "vulnerability_class": "INJECTION"},
+            "coverage": {"endpoints": [{"path_template": "/search", "methods": ["GET"]}]},
+        }
+
+    def test_a_predicate_dependent_claim_confirms(self) -> None:
+        result = self.engine._verify_sql_claim(
+            scope=self._scope(),
+            mapping=self._mapping(
+                "<html>no such item</html>",
+                "<html>item widget found and rendered</html>",
+                "<html>no results found at all</html>",
+            ),
+        )
+        self.assertEqual(result["verdict"], "VULNERABLE")
+        self.assertTrue(result["confirms"])
+
+    def test_identical_polarities_do_not_confirm(self) -> None:
+        result = self.engine._verify_sql_claim(
+            scope=self._scope(),
+            mapping=self._mapping(
+                "<html>item widget</html>",
+                "<html>item widget</html>",
+                "<html>item widget</html>",
+            ),
+        )
+        self.assertFalse(result["confirms"])
+
+    def test_a_missing_polarity_is_inconclusive(self) -> None:
+        mapping = self._mapping("<html>a</html>", "<html>b</html>", "<html>c</html>")
+        mapping["control"] = []
+        result = self.engine._verify_sql_claim(scope=self._scope(), mapping=mapping)
+        self.assertEqual(result["verdict"], "INCONCLUSIVE")
+        self.assertFalse(result["confirms"])
+
+    def test_the_injection_dispatch_routes_sql_claims_to_the_differential(self) -> None:
+        """`_verify_injection_claim` must not answer a SQL claim by reflection."""
+        result = self.engine._verify_injection_claim(
+            scope=self._scope(),
+            mapping=self._mapping(
+                "<html>no such item</html>",
+                "<html>item widget found and rendered</html>",
+                "<html>no results found at all</html>",
+            ),
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result["subclass"], "INJ-04")
