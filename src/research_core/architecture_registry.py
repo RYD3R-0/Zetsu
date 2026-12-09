@@ -1851,11 +1851,11 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
     "CLS-INJ": {
         "status": "NOT_OPERATIONAL",
         "reason": (
-            "Reflected, stored, DOM and SQL injection are verifier-backed: the "
-            "verdict is derived from a recorded exchange or a rendered page. DOM XSS "
-            "is decided by `dom_xss_verification` from a real browser snapshot. The "
-            "remaining injection subclasses (SSTI, LDAP/XPath, command, HTML, "
-            "client-side data flow) remain taxonomy-only, so the family as a whole "
+            "Reflected, stored, DOM and SQL injection are verifier-backed, as are "
+            "SSTI, NoSQL and HTML injection: each verdict is derived from recorded "
+            "evidence by `injection_verification`, `dom_xss_verification`, "
+            "`sql_verification` or `class_verifiers`. LDAP/XPath, command injection "
+            "and client-side data flow remain taxonomy-only, so the family as a whole "
             "is not operational."
         ),
         "decision": "None required for the unbuilt subclasses.",

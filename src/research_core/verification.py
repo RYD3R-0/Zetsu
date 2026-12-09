@@ -518,6 +518,18 @@ class VerificationEngine:
         dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
         subclass = str(dimensions.get("subclass_id") or "")
         vulnerability_class = str(dimensions.get("vulnerability_class") or "")
+
+        # Classes with their own verifier module keep it: each needs inputs the
+        # generic mapping does not carry (a browser snapshot, a canary, three
+        # differentials). Everything else is dispatched through one registry, so a
+        # new verifier is a registration rather than another branch that can be
+        # forgotten or mis-ordered.
+        if subclass not in {"INJ-01", "INJ-02", "INJ-03", "INJ-04"}:
+            from research_core.class_verifiers import verify as verify_class
+
+            verdict = verify_class(subclass, scope, mapping)
+            if verdict is not None:
+                return verdict.to_dict()
         if subclass == "INJ-03":
             # DOM XSS is decided from a rendered page, not from a response body: the
             # sink runs after the page's own JavaScript, so no server-side check can

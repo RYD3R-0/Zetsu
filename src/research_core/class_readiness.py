@@ -331,7 +331,28 @@ _VERIFIER_BACKED_RUNTIME = "VERIFIER_BACKED"
 # INJ-03 (DOM XSS) joins them once a browser engine exists: its verdict is derived
 # from a rendered page by `dom_xss_verification`, which no server-side check can
 # substitute for.
-_VERIFIER_SUBCLASSES = {"INJ-01", "INJ-02", "INJ-03", "INJ-04"}
+# The classes with a real verifier. Each decides its class question from recorded
+# evidence: reflection and escaping for XSS, a boolean differential for SQL and NoSQL,
+# a rendered page for DOM XSS, an evaluated expression for SSTI, a file signature for
+# traversal, a Location origin for redirects, an echoed Origin plus credentials for
+# CORS, header presence for a document response, and a callback or internal-service
+# content for SSRF and XXE.
+_VERIFIER_SUBCLASSES = {
+    "INJ-01",
+    "INJ-02",
+    "INJ-03",
+    "INJ-04",
+    "INJ-05",
+    "INJ-07",
+    "INJ-09",
+    "BRW-02",
+    "BRW-04",
+    "BRW-06",
+    "MIS-04",
+    "SRF-01",
+    "SRF-02",
+    "SRF-03",
+}
 
 for _subclass_id in _VERIFIER_SUBCLASSES:
     if _subclass_id in NOT_MOCK_REPRESENTABLE:
