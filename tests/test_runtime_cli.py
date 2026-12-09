@@ -243,3 +243,50 @@ class DemoCommandTests(unittest.TestCase):
         self.assertIn("RECON", roles)
         self.assertIn("HUNTING", roles)
         self.assertIn("VERIFICATION", roles)
+
+
+class DemoIsolationTests(unittest.TestCase):
+    """A demonstration command must not be able to contaminate real research.
+
+    `web demo` seeds fabricated engagements, findings and reports. Pointed at the
+    production directory -- which is what the shared `--data-dir` default would have
+    done -- it would write them into the researcher's real database, where after the
+    fact they are indistinguishable from research. The separation is the point, so it is
+    asserted rather than assumed.
+    """
+
+    def test_the_default_directory_is_not_the_production_one(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "research_core.cli", "web", "demo", "--help"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            cwd=_ROOT,
+            env={**os.environ, "PYTHONPATH": "src", "PYTHONDONTWRITEBYTECODE": "1"},
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn("~/.local/share/zetsu)", result.stdout)
+        self.assertIn("zetsu-demo", result.stdout)
+
+    def test_the_production_directory_is_refused(self) -> None:
+        production = Path.home() / ".local" / "share" / "zetsu"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "research_core.cli",
+                "web",
+                "demo",
+                "--data-dir",
+                str(production),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            cwd=_ROOT,
+            env={**os.environ, "PYTHONPATH": "src", "PYTHONDONTWRITEBYTECODE": "1"},
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("refusing to seed demonstration data", result.stderr)

@@ -13,6 +13,10 @@ from research_core.app_pages import AppPages, error_page
 from research_core.store import Store
 
 _SESSION_TTL = 8 * 60 * 60
+
+# How many times one launch link may be redeemed. Small and deliberate: see
+# `_accept_capability` for why single-use was the wrong choice.
+_LAUNCH_LINK_USES = 5
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -122,6 +126,9 @@ class WebControlCenter:
             "session_id": session_id,
             "token": token,
             "expires_at": time.time() + max(30, int(ttl_seconds)),
+            # Enough for a prefetch, a reload and a second tab; not enough to be worth
+            # scanning for.
+            "uses_remaining": _LAUNCH_LINK_USES,
         }
         # A single stale link is a minor leak; a growing table of them in a long-lived
         # process is not. Bounded, oldest first.
@@ -406,11 +413,23 @@ class WebControlCenter:
                 token = str(query.get("t") or "").strip()
                 if not token:
                     return False
-                entry = center.capabilities.pop(token, None)
+                entry = center.capabilities.get(token)
                 if entry is None:
                     return False
                 if time.time() > float(entry["expires_at"]):
+                    center.capabilities.pop(token, None)
                     return False
+                # Bounded multi-use, not single-use. A single-use link is broken by
+                # ordinary browser behaviour: a prefetch, a double click, or opening the
+                # same URL in a second tab consumes it and leaves the researcher on a
+                # page telling them to start over. The token's job is to stop *another
+                # process that scanned the port*, and that process does not have the
+                # token on its first attempt either -- so a small number of uses costs
+                # nothing and removes a real failure mode. The count is what keeps it
+                # bounded; the TTL is what keeps it short.
+                entry["uses_remaining"] = int(entry.get("uses_remaining", 1)) - 1
+                if entry["uses_remaining"] <= 0:
+                    center.capabilities.pop(token, None)
                 cookie_value = secrets.token_urlsafe(32)
                 center.sessions[cookie_value] = {
                     "session_id": entry["session_id"],

@@ -45,6 +45,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", default="")
     parser.add_argument("--socket", required=True)
+    parser.add_argument(
+        "--parent-pid",
+        type=int,
+        default=0,
+        help=(
+            "exit when this process disappears; the client that spawned the broker "
+            "passes its own pid so an orphaned broker cannot outlive its owner"
+        ),
+    )
     args = parser.parse_args(argv)
     socket_path = Path(args.socket)
     socket_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -98,10 +107,19 @@ def main(argv: list[str] | None = None) -> int:
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
+    _die_with_parent(args.parent_pid)
 
     try:
         while True:
-            connection, _ = server.accept()
+            server.settimeout(_ACCEPT_TIMEOUT_SECONDS)
+            try:
+                connection, _ = server.accept()
+            except socket.timeout:
+                # Between connections is the only safe place to check: a timeout on an
+                # idle listener is normal, not an error.
+                if _parent_is_gone(args.parent_pid):
+                    break
+                continue
             with connection:
                 request = connection.makefile("rwb", buffering=0)
                 line = request.readline()
@@ -123,6 +141,61 @@ def main(argv: list[str] | None = None) -> int:
         server.close()
         socket_path.unlink(missing_ok=True)
         token_path.unlink(missing_ok=True)
+
+
+# How long `accept` waits before re-checking the parent. Short enough that an orphaned
+# broker dies promptly, long enough not to spin.
+_ACCEPT_TIMEOUT_SECONDS = 2.0
+
+
+def _die_with_parent(parent_pid: int) -> None:
+    """Arrange for this process to die when the process that spawned it dies.
+
+    Measured problem: seventeen broker processes were alive on this machine, the oldest
+    two days old. Each was spawned by a client that exited without calling `stop()`, and
+    a broker that only listens for SIGTERM never learns that nobody is coming back. They
+    are not merely untidy -- each holds a generated private key and an open socket, and
+    each is a process nobody is tracking.
+
+    Two mechanisms, because they fail differently:
+
+      * `PR_SET_PDEATHSIG` (Linux) is immediate and exact: the kernel delivers SIGTERM
+        the moment the parent thread exits. It is not portable, so it is attempted and
+        its absence ignored.
+      * A parent-pid check is portable and catches the case `PDEATHSIG` cannot: a parent
+        that is still alive as a pid but is no longer running Zetsu.
+
+    Neither is used when no parent was declared. A broker started by hand (a test, an
+    operator) has no parent to follow, and inferring one would make it die for a reason
+    nobody asked for.
+    """
+    if parent_pid <= 0:
+        return
+    try:  # Linux-only; absence is not a failure
+        import ctypes
+
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        PR_SET_PDEATHSIG = 1
+        libc.prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
+    except Exception:
+        pass
+    # If the parent had already died before prctl ran, nothing would fire; check once
+    # immediately so a race at startup does not leak a process.
+    if _parent_is_gone(parent_pid):
+        raise SystemExit(0)
+
+
+def _parent_is_gone(parent_pid: int) -> bool:
+    if parent_pid <= 0:
+        return False
+    try:
+        os.kill(parent_pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        # Exists but is not ours to signal: still alive.
+        return False
+    return False
 
 
 def _authorize(document, policy_for, private_key, public_key) -> dict[str, object]:

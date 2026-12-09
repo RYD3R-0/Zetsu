@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -84,6 +85,10 @@ class BrokerClient:
             "--socket",
             str(self.socket_path),
         ]
+        # The broker must not outlive this process. Passing our own pid lets it notice
+        # we are gone; without it, a client that exits without calling stop() leaks a
+        # broker holding a private key and a socket. Seventeen had accumulated here.
+        command.extend(["--parent-pid", str(os.getpid())])
         if self.database_path is not None:
             command.extend(["--db", str(self.database_path)])
         self.process = subprocess.Popen(

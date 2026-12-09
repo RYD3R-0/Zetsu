@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 from research_core.domain import (
@@ -1130,7 +1131,16 @@ def main(argv: list[str] | None = None) -> int:
         default=2.5,
         help="seconds between demonstration events; 0 disables them",
     )
-    _add_data_dir(web_demo)
+    # Deliberately *not* `_add_data_dir`: that defaults to the production directory, and
+    # a demonstration command that seeds fabricated engagements into the researcher's
+    # real database is the exact contamination this separation exists to prevent. The
+    # default is its own directory; naming another one is allowed, but checked below.
+    web_demo.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path(tempfile.gettempdir()) / "zetsu-demo",
+        help="isolated demo directory (default: <tmp>/zetsu-demo)",
+    )
 
     web_serve.add_argument("--port", type=_port, default=8765)
     web_serve.add_argument(
@@ -1789,6 +1799,22 @@ def _run_web_demo(store: Store, args: argparse.Namespace) -> int:
     from research_core.web_ui import WebControlCenter
 
     root = args.data_dir
+    production = Path.home() / ".local" / "share" / "zetsu"
+    try:
+        same = root.resolve() == production.resolve()
+    except OSError:
+        same = False
+    if same:
+        # Accepting this would write synthetic engagements, findings and reports into
+        # the researcher's real database, where they would be indistinguishable from
+        # research after the fact. Refused rather than warned: a warning on a destructive
+        # command is a command that runs anyway.
+        print(
+            "error: refusing to seed demonstration data into the production data "
+            f"directory ({production}). Pass a different --data-dir.",
+            file=sys.stderr,
+        )
+        return 2
     if args.fresh and root.exists():
         shutil.rmtree(root)
     if not (root / "state.sqlite3").is_file():

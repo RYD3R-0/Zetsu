@@ -601,15 +601,36 @@ class LaunchLinkTests(_Server):
         self.assertEqual(headers.get("Location"), "/overview")
         self.assertNotIn("t=", headers.get("Location", ""))
 
-    def test_a_launch_link_is_single_use(self) -> None:
+    def test_a_launch_link_is_redeemable_a_bounded_number_of_times(self) -> None:
+        """Bounded multi-use, and the bound is what matters.
+
+        Single-use was wrong for a human-facing link. A browser that prefetches the URL,
+        or a researcher who clicks it twice out of uncertainty, consumed the only
+        redemption and was left on a page telling them to start over. The token protects
+        against a process that scanned the port -- and such a process does not hold the
+        token on its first try either -- so a handful of redemptions costs nothing and
+        removes a real failure mode.
+        """
+        from research_core.web_ui import _LAUNCH_LINK_USES
+
         url = self._mint()
-        first = self._follow(url)
-        self.assertEqual(first[0], 303)
-        second = self._follow(url)
-        # Not a session: the launch page, telling them where to get a fresh link.
-        self.assertEqual(second[0], 200)
-        self.assertIn("Open Zetsu from its own session", second[2])
-        self.assertNotIn("zetsu_browser=", second[1].get("Set-Cookie", ""))
+        for attempt in range(_LAUNCH_LINK_USES):
+            status, headers, _body = self._follow(url)
+            self.assertEqual(status, 303, f"redemption {attempt + 1} was refused")
+            self.assertIn("zetsu_browser=", headers.get("Set-Cookie", ""))
+        # One past the bound: no session, and the page says why.
+        status, headers, body = self._follow(url)
+        self.assertEqual(status, 200)
+        self.assertIn("Open Zetsu from its own session", body)
+        self.assertNotIn("zetsu_browser=", headers.get("Set-Cookie", ""))
+
+    def test_the_bound_is_small(self) -> None:
+        """A large bound would stop being "the link you were given" and start being a
+        standing credential."""
+        from research_core.web_ui import _LAUNCH_LINK_USES
+
+        self.assertGreater(_LAUNCH_LINK_USES, 1, "one use is the fragile case again")
+        self.assertLessEqual(_LAUNCH_LINK_USES, 10)
 
     def test_an_expired_link_is_refused(self) -> None:
         url = self._mint(ttl=1)
