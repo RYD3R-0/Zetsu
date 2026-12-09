@@ -23,6 +23,17 @@ from research_core.store import EvidenceStore, Store
 # and there are few of those.
 _MAX_MERGE_PROPOSALS = 25
 
+# And the *comparison* count is bounded separately, because bounding proposals is not
+# the same thing. `merge_suggestion` is called once per candidate pair, and a pair that
+# is ineligible does not count against the proposal budget -- so an engagement where few
+# pairs are eligible would still scan every pair, which is O(n^2) work for a bounded
+# number of results. Measured worst case at 167 hypotheses: 13,861 comparisons.
+#
+# Pairs are examined closest-first (same feature, then same investigation) so the cap
+# spends its budget on the comparisons most likely to be meaningful rather than on an
+# arbitrary prefix of the loop.
+_MAX_MERGE_COMPARISONS = 400
+
 
 class EvidenceDrivenHypothesisService:
     def __init__(
@@ -151,18 +162,36 @@ class EvidenceDrivenHypothesisService:
                         )
                     )
             merge_proposals = 0
-            for index, first in enumerate(candidates):
-                if merge_proposals >= _MAX_MERGE_PROPOSALS:
-                    # An all-pairs scan is O(n^2) in the hypothesis count. With 167
-                    # hypotheses it proposed 845 merges, which is not a review queue a
-                    # researcher can act on -- it is noise with a scrollbar. The budget
-                    # bounds what is *offered*, never what is *considered*: splitting
-                    # has already run over every candidate, and the next pass proposes
-                    # more once these are decided.
+            comparisons = 0
+            # Closest-first: a pair in the same feature is far more likely to be a real
+            # merge than one drawn from opposite ends of the engagement. Ordering costs
+            # one sort and makes the comparison budget meaningful rather than arbitrary.
+            ordered_candidates = sorted(
+                candidates,
+                key=lambda item: (
+                    str(item.get("feature_id") or ""),
+                    str(item.get("investigation_id") or ""),
+                    str(item.get("hypothesis_id") or ""),
+                ),
+            )
+            for index, first in enumerate(ordered_candidates):
+                if (
+                    merge_proposals >= _MAX_MERGE_PROPOSALS
+                    or comparisons >= _MAX_MERGE_COMPARISONS
+                ):
+                    # Two separate budgets. Proposals bound what a researcher is asked
+                    # to review; comparisons bound the work this pass performs. A pair
+                    # that turns out ineligible never touches the proposal budget, so
+                    # without the second bound an engagement with few eligible pairs
+                    # would still scan every pair -- O(n^2) work for at most 25 results.
                     break
-                for second in candidates[index + 1 :]:
-                    if merge_proposals >= _MAX_MERGE_PROPOSALS:
+                for second in ordered_candidates[index + 1 :]:
+                    if (
+                        merge_proposals >= _MAX_MERGE_PROPOSALS
+                        or comparisons >= _MAX_MERGE_COMPARISONS
+                    ):
                         break
+                    comparisons += 1
                     merge = self.evolution_advisor.merge_suggestion(
                         [
                             str(first["hypothesis_id"]),

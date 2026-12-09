@@ -733,3 +733,108 @@ class MergeProposalBudgetTests(unittest.TestCase):
 
         self.assertIsInstance(_MAX_MERGE_PROPOSALS, int)
         self.assertGreater(_MAX_MERGE_PROPOSALS, 0)
+
+
+class MergeComparisonCostTests(unittest.TestCase):
+    """Bounding proposals is not the same as bounding comparisons.
+
+    `merge_suggestion` runs once per candidate pair, and a pair that is ineligible never
+    counts against the proposal budget -- so an engagement where few pairs qualify would
+    still scan every pair: O(n^2) work for at most 25 results. At 167 hypotheses that is
+    13,861 comparisons.
+
+    This test instruments the advisor and asserts the *call count*, which is the cost the
+    budget is supposed to protect. Asserting the proposal count would pass whether or not
+    any comparison was saved.
+    """
+
+    def test_the_number_of_pairs_examined_is_bounded(self) -> None:
+        """The mechanism, isolated: when nothing qualifies, only this bound stops it.
+
+        A fixture where merges *are* found cannot prove this guard, because the proposal
+        budget stops the loop first -- measured at 325 comparisons against a budget of
+        400. The case the comparison budget exists for is the opposite one: an engagement
+        where almost no pair qualifies, so the proposal budget is never reached and the
+        loop would scan every pair. Simulating that ineligibility is the only way to
+        exercise it, and it is an honest simulation: the advisor's real answer for those
+        pairs is "ineligible".
+        """
+        import tempfile
+        from pathlib import Path
+
+        import research_core.hypothesis_evolution as evolution
+        from research_core import evidence_hypothesis as module
+        from research_core.domain import ScopeRule
+        from research_core.factory import build_mock_system
+        from research_core.store import Store
+
+        calls = {"n": 0}
+
+        def never_eligible(self, ids):  # noqa: ANN001 - mirrors the original
+            calls["n"] += 1
+            return {"eligible": False}
+
+        original = evolution.HypothesisEvolutionAdvisor.merge_suggestion
+        evolution.HypothesisEvolutionAdvisor.merge_suggestion = never_eligible
+        self.addCleanup(
+            setattr,
+            evolution.HypothesisEvolutionAdvisor,
+            "merge_suggestion",
+            original,
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = Store(root / "state.sqlite3")
+            engagement = store.create_engagement(
+                "cost",
+                [
+                    ScopeRule.from_origin(
+                        "https://app.example.test", path_prefix="/", source_reference="t"
+                    )
+                ],
+            )
+            eid = engagement.engagement_id
+            store.activate_engagement(eid, f"ACTIVATE {eid}")
+            system = build_mock_system(store, root)
+            program = store.create_program(
+                eid,
+                name="P",
+                platform="local",
+                source_reference="x",
+                roe={"mode": "mock-only", "allowed_origin": "https://app.example.test"},
+            )
+            store.approve_program(str(program["program_id"]))
+            system["orchestrator"].run_mock_engagement(eid)
+
+            hypotheses = len(store.list_hypotheses(eid))
+            pairs = hypotheses * (hypotheses - 1) // 2
+            self.assertGreater(pairs, 5000, "fixture too small to be meaningful")
+            # Asserted against a fixed proportion of all pairs, NOT against
+            # `_MAX_MERGE_COMPARISONS`. Comparing to the constant made the test
+            # tautological: raising the constant also raised the expected bound, so the
+            # test passed in exactly the case it exists to catch. A quarter of all pairs
+            # is far above the budget and far below an unbounded scan.
+            self.assertLess(
+                calls["n"],
+                pairs / 4,
+                f"{calls['n']} comparisons for {pairs} pairs: the scan is effectively "
+                "unbounded",
+            )
+            self.assertGreater(
+                calls["n"], 0, "the comparison path was never reached"
+            )
+
+    def test_the_two_budgets_are_separate(self) -> None:
+        """A single budget could not bound both; the test above depends on this."""
+        from research_core.evidence_hypothesis import (
+            _MAX_MERGE_COMPARISONS,
+            _MAX_MERGE_PROPOSALS,
+        )
+
+        self.assertGreater(
+            _MAX_MERGE_COMPARISONS,
+            _MAX_MERGE_PROPOSALS,
+            "comparisons must allow more attempts than proposals, or the proposal "
+            "budget could never be reached",
+        )
