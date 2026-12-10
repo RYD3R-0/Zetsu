@@ -25,8 +25,11 @@ hardened **gate**:
 - one-request-at-a-time lock; a second caller is refused, not queued
 - hard timeouts measured on the real monotonic clock so a test double cannot
   extend them
-- a poison flag after any timeout or uncertain effect: never retried
-  automatically
+- the uncertain operation is never retried automatically. For a read-only
+  request a timeout or unparseable response cannot have changed remote state, so
+  the transport records the uncertainty and stays usable for *other* requests;
+  it poisons the instance only for a non-read-only operation, which the
+  transport refuses before sending today
 - DNS resolution that refuses without *both* an injected resolver and an explicit
   allowlist, and refuses every non-globally-routable address independently
 - no redirect following; hop-by-hop and framing headers refused
@@ -117,7 +120,7 @@ in has to do so visibly.
 | Request smuggling via header injection | Framing headers refused at validation; sender builds its own framing |
 | Redirect to an unvalidated host | No redirects followed |
 | Accidental repeat | Single-use permit consumed before the send |
-| Retry storm after a timeout | Poison flag; no automatic retry |
+| Retry storm after a timeout | The timed-out operation is not retried and is recorded as uncertain; a read-only transport is not poisoned for unrelated requests |
 | Scope drift between authorisation and send | Permit fingerprint includes the full intent |
 
 **What it does not defend against, and cannot**
@@ -167,12 +170,15 @@ plumbing is proven.
 ### 4.4 What is the rollback story?
 
 The transport is read-only, so there is nothing to roll back on the target. The
-risk is on Zetsu's side: a poisoned transport, a stuck operation, an engagement
+risk is on Zetsu's side: an uncertain request, a stuck operation, an engagement
 left in an odd state.
 
-*Recommendation:* document, and test, that a poisoned transport is discarded and a
-fresh one built; that in-flight operations are marked and reconciled; and that the
-kill switch still stops everything.
+*Implementation:* a read-only timeout is recorded (`last_uncertainty`) and the
+operation is not retried; unrelated requests continue on a fresh one-shot socket.
+A non-read-only uncertain outcome still poisons the instance. In-flight operations
+are marked `RECOVERY_REQUIRED` by the recovery service, never replayed. The kill
+switch (`LIVE_TRANSPORT_ENABLED`) is re-checked at the effect boundary, so
+flipping it stops everything immediately.
 
 ## 5. Enforcement tests, before any activation
 
@@ -188,7 +194,9 @@ the standard this repository already holds (65 guards revert-tested).
    bytes.
 5. `follow_redirects=True` is refused by the sender.
 6. A second request on a consumed permit raises before any socket is opened.
-7. A timeout poisons the transport and the next call refuses.
+7. A read-only timeout leaves the timed-out operation un-retried and does not
+   poison unrelated requests; a non-read-only uncertain outcome poisons the
+   instance.
 8. `LiveTransport.__init__` raises `LiveTransportDisabled` while the flag is
    `False`, so no live transport object can exist.
 9. `LiveTransport.__init__` raises `LiveTransportDisabled` when the

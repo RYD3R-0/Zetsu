@@ -70,6 +70,10 @@ class LiveStack:
     engagement_id: str
     allowlisted: tuple[str, ...]
     allow_private_addresses: bool
+    # The resolver the transport pins addresses with, exposed so subdomain enumeration
+    # uses the same one. Without it DEEP enumeration reported "no resolver is available
+    # to this process" while a resolver was right there in the stack.
+    resolver: object | None = None
 
     @property
     def is_mock(self) -> bool:
@@ -156,19 +160,37 @@ class LiveEgressBroker:
         intent: object,
         decision: object,
     ) -> object:
+        from research_core.egress import EgressDenied
+
         outcome = getattr(decision, "outcome", None)
         # The engine only calls this after its own gateway returned ALLOW, but the value
         # is re-read rather than assumed: a broker that trusts its caller is not a gate.
         if str(getattr(outcome, "value", outcome)) != "ALLOW":
-            from research_core.egress import EgressDenied
-
             raise EgressDenied(
                 "Policy decision is not ALLOW; no live permit was issued"
             )
-        return self.issuer.issue(operation_id, intent)
+        # The issuer speaks the live-transport refusal vocabulary; the engine speaks the
+        # egress-broker one. Translating here is what keeps a refused permit inside the
+        # engine's error handling: measured on a real run, a policy-refused redirect
+        # raised LiveTransportRefused straight through the engine, so the operation stayed
+        # PREPARED forever and the audit trail said "prepared but never started" about a
+        # request the policy had deliberately stopped.
+        try:
+            return self.issuer.issue(operation_id, intent)
+        except EgressDenied:
+            raise
+        except Exception as exc:  # noqa: BLE001 - translated, then re-raised as denial
+            raise EgressDenied(f"{type(exc).__name__}: {exc}") from exc
 
     def consume(self, permit: object, intent: object) -> None:
-        self.issuer.consume(permit, intent)
+        from research_core.egress import EgressDenied
+
+        try:
+            self.issuer.consume(permit, intent)
+        except EgressDenied:
+            raise
+        except Exception as exc:  # noqa: BLE001 - same boundary, same vocabulary
+            raise EgressDenied(f"{type(exc).__name__}: {exc}") from exc
 
     def record_result(
         self,
@@ -297,6 +319,7 @@ def build_live_stack(
         engagement_id=str(engagement_id),
         allowlisted=allowlisted,
         allow_private_addresses=bool(allow_private_addresses),
+        resolver=resolver,
     )
 
 

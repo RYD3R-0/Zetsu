@@ -101,6 +101,18 @@ _LINK = re.compile(
 # and this is a bounded recon pass: the ceiling is what keeps the traffic proportional
 # to what the program authorised.
 _MAX_CRAWL_PAGES = 25
+
+# Linked files that are payload, not surface. Following them spends the program's request
+# budget and records non-features as features.
+_STATIC_ASSET_SUFFIXES = frozenset(
+    {
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".bmp",
+        ".css", ".js", ".mjs", ".cjs", ".map", ".webmanifest",
+        ".woff", ".woff2", ".ttf", ".otf", ".eot",
+        ".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg",
+        ".zip", ".gz", ".tar", ".exe", ".dmg",
+    }
+)
 _MAX_CRAWL_PATHS = 60
 _MAX_SITEMAP_URLS = 50
 
@@ -120,10 +132,40 @@ class LiveReconResult:
     limitations: tuple[str, ...] = field(default_factory=tuple)
 
 
+def _describe_fetch_exception(exc: BaseException) -> str:
+    """Turn an exception raised at the permit boundary into an honest reason.
+
+    Imported lazily: `live_transport` composes the engine that calls this module, so a
+    module-level import would close the cycle. The distinction matters because a policy
+    refusal is a correct decision and a `RuntimeError` is a fault; an operator acts
+    differently on each.
+    """
+    refusal_types: tuple[type[BaseException], ...] = ()
+    try:
+        from research_core.live_transport import LiveTransportRefused
+
+        refusal_types += (LiveTransportRefused,)
+    except Exception:
+        pass
+    try:
+        from research_core.policy_enforcement import PolicyViolation
+
+        refusal_types += (PolicyViolation,)
+    except Exception:
+        pass
+    # Bounded, because this text is persisted in the run's coverage. An exception message
+    # can echo a request URL; the cap is not redaction, but it keeps a verbose resolver or
+    # socket error from filling the record.
+    detail = str(exc)[:200]
+    if refusal_types and isinstance(exc, refusal_types):
+        return f"refused by policy: {detail}"
+    return f"{type(exc).__name__}: {detail}"
+
+
 def _describe_refusal(status: str, result: object | None) -> str:
     """Turn an execution outcome into something an operator can act on."""
     reason = ""
-    for attribute in ("reason", "detail", "refusal"):
+    for attribute in ("reason", "detail", "refusal", "message"):
         value = getattr(result, attribute, None) if result is not None else None
         if value:
             reason = str(value)
@@ -144,6 +186,11 @@ def _describe_refusal(status: str, result: object | None) -> str:
 
 class LiveReconEngine:
     """Discover an application's surface by observing real responses."""
+
+    # Told to the orchestrator so its summary can say whether reconnaissance was live.
+    # The pipeline is component-generic; the note used to claim "no external network
+    # request was made" even when the recon engine had just sent hundreds.
+    is_live = True
 
     def __init__(
         self,
@@ -252,9 +299,108 @@ class LiveReconEngine:
         )
         run_id = str(recon_run["recon_run_id"])
 
-        seeds = self._seed_origins(rules)
+        try:
+            return self._run_body(
+                engagement_id, depth=depth, run_id=run_id, rules=rules
+            )
+        except BaseException as exc:
+            # A run that dies mid-flight must not leave a RUNNING row and unattributed
+            # assets behind. It is recorded as FAILED with the cause and no counts: the
+            # run did not produce a total, and inventing one would be worse than the gap.
+            self.store.fail_recon_run(
+                run_id,
+                coverage={
+                    "depth": depth.value,
+                    "error": f"{type(exc).__name__}: {str(exc)[:200]}",
+                    "partial": True,
+                    "limitations": [
+                        "The run did not complete. Counts are absent, not zero."
+                    ],
+                },
+            )
+            raise
+
+    def _run_body(
+        self,
+        engagement_id: str,
+        *,
+        depth: ReconDepth,
+        run_id: str,
+        rules: list,
+    ) -> LiveReconResult:
+        # Counts are cumulative for the Engagement, so a second run would otherwise
+        # report the first run's discoveries as its own. Snapshotting here lets the run
+        # say what it added, which is the only reading that can be verified. It is taken
+        # before enumeration so names found below count as this run's work.
+        baseline = self._count(engagement_id)
         requests_made = 0
         refused: list[str] = []
+
+        # Subdomain enumeration runs at DEEP depth and only for a wildcard rule. It is
+        # the one discovery mechanism that resolves names the engagement did not name
+        # itself, so it is gated twice: by depth and by the rule's own shape.
+        #
+        # It runs *before* the discovery loop, and its results join the seeds. Measured
+        # against a real program: enumeration resolved four in-scope hosts, recorded them
+        # as assets, and then never requested any of them -- and the next run would not
+        # either, because seeds come from the scope rules and a wildcard seeds only its
+        # base domain. The assets looked discovered and had no surface behind them.
+        enumerated: list[str] = []
+        if depth is ReconDepth.DEEP:
+            found, skipped_hosts, enumeration_limits = self._enumerate_subdomains(
+                engagement_id, run_id, rules=rules
+            )
+            from research_core.entities import AssetEligibility, AssetKind, AssetScopeStatus
+
+            # The reviewed program policy can exclude a name the wildcard scope rule
+            # covers (`*.example.com` in scope, `admin.example.com` excluded). Recording
+            # every resolved name as IN_SCOPE would then state an authorisation the policy
+            # does not grant. An asset is marked in scope only when both the rule and the
+            # policy allow it; the policy's own refusal is the reason in the report.
+            from research_core.program_policy import ProgramPolicyIngestor
+
+            policy = ProgramPolicyIngestor(self.store)
+            has_policy = policy.active_policy(engagement_id) is not None
+            for host in found:
+                permitted = True
+                refusal = ""
+                if has_policy:
+                    permitted, refusal = policy.permits(
+                        engagement_id, host=host, method="GET", path="/"
+                    )
+                self.store.add_asset(
+                    engagement_id,
+                    origin=f"https://{host}",
+                    kind=AssetKind.WEB_APP.value,
+                    scope_status=(
+                        AssetScopeStatus.IN_SCOPE.value
+                        if permitted
+                        else AssetScopeStatus.OUT_OF_SCOPE.value
+                    ),
+                    eligibility=(
+                        AssetEligibility.ELIGIBLE.value
+                        if permitted
+                        else AssetEligibility.NOT_ELIGIBLE.value
+                    ),
+                    source_reference=f"dns-enumeration:{run_id}",
+                )
+                if permitted:
+                    enumerated.append(host)
+                else:
+                    refused.append(f"{host}: resolved but excluded by policy ({refusal})")
+            refused.extend(skipped_hosts)
+            extra_limitations = enumeration_limits
+        else:
+            extra_limitations = [
+                "Subdomain enumeration runs only at DEEP depth."
+            ]
+
+        seeds = list(self._seed_origins(rules))
+        for host in enumerated:
+            origin = f"https://{host}"
+            if origin not in seeds:
+                seeds.append(origin)
+
         for origin in seeds:
             try:
                 made, blocked = self._discover_origin(
@@ -266,50 +412,40 @@ class LiveReconEngine:
                 )
             except _OriginUnavailable as exc:
                 refused.append(str(exc))
+                requests_made += int(getattr(exc, "requests_made", 0) or 0)
                 continue
             requests_made += made
             refused.extend(blocked)
 
-        # Subdomain enumeration runs at DEEP depth and only for a wildcard rule. It is
-        # the one discovery mechanism that resolves names the engagement did not name
-        # itself, so it is gated twice: by depth and by the rule's own shape.
-        enumerated: list[str] = []
-        if depth is ReconDepth.DEEP:
-            found, skipped_hosts, enumeration_limits = self._enumerate_subdomains(
-                engagement_id, run_id, rules=rules
-            )
-            from research_core.entities import AssetEligibility, AssetKind, AssetScopeStatus
-
-            for host in found:
-                # The scope status is not assumed: a name that resolved is in scope only
-                # because a wildcard rule said so, and that rule was checked at
-                # enumeration time. `add_asset` validates the vocabulary, so a mistake
-                # here fails loudly rather than becoming an invisible "not in scope".
-                self.store.add_asset(
-                    engagement_id,
-                    origin=f"https://{host}",
-                    kind=AssetKind.WEB_APP.value,
-                    scope_status=AssetScopeStatus.IN_SCOPE.value,
-                    eligibility=AssetEligibility.ELIGIBLE.value,
-                    source_reference=f"dns-enumeration:{run_id}",
-                )
-                enumerated.append(host)
-            refused.extend(skipped_hosts)
-            extra_limitations = enumeration_limits
-        else:
-            extra_limitations = [
-                "Subdomain enumeration runs only at DEEP depth."
-            ]
-
         counts = self._count(engagement_id)
+        raw_change = {
+            key: counts[key] - baseline.get(key, 0)
+            for key in (
+                "assets",
+                "in_scope_assets",
+                "applications",
+                "features",
+                "endpoints",
+                "endpoint_observations",
+            )
+        }
+        # A count can legitimately fall: an asset re-evaluated from in-scope to excluded
+        # subtracts one. "Discovered this run" cannot be negative, so it is clamped, and
+        # the negative net change is reported separately rather than hidden.
+        discovered = {key: max(0, value) for key, value in raw_change.items()}
+        regressions = {key: value for key, value in raw_change.items() if value < 0}
         coverage = {
+            "coverage_schema_version": 2,
             "depth": depth.value,
             "assets": counts["assets"],
             "in_scope_assets": counts["in_scope_assets"],
             "applications": counts["applications"],
             "features": counts["features"],
             "endpoints": counts["endpoints"],
+            "endpoint_observations": counts["endpoint_observations"],
             "out_of_scope_origins": counts["out_of_scope_origins"],
+            "discovered_this_run": discovered,
+            "net_negative_change": regressions,
             "requests_made": requests_made,
             "refused": refused,
             "browser_used": bool(self.browser),
@@ -318,6 +454,12 @@ class LiveReconEngine:
             "redirect_notes": self.redirect_notes[:50],
             "limitations": [
                 "Read-only discovery: GET and HEAD only.",
+                "Counts are cumulative for the Engagement; `discovered_this_run` states "
+                "what this run added.",
+                "Each feature records the endpoint it was observed at "
+                "(`endpoint_observations`); canonical endpoint templates are derived "
+                "later, so `endpoints` counts templates and is normally zero after a "
+                "reconnaissance run.",
                 "A fixed, bounded path list plus, at DEEP depth, a bounded same-origin "
                 "crawl of links the application itself publishes and a bounded "
                 "resolver-based enumeration of names under any wildcard-scoped domain; no "
@@ -331,6 +473,23 @@ class LiveReconEngine:
                 *extra_limitations,
             ],
         }
+        # Recon is a phase, not a destination: what it observed is what the research loop
+        # consumes, and that loop refuses to start without a persisted handoff. Measured:
+        # a campaign loop on a fully-reconnoitred live engagement stopped with
+        # HANDOFF_NOT_READY, because `live recon` never built one -- the bridge existed but
+        # only the mock orchestrator called it.
+        handoff_id = ""
+        try:
+            from research_core.handoff import ReconHandoffService
+
+            handoff = ReconHandoffService(self.store, self.evidence_store)
+            handoff_id = str(handoff.build(engagement_id).get("handoff_id") or "")
+            coverage["handoff_id"] = handoff_id
+        except Exception as exc:  # noqa: BLE001 - recon must not fail on the bridge
+            # A handoff that cannot be built is reported, not hidden: the research phase
+            # will refuse to start, and the operator needs to know why before wondering
+            # why nothing happened next.
+            coverage["handoff_error"] = f"{type(exc).__name__}: {exc}"
         self.store.complete_recon_run(run_id, coverage=coverage)
         return LiveReconResult(
             recon_run_id=run_id,
@@ -352,10 +511,10 @@ class LiveReconEngine:
         """Origins to start from, taken from the Engagement's own scope rules.
 
         A rule's stored value is the canonical origin it was created from, so this
-        does not need to invent a URL. Wildcard rules yield their base domain, which
-        is a starting point for the *root* host only -- enumerating subdomains is a
-        different capability than this engine provides, and pretending otherwise
-        would overstate it.
+        does not need to invent a URL. A wildcard rule yields the base domain it names.
+        Names discovered *under* that wildcard are enumerated separately at DEEP depth and
+        appended to these seeds by the caller; this function deliberately reports only what
+        the rules themselves authorise.
         """
         origins: list[str] = []
         for rule in rules:
@@ -389,7 +548,11 @@ class LiveReconEngine:
             except ValueError:
                 continue
             origin = f"{parsed.scheme}://{parsed.host}"
-            if parsed.port is not None:
+            # A default port is not part of an origin's identity. Keeping `:443` here
+            # made seeds disagree with redirect targets and enumerated hosts, which are
+            # written without it, so the same host could be recorded twice.
+            default_port = 443 if parsed.scheme == "https" else 80
+            if parsed.port is not None and int(parsed.port) != default_port:
                 origin = f"{origin}:{parsed.port}"
             if origin not in origins:
                 origins.append(origin)
@@ -413,7 +576,8 @@ class LiveReconEngine:
         if root is None:
             reason = self.last_refusal or "no readable response"
             raise _OriginUnavailable(
-                f"{origin}: {reason}; the origin was not discovered"
+                f"{origin}: {reason}; the origin was not discovered",
+                requests_made=requests_made,
             )
         parsed_root = parse_target_url(origin)
         in_scope = any(rule.matches(parsed_root) for rule in rules)
@@ -680,6 +844,16 @@ class LiveReconEngine:
             path = parsed.path or "/"
             if not path.startswith("/"):
                 continue
+            # A link to a font, image or stylesheet is not application surface. Measured
+            # on a real marketing site: the crawl recorded 35 "features", most of them
+            # `.woff2`, `.webp`, `.svg` and `.ico` files, which made a shallow result look
+            # like a large one. A crawler that follows static assets also spends the
+            # program's rate limit on bytes it already has.
+            name = path.rsplit("/", 1)[-1].lower()
+            if "." in name:
+                suffix = "." + name.rsplit(".", 1)[-1]
+                if suffix in _STATIC_ASSET_SUFFIXES:
+                    continue
             if path in seen:
                 continue
             seen.add(path)
@@ -802,6 +976,7 @@ class LiveReconEngine:
         hosts: list[str] = []
         skipped: list[str] = []
         limitations: list[str] = []
+        unresolved = 0
 
         wildcard_suffixes: set[str] = set()
         for rule in rules:
@@ -843,10 +1018,19 @@ class LiveReconEngine:
                 try:
                     addresses = targets.resolve(candidate)
                 except Exception as exc:
-                    # A refused or non-existent name is the normal case. Distinguishing
-                    # it from a transport failure matters only for the limitation list.
+                    # A name that does not exist is the normal case, not a refusal. The
+                    # first version put every non-existent candidate into the run's
+                    # `refused` list, which buried four real hosts under sixty names that
+                    # simply were not there -- and read as if the program had refused
+                    # something. Only a genuine refusal (an address rule, a blocked
+                    # family) is reported as one.
+                    reason = getattr(exc, "reason", None)
+                    code = str(getattr(reason, "value", "") or "")
                     if type(exc).__name__ == "ResolverRefused":
-                        skipped.append(candidate)
+                        if code == "RESOLUTION_FAILED":
+                            unresolved += 1
+                        else:
+                            skipped.append(f"{candidate}: {code or 'refused'}")
                     continue
                 if not addresses:
                     continue
@@ -882,6 +1066,10 @@ class LiveReconEngine:
             limitations.append(
                 "Subdomain enumeration resolved no in-scope names."
             )
+        if unresolved:
+            limitations.append(
+                f"{unresolved} candidate name(s) under a wildcard scope did not resolve."
+            )
         return hosts, skipped, limitations
 
     # How many redirect hops recon will follow. A target that redirects more than this is
@@ -913,6 +1101,10 @@ class LiveReconEngine:
     def _fetch_following(
         self, engagement_id: str, run_id: str, url: str, *, hop: int
     ) -> dict | None:
+        # Cleared per request. Without this a refusal kept its reason for the rest of the
+        # run, so one host's policy refusal was reported against every later host -- and a
+        # later failure looked like a policy decision it had nothing to do with.
+        self.last_refusal = ""
         intent = OperationIntent(
             engagement_id,
             "GET",
@@ -927,9 +1119,18 @@ class LiveReconEngine:
             import os
             if os.environ.get("ZETSU_LIVE_RECON_DEBUG"):
                 raise
+            # A refusal is not a fault. The live transport raises when the policy or the
+            # permit boundary rejects a request, and reporting that as an execution error
+            # sent an operator looking for a network problem: measured on a real
+            # engagement, where a path exclusion had banned the program's primary host and
+            # the report said only "execution_error".
+            self.last_refusal = _describe_fetch_exception(exc)
             return None
         status = str(getattr(result, "status", ""))
-        if "COMPLETED" not in status:
+        # Exact, because `"COMPLETED" in "NOT_COMPLETED"` is true. The status may arrive
+        # as an enum (`ExecutionStatus.COMPLETED`) or as its value, so take the last
+        # dotted component rather than a substring.
+        if status.rsplit(".", 1)[-1] != "COMPLETED":
             # The reason matters to whoever reads the recon report. Reporting every
             # non-completion as "no readable response" sent an operator looking for a
             # network fault when the actual cause was "the host is not in scope" --
@@ -950,6 +1151,10 @@ class LiveReconEngine:
         if response is None:
             response = self._response_from_evidence(result)
         if response is None:
+            # Completed without a readable exchange is its own failure, not silence.
+            self.last_refusal = (
+                "the response was completed but no exchange or Evidence record could be read"
+            )
             return None
         return self._follow_once(engagement_id, run_id, url, response, hop=hop)
 
@@ -992,9 +1197,19 @@ class LiveReconEngine:
             return response
         followed = self._fetch_following(engagement_id, run_id, target, hop=hop + 1)
         if followed is None:
-            self.redirect_notes.append(
-                f"{url}: redirect to {target} could not be read"
-            )
+            # Read the reason before writing the note: a refusal and an unreadable
+            # response are different findings, and collapsing them into "could not be
+            # read" hid a policy decision behind what looked like a network fault.
+            reason = self.last_refusal
+            if reason.startswith("refused by"):
+                self.redirect_notes.append(
+                    f"{url}: redirect to {target} was refused: {reason}"
+                )
+            else:
+                detail = f" ({reason})" if reason else ""
+                self.redirect_notes.append(
+                    f"{url}: redirect to {target} could not be read{detail}"
+                )
             return response
         self.redirects_followed.append(f"{url} -> {target}")
         return followed
@@ -1162,12 +1377,21 @@ class LiveReconEngine:
             for item in assets
             if str(item.get("scope_status")) != AssetScopeStatus.IN_SCOPE.value
         ]
+        # "endpoints" used to be `len(features)`, which made the number look like a second
+        # discovery when it was the first one counted twice. A feature does record the
+        # endpoint it was observed at, so that observation is reported under its own name;
+        # canonical endpoint *templates* are a later derivation and are counted as such.
+        try:
+            templates = self.store.list_endpoint_templates(engagement_id)
+        except Exception:
+            templates = []
         return {
             "assets": len(assets),
             "in_scope_assets": len(in_scope),
             "applications": len(applications),
             "features": len(features),
-            "endpoints": len(features),
+            "endpoints": len(templates),
+            "endpoint_observations": len(features),
             "out_of_scope_origins": out,
         }
 
@@ -1199,4 +1423,13 @@ def _function_class(status: int) -> str:
 
 
 class _OriginUnavailable(RuntimeError):
-    """The seed origin did not answer, so nothing about it can be discovered."""
+    """The seed origin did not answer, so nothing about it can be discovered.
+
+    Carries the requests already made for that origin. Without it the caller dropped the
+    count when the exception crossed the boundary, so a run reported fewer requests than it
+    actually sent.
+    """
+
+    def __init__(self, message: str, *, requests_made: int = 0) -> None:
+        super().__init__(message)
+        self.requests_made = requests_made

@@ -601,6 +601,25 @@ def _is_scripted_mock(runtime: object) -> bool:
     return type(runtime).__name__ in _STANDALONE_MOCK_RUNTIMES
 
 
+def engagement_has_live_assets(store: object, engagement_id: str) -> bool:
+    """Whether an Engagement holds an asset discovered by live reconnaissance.
+
+    Used to stop a mock runtime from answering for real surface. Keyed on the
+    provenance live recon writes, not on the origin's shape: a fixture may legitimately
+    use a real-looking domain, while a live asset is always recorded with one of these
+    two source references. Fails closed if the asset list cannot be read.
+    """
+    try:
+        assets = store.list_assets(engagement_id)  # type: ignore[attr-defined]
+    except Exception:
+        return True
+    for asset in assets:
+        source = str(asset.get("source_reference") or "").strip()
+        if source == "live recon observation" or source.startswith("dns-enumeration:"):
+            return True
+    return False
+
+
 def _runtime_is_mock(runtime: object) -> bool:
     """Whether the engine's default runtime is a mock (so mocks are appropriate)."""
     return _labels_as_mock(runtime)
@@ -947,7 +966,23 @@ class ExecutionEngine:
         # the target at all. Refuse the combination at the dispatch point rather than
         # trusting every caller to avoid it -- this is exactly how "Simulated
         # broken_access_control in /robots.txt" reached REPORTABLE during this sweep.
-        if runtime is not None and _is_scripted_mock(runtime) and not _runtime_is_mock(self.runtime):
+        #
+        # The second condition covers the dashboard: its engine is the mock one, so a
+        # mock runtime is otherwise appropriate, but the Engagement it is serving may
+        # hold real assets discovered by live recon. Clicking a fixture action there
+        # would write a fabricated finding into a real engagement.
+        mock_answer_for_live = (
+            _is_scripted_mock(runtime)
+            and self._engagement_has_live_assets(str(intent.engagement_id))
+        )
+        if (
+            runtime is not None
+            and _is_scripted_mock(runtime)
+            and (
+                not _runtime_is_mock(self.runtime)
+                or mock_answer_for_live
+            )
+        ):
             self.store.transition_execution(
                 operation_id,
                 expected_status=ExecutionStatus.PREPARED,
@@ -1060,7 +1095,24 @@ class ExecutionEngine:
             is_mock_runtime = _labels_as_mock(runtime)
             evidence_type = "MOCK_EXECUTION_ERROR" if is_mock_runtime else "RUNTIME_EXECUTION_ERROR"
             runtime_status = ExecutionStatus.EXECUTION_ERROR
-            message = "Runtime failed; error evidence was retained."
+            # The cause is named, not just recorded. "Runtime failed" sent an operator to
+            # the evidence store to find out why, and recon could only report the generic
+            # phrase. Only the exception class and a stable refusal code are included:
+            # an exception message may echo target-controlled text and this field is not
+            # redacted.
+            cause = type(exc).__name__
+            # A wrapper (`LiveRuntimeRefused`) carries the real refusal code on the
+            # exception it chained. Walking the chain keeps only stable enum values, never
+            # free-form text, which is the same rule the runtime applies when it labels a
+            # cause for evidence.
+            probe: BaseException | None = exc
+            refusal_code: object = None
+            while probe is not None and refusal_code is None:
+                refusal_code = getattr(getattr(probe, "reason", None), "value", None)
+                probe = probe.__cause__
+            if isinstance(refusal_code, str):
+                cause = f"{cause} ({refusal_code})"
+            message = f"Runtime failed: {cause}; error evidence was retained."
 
         cancellation_during_runtime = self.store.is_operation_cancellation_requested(
             operation_id
@@ -1184,6 +1236,9 @@ class ExecutionEngine:
             except Exception:
                 # Fail closed: no dispatch without a valid broker permit.
                 return None
+
+    def _engagement_has_live_assets(self, engagement_id: str) -> bool:
+        return engagement_has_live_assets(self.store, engagement_id)
 
     def _record_blocked(
         self,

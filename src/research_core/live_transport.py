@@ -125,7 +125,7 @@ REQUEST_TIMEOUT_SECONDS = 10.0
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_RESPONSE_HEADERS = 256
 MAX_RESPONSE_HEADER_BYTES = 65_536
-MAX_RESOLVED_ADDRESSES = 16
+MAX_RESOLVED_ADDRESSES = 64
 MAX_REQUEST_HEADERS = 64
 MAX_REQUEST_HEADER_BYTES = 8_192
 
@@ -356,6 +356,22 @@ class TransportStore(Protocol):
 class _Allowlist:
     networks: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
     hosts: frozenset[str]
+    # Wildcard entries (`*.example.com`), mirroring how a reviewed scope rule states a
+    # domain. Without them, enumeration could resolve a name the scope covers and the
+    # transport would then refuse to fetch it, because the allowlist only knew the seeds.
+    patterns: frozenset[str] = frozenset()
+
+
+def _host_is_allowlisted(host: str, allowlist: _Allowlist) -> bool:
+    """Whether a host is named by the allowlist, exactly or by an explicit wildcard.
+
+    A wildcard entry expands to subdomains only, matching this system's scope-rule
+    semantics: `*.example.com` does not cover `example.com` itself. The apex is a
+    separate decision an operator makes explicitly.
+    """
+    if host in allowlist.hosts:
+        return True
+    return any(host.endswith("." + pattern) for pattern in allowlist.patterns)
 
 
 class LiveTransport:
@@ -414,6 +430,9 @@ class LiveTransport:
         self._consumed_permit_ids: set[str] = set()
         self._dispatched_operation_ids: set[str] = set()
         self._poisoned_reason: str | None = None
+        # The most recent request whose outcome could not be established. Reported so
+        # the failure is visible even when the instance stays usable.
+        self.last_uncertainty: str = ""
         self._lock = threading.Lock()
 
     def fetch(
@@ -451,6 +470,9 @@ class LiveTransport:
                 RefusalReason.TRANSPORT_POISONED,
                 self._poisoned_reason,
             )
+        # Cleared per attempt so a later success is not described by an earlier
+        # uncertainty.
+        self.last_uncertainty = ""
         if not isinstance(intent, OperationIntent):
             raise LiveTransportRefused(
                 RefusalReason.INVALID_INTENT,
@@ -507,15 +529,15 @@ class LiveTransport:
             timeout_seconds=REQUEST_TIMEOUT_SECONDS,
             follow_redirects=False,
         )
-        raw, elapsed = self._invoke_sender(request)
+        raw, elapsed = self._invoke_sender(request, intent)
         try:
             return _build_result(raw, request, permit, target, elapsed)
         except LiveTransportResponseError as exc:
-            # The request was sent but the response could not be interpreted;
-            # the effect is uncertain, so this instance must not be reused.
-            self._poisoned_reason = (
-                f"a previous response violated the sender contract ({exc.reason.value}); "
-                "effect state is uncertain"
+            # The request was sent but the response could not be interpreted.
+            self._record_uncertainty(
+                intent,
+                f"a previous response violated the sender contract "
+                f"({exc.reason.value}); effect state is uncertain",
             )
             raise
 
@@ -541,8 +563,28 @@ class LiveTransport:
                 "no permit authority is wired to vouch for permit issuance",
             )
 
+    def _record_uncertainty(self, intent: OperationIntent, reason: str) -> None:
+        """Record an outcome that could not be established, and scope it correctly.
+
+        A timeout or an unparseable response leaves one question open: did the request
+        reach the target, and did it take effect? For a read-only operation the answer
+        cannot matter -- the method is defined as having no effect, so the worst case is a
+        duplicate GET, which the program's own rate limit already budgets for. Poisoning
+        the whole instance for that ended an engagement over a single slow host: measured
+        live, one timed-out host made the other thirteen unreachable, and every one of
+        them was reported as "TRANSPORT_POISONED".
+
+        The instance is still poisoned when the operation could have had an effect. That
+        branch is unreachable today because the transport refuses anything that is not
+        read-only before sending, and it exists so that adding a write path does not
+        silently inherit the relaxed rule.
+        """
+        self.last_uncertainty = reason
+        if getattr(intent, "operation_class", None) is not OperationClass.READ_ONLY:
+            self._poisoned_reason = reason
+
     def _invoke_sender(
-        self, request: TransportRequest
+        self, request: TransportRequest, intent: OperationIntent
     ) -> tuple[object, float]:
         sender = self.sender
         if sender is None:  # defensive; _require_configuration already refused
@@ -565,9 +607,10 @@ class LiveTransport:
         thread.join(REQUEST_TIMEOUT_SECONDS)
         elapsed = max(0.0, time.monotonic() - started)
         if thread.is_alive():
-            self._poisoned_reason = (
+            self._record_uncertainty(
+                intent,
                 "a previous request exceeded its hard timeout and may still be "
-                "in flight; effect state is uncertain"
+                "in flight; effect state is uncertain",
             )
             raise LiveTransportTimeout(
                 f"request exceeded the {REQUEST_TIMEOUT_SECONDS!r}s hard budget; "
@@ -626,7 +669,7 @@ def resolve_and_validate(
             "explicit allowed CIDRs or hosts are required",
         )
     allowlist = _parse_allowlist(allowed_cidrs_or_hosts)
-    if not allowlist.networks and not allowlist.hosts:
+    if not allowlist.networks and not allowlist.hosts and not allowlist.patterns:
         raise LiveTransportRefused(
             RefusalReason.ALLOWLIST_MISSING,
             "the allowlist is empty; refusing to resolve",
@@ -674,7 +717,7 @@ def resolve_and_validate(
             f"resolver returned more than {MAX_RESOLVED_ADDRESSES} addresses",
         )
 
-    host_is_allowed = normalized_host in allowlist.hosts
+    host_is_allowed = _host_is_allowlisted(normalized_host, allowlist)
     literal_host = _as_ip_literal(normalized_host)
     pinned: list[str] = []
     seen: set[str] = set()
@@ -1318,6 +1361,7 @@ def _parse_allowlist(
         ) from exc
     networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
     hosts: set[str] = set()
+    patterns: set[str] = set()
     for entry in items:
         if not isinstance(entry, str):
             raise LiveTransportRefused(
@@ -1329,6 +1373,15 @@ def _parse_allowlist(
             raise LiveTransportRefused(
                 RefusalReason.ALLOWLIST_INVALID, "empty allowlist entry"
             )
+        if text.startswith("*."):
+            suffix = _normalize_host(text[2:])
+            if not suffix or "." not in suffix:
+                raise LiveTransportRefused(
+                    RefusalReason.ALLOWLIST_INVALID,
+                    f"invalid wildcard in allowlist: {text!r}",
+                )
+            patterns.add(suffix)
+            continue
         if "/" in text:
             try:
                 networks.append(ipaddress.ip_network(text, strict=True))
@@ -1350,7 +1403,7 @@ def _parse_allowlist(
                 ) from exc
         else:
             networks.append(network)
-    return _Allowlist(tuple(networks), frozenset(hosts))
+    return _Allowlist(tuple(networks), frozenset(hosts), frozenset(patterns))
 
 
 # Ranges refused in lab mode too. Each one signals an SSRF attempt or a
@@ -1593,6 +1646,7 @@ class LivePermitIssuer:
                     method=method,
                     origin=f"{target.scheme}://{target.host}:{target.port}",
                     headers=getattr(intent, "request_headers", ()) or (),
+                    path=target.path or "/",
                 )
             except Exception as exc:
                 raise LiveTransportRefused(

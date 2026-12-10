@@ -492,6 +492,13 @@ class DnsAdapter(BaseAdapter):
         )
 
 
+# How long the adapter waits for an application to finish rendering its sections. Four
+# attempts at 0.8s is enough for a normal single-page app and short enough that a page
+# which never settles does not hold the caller for long.
+_PAGE_SETTLE_ATTEMPTS = 4
+_PAGE_SETTLE_SECONDS = 0.8
+
+
 class McpBrowserAdapter(BaseAdapter):
     """A real browser adapter over a Model Context Protocol server.
 
@@ -553,9 +560,19 @@ class McpBrowserAdapter(BaseAdapter):
         payload: dict[str, object] | None = None,
     ) -> AdapterResult:
         context.validate()
+        if operation == "page_text":
+            # A program page is a JavaScript application: the accessibility snapshot the
+            # navigation returns describes the *shell*, and the scope list is rendered
+            # after the bundle runs. `innerText` is the page as a human reads it, which is
+            # what the onboarding parser needs.
+            #
+            # It is a read of the page's own text, not execution in the target's context:
+            # no DOM write, no network call of its own, and no target-controlled code is
+            # evaluated -- the expression is a constant supplied here.
+            return self._page_text(context, payload)
         if operation not in {"navigate", "execute"}:
             raise ValueError(
-                "The browser adapter supports 'navigate' and 'capture', not "
+                "The browser adapter supports 'navigate', 'execute' and 'page_text', not "
                 f"{operation!r}"
             )
         data = dict(payload or {})
@@ -611,6 +628,95 @@ class McpBrowserAdapter(BaseAdapter):
                 "adapter_id": self.adapter_id,
                 "mode": self.mode.value,
                 "server": self.server_name,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+    def _page_text(
+        self,
+        context: AdapterCallContext,
+        payload: dict[str, object] | None,
+    ) -> AdapterResult:
+        """Navigate, then read the rendered page as text.
+
+        Two calls, because that is the honest shape: navigation puts the browser on the
+        page, and the read happens after the application has rendered. Returning the
+        navigation result would report success while handing back a shell.
+        """
+        data = dict(payload or {})
+        url = str(data.get("url") or data.get("intent_url") or "").strip()
+        if not url:
+            raise ValueError("Reading a page requires a url")
+        with self._client_factory() as client:
+            client.initialize()
+            available = {item.name for item in client.list_tools()}
+            if "browser_navigate" not in available:
+                raise AdapterUnavailable(
+                    f"the MCP server {self.server_name!r} does not expose browser_navigate"
+                )
+            navigation = client.call_tool("browser_navigate", {"url": url})
+            if not navigation.ok:
+                raise AdapterUnavailable(
+                    f"navigation failed: {navigation.text[:400]}"
+                )
+            # The page is an application, and it renders its sections after load. A
+            # single snapshot taken immediately after navigation captured a shell: 3399
+            # characters of navigation chrome and no scope. Polling until the text stops
+            # growing mirrors what a person does -- wait for the page to finish -- and the
+            # bound keeps it from waiting forever on a page that never loads.
+            import time as _time
+
+            text = ""
+            snapshot_text = ""
+            previous = -1
+            for attempt in range(_PAGE_SETTLE_ATTEMPTS):
+                if "browser_snapshot" in available:
+                    snapshot_call = client.call_tool("browser_snapshot", {})
+                    if snapshot_call.ok:
+                        snapshot_text = snapshot_call.text
+                size = len(snapshot_text)
+                if size > 2000 and size == previous:
+                    # Two consecutive reads of the same size: the page has settled.
+                    break
+                previous = size
+                _time.sleep(_PAGE_SETTLE_SECONDS)
+            if "browser_evaluate" in available:
+                # The expression is a constant: it reads text and returns it. It is not
+                # composed from anything the target controls, so a page cannot turn this
+                # into code execution.
+                evaluated = client.call_tool(
+                    "browser_evaluate",
+                    {"function": "() => document.body ? document.body.innerText : ''"},
+                )
+                if evaluated.ok:
+                    # The tool frames its answer with the call it made and a JSON-quoted
+                    # result. A consumer that wants the page must not receive the frame.
+                    from research_core.program_discovery import unwrap_tool_text
+
+                    text = unwrap_tool_text(evaluated.text)
+            # Both, because a page can render one section eagerly and lazy-load another:
+            # measured on a real program page, `innerText` held the headings while the
+            # accessibility snapshot held the scope list. Duplicates are harmless -- the
+            # parser de-duplicates -- and a missing section is not.
+            from research_core.program_discovery import unwrap_tool_text as _unwrap
+
+            snapshot_body = _unwrap(snapshot_text) if snapshot_text else ""
+            combined = "\n".join(part for part in (text, snapshot_body) if part)
+            text = combined
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="PAGE_TEXT",
+            data={
+                "url": url,
+                "text": text,
+                "characters": len(text),
+                "server": self.server_name,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
                 "engagement_id": context.engagement_id,
                 "external_effect": True,
             },

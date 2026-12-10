@@ -31,6 +31,41 @@ def main(argv: list[str] | None = None) -> int:
     )
     _add_data_dir(demo_parser)
 
+    discover_parser = subparsers.add_parser(
+        "discover",
+        help=(
+            "read a program's published page and onboard it: extract the stated scope, "
+            "build the Engagement and policy, and report what could not be determined"
+        ),
+    )
+    discover_parser.add_argument("url", help="the program page URL")
+    discover_parser.add_argument(
+        "--name", default="", help="override the program name read from the page"
+    )
+    discover_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help=(
+            "use plain HTTP instead of a rendered page. Correct only for a static page; "
+            "a JavaScript application will yield no scope and the run will say so"
+        ),
+    )
+    discover_parser.add_argument(
+        "--resolve",
+        default="",
+        help=(
+            "state how a contradiction between the page's own statements is resolved; "
+            "required when an excluded path sits under an included host, which the policy "
+            "model cannot express at path granularity"
+        ),
+    )
+    discover_parser.add_argument(
+        "--activate",
+        action="store_true",
+        help="activate the Engagement after onboarding (the researcher's step)",
+    )
+    _add_data_dir(discover_parser)
+
     engagement_parser = subparsers.add_parser(
         "engagement",
         help="manage local engagement records",
@@ -702,6 +737,14 @@ def main(argv: list[str] | None = None) -> int:
     policy_check.add_argument("engagement_id")
     policy_check.add_argument("host")
     policy_check.add_argument("--method", default="GET")
+    policy_check.add_argument(
+        "--path",
+        default="/",
+        help=(
+            "the request path to check. A scope entry may name a path; asking about the "
+            "host alone cannot answer whether that path is permitted"
+        ),
+    )
     _add_data_dir(policy_check)
 
     live_parser = subparsers.add_parser(
@@ -731,8 +774,10 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help=(
-            "explicit destination allowlist entry (required); repeatable. Nothing "
-            "outside this list is resolved."
+            "narrow the destination allowlist to these entries; repeatable. A wildcard "
+            "entry such as '*.example.com' covers subdomains only. When omitted, the "
+            "allowlist is derived from the Engagement's reviewed scope rules, which is "
+            "what the researcher already approved."
         ),
     )
     live_recon.add_argument(
@@ -1175,6 +1220,8 @@ def main(argv: list[str] | None = None) -> int:
     # here rather than in 38 separate handlers is what makes the behaviour
     # uniform: a command added later inherits it automatically.
     try:
+        if args.command == "discover":
+            return _run_discover_command(store, args)
         if args.command == "engagement":
             return _run_engagement_command(store, args)
         if args.command == "control":
@@ -1301,6 +1348,214 @@ def _add_data_dir(parser: argparse.ArgumentParser) -> None:
         default=Path.home() / ".local" / "share" / "zetsu",
         help="local state/evidence directory (default: ~/.local/share/zetsu)",
     )
+
+
+def _run_discover_command(store: Store, args: argparse.Namespace) -> int:
+    """Onboard a program from its published page.
+
+    The researcher supplies a URL. Zetsu reads the page, extracts what the program states
+    about its own scope, and builds the Engagement and policy from that. Whatever it could
+    not determine is reported rather than guessed: a scope entry has to have appeared on
+    the page.
+    """
+    from research_core.program_discovery import (
+        ProgramDiscovery,
+        html_to_text,
+        static_fetcher,
+    )
+    from research_core.program_policy import ProgramPolicyIngestor
+
+    url = str(args.url).strip()
+
+    if args.no_browser:
+        def fetcher(target: str) -> str:
+            return html_to_text(static_fetcher(target))
+
+        fetcher.kind = "static-http"  # type: ignore[attr-defined]
+        discovery = ProgramDiscovery(fetcher)
+    else:
+        try:
+            from research_core.adapters import AdapterCallContext, McpBrowserAdapter
+            from research_core.environment_discovery import discover_browser_server
+            from research_core.mcp_client import McpStdioClient
+
+            # The host's own declaration of its MCP servers, read from its config rather
+            # than from a hardcoded path. A machine that declares no browser server gets
+            # the plain-HTTP fallback and a note saying so, which is the honest outcome --
+            # the alternative is embedding this machine's layout in the product.
+            from research_core.model_catalogue import ModelCatalogue
+
+            servers: list[dict[str, object]] = []
+            try:
+                document = ModelCatalogue(store).opencode_document()
+                declared = (document.get("mcp") or {}).get("servers") or {}
+                if isinstance(declared, dict):
+                    for name, spec in declared.items():
+                        if not isinstance(spec, dict):
+                            continue
+                        command = spec.get("command")
+                        if isinstance(command, str):
+                            command = [command]
+                        if not isinstance(command, list) or not command:
+                            continue
+                        servers.append(
+                            {
+                                "name": str(name),
+                                "command": [str(item) for item in command],
+                                "tools": [],
+                            }
+                        )
+            except Exception:
+                servers = []
+            candidate = discover_browser_server(servers)
+            if candidate is None or not candidate.get("command"):
+                raise RuntimeError("no browser server is available on this host")
+            command = [str(item) for item in candidate["command"]]
+
+            def fetcher(target: str) -> str:  # type: ignore[misc]
+                adapter = McpBrowserAdapter(
+                    adapter_id="real-browser-mcp",
+                    client_factory=lambda: McpStdioClient(command, timeout=120),
+                    server_name=str(candidate.get("server") or "browser"),
+                )
+                result = adapter.execute(
+                    AdapterCallContext(
+                        engagement_id="discovery",
+                        purpose=f"program onboarding: {url}",
+                        authorization_reference="program page",
+                    ),
+                    operation="page_text",
+                    payload={"url": target},
+                )
+                return str(getattr(result, "data", {}).get("text") or "")
+
+            fetcher.kind = "rendered-browser"  # type: ignore[attr-defined]
+            discovery = ProgramDiscovery(fetcher)
+        except Exception as exc:  # noqa: BLE001 - fallback is the point
+            print(
+                f"note: no rendered browser available ({type(exc).__name__}: {exc}); "
+                "falling back to plain HTTP, which cannot read a JavaScript page",
+                file=sys.stderr,
+            )
+
+            def fetcher(target: str) -> str:  # type: ignore[misc]
+                return html_to_text(static_fetcher(target))
+
+            fetcher.kind = "static-http"  # type: ignore[attr-defined]
+            discovery = ProgramDiscovery(fetcher)
+
+    print(f"reading {url} ...", flush=True)
+    program = discovery.discover(url)
+    if args.name:
+        program.program_name = args.name
+
+    print(json.dumps(program.to_dict(), indent=2))
+    if not program.in_scope:
+        print(
+            "No scope was read. Nothing was created: onboarding does not invent a "
+            "target.",
+            file=sys.stderr,
+        )
+        return 3
+
+    # A scope entry is one of three shapes, and each becomes the rule that actually
+    # expresses it. Treating them alike failed on the first real program: `*.example.com`
+    # is a wildcard rule, not a host, and `from_origin` rejects it.
+    rules = []
+    skipped_entries: list[str] = []
+    for entry in program.in_scope:
+        text = str(entry).strip().lower().rstrip("/")
+        if not text:
+            continue
+        if text.startswith("*."):
+            try:
+                rules.append(ScopeRule.wildcard(text, source_reference=url))
+            except ValueError as exc:
+                skipped_entries.append(f"{text} ({exc})")
+            continue
+        host_part, _, path_part = text.partition("/")
+        host_part = host_part.split(":", 1)[0]
+        if not host_part:
+            continue
+        if path_part:
+            # A path-scoped target authorises that path, not the whole host.
+            try:
+                rules.append(
+                    ScopeRule.from_origin(
+                        f"https://{host_part}", path_prefix=f"/{path_part}",
+                        source_reference=url,
+                    )
+                )
+            except ValueError as exc:
+                skipped_entries.append(f"{text} ({exc})")
+            continue
+        try:
+            rules.append(ScopeRule.from_origin(f"https://{host_part}", source_reference=url))
+        except ValueError as exc:
+            skipped_entries.append(f"{text} ({exc})")
+
+    if not rules:
+        print(
+            "No scope entry could be expressed as a rule; nothing was created.",
+            file=sys.stderr,
+        )
+        for item in skipped_entries:
+            print(f"  skipped: {item}", file=sys.stderr)
+        return 3
+
+    engagement = store.create_engagement(
+        program.program_name or "Discovered program", rules
+    )
+    engagement_id = engagement.engagement_id
+    print(f"\nengagement created: {engagement_id}")
+
+    ingestor = ProgramPolicyIngestor(store)
+    policy = ingestor.ingest(
+        engagement_id=engagement_id,
+        program_name=program.program_name or "Discovered program",
+        source_reference=url,
+        text=program.policy_text(),
+    )
+    print(f"policy drafted: {policy['policy_id']}")
+
+    if program.out_of_scope:
+        print(f"out-of-scope entries recorded: {len(program.out_of_scope)}")
+    if program.unclassified:
+        print(f"unclassified hostnames (not placed in scope): {len(program.unclassified)}")
+
+    if args.activate:
+        resolves = {}
+        if args.resolve:
+            # The ingestor cannot express "host in scope, one path excluded", so the
+            # researcher states how that is honoured. Recorded with the policy, not
+            # assumed.
+            resolves["__contradictions__"] = str(args.resolve)
+        # Review before activation. The earlier order activated first, so a policy the
+        # ingestor refused left an ACTIVE engagement whose policy was still a draft --
+        # an engagement that looks ready and is not.
+        try:
+            ingestor.review(
+                policy["policy_id"],
+                reviewer="researcher",
+                role="RESEARCHER",
+                rationale=f"read from {url}",
+                resolve_ambiguities=resolves or None,
+            )
+        except Exception as exc:
+            print(
+                f"policy review refused: {exc}\n"
+                "Nothing was activated. Re-run with --resolve \"<how you resolve it>\" "
+                "once you have decided.",
+                file=sys.stderr,
+            )
+            return 4
+        # The confirmation must be exactly `ACTIVATE <id>`; a suffix breaks the match and
+        # reads as "activation refused" rather than "you typed it wrong".
+        store.activate_engagement(engagement_id, f"ACTIVATE {engagement_id}")
+        print(f"engagement activated: {engagement_id}")
+    else:
+        print("not activated; pass --activate when you have reviewed the scope")
+    return 0
 
 
 def _run_engagement_command(store: Store, args: argparse.Namespace) -> int:
@@ -1894,7 +2149,7 @@ def _run_web_command(store: Store, args: argparse.Namespace) -> int:
     Zetsu starts this itself, so it already knows the engagement and the researcher it
     is running for. Printing a link that is already signed in is the difference between
     "here is your dashboard" and "here is a form; go and find a token". The link is a
-    single-use capability, not a standing credential: it expires, it works once, and it
+    bounded-use capability, not a standing credential: it expires, it works a few times, and it
     is exchanged for a SameSite=Strict cookie on first load.
     """
     import time as _time
@@ -1949,8 +2204,8 @@ def _run_web_command(store: Store, args: argparse.Namespace) -> int:
     print()
     print(f"  Open:  {link}")
     print()
-    print("  The link signs you in directly; it is single-use and expires in 15")
-    print("  minutes. Re-run this command for a fresh one. Loopback only -- no")
+    print("  The link signs you in directly; it works a bounded number of times and")
+    print("  expires in 15 minutes. Re-run this command for a fresh one. Loopback only -- no")
     print("  external listener is opened. Ctrl-C to stop.", flush=True)
     try:
         server.serve_forever()
@@ -2293,11 +2548,11 @@ def _run_program_policy_command(store: Store, args: argparse.Namespace) -> int:
         return 0
     if action == "check":
         permitted, reason = ingestor.permits(
-            args.engagement_id, host=args.host, method=args.method
+            args.engagement_id, host=args.host, method=args.method, path=args.path
         )
         _print_json(
             {"permitted": permitted, "reason": reason,
-             "host": args.host, "method": args.method.upper()}
+             "host": args.host, "method": args.method.upper(), "path": args.path}
         )
         return 0 if permitted else 2
     if action == "reject":
@@ -2397,6 +2652,26 @@ def _run_runtime_command(store, args, *, data_dir) -> int:
         return 0
 
 
+def _allowlist_from_scope(store: Store, engagement_id: str) -> list[str]:
+    """The transport allowlist a reviewed Engagement already authorises.
+
+    The scope rules are the operator's statement of what may be touched, so the allowlist
+    derives from them instead of asking for the same hosts again. Two lists drift, and a
+    wildcard rule could not be honoured at all: a name discovered under it resolved and
+    was then refused as "not allowed", because the allowlist only held the seeds.
+    """
+    entries: list[str] = []
+    for rule in store.get_active_scope_rules(engagement_id):
+        pattern = str(getattr(rule, "host_pattern", "") or "").strip()
+        if pattern.startswith("*."):
+            entries.append(pattern)
+            continue
+        host = str(getattr(rule, "host", "") or "").strip()
+        if host:
+            entries.append(host)
+    return entries
+
+
 def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     """The researcher-facing entry point for the read-only live path.
 
@@ -2444,10 +2719,12 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     engagement_id = str(args.engagement_id)
     allowlist = [str(item) for item in (args.allow_host or []) if str(item).strip()]
     if not allowlist:
+        allowlist = _allowlist_from_scope(store, engagement_id)
+    if not allowlist:
         # Report a structured refusal rather than letting the stack raise deeper.
         print(
-            "error: an explicit destination allowlist is required; pass "
-            "--allow-host for each destination and nothing else will be resolved",
+            "error: no destination allowlist could be derived: the Engagement has no "
+            "active scope rule and --allow-host was not supplied",
             file=sys.stderr,
         )
         _print_json({"error": "allowlist required"})
@@ -2488,7 +2765,9 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     engine = build_live_execution_engine(
         store, stack=stack, evidence_store=evidence
     )
-    recon = LiveReconEngine(store, evidence, engine)
+    recon = LiveReconEngine(
+        store, evidence, engine, resolver=getattr(stack, "resolver", None)
+    )
     result = recon.run(
         engagement_id, depth=ReconDepth(str(args.depth))
     )

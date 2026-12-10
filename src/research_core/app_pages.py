@@ -450,13 +450,17 @@ class AppPages:
                 by_kind[str(action.get("action_type") or "OTHER")] = (
                     by_kind.get(str(action.get("action_type") or "OTHER"), 0) + 1
                 )
-            summary = ", ".join(
+            # A different name from the `summary` argument. Reusing it made the
+            # overview page crash with a 500 as soon as one adaptive action existed:
+            # every later `summary.get(...)` was called on this string. Measured against
+            # the live engagement's phase run, which produces adaptive actions.
+            action_summary = ", ".join(
                 f"{count} {kind.replace('_', ' ').lower()}"
                 for kind, count in sorted(by_kind.items(), key=lambda kv: -kv[1])[:3]
             )
             action_rows.append(
                 f"<tr><td>Hypothesis proposals</td><td>{len(actions)} proposed"
-                f' <span class="muted">({_ESC(summary)})</span></td>'
+                f' <span class="muted">({_ESC(action_summary)})</span></td>'
                 "<td><a href=\"/hypotheses\">Review proposals</a></td></tr>"
             )
         if needs:

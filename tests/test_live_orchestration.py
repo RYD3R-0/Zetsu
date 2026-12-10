@@ -367,3 +367,75 @@ class LiveEngineBuilderTests(_Base):
         result = engine.execute(intent)
         self.assertIn("COMPLETED", str(result.status))
         self.assertIsNotNone(result.evidence_id)
+
+
+class MockAnswerForRealEngagementTests(_Base):
+    """A mock verdict must be refused when the Engagement holds real assets.
+
+    The dashboard runs the mock system. If it is pointed at a live engagement -- one whose
+    assets came from real reconnaissance -- a fixture action would otherwise write a
+    fabricated finding into that engagement. The engine's own runtime is mock in that
+    process, so the existing "live engine + mock runtime" guard does not fire; the asset
+    list is the signal that a mock cannot answer.
+    """
+
+    def test_a_mock_runtime_cannot_answer_for_external_assets(self) -> None:
+        self.store.add_asset(
+            self.engagement_id,
+            origin="https://real.example.com",
+            kind="WEB_APP",
+            scope_status="IN_SCOPE",
+            eligibility="ELIGIBLE",
+            source_reference="live recon observation",
+        )
+        engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            RequestPolicyGateway(self.store, PolicyEngine(self.store)),
+            MockAccessControlRuntime(),
+            runtimes={"access_control": MockAccessControlRuntime()},
+        )
+        intent = OperationIntent(
+            self.engagement_id,
+            "GET",
+            f"{self.origin}/robots.txt",
+            OperationClass.READ_ONLY,
+            "mock-on-real fixture",
+        )
+        self.store.record_execution(
+            operation_id="op-mock-on-real",
+            intent=_intent_record(intent),
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="prepared",
+            evidence_id=None,
+        )
+        result = engine.execute(intent, runtime_key="access_control")
+        self.assertIn("BLOCKED_BY_POLICY", str(result.status))
+        self.assertIn("mock class runtime", str(result.message).lower())
+
+    def test_a_mock_engagement_without_external_assets_still_runs_mocks(self) -> None:
+        engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            RequestPolicyGateway(self.store, PolicyEngine(self.store)),
+            MockAccessControlRuntime(),
+            runtimes={"access_control": MockAccessControlRuntime()},
+        )
+        intent = OperationIntent(
+            self.engagement_id,
+            "GET",
+            f"{self.origin}/robots.txt",
+            OperationClass.READ_ONLY,
+            "mock fixture",
+        )
+        self.store.record_execution(
+            operation_id="op-mock-local",
+            intent=_intent_record(intent),
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="prepared",
+            evidence_id=None,
+        )
+        result = engine.execute(intent, runtime_key="access_control")
+        self.assertNotIn("mock class runtime", str(result.message).lower())

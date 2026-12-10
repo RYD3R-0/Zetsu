@@ -157,6 +157,7 @@ class PolicyEnforcer:
             str(intent.engagement_id),
             host=str(target.host),
             method=str(intent.method),
+            path=str(getattr(target, "path", "") or "/"),
         )
         if not permitted:
             raise PolicyViolation(reason)
@@ -229,6 +230,7 @@ class PolicyEnforcer:
         method: str,
         origin: str,
         headers: Any = (),
+        path: str = "/",
     ) -> None:
         """Apply every policy constraint in one place, in the safe order.
 
@@ -236,9 +238,13 @@ class PolicyEnforcer:
         headers so a request to an out-of-scope host is refused without revealing
         which headers the policy expects; rate last because it is the only check
         with a side effect (it reads a window that a prior dispatch advanced).
+
+        `path` is part of the scope decision, not decoration: a policy that excludes
+        one path must not refuse the whole host, and a policy that includes one path
+        must not authorise the whole host.
         """
         permitted, reason = self.ingestor.permits(
-            engagement_id, host=host, method=method
+            engagement_id, host=host, method=method, path=path
         )
         if not permitted:
             raise PolicyViolation(reason)

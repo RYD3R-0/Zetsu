@@ -62,3 +62,29 @@ class AwaitingResearcherUiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverviewWithActionsTests(AwaitingResearcherUiTests):
+    """The overview page must render when adaptive actions exist.
+
+    Measured on a live engagement after the phase pipeline ran: every `/overview` request
+    returned 500. The renderer reused the name `summary` for a short string of action
+    counts, shadowing its `summary` argument, so the next `summary.get(...)` raised
+    AttributeError. A page only crashes once there is something to render, which is why
+    the empty-fixture tests did not catch it.
+    """
+
+    def test_overview_renders_with_adaptive_actions(self) -> None:
+        from research_core.app_pages import AppPages
+
+        summary = self.system["dashboard"].summary(self.engagement_id)
+        summary["adaptive_actions"] = [
+            {"action_type": "PROPOSE_HYPOTHESIS"},
+            {"action_type": "PROPOSE_HYPOTHESIS"},
+            {"action_type": "INVESTIGATE_FEATURE"},
+        ]
+        pages = AppPages(self.system, self.store)
+        html = pages.overview(summary, csrf="t", session_id="s")
+        self.assertIn("<html", html.lower())
+        self.assertIn("Hypothesis proposals", html)
+        self.assertIn("3 proposed", html)

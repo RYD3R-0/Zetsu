@@ -468,6 +468,21 @@ class BoundTests(ResolverTestCase):
             resolver=StrictResolver(max_addresses=4),
         )
 
+    def test_a_cdn_sized_answer_is_accepted_by_default(self) -> None:
+        """Real CDN hostnames return more than eight addresses.
+
+        Measured: `www.plannthat.com` resolved to more than eight distinct addresses and
+        the default bound refused it, so a host that redirects to a normal CDN-fronted
+        site was unreachable. The bound exists to stop a resolver returning thousands of
+        addresses, not to reject a large but ordinary answer.
+        """
+        addresses = tuple(
+            f"93.184.216.{index}" for index in range(10, 22)
+        )
+        self.answer(*addresses)
+        result = StrictResolver().resolve("target.example.com")
+        self.assertEqual(list(addresses), result)
+
     def test_exactly_max_addresses_is_accepted(self) -> None:
         addresses = ("8.8.8.8", "8.8.4.4", "1.1.1.1")
         self.answer(*addresses)

@@ -84,11 +84,20 @@ class PolicyEntry:
     source_text: str
     confident: bool
     note: str = ""
+    # A scope entry can name a path rather than a whole host. It has to be kept
+    # separate from `value` because the two are matched differently: a host is matched by
+    # equality and subdomain suffix, a path by containment under that host. Collapsing the
+    # path into the host was measured on a real program -- an exclusion of
+    # `linktr.ee/s/pricing` became an exclusion of `linktr.ee` and the policy then refused
+    # the program's own primary target. The inverse is worse: a path-scoped *inclusion*
+    # would authorise the entire host.
+    path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "kind": self.kind.value,
             "value": self.value,
+            "path": self.path,
             "source_line": self.source_line,
             "source_text": self.source_text,
             "confident": self.confident,
@@ -132,7 +141,11 @@ class PolicyIngestionRefused(ValueError):
 _HOST_LINE = re.compile(
     r"^(?:[-*•]\s*)?(?:\*\.)?"
     r"(?P<host>(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})"
-    r"(?P<path>/[^\s,;]*)?\s*$",
+    # Trailing sentence punctuation is allowed after the entry. A semicolon ends the
+    # path in the character class above but previously also failed the end-of-line
+    # anchor, so `app.example.com/s/pricing;` did not parse at all -- an exclusion that
+    # silently vanished.
+    r"(?P<path>/[^\s,;]*)?[.,;:]*\s*$",
     re.IGNORECASE,
 )
 def _is_ip_literal(value: str) -> bool:
@@ -142,6 +155,51 @@ def _is_ip_literal(value: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def normalise_scope_path(value: str) -> str:
+    """Normalise a policy path to the form the matcher compares.
+
+    Empty means "the whole host", which is also what `/` means. A query string or
+    fragment is dropped: a program authorises a path, not a request's parameters.
+    """
+    text = str(value or "").strip()
+    for marker in ("?", "#"):
+        if marker in text:
+            text = text.split(marker, 1)[0]
+    # A policy line is prose: `example.com/s/pricing.` ends a sentence. Keeping that
+    # period in the path made the exclusion `/s/pricing.`, which covers no real request --
+    # the carve-out silently disappeared. Punctuation that terminates a path in prose is
+    # not part of it.
+    text = text.rstrip(".,;:)]}\"'")
+    if not text or text == "/":
+        return ""
+    if not text.startswith("/"):
+        text = "/" + text
+    return text.rstrip("/")
+
+
+def path_is_covered(
+    entry_path: str, request_path: str, *, ignore_case: bool = False
+) -> bool:
+    """Whether a policy path covers the requested path.
+
+    An empty policy path covers every path on the host. A named path covers itself and
+    everything beneath it, so `/admin` covers `/admin/users` but not `/administrator`.
+
+    `ignore_case` is used for exclusions only. Prohibitions are read broadly and
+    permissions narrowly: an exclusion should not be escaped by changing the case of a
+    path on a server that routes case-insensitively, while an inclusion must not silently
+    widen to a different resource on a server that does not.
+    """
+    if ignore_case:
+        entry_path = entry_path.casefold()
+        request_path = request_path.casefold()
+    if not entry_path:
+        return True
+    if request_path == entry_path:
+        return True
+    return request_path.startswith(entry_path + "/")
 
 
 _CIDR_LINE = re.compile(
@@ -291,6 +349,9 @@ def parse_policy(text: str) -> ParsedPolicy:
         match = _HOST_LINE.match(line)
         if match:
             host = match.group("host").lower()
+            # `_HOST_LINE` has always captured a path and the parser has always thrown it
+            # away. That is what turned a path carve-out into a host-wide exclusion.
+            scope_path = normalise_scope_path(match.group("path") or "")
             inline_out = bool(re.search(r"(?i)\bexclud|out of scope|not in scope", line))
             excluded = inline_out or section == "EXCLUDED"
             # A host under no recognisable heading is ambiguous: it might be an
@@ -306,6 +367,7 @@ def parse_policy(text: str) -> ParsedPolicy:
                     source_text=raw,
                     confident=known_section,
                     note="host" if known_section else "host outside a scope section",
+                    path=scope_path,
                 )
             )
             if not known_section:
@@ -383,19 +445,53 @@ def parse_policy(text: str) -> ParsedPolicy:
             ambiguities.append(f"line {number}: unrecognised scope statement")
             continue
 
-    # Contradictions: the same asset both in and out of scope.
-    in_scope = {e.value for e in entries if e.kind is EntryKind.IN_SCOPE_ASSET}
-    excluded = {e.value for e in entries if e.kind is EntryKind.EXCLUDED_ASSET}
-    contradictions = sorted(in_scope & excluded)
+    # Contradictions: the same asset both in and out of scope. Compared at
+    # (host, path) granularity, because "host in scope, this one path excluded" is a
+    # carve-out -- the normal shape of a program brief -- and not a conflict. Treating it
+    # as one is what forced a researcher decision that, once resolved, still left the host
+    # excluded at enforcement time.
+    in_scope_pairs = {
+        (e.value, e.path) for e in entries if e.kind is EntryKind.IN_SCOPE_ASSET
+    }
+    excluded_pairs = {
+        (e.value, e.path) for e in entries if e.kind is EntryKind.EXCLUDED_ASSET
+    }
+    contradictions = sorted(
+        f"{host}{path}" for host, path in in_scope_pairs & excluded_pairs
+    )
 
-    # An in-scope asset that is under an excluded parent is a contradiction too.
-    for inc in sorted(in_scope):
-        for exc in sorted(excluded):
+    # An in-scope host under an excluded parent is a contradiction too. Only pathless
+    # entries can express a parent: a path exclusion never excludes a domain, so it cannot
+    # contain another host.
+    in_scope_hosts = {host for host, _ in in_scope_pairs}
+    excluded_hosts = {host for host, path in excluded_pairs if not path}
+    for inc in sorted(in_scope_hosts):
+        for exc in sorted(excluded_hosts):
             if inc != exc and inc.endswith("." + exc):
                 contradictions.append(f"{inc} is in scope but its parent {exc} is excluded")
 
+    # An inclusion that the exclusions already cover is dead: enforcement checks
+    # exclusions first, so the include can never match. That is a question for the
+    # researcher, not a silent no-op. The reverse nesting -- host included, one path
+    # excluded -- is a legitimate carve-out and is not reported.
+    for inc_host, inc_path in sorted(in_scope_pairs):
+        for exc_host, exc_path in sorted(excluded_pairs):
+            if inc_host != exc_host or inc_path == exc_path:
+                continue
+            if not exc_path:
+                contradictions.append(
+                    f"{inc_host}{inc_path or '/'} is in scope but the whole host is excluded"
+                )
+            elif inc_path and path_is_covered(exc_path, inc_path):
+                contradictions.append(
+                    f"{inc_host}{inc_path} is in scope but covered by the exclusion "
+                    f"{exc_host}{exc_path}"
+                )
+
     unconfident = [e for e in entries if not e.confident]
-    review_required = bool(contradictions or ambiguities or unconfident or not in_scope)
+    review_required = bool(
+        contradictions or ambiguities or unconfident or not in_scope_pairs
+    )
 
     return ParsedPolicy(
         document_sha256=digest,
@@ -564,55 +660,81 @@ class ProgramPolicyIngestor:
             ).fetchone()
         return self._decode(row) if row is not None else None
 
-    def permits(self, engagement_id: str, *, host: str, method: str) -> tuple[bool, str]:
-        """Whether the active policy allows this host and method.
+    def permits(
+        self, engagement_id: str, *, host: str, method: str, path: str = "/"
+    ) -> tuple[bool, str]:
+        """Whether the active policy allows this host, path and method.
 
         Fails closed in every uncertain direction: no active policy means no
         permission; an excluded host wins over an included one; an unknown host is
         not in scope.
+
+        The path is part of the decision. Before it was, a policy that excluded one path
+        excluded the whole host, and a policy that included one path included the whole
+        host -- one refusal too many and one authorisation too many, from the same
+        omission.
         """
         policy = self.active_policy(engagement_id)
         if policy is None:
             return False, "no reviewed program policy is active for this Engagement"
         host = host.strip().lower()
-        excluded = {
-            str(e["value"]).lower()
+        request_path = normalise_scope_path(path)
+
+        def host_matches(entry_host: str) -> bool:
+            if host == entry_host:
+                return True
+            if _is_ip_literal(entry_host):
+                return False
+            return host.endswith("." + entry_host)
+
+        excluded_entries = [
+            (str(e["value"]).lower(), normalise_scope_path(e.get("path", "")))
             for e in policy["entries"]
             if e["kind"] == EntryKind.EXCLUDED_ASSET.value
-        }
-        for entry in excluded:
-            if host == entry or host.endswith("." + entry):
-                return False, f"{host} is excluded by the program policy"
-        included = {
-            str(e["value"]).lower()
+        ]
+        for entry_host, entry_path in excluded_entries:
+            if "/" in entry_host:
+                # A CIDR exclusion is not a host-name exclusion; it was never matched
+                # here and this change does not alter that.
+                continue
+            if not host_matches(entry_host):
+                continue
+            if not path_is_covered(entry_path, request_path, ignore_case=True):
+                continue
+            if entry_path:
+                return False, (
+                    f"{request_path or '/'} on {host} is excluded by the program policy"
+                )
+            return False, f"{host} is excluded by the program policy"
+
+        included_entries = [
+            (str(e["value"]).lower(), normalise_scope_path(e.get("path", "")))
             for e in policy["entries"]
             if e["kind"] == EntryKind.IN_SCOPE_ASSET.value
-        }
+        ]
         # IP literals are matched exactly. The previous rule skipped every
         # IP-shaped entry outright, so a policy that listed `192.0.2.10` parsed
         # successfully, passed review, and then authorised nothing -- the asset
         # could never match itself. Suffix matching is meaningless for an address:
         # `10.0.0.1` is not a subdomain of `0.0.1`.
         matched = False
-        for item in included:
-            if "/" in item:
+        host_was_listed = False
+        for entry_host, entry_path in included_entries:
+            if "/" in entry_host:
                 # CIDR entries are handled below, not by string comparison.
                 continue
-            if host == item:
-                matched = True
-                break
-            is_ip_entry = _is_ip_literal(item)
-            if is_ip_entry:
+            if not host_matches(entry_host):
                 continue
-            if host.endswith("." + item):
+            host_was_listed = True
+            if path_is_covered(entry_path, request_path):
                 matched = True
                 break
         if not matched:
-            for entry in included:
-                if "/" not in entry:
+            for entry_host, _ in included_entries:
+                if "/" not in entry_host:
                     continue
                 try:
-                    network = ipaddress.ip_network(entry, strict=False)
+                    network = ipaddress.ip_network(entry_host, strict=False)
                 except ValueError:
                     continue
                 try:
@@ -623,6 +745,14 @@ class ProgramPolicyIngestor:
                     matched = True
                     break
         if not matched:
+            if host_was_listed:
+                # The host is listed but this path is not covered by any of its entries.
+                # Saying only "host is not listed" would send the reader looking for a
+                # scope problem that is actually a path problem.
+                return False, (
+                    f"{request_path or '/'} on {host} is not among the paths the "
+                    "program's in-scope assets cover"
+                )
             return False, f"{host} is not listed in the program's in-scope assets"
         methods = {
             str(e["value"]).upper()

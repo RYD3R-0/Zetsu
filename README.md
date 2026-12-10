@@ -59,7 +59,7 @@ does, what it touches, what it assumes about authorization.
 and a plan for what evidence would confirm or refute it.
 
 **Verification** — decided per vulnerability class by a verifier with a defined evidence
-contract. Sixteen subclasses have one today; each refuses the tempting wrong answer
+contract. 48 of 53 subclasses have one today; each refuses the tempting wrong answer
 (see [Coverage](#coverage)).
 
 **Review** — a critic raises objections from the evidence, and a review panel gates
@@ -76,9 +76,11 @@ reports on them.
 ```bash
 pip install -e .                      # or run from the repo with PYTHONPATH=src
 
+zetsu discover <program-url> --activate   # read a program page and onboard from it
 zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
+zetsu live recon <engagement-id> --depth DEEP   # read-only, policy-gated
 zetsu web serve                       # Dashboard, signed in, one link
 zetsu web demo                        # the same, against synthetic data
 zetsu runtime drain <engagement-id>   # perform Dashboard commands queued by the UI
@@ -344,8 +346,13 @@ Known gaps, stated rather than hidden:
 - **Claim generation is PARTIAL for six classes** (`AZ-04`, `AZ-05`, `AZ-06`, `BL-03`,
   `BL-05`, `BL-06`): their scope cannot be generated automatically, so a researcher states
   it.
-- **No subdomain enumeration.** Wildcard-scope discovery needs a resolver enumeration path
-  that does not exist.
+- **Subdomain enumeration is bounded, not exhaustive.** At DEEP depth, under a wildcard
+  scope rule only, a built-in candidate set is resolved; a wildcard-DNS zone is detected
+  and reported rather than turned into assets. Discovered names are added to the same
+  run's seeds and requested.
+- **The research loop is still mock-backed.** Live reconnaissance is real and read-only;
+  hypothesis execution and verification against a live target are not implemented, and a
+  live engagement's loop stops at prioritised leads rather than fabricating verdicts.
 - **No authenticated discovery.** Live credential handling is not implemented.
 - **Twelve adapters remain contracts.** Each needs an external service, credentials, or a
   separate approved safety review.

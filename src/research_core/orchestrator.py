@@ -16,7 +16,7 @@ from research_core.agents import AgentTaskManager
 from research_core.domain import EngagementState, OperationClass, OperationIntent
 from research_core.entities import AgentRole
 from research_core.events import EventDispatcher
-from research_core.execution import ExecutionEngine
+from research_core.execution import ExecutionEngine, _runtime_is_mock
 from research_core.hunting import HuntingEngine, HypothesisEngine
 from research_core.learning import LearningSystem
 from research_core.recon import ReconEngine
@@ -34,6 +34,9 @@ class OrchestrationSummary:
     findings: int
     reports: int
     awaiting_researcher: bool
+    # Work the run did not reach. A bounded run must not read as full coverage: these
+    # tasks exist and are queued, not skipped.
+    queued_tasks: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -272,6 +275,13 @@ class MockOrchestrator:
         }
 
     def run_mock_engagement(self, engagement_id: str) -> OrchestrationSummary:
+        """Run the designed lifecycle for one Engagement.
+
+        The name is historical. The pipeline is component-generic: with the default
+        components it runs against fixtures, and with a live recon engine and a live
+        execution engine it runs Discovery on real responses and stops at the execution
+        boundary rather than accepting a mock verdict for a live target.
+        """
         engagement = self.store.get_engagement(engagement_id)
         if engagement is None:
             raise ValueError("Orchestrator requires an existing Engagement")
@@ -559,7 +569,7 @@ class MockOrchestrator:
                 test_plan_id=str(plan["plan_id"]),
                 hypothesis_id=str(plan["hypothesis_id"]),
                 account_context="account-a",
-                notes="Deterministic local mock access-control test.",
+                notes="Read-only claim probe; execution authority decides whether it may run.",
             )
             return {"attempt_id": str(attempt["test_attempt_id"])}
 
@@ -1182,6 +1192,32 @@ class MockOrchestrator:
             aggregate_id=engagement_id,
             payload={"awaiting_researcher": awaiting},
         )
+        queued = sum(
+            1
+            for task in self.store.list_agent_tasks(engagement_id)
+            if str(task.get("state")) == "QUEUED"
+        )
+        base_notes = (
+            (
+                "Executed through per-stage dependency-linked tasks and durable events.",
+                "Reconnaissance used the live read-only transport: GET/HEAD only, "
+                "through the reviewed program policy and the engagement's own scope.",
+                "Class execution and verification run only where recorded Evidence "
+                "satisfies their contracts; a live engine refuses a scripted mock "
+                "runtime rather than accepting its outcome.",
+            )
+            if getattr(self.recon_engine, "is_live", False)
+            else (
+                "Executed through per-stage dependency-linked tasks and durable events.",
+                "All execution used deterministic local mock runtimes.",
+                "No live target or external network request was made.",
+            )
+        )
+        if queued:
+            base_notes += (
+                f"{queued} stage task(s) remain QUEUED for features outside this run's "
+                "batch; they were not skipped.",
+            )
         return OrchestrationSummary(
             recon_run_id=recon_run_id,
             investigations=investigations,
@@ -1190,11 +1226,8 @@ class MockOrchestrator:
             findings=findings,
             reports=reports,
             awaiting_researcher=awaiting,
-            notes=(
-                "Executed through per-stage dependency-linked tasks and durable events.",
-                "All execution used deterministic local mock runtimes.",
-                "No live target or external network request was made.",
-            ),
+            queued_tasks=queued,
+            notes=base_notes,
         )
 
     def _record_probe_steps(
@@ -1827,6 +1860,14 @@ class MockOrchestrator:
     def _ensure_session(
         self, engagement_id: str, label: str, role: str, tenant: str
     ) -> dict[str, object]:
+        engine = getattr(self, "execution_engine", None)
+        runtime = getattr(engine, "runtime", None)
+        if runtime is not None and not _runtime_is_mock(runtime):
+            # A live engagement has no authenticated test identities. Creating a session
+            # row with `auth_state=AUTHENTICATED` would assert one, and the non-login
+            # phase deliberately has none. The live engine refuses class runtimes before
+            # a session could be used, so an empty id is the honest value.
+            return {"session_id": ""}
         for session in self.store.list_account_sessions(engagement_id):
             if session["label"] == label:
                 return session

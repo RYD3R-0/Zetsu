@@ -190,7 +190,7 @@ class StrictResolver:
         *,
         allow_private: bool = False,
         timeout_seconds: float = 5.0,
-        max_addresses: int = 8,
+        max_addresses: int = 32,
     ):
         if not isinstance(allow_private, bool):
             raise TypeError("allow_private must be a bool")

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from research_core.domain import ScopeRule
@@ -29,7 +30,9 @@ from research_core.program_policy import (
     PolicyIngestionRefused,
     PolicyState,
     ProgramPolicyIngestor,
+    normalise_scope_path,
     parse_policy,
+    path_is_covered,
 )
 from research_core.store import Store
 
@@ -349,5 +352,195 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue(allowed)
 
 
+_PATH_POLICY = """# Path program
+
+## In scope
+- app.acme.example.com
+- docs.acme.example.com/guide
+
+## Out of scope
+- app.acme.example.com/s/pricing
+
+## Rules
+- Only GET and HEAD requests are permitted
+"""
+
+
+class PathScopeTests(unittest.TestCase):
+    """A scope entry can name a path, and the path is part of the decision.
+
+    Measured against a real program: the brief listed a host in scope and excluded one
+    path on that host. The parser captured the path and discarded it, so the exclusion
+    became an exclusion of the whole host and the policy refused the program's primary
+    target. The inverse is the more dangerous direction -- a path-scoped inclusion would
+    have authorised the entire host -- so both are pinned here.
+    """
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "path-policy",
+            [ScopeRule.from_origin("https://app.acme.example.com", source_reference="t")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.ingestor = ProgramPolicyIngestor(self.store)
+        self.policy = self.ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Path program",
+            source_reference="https://acme.example/policy",
+            text=_PATH_POLICY,
+        )
+
+    def _activate(self) -> None:
+        self.ingestor.review(
+            self.policy["policy_id"],
+            reviewer="researcher-1",
+            role="RESEARCHER",
+            rationale="Read from the program page.",
+        )
+
+    def _permits(self, host: str, path: str = "/") -> tuple[bool, str]:
+        return self.ingestor.permits(
+            self.engagement_id, host=host, method="GET", path=path
+        )
+
+    def test_a_path_exclusion_is_a_carve_out_not_a_contradiction(self) -> None:
+        policy = self.ingestor.get(self.policy["policy_id"])
+        self.assertEqual(policy["contradictions"], [])
+
+    def test_the_path_is_kept_separate_from_the_host(self) -> None:
+        parsed = parse_policy(_PATH_POLICY)
+        entries = {(e.value, e.path) for e in parsed.excluded()}
+        self.assertIn(("app.acme.example.com", "/s/pricing"), entries)
+
+    def test_the_host_stays_permitted_outside_the_excluded_path(self) -> None:
+        self._activate()
+        permitted, reason = self._permits("app.acme.example.com", "/")
+        self.assertTrue(permitted, reason)
+        permitted, reason = self._permits("app.acme.example.com", "/about")
+        self.assertTrue(permitted, reason)
+
+    def test_the_excluded_path_is_refused(self) -> None:
+        self._activate()
+        permitted, reason = self._permits("app.acme.example.com", "/s/pricing")
+        self.assertFalse(permitted)
+        self.assertIn("excluded", reason)
+        self.assertIn("/s/pricing", reason)
+
+    def test_everything_beneath_the_excluded_path_is_refused(self) -> None:
+        self._activate()
+        permitted, _ = self._permits(
+            "app.acme.example.com", "/s/pricing/comparison"
+        )
+        self.assertFalse(permitted)
+
+    def test_a_sibling_path_with_the_same_prefix_is_not_refused(self) -> None:
+        """`/s/pricing` must not capture `/s/pricing-report`."""
+        self._activate()
+        permitted, reason = self._permits("app.acme.example.com", "/s/pricing-report")
+        self.assertTrue(permitted, reason)
+
+    def test_a_path_only_inclusion_does_not_authorise_the_whole_host(self) -> None:
+        self._activate()
+        permitted, reason = self._permits("docs.acme.example.com", "/guide")
+        self.assertTrue(permitted, reason)
+        permitted, reason = self._permits("docs.acme.example.com", "/guide/install")
+        self.assertTrue(permitted, reason)
+        permitted, reason = self._permits("docs.acme.example.com", "/")
+        self.assertFalse(permitted)
+        self.assertIn("paths", reason)
+
+    def test_a_policy_written_before_paths_were_modelled_still_enforces(self) -> None:
+        """An entry persisted without `path` means the whole host, not no host."""
+        legacy = {
+            "entries": [
+                {
+                    "kind": EntryKind.IN_SCOPE_ASSET.value,
+                    "value": "app.acme.example.com",
+                    "source_line": 3,
+                    "source_text": "- app.acme.example.com",
+                    "confident": True,
+                }
+            ]
+        }
+        with unittest.mock.patch.object(
+            ProgramPolicyIngestor, "active_policy", return_value=legacy
+        ):
+            permitted, reason = self._permits("app.acme.example.com", "/anything")
+        self.assertTrue(permitted, reason)
+
+    def test_path_normalisation(self) -> None:
+        self.assertEqual(normalise_scope_path("/"), "")
+        self.assertEqual(normalise_scope_path(""), "")
+        self.assertEqual(normalise_scope_path("/admin/"), "/admin")
+        self.assertEqual(normalise_scope_path("admin"), "/admin")
+        self.assertEqual(normalise_scope_path("/admin?tab=1"), "/admin")
+        self.assertFalse(path_is_covered("/admin", "/administrator"))
+        self.assertTrue(path_is_covered("/admin", "/admin/users"))
+        self.assertTrue(path_is_covered("", "/anything"))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PathParsingEdgeCaseTests(unittest.TestCase):
+    """Policy paths are read from prose, and matched against real request paths.
+
+    Each case below is a way a path rule could be silently voided or escaped; a voided
+    exclusion is worse than no policy, because it reads as protection.
+    """
+
+    def test_a_sentence_period_is_not_part_of_the_path(self) -> None:
+        policy = (
+            "## In scope\n- app.example.com\n"
+            "## Out of scope\n- app.example.com/s/pricing.\n"
+        )
+        parsed = parse_policy(policy)
+        self.assertIn(("app.example.com", "/s/pricing"), {(e.value, e.path) for e in parsed.excluded()})
+
+    def test_an_ordered_list_marker_is_not_part_of_the_path(self) -> None:
+        parsed = parse_policy("## Out of scope\n- app.example.com/s/pricing;\n")
+        self.assertEqual([e.path for e in parsed.excluded()], ["/s/pricing"])
+
+    def test_an_exclusion_survives_case_variation_in_the_request(self) -> None:
+        """A prohibition is read broadly; changing case must not escape it."""
+        from research_core.program_policy import path_is_covered
+
+        self.assertTrue(
+            path_is_covered("/s/pricing", "/s/Pricing", ignore_case=True)
+        )
+        self.assertEqual(
+            [e.path for e in parse_policy(
+                "## Out of scope\n- app.example.com/s/pricing\n"
+            ).excluded()],
+            ["/s/pricing"],
+        )
+
+    def test_an_inclusion_must_not_widen_by_case(self) -> None:
+        """A permission is read narrowly: `/Admin` does not authorise `/admin`."""
+        from research_core.program_policy import path_is_covered
+
+        self.assertFalse(path_is_covered("/Admin", "/admin"))
+        self.assertFalse(path_is_covered("/Admin", "/admin/users"))
+
+    def test_an_inclusion_covered_by_an_exclusion_is_reported(self) -> None:
+        """Enforcement checks exclusions first, so this include can never match."""
+        parsed = parse_policy(
+            "## In scope\n- app.example.com/admin/users\n"
+            "## Out of scope\n- app.example.com/admin\n"
+        )
+        self.assertTrue(
+            any("covered by the exclusion" in item for item in parsed.contradictions),
+            parsed.contradictions,
+        )
+
+    def test_a_legal_carve_out_is_not_reported_as_a_contradiction(self) -> None:
+        parsed = parse_policy(
+            "## In scope\n- app.example.com\n"
+            "## Out of scope\n- app.example.com/s/pricing\n"
+        )
+        self.assertEqual(parsed.contradictions, ())

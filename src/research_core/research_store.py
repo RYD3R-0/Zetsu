@@ -475,16 +475,22 @@ class ResearchStoreMixin:
                 raise ValueError("Application Evidence must belong to the Engagement")
             existing = connection.execute(
                 "SELECT * FROM applications WHERE engagement_id = ? "
-                "AND asset_id = ? AND name = ?",
-                (engagement_id, asset_id, name),
+                "AND asset_id = ?",
+                (engagement_id, asset_id),
             ).fetchone()
             if existing is not None:
+                # Identity is the asset, not the name. A name is an observation -- it
+                # comes from the page title, and a title changes. Keying on it meant a
+                # second recon of the same host created a second application, which then
+                # owned a second copy of every feature and endpoint. Measured: two runs
+                # against one program left `linktree.com` with two application rows.
                 connection.execute(
-                    "UPDATE applications SET technology = ?, evidence_id = ? "
+                    "UPDATE applications SET name = ?, technology = ?, evidence_id = ? "
                     "WHERE application_id = ?",
-                    (technology, evidence_id, existing["application_id"]),
+                    (name, technology, evidence_id, existing["application_id"]),
                 )
                 updated = dict(existing)
+                updated["name"] = name
                 updated["technology"] = technology
                 updated["evidence_id"] = evidence_id
                 return updated
@@ -4041,6 +4047,44 @@ class ResearchStoreMixin:
                 connection,
                 row["engagement_id"],
                 "RECON_RUN_READY",
+                {"recon_run_id": recon_run_id, "coverage": coverage},
+            )
+        return self.get_recon_run(recon_run_id)  # type: ignore[return-value]
+
+    def fail_recon_run(
+        self, recon_run_id: str, *, coverage: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Mark a running reconnaissance as failed, with whatever it can state.
+
+        A run is created RUNNING and only `complete_recon_run` used to terminate it. An
+        exception mid-run therefore left the row RUNNING forever, and any assets the run
+        had already written belonged to no finished run: the next run's baseline counted
+        them as pre-existing history. Writing a terminal FAILED state with an error and
+        no counts is the honest record -- the run did not produce a discovery total.
+        """
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id, state FROM recon_runs WHERE recon_run_id = ?",
+                (recon_run_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Recon run does not exist")
+            if str(row["state"]) != "RUNNING":
+                raise ValueError(
+                    "Recon run must be RUNNING to fail; found "
+                    f"{row['state']}"
+                )
+            connection.execute(
+                """
+                UPDATE recon_runs SET state = 'FAILED', coverage_json = ?,
+                    completed_at = ? WHERE recon_run_id = ?
+                """,
+                (_dump(coverage), _now(), recon_run_id),
+            )
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "RECON_RUN_FAILED",
                 {"recon_run_id": recon_run_id, "coverage": coverage},
             )
         return self.get_recon_run(recon_run_id)  # type: ignore[return-value]

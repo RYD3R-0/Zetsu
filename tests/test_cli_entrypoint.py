@@ -244,3 +244,61 @@ class LoopbackEnforcementTests(unittest.TestCase):
             for host in ("0.0.0.0", "::", "192.168.1.5", "example.com"):
                 with self.assertRaises(ValueError):
                     center.create_server(port=18435, host=host)
+
+
+class ScopeAllowlistTests(unittest.TestCase):
+    """The transport allowlist must be derivable from the Engagement's own scope.
+
+    Measured: `live recon` required every host to be retyped as `--allow-host`, and a
+    wildcard scope could not be expressed at all, so names discovered under it resolved
+    and were then refused by the transport as "not allowed".
+    """
+
+    def test_a_host_rule_becomes_an_exact_entry(self) -> None:
+        from research_core.cli import _allowlist_from_scope
+        from research_core.domain import ScopeRule
+        from research_core.store import Store
+
+        with tempfile.TemporaryDirectory() as temp:
+            store = Store(Path(temp) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "cli",
+                [ScopeRule.from_origin("https://app.example.test", source_reference="t")],
+            )
+            store.activate_engagement(
+                engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+            )
+            self.assertEqual(
+                _allowlist_from_scope(store, engagement.engagement_id),
+                ["app.example.test"],
+            )
+
+    def test_a_wildcard_rule_keeps_its_wildcard(self) -> None:
+        from research_core.cli import _allowlist_from_scope
+        from research_core.domain import ScopeRule
+        from research_core.store import Store
+
+        with tempfile.TemporaryDirectory() as temp:
+            store = Store(Path(temp) / "state.sqlite3")
+            engagement = store.create_engagement(
+                "cli",
+                [ScopeRule.wildcard("*.example.test", source_reference="t")],
+            )
+            store.activate_engagement(
+                engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+            )
+            self.assertEqual(
+                _allowlist_from_scope(store, engagement.engagement_id),
+                ["*.example.test"],
+            )
+
+    def test_no_active_rules_yields_no_allowlist(self) -> None:
+        from research_core.cli import _allowlist_from_scope
+        from research_core.store import Store
+
+        with tempfile.TemporaryDirectory() as temp:
+            store = Store(Path(temp) / "state.sqlite3")
+            engagement = store.create_engagement("cli", None)
+            self.assertEqual(
+                _allowlist_from_scope(store, engagement.engagement_id), []
+            )

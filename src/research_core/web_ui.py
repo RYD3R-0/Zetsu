@@ -115,7 +115,7 @@ class WebControlCenter:
         their own live system. Making them copy a token from a terminal into a form
         adds a step without adding a guard.
 
-        The link is a *capability*: unguessable, single-use, short-lived, and exchanged
+        The link is a *capability*: unguessable, bounded-use, short-lived, and exchanged
         for a SameSite=Strict cookie on first use. Anyone who can see the terminal it
         was printed in can already drive Zetsu, so the token is not protecting against
         that person; it is protecting against another local process that scanned the
@@ -407,7 +407,7 @@ class WebControlCenter:
                 redirecting to the clean URL keeps it out of history and out of any
                 subsequent Referer.
 
-                A token is single-use and short-lived; a stale one lands on the
+                A token is bounded-use and short-lived; a stale one lands on the
                 "link expired" page with the reason, rather than silently failing.
                 """
                 token = str(query.get("t") or "").strip()

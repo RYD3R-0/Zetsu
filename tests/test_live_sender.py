@@ -189,12 +189,69 @@ class FramingTests(unittest.TestCase):
             SocketSender()(_Request(server.port, headers=(("Host", "evil.test"),)))
         self.assertNotIn("evil.test", server.head)
 
-    def test_a_duplicate_response_header_is_refused(self) -> None:
-        duplicate = b"HTTP/1.1 200 OK\r\nX-A: 1\r\nX-A: 2\r\nContent-Length: 0\r\n\r\n"
+    def test_a_repeated_framing_header_is_refused(self) -> None:
+        """Two `Content-Length` values make the message length ambiguous."""
+        duplicate = (
+            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n"
+        )
         with _Server(duplicate) as server:
             with self.assertRaises(SenderError) as caught:
                 SocketSender()(_Request(server.port))
         self.assertIn("duplicate", str(caught.exception).lower())
+
+    def test_a_repeated_location_header_is_refused(self) -> None:
+        """A redirect with two destinations has no defined target."""
+        duplicate = (
+            b"HTTP/1.1 302 Found\r\nLocation: /a\r\nLocation: /b\r\n"
+            b"Content-Length: 0\r\n\r\n"
+        )
+        with _Server(duplicate) as server:
+            with self.assertRaises(SenderError):
+                SocketSender()(_Request(server.port))
+
+    def test_repeated_benign_headers_are_accepted(self) -> None:
+        """CDNs repeat `set-cookie` and framework headers on ordinary pages.
+
+        Measured live: the primary target answered with `x-nextjs-prerender` twice and
+        the sender refused the response, so a perfectly normal site was unreachable.
+        `set-cookie` is not folded -- folding it is invalid -- and the first value is
+        kept, which is safe because this system never persists cookies.
+        """
+        response = (
+            b"HTTP/1.1 200 OK\r\n"
+            b"Set-Cookie: a=1; Path=/\r\n"
+            b"Set-Cookie: b=2; Path=/\r\n"
+            b"X-Nextjs-Prerender: 1\r\n"
+            b"X-Nextjs-Prerender: 1\r\n"
+            b"Vary: Accept\r\n"
+            b"Vary: Accept-Encoding\r\n"
+            b"Content-Length: 2\r\n\r\nok"
+        )
+        with _Server(response) as server:
+            status, headers, body = SocketSender()(_Request(server.port))
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"ok")
+        self.assertIn("set-cookie", headers)
+        self.assertNotIn("b=2", headers["set-cookie"])
+        self.assertEqual(headers["vary"], "Accept, Accept-Encoding")
+
+
+class ContentLengthTests(unittest.TestCase):
+    """Only plain digits are a valid length. `int()` is more permissive than HTTP."""
+
+    def test_a_length_with_an_underscore_is_refused(self) -> None:
+        response = b"HTTP/1.1 200 OK\r\nContent-Length: 1_0\r\n\r\n"
+        with _Server(response) as server:
+            with self.assertRaises(SenderError):
+                SocketSender()(_Request(server.port))
+
+    def test_a_signed_length_is_refused(self) -> None:
+        for value in (b"+5", b"-5"):
+            response = b"HTTP/1.1 200 OK\r\nContent-Length: " + value + b"\r\n\r\n"
+            with self.subTest(value=value):
+                with _Server(response) as server:
+                    with self.assertRaises(SenderError):
+                        SocketSender()(_Request(server.port))
 
 
 class RefusalTests(unittest.TestCase):

@@ -642,3 +642,469 @@ class RedirectTests(_Base):
         self.assertLessEqual(
             len(recon.redirects_followed), LiveReconEngine._MAX_REDIRECTS + 1
         )
+
+
+class _StubEngine:
+    """An execution engine that returns or raises exactly what a test tells it to."""
+
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.intents = []
+
+    def execute(self, intent):
+        self.intents.append(intent)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+
+class _Result:
+    def __init__(self, status="COMPLETED", exchange=None, reason=""):
+        self.status = status
+        self.exchange = exchange
+        self.reason = reason
+        self.detail = reason
+
+
+class RefusalHonestyTests(unittest.TestCase):
+    """A refusal must read as a refusal, and a reason must not outlive its request.
+
+    Measured against a real program: the live transport raised
+    `LiveTransportRefused: ... program policy refused: <host> is excluded`, and recon
+    reported `execution_error`. An operator reading that looks for a network fault. The
+    same run then reused that stale reason for unrelated hosts.
+    """
+
+    def _engine(self, outcomes):
+        from research_core.live_recon import LiveReconEngine
+
+        return LiveReconEngine(self._store, None, _StubEngine(outcomes))
+
+    def setUp(self) -> None:
+        # Redirect decisions are scope decisions, so the stub engine needs a real store
+        # with a real rule; without one every redirect looks out of scope and the case
+        # under test never runs.
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self._store = Store(Path(self.temp.name) / "state.sqlite3")
+        engagement = self._store.create_engagement(
+            "refusal",
+            [ScopeRule.from_origin("http://127.0.0.1", source_reference="t")],
+        )
+        self.ENGAGEMENT = engagement.engagement_id
+        self._store.activate_engagement(
+            self.ENGAGEMENT, f"ACTIVATE {self.ENGAGEMENT}"
+        )
+
+    def _fetch(self, recon, url="http://127.0.0.1/x"):
+        return recon._fetch_following(self.ENGAGEMENT, "run", url, hop=0)
+
+    def test_a_policy_refusal_is_reported_as_a_refusal(self) -> None:
+        from research_core.live_transport import LiveTransportRefused, RefusalReason
+
+        recon = self._engine(
+            [
+                LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    "program policy refused: example.test is excluded",
+                )
+            ]
+        )
+        self.assertIsNone(self._fetch(recon))
+        self.assertTrue(recon.last_refusal.startswith("refused by policy:"), recon.last_refusal)
+        self.assertIn("example.test is excluded", recon.last_refusal)
+
+    def test_a_refusal_reason_does_not_leak_into_the_next_request(self) -> None:
+        from research_core.live_transport import LiveTransportRefused, RefusalReason
+
+        recon = self._engine(
+            [
+                LiveTransportRefused(RefusalReason.PERMIT_REJECTED, "refused"),
+                _Result(exchange={"response": {"status": 200, "headers": {}, "body": "ok"}}),
+            ]
+        )
+        self._fetch(recon)
+        self.assertTrue(recon.last_refusal)
+        self._fetch(recon)
+        self.assertEqual(recon.last_refusal, "")
+
+    def test_an_unexpected_exception_keeps_its_type_and_message(self) -> None:
+        recon = self._engine([RuntimeError("socket closed")])
+        self.assertIsNone(self._fetch(recon))
+        self.assertEqual(recon.last_refusal, "RuntimeError: socket closed")
+
+    def test_a_status_that_merely_contains_completed_is_not_success(self) -> None:
+        """`"COMPLETED" in "NOT_COMPLETED"` is true; the check must be exact.
+
+        A refusal with such a status would otherwise fall through to the success path and
+        be reported as a completed request with an unreadable body -- the opposite of what
+        happened.
+        """
+        recon = self._engine([_Result(status="NOT_COMPLETED", exchange=None)])
+        self.assertIsNone(self._fetch(recon))
+        self.assertIn("not_completed", recon.last_refusal)
+        self.assertNotIn("no exchange or Evidence record", recon.last_refusal)
+
+    def test_a_completed_request_without_a_readable_exchange_says_so(self) -> None:
+        recon = self._engine([_Result(exchange=None)])
+        self.assertIsNone(self._fetch(recon))
+        self.assertIn("no exchange or Evidence record", recon.last_refusal)
+
+    def test_a_refused_redirect_is_not_described_as_unreadable(self) -> None:
+        from research_core.live_transport import LiveTransportRefused, RefusalReason
+
+        recon = self._engine(
+            [
+                _Result(
+                    exchange={
+                        "response": {
+                            "status": 301,
+                            "headers": {"location": "/next"},
+                            "body": "",
+                        }
+                    }
+                ),
+                LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    "program policy refused: x is excluded",
+                ),
+            ]
+        )
+        response = self._fetch(recon)
+        self.assertIsNotNone(response)
+        self.assertTrue(recon.redirect_notes)
+        note = recon.redirect_notes[-1]
+        self.assertIn("was refused", note)
+        self.assertNotIn("could not be read", note)
+
+
+class RepeatRunTests(_Base):
+    """A second reconnaissance must add knowledge, not add duplicates.
+
+    Measured against a real engagement: the second run created a second application for
+    the same asset because the page title had changed, and the run's coverage reported the
+    first run's discoveries as its own. Both make repeated hunting look more productive
+    than it is.
+    """
+
+    def test_a_second_run_does_not_duplicate_the_application(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        first = self.store.list_applications(self.engagement_id)
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        second = self.store.list_applications(self.engagement_id)
+        self.assertEqual(len(first), 1)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(first[0]["application_id"], second[0]["application_id"])
+
+    def test_a_re_observation_updates_the_application_identity(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        application = self.store.list_applications(self.engagement_id)[0]
+        self.store.add_application(
+            self.engagement_id,
+            asset_id=str(application["asset_id"]),
+            name="Renamed Portal",
+            technology="Django 5",
+            evidence_id=str(application["evidence_id"]),
+        )
+        applications = self.store.list_applications(self.engagement_id)
+        self.assertEqual(len(applications), 1)
+        self.assertEqual(applications[0]["name"], "Renamed Portal")
+
+    def test_coverage_separates_this_run_from_the_running_total(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        first = self.store.list_recon_runs(self.engagement_id)[-1]
+        first_coverage = json.loads(first["coverage_json"])
+        self.assertEqual(first_coverage["discovered_this_run"]["assets"], 1)
+
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        second = self.store.list_recon_runs(self.engagement_id)[-1]
+        second_coverage = json.loads(second["coverage_json"])
+        self.assertEqual(second_coverage["assets"], 1)
+        self.assertEqual(second_coverage["discovered_this_run"]["assets"], 0)
+        self.assertEqual(second_coverage["discovered_this_run"]["applications"], 0)
+
+
+class _FakeEvidence:
+    """Minimal evidence sink: records what was saved and returns a stable id."""
+
+    def __init__(self) -> None:
+        self.saved: list[dict] = []
+
+    def save(self, **kwargs):
+        self.saved.append(kwargs)
+        return f"ev-{len(self.saved)}", "0" * 64
+
+
+class _RecordingExecution:
+    """Returns one canned response for any request and records the URL."""
+
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+
+    def execute(self, intent):
+        self.urls.append(intent.url)
+        return _Result(
+            exchange={
+                "response": {
+                    "status": 200,
+                    "headers": {"content-type": "text/html", "server": "nginx"},
+                    "body": "<html><title>Enum Host</title></html>",
+                }
+            }
+        )
+
+
+class DeepEnumerationFeedsDiscoveryTests(unittest.TestCase):
+    """A name that enumeration resolves must be requested, not merely recorded.
+
+    Measured against a real program: DEEP enumeration resolved four in-scope hosts,
+    recorded them as assets, and requested none of them. The next run would not request
+    them either, because seeds come from the scope rules and a wildcard rule seeds only
+    its base domain. Four assets looked discovered and had no surface behind them.
+    """
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = Store(Path(self.temp.name) / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "deep",
+            [ScopeRule.wildcard("*.example.test", source_reference="program")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+
+    def _run(self):
+        class Resolver:
+            def resolve(self, host: str) -> list[str]:
+                if host == "api.example.test":
+                    return ["203.0.113.10"]
+                raise LookupError(host)
+
+        execution = _RecordingExecution()
+        # A real encrypted store, because `add_application` validates that the Evidence id
+        # it is handed belongs to the Engagement. A fake sink satisfied the recon writer
+        # and then failed at the store boundary, which is the store doing its job.
+        evidence = EncryptedEvidenceStore(
+            Path(self.temp.name) / "evidence",
+            self.store,
+            EvidenceKeyManager(Path(self.temp.name) / "keys"),
+        )
+        recon = LiveReconEngine(self.store, evidence, execution, resolver=Resolver())
+        recon.run(self.engagement_id, depth=ReconDepth.DEEP)
+        return execution, self.store.list_recon_runs(self.engagement_id)[-1]
+
+    def test_an_enumerated_host_is_requested_in_the_same_run(self) -> None:
+        execution, _ = self._run()
+        self.assertTrue(
+            any("api.example.test" in url for url in execution.urls),
+            f"enumerated host was never requested: {execution.urls}",
+        )
+
+    def test_the_enumerated_host_is_reported_by_the_run(self) -> None:
+        _, run = self._run()
+        coverage = json.loads(run["coverage_json"])
+        self.assertIn("api.example.test", coverage["subdomains_enumerated"])
+        self.assertGreaterEqual(coverage["discovered_this_run"]["assets"], 1)
+
+
+class CrawlTargetTests(unittest.TestCase):
+    """A linked file is payload, not a page, and must not enter the crawl.
+
+    Measured against a real marketing site: the crawl recorded 35 features, most of them
+    fonts, images, icons and stylesheets. The surface looked large and was mostly the
+    site's own static payload.
+    """
+
+    def test_static_assets_are_not_crawl_targets(self) -> None:
+        body = (
+            '<a href="/settings">settings</a>'
+            '<a href="/about">about</a>'
+            '<link rel="stylesheet" href="/_next/static/chunks/app.css">'
+            '<a href="/_marketing/fonts/LinkSans.woff2">font</a>'
+            '<a href="/favicon.ico">icon</a>'
+            '<a href="/_marketing/images/hero.webp">image</a>'
+            '<a href="/assets/app.js">script</a>'
+        )
+        links = LiveReconEngine._same_origin_links(
+            body, origin="https://example.test"
+        )
+        self.assertIn("/settings", links)
+        self.assertIn("/about", links)
+        for unwanted in (
+            "/_next/static/chunks/app.css",
+            "/_marketing/fonts/LinkSans.woff2",
+            "/favicon.ico",
+            "/_marketing/images/hero.webp",
+            "/assets/app.js",
+        ):
+            with self.subTest(path=unwanted):
+                self.assertNotIn(unwanted, links)
+
+    def test_a_page_without_an_extension_is_still_crawled(self) -> None:
+        links = LiveReconEngine._same_origin_links(
+            '<a href="/api/v1/status">s</a>', origin="https://example.test"
+        )
+        self.assertEqual(links, ["/api/v1/status"])
+
+
+class ReconHandsOffToResearchTests(_Base):
+    """Recon must leave the research phase something it can actually consume.
+
+    Measured: after a complete live recon, `campaign loop-run` stopped with
+    HANDOFF_NOT_READY because no handoff existed. The handoff service existed and the
+    mock orchestrator called it, but the live path never did, so a live engagement could
+    never move past reconnoitring.
+    """
+
+    def test_a_completed_run_persists_a_recon_handoff(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        from research_core.handoff import ReconHandoffService
+
+        handoffs = ReconHandoffService(
+            self.store, self.evidence
+        ).list_handoffs(self.engagement_id)
+        self.assertTrue(handoffs, "live recon produced no recon handoff")
+
+    def test_the_handoff_is_recorded_in_the_run_coverage(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        run = self.store.list_recon_runs(self.engagement_id)[-1]
+        coverage = json.loads(run["coverage_json"])
+        self.assertTrue(coverage.get("handoff_id") or coverage.get("handoff_error"))
+        self.assertNotIn("handoff_error", coverage)
+
+
+class RunFailureTests(_Base):
+    """A run that dies must leave a terminal record, not a forever-running one."""
+
+    def test_a_failed_run_is_recorded_as_failed_without_counts(self) -> None:
+        from unittest import mock
+
+        with mock.patch.object(
+            self.recon, "_run_body", side_effect=RuntimeError("simulated mid-run failure")
+        ):
+            with self.assertRaises(RuntimeError):
+                self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        run = self.store.list_recon_runs(self.engagement_id)[-1]
+        self.assertEqual(run["state"], "FAILED")
+        self.assertIsNotNone(run["completed_at"])
+        coverage = json.loads(run["coverage_json"])
+        self.assertIn("RuntimeError", coverage["error"])
+        self.assertNotIn("assets", coverage)
+
+    def test_a_failed_run_cannot_be_completed_afterwards(self) -> None:
+        from research_core.store import Store  # noqa: F401 - documents the type
+
+        run = self.store.create_recon_run(self.engagement_id, depth="QUICK")
+        self.store.fail_recon_run(run["recon_run_id"], coverage={"error": "x"})
+        with self.assertRaises(ValueError):
+            self.store.complete_recon_run(run["recon_run_id"], coverage={})
+
+
+class EnumerationPolicyTests(unittest.TestCase):
+    """A name the program excludes must not be recorded as an in-scope asset.
+
+    The scope rule `*.example.test` covers `api.example.test`, and a reviewed policy can
+    still exclude it. Recording every resolved name as IN_SCOPE states an authorisation
+    the program does not grant.
+    """
+
+    def test_a_resolved_but_excluded_name_is_not_in_scope_or_requested(self) -> None:
+        import tempfile
+
+        from research_core.entities import AssetScopeStatus
+        from research_core.program_policy import ProgramPolicyIngestor
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        store = Store(Path(temp.name) / "state.sqlite3")
+        engagement = store.create_engagement(
+            "enum-policy",
+            [ScopeRule.wildcard("*.example.test", source_reference="program")],
+        )
+        store.activate_engagement(
+            engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+        )
+        ingestor = ProgramPolicyIngestor(store)
+        policy = ingestor.ingest(
+            engagement_id=engagement.engagement_id,
+            program_name="Enum",
+            source_reference="program",
+            text=(
+                "## In scope\n- example.test\n"
+                "## Out of scope\n- api.example.test\n"
+                "## Rules\n- Only GET and HEAD requests are permitted\n"
+            ),
+        )
+        ingestor.review(
+            policy["policy_id"],
+            reviewer="researcher",
+            role="RESEARCHER",
+            rationale="test",
+        )
+
+        class Resolver:
+            def resolve(self, host: str) -> list[str]:
+                if host in {"api.example.test", "www.example.test"}:
+                    return ["93.184.216.34"]
+                raise LookupError(host)
+
+        class RecordingExecution:
+            def __init__(self) -> None:
+                self.urls: list[str] = []
+
+            def execute(self, intent):
+                self.urls.append(intent.url)
+                return _Result(
+                    exchange={
+                        "response": {
+                            "status": 200,
+                            "headers": {"content-type": "text/html"},
+                            "body": "<html><title>Example</title></html>",
+                        }
+                    }
+                )
+
+        evidence = EncryptedEvidenceStore(
+            Path(temp.name) / "evidence",
+            store,
+            EvidenceKeyManager(Path(temp.name) / "keys"),
+        )
+        execution = RecordingExecution()
+        recon = LiveReconEngine(store, evidence, execution, resolver=Resolver())
+        recon.run(engagement.engagement_id, depth=ReconDepth.DEEP)
+
+        assets = {
+            asset["origin"]: asset
+            for asset in store.list_assets(engagement.engagement_id)
+        }
+        self.assertIn("https://api.example.test", assets)
+        self.assertEqual(
+            assets["https://api.example.test"]["scope_status"],
+            AssetScopeStatus.OUT_OF_SCOPE.value,
+        )
+        self.assertFalse(
+            any("api.example.test" in url for url in execution.urls),
+            f"an excluded name was requested: {execution.urls}",
+        )
+
+
+class SeedCanonicalisationTests(unittest.TestCase):
+    """An origin has no default port. Keeping `:443` splits one host into two identities."""
+
+    def test_a_default_https_port_is_not_written(self) -> None:
+        rules = [ScopeRule.from_origin("https://app.example.test", source_reference="p")]
+        self.assertEqual(
+            LiveReconEngine._seed_origins(rules), ("https://app.example.test",)
+        )
+
+    def test_a_non_default_port_is_kept(self) -> None:
+        rules = [
+            ScopeRule.from_origin("https://app.example.test:8443", source_reference="p")
+        ]
+        self.assertEqual(
+            LiveReconEngine._seed_origins(rules), ("https://app.example.test:8443",)
+        )

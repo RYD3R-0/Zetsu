@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import dataclasses
 import unittest
 import uuid
 from dataclasses import replace
@@ -711,17 +712,28 @@ class NoNetworkWithoutAllConditionsTests(LiveTransportTestBase):
 
 
 class UncertainEffectTests(LiveTransportTestBase):
-    def test_timeout_poisons_the_transport(self) -> None:
-        class SlowSender:
+    """An uncertain outcome is scoped to the request that produced it.
+
+    A timeout or an unparseable response leaves one question open: did the request reach
+    the target, and did it take effect? For a read-only operation the second half cannot
+    apply -- the method is defined as having no effect -- so the worst case is a duplicate
+    GET, which the program's rate limit already budgets for. Measured live: one timed-out
+    host poisoned the transport and the other thirteen in-scope hosts became unreachable,
+    every one of them reported as `TRANSPORT_POISONED`.
+    """
+
+    def test_a_timeout_records_uncertainty_without_ending_the_engagement(self) -> None:
+        class SlowThenFast:
             calls = 0
 
             def __call__(self, request):
                 self.calls += 1
-                time.sleep(0.2)
-                return 200, {}, b"late"
+                if self.calls == 1:
+                    time.sleep(0.2)
+                return 200, {"content-length": "2"}, b"ok"
 
-        slow = SlowSender()
-        transport = self.enabled_transport(sender=slow)
+        sender = SlowThenFast()
+        transport = self.enabled_transport(sender=sender)
         with mock.patch(
             "research_core.live_transport.REQUEST_TIMEOUT_SECONDS", 0.01
         ):
@@ -729,42 +741,58 @@ class UncertainEffectTests(LiveTransportTestBase):
             permit = self.real_permit(intent)
             with self.assertRaises(LiveTransportTimeout):
                 transport.fetch(intent, permit=permit)
-        self.assertEqual(slow.calls, 1)
 
-        # A timeout leaves the effect uncertain, so the instance refuses all
-        # further work instead of silently retrying.
+        self.assertEqual(sender.calls, 1)
+        self.assertIn("hard timeout", transport.last_uncertainty)
+
+        # The next request is independent of the one that timed out, and is not refused.
         second_intent = self.intent()
         second_permit = self.real_permit(second_intent)
-        with self.assertRaises(LiveTransportRefused) as raised:
-            transport.fetch(second_intent, permit=second_permit)
-        self.assertEqual(
-            raised.exception.reason, RefusalReason.TRANSPORT_POISONED
-        )
-        self.assertEqual(slow.calls, 1)
+        result = transport.fetch(second_intent, permit=second_permit)
+        self.assertEqual(result.status, 200)
+        self.assertEqual(sender.calls, 2)
+        self.assertEqual(transport.last_uncertainty, "")
 
-    def test_malformed_response_poisons_the_transport(self) -> None:
-        class BadSender:
+    def test_a_malformed_response_does_not_poison_later_requests(self) -> None:
+        class BadThenGood:
             calls = 0
 
             def __call__(self, request):
                 self.calls += 1
-                return 200, {}, "text"
+                if self.calls == 1:
+                    return 200, {}, "text"
+                return 200, {"content-length": "2"}, b"ok"
 
-        bad = BadSender()
-        transport = self.enabled_transport(sender=bad)
+        sender = BadThenGood()
+        transport = self.enabled_transport(sender=sender)
         intent = self.intent()
         permit = self.real_permit(intent)
         with self.assertRaises(Exception):
             transport.fetch(intent, permit=permit)
-        self.assertEqual(bad.calls, 1)
+        self.assertIn("sender contract", transport.last_uncertainty)
+
         next_intent = self.intent()
         next_permit = self.real_permit(next_intent)
-        with self.assertRaises(LiveTransportRefused) as raised:
-            transport.fetch(next_intent, permit=next_permit)
-        self.assertEqual(
-            raised.exception.reason, RefusalReason.TRANSPORT_POISONED
+        result = transport.fetch(next_intent, permit=next_permit)
+        self.assertEqual(result.status, 200)
+        self.assertEqual(sender.calls, 2)
+
+    def test_a_non_read_only_uncertainty_still_poisons_the_instance(self) -> None:
+        """The relaxed rule is specific to read-only operations.
+
+        Today the transport refuses anything else before sending, so this branch is
+        unreachable through `fetch`. It is asserted directly so that adding a write path
+        cannot silently inherit the read-only rule.
+        """
+        from research_core.domain import OperationClass
+
+        transport = self.enabled_transport()
+        original = self.intent()
+        intent = dataclasses.replace(
+            original, operation_class=OperationClass.STATE_CHANGING
         )
-        self.assertEqual(bad.calls, 1)
+        transport._record_uncertainty(intent, "effect state is uncertain")
+        self.assertEqual(transport._poisoned_reason, "effect state is uncertain")
 
 
 class ProvenanceTests(LiveTransportTestBase):
@@ -882,6 +910,62 @@ class OperationReplayTests(LiveTransportTestBase):
             transport.fetch(second_intent, permit=second_permit)
         self.assertEqual(raised.exception.reason, RefusalReason.PERMIT_REJECTED)
         self.assertEqual(self.sender.calls, 1)
+
+
+class WildcardAllowlistTests(unittest.TestCase):
+    """A wildcard scope must be expressible in the transport allowlist.
+
+    Measured: DEEP enumeration resolved four in-scope names under a wildcard rule, added
+    them as assets, and the transport then refused every one with
+    RESOLVED_ADDRESS_NOT_ALLOWED, because the allowlist held only the seeds. A name the
+    reviewed scope authorises has to be a name the transport can reach.
+    """
+
+    class _Resolver:
+        def __call__(self, host: str) -> list[str]:
+            # Resolves everything, so each test below isolates the allowlist decision
+            # rather than passing because DNS refused first.
+            return ["93.184.216.34"]
+
+    def test_a_wildcard_entry_covers_a_subdomain(self) -> None:
+        pinned = resolve_and_validate(
+            "api.example.test",
+            allowed_cidrs_or_hosts=["*.example.test"],
+            resolver=self._Resolver(),
+        )
+        self.assertEqual(pinned, ("93.184.216.34",))
+
+    def test_a_wildcard_entry_does_not_cover_the_apex(self) -> None:
+        with self.assertRaises(LiveTransportRefused) as caught:
+            resolve_and_validate(
+                "example.test",
+                allowed_cidrs_or_hosts=["*.example.test"],
+                resolver=self._Resolver(),
+            )
+        self.assertEqual(
+            caught.exception.reason, RefusalReason.RESOLVED_ADDRESS_NOT_ALLOWED
+        )
+
+    def test_a_wildcard_entry_does_not_cover_a_lookalike_domain(self) -> None:
+        for host in ("notexample.test", "example.test.evil.test"):
+            with self.subTest(host=host):
+                with self.assertRaises(LiveTransportRefused) as caught:
+                    resolve_and_validate(
+                        host,
+                        allowed_cidrs_or_hosts=["*.example.test"],
+                        resolver=self._Resolver(),
+                    )
+                self.assertEqual(
+                    caught.exception.reason, RefusalReason.RESOLVED_ADDRESS_NOT_ALLOWED
+                )
+
+    def test_an_exact_host_entry_still_works(self) -> None:
+        pinned = resolve_and_validate(
+            "api.example.test",
+            allowed_cidrs_or_hosts=["api.example.test"],
+            resolver=self._Resolver(),
+        )
+        self.assertEqual(pinned, ("93.184.216.34",))
 
 
 class ResolutionTests(LiveTransportTestBase):

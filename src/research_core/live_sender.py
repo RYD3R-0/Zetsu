@@ -45,6 +45,7 @@ that the second is a reviewable one-line change by whoever owns the risk.
 from __future__ import annotations
 
 import errno
+import re
 import socket
 import ssl
 import time
@@ -58,6 +59,20 @@ MAX_RESPONSE_HEADERS = 256
 MAX_RESPONSE_HEADER_BYTES = 65_536
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+
+# Headers whose repetition makes the response ambiguous rather than merely verbose. A
+# second `content-length` or `location` changes what the message means, so it is refused;
+# a second `set-cookie` or `x-nextjs-prerender` does not, and refusing those made ordinary
+# CDN-fronted sites unreachable.
+_AMBIGUOUS_WHEN_REPEATED = frozenset(
+    {
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "location",
+        "content-range",
+    }
+)
 
 
 class SenderError(RuntimeError):
@@ -163,11 +178,25 @@ def _read_response(sock: socket.socket) -> tuple[int, dict[str, str], bytes, int
         if not sep:
             raise SenderError(f"malformed header line: {raw!r}"[:200])
         key = name.decode("latin-1").strip().lower()
+        text = value.decode("latin-1").strip()
         if key in headers:
-            # Duplicate framing-relevant headers are how responses get
-            # misinterpreted. Refuse rather than pick one.
-            raise SenderError(f"duplicate response header: {key!r}")
-        headers[key] = value.decode("latin-1").strip()
+            # Repeated headers are normal on the public web -- CDNs send several
+            # `set-cookie`, Next.js emits `x-nextjs-prerender` twice -- so refusing every
+            # duplicate made most real sites unreachable. Measured: the first live run
+            # failed on the primary target with "duplicate response header:
+            # 'x-nextjs-prerender'".
+            #
+            # Only a header whose repetition changes how the message is framed or where it
+            # points is ambiguous. Those are refused rather than guessed. `set-cookie` is
+            # not folded: folding it is invalid, and this system never persists cookies,
+            # so the first value is kept and the rest are dropped.
+            if key in _AMBIGUOUS_WHEN_REPEATED:
+                raise SenderError(f"duplicate response header: {key!r}")
+            if key == "set-cookie":
+                continue
+            headers[key] = f"{headers[key]}, {text}"
+            continue
+        headers[key] = text
     if len(headers) > MAX_RESPONSE_HEADERS:
         raise SenderError("response carried too many headers")
 
@@ -179,14 +208,15 @@ def _read_response(sock: socket.socket) -> tuple[int, dict[str, str], bytes, int
     content_length = headers.get("content-length")
     expected: int | None = None
     if content_length is not None:
-        try:
-            expected = int(content_length)
-        except ValueError as exc:
+        # Strict digits only. `int()` also accepts `1_0`, `+5`, and Unicode digits, none
+        # of which are valid in this header. A declared length larger than the budget is
+        # not refused: the read loop is already bounded by `MAX_RESPONSE_BYTES` and
+        # reports discarded bytes, which is the contract a real oversized response needs.
+        if not re.fullmatch(r"[0-9]+", content_length):
             raise SenderError(
                 f"malformed content-length: {content_length!r}"
-            ) from exc
-        if expected < 0:
-            raise SenderError(f"negative content-length: {content_length!r}")
+            )
+        expected = int(content_length)
 
     # Read until the declared length is satisfied, EOF arrives, or the cap is
     # reached. A response with no `Content-Length` must still be read to EOF:

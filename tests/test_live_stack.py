@@ -154,6 +154,25 @@ class CompositionTests(_Base):
         self.assertEqual(stack.engagement_id, self.engagement_id)
         self.assertTrue(stack.allow_private_addresses)
 
+    def test_the_stack_exposes_the_resolver_it_pins_with(self) -> None:
+        """Subdomain enumeration needs the same resolver the transport uses.
+
+        Measured: a DEEP run reported "no resolver is available to this process" while the
+        composed stack held one, because recon was constructed without it. Enumeration
+        could therefore never run through the product, only through a hand-written driver.
+        """
+        self._review_policy()
+        resolver = StrictResolver(allow_private=True)
+        stack = build_live_stack(
+            self.store,
+            engagement_id=self.engagement_id,
+            allowed_cidrs_or_hosts=["127.0.0.1"],
+            resolver=resolver,
+            sender=SocketSender(),
+            allow_private_addresses=True,
+        )
+        self.assertIs(stack.resolver, resolver)
+
     def test_composition_refuses_without_an_allowlist(self) -> None:
         self._review_policy()
         with self.assertRaises(LiveStackRefused) as caught:
@@ -291,3 +310,46 @@ class RefusalTests(_Base):
         with self.assertRaises(Exception) as caught:
             stack.issuer.issue("op-nopolicy", intent)
         self.assertIn("policy", str(caught.exception).lower())
+
+
+class BrokerContractTests(_Base):
+    """The live permit issuer must speak the egress-broker contract.
+
+    Measured: the issuer refused a policy-excluded redirect with `LiveTransportRefused`,
+    which escaped the engine's `except EgressDenied` handler. The operation stayed
+    PREPARED forever, so the ledger said "prepared but never started" about a request the
+    policy had deliberately stopped.
+    """
+
+    def test_a_refused_permit_is_an_egress_denial(self) -> None:
+        from research_core.egress import EgressDenied
+        from research_core.live_stack import LiveEgressBroker
+
+        class Issuer:
+            def issue(self, operation_id, intent):
+                raise RuntimeError("PERMIT_REJECTED: policy refused")
+
+            def consume(self, permit, intent):
+                raise AssertionError("must not be reached")
+
+        broker = LiveEgressBroker(Issuer())
+        decision = type("Decision", (), {"outcome": type("O", (), {"value": "ALLOW"})()})()
+        with self.assertRaises(EgressDenied) as caught:
+            broker.authorize("op", object(), decision)
+        self.assertIn("PERMIT_REJECTED", str(caught.exception))
+
+    def test_a_non_allow_decision_never_reaches_the_issuer(self) -> None:
+        from research_core.egress import EgressDenied
+        from research_core.live_stack import LiveEgressBroker
+
+        class Issuer:
+            def issue(self, operation_id, intent):
+                raise AssertionError("must not be reached")
+
+            def consume(self, permit, intent):
+                raise AssertionError("must not be reached")
+
+        broker = LiveEgressBroker(Issuer())
+        decision = type("Decision", (), {"outcome": type("O", (), {"value": "DENY"})()})()
+        with self.assertRaises(EgressDenied):
+            broker.authorize("op", object(), decision)
