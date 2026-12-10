@@ -72,7 +72,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     """A page that is meaningless without JavaScript."""
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
-        body = b"""<html><head><title>Initial</title></head><body>
+        if self.path == "/session":
+            body = b"""<html><head><title>Session</title></head><body>
+<div id="out">empty</div>
+<script>
+document.getElementById("out").textContent =
+  document.cookie.indexOf("approved=yes") >= 0 ? "AUTHENTICATED" : "ANONYMOUS";
+</script></body></html>"""
+        else:
+            body = b"""<html><head><title>Initial</title></head><body>
 <div id="out">empty</div>
 <script>
 document.title = "Client Rendered";
@@ -132,6 +140,38 @@ class BrowserTests(unittest.TestCase):
             tools = {item.name for item in client.list_tools()}
             self.assertIn("browser_navigate", tools)
             self.assertGreaterEqual(len(tools), 5)
+
+    def test_session_cookies_authenticate_a_client_rendered_page(self) -> None:
+        """The SPA evaluates the session in JavaScript; the cookie is installed first."""
+        url = f"http://127.0.0.1:{_PORT['value']}/session"
+        adapter = self._adapter()
+        authenticated = adapter.execute(
+            self._context(),
+            operation="session_page",
+            payload={
+                "url": url,
+                "cookies": [
+                    {"name": "approved", "value": "yes", "domain": "127.0.0.1"}
+                ],
+                "wait_ms": 300,
+            },
+        )
+        self.assertEqual(authenticated.status, "SESSION_PAGE")
+        self.assertIn("AUTHENTICATED", authenticated.data["text"])
+        self.assertTrue(authenticated.data["network"])
+
+        anonymous = adapter.execute(
+            self._context(),
+            operation="session_page",
+            payload={
+                "url": url,
+                "cookies": [
+                    {"name": "approved", "value": "no", "domain": "127.0.0.1"}
+                ],
+                "wait_ms": 300,
+            },
+        )
+        self.assertIn("ANONYMOUS", anonymous.data["text"])
 
     def test_a_notification_does_not_desynchronise_the_client(self) -> None:
         """A reply must be matched by id, not taken as the next line.

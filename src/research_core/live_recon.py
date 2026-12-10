@@ -287,6 +287,20 @@ class LiveReconEngine:
             "api_paths_found": 0,
         }
 
+    def _session_cookies(self) -> list[dict[str, str]]:
+        """The Cookie header as browser cookies, without interpreting or logging it."""
+        values = [
+            value
+            for name, value in self.request_headers
+            if str(name).strip().lower() == "cookie"
+        ]
+        cookies: list[dict[str, str]] = []
+        for part in ";".join(values).split(";"):
+            name, separator, value = part.strip().partition("=")
+            if separator and name.strip():
+                cookies.append({"name": name.strip(), "value": value.strip()})
+        return cookies
+
     def _browser_observe(
         self, engagement_id: str, run_id: str, *, origin: str, adapter: object
     ) -> str | None:
@@ -301,6 +315,11 @@ class LiveReconEngine:
             return None
         if not callable(getattr(adapter, "execute", None)):
             return None
+        cookies = self._session_cookies()
+        operation = "session_page" if cookies else "navigate"
+        payload = {"url": origin + "/"}
+        if cookies:
+            payload["cookies"] = cookies
         try:
             from research_core.adapters import AdapterCallContext
 
@@ -310,22 +329,30 @@ class LiveReconEngine:
                     purpose=f"client-side reconnaissance ({run_id})",
                     authorization_reference="recon",
                 ),
-                operation="navigate",
-                payload={"url": origin + "/"},
+                operation=operation,
+                payload=payload,
             )
         except Exception:
+            # A failed session page is not silently downgraded to an anonymous one: that
+            # would label unauthenticated content as observed with the session.
             return None
         data = getattr(result, "data", None)
-        if not isinstance(data, dict) or not data.get("snapshot"):
+        if not isinstance(data, dict):
+            return None
+        if not (data.get("snapshot") or data.get("text")):
             return None
         raw = json.dumps(
             {
                 "source": "live-recon-browser",
                 "origin": origin,
                 "url": data.get("url", origin + "/"),
+                "title": data.get("title", ""),
                 "snapshot": data.get("snapshot", ""),
+                "text": data.get("text", ""),
+                "network": data.get("network", ""),
                 "console": data.get("console", ""),
                 "navigation": data.get("navigation", ""),
+                "authenticated": bool(cookies),
             },
             sort_keys=True,
         ).encode("utf-8")
@@ -333,7 +360,11 @@ class LiveReconEngine:
             engagement_id=engagement_id,
             evidence_type="LIVE_RECON_BROWSER",
             raw_bytes=raw,
-            metadata={"origin": origin, "kind": "rendered-observation"},
+            metadata={
+                "origin": origin,
+                "kind": "rendered-observation",
+                "authenticated": bool(cookies),
+            },
         )
         return evidence_id
 

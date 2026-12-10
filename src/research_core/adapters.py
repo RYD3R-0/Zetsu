@@ -9,6 +9,7 @@ No adapter in this module imports a network client or opens a connection.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Callable
@@ -560,6 +561,14 @@ class McpBrowserAdapter(BaseAdapter):
         payload: dict[str, object] | None = None,
     ) -> AdapterResult:
         context.validate()
+        if operation == "session_page":
+            # An authenticated SPA cannot be observed with a plain navigation: the server
+            # returns the same shell signed in or out, and the session is evaluated by
+            # JavaScript. This operation installs the researcher's cookies in the browser
+            # context and then navigates, so the page's own code can authenticate itself.
+            # The script is built here from a constant template and JSON-encoded cookie
+            # values; no caller-supplied code is executed.
+            return self._session_page(context, payload)
         if operation == "page_text":
             # A program page is a JavaScript application: the accessibility snapshot the
             # navigation returns describes the *shell*, and the scope list is rendered
@@ -572,8 +581,8 @@ class McpBrowserAdapter(BaseAdapter):
             return self._page_text(context, payload)
         if operation not in {"navigate", "execute"}:
             raise ValueError(
-                "The browser adapter supports 'navigate', 'execute' and 'page_text', not "
-                f"{operation!r}"
+                "The browser adapter supports 'navigate', 'execute', 'page_text' and "
+                f"'session_page', not {operation!r}"
             )
         data = dict(payload or {})
         url = str(data.get("intent_url") or data.get("url") or "").strip()
@@ -622,6 +631,125 @@ class McpBrowserAdapter(BaseAdapter):
                 "navigation": call.text,
                 "snapshot": snapshot,
                 "console": console,
+                "external_effect": True,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "server": self.server_name,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+    def _session_page(
+        self,
+        context: AdapterCallContext,
+        payload: dict[str, object] | None,
+    ) -> AdapterResult:
+        """Install session cookies, navigate, and capture the rendered page.
+
+        Cookies are data, not code: they are serialised with `json.dumps` into a fixed
+        script. The only browser capability used for this is
+        `browser_run_code_unsafe`, which is named that way for a reason -- it is confined
+        to this adapter method, and the code it runs is a constant template.
+        """
+        data = dict(payload or {})
+        url = str(data.get("url") or "").strip()
+        if not url:
+            raise ValueError("A session page requires a url")
+        raw_cookies = data.get("cookies") or []
+        if not isinstance(raw_cookies, list) or not raw_cookies:
+            raise ValueError("A session page requires at least one cookie")
+        if len(raw_cookies) > 40:
+            raise ValueError("Too many cookies for one session page")
+        from urllib.parse import urlsplit
+
+        default_domain = "." + (urlsplit(url).hostname or "")
+        cookies: list[dict[str, object]] = []
+        for item in raw_cookies:
+            if not isinstance(item, dict):
+                raise ValueError("Cookies must be objects")
+            name = str(item.get("name") or "").strip()
+            value = str(item.get("value") or "")
+            if not name or any(character in name for character in ";=\r\n"):
+                raise ValueError(f"Invalid cookie name: {name!r}")
+            if any(character in value for character in "\r\n"):
+                raise ValueError(f"Invalid cookie value for {name!r}")
+            if len(value) > 8_192:
+                raise ValueError(f"Cookie value too long for {name!r}")
+            cookies.append(
+                {
+                    "name": name,
+                    "value": value,
+                    "domain": str(item.get("domain") or default_domain),
+                    "path": str(item.get("path") or "/"),
+                }
+            )
+        wait_ms = int(data.get("wait_ms") or 1500)
+        wait_ms = max(0, min(wait_ms, 8_000))
+        script = (
+            "async (page) => {"
+            f" await page.context().addCookies({json.dumps(cookies)});"
+            f" await page.goto({json.dumps(url)}, {{waitUntil: 'domcontentloaded'}});"
+            f" await page.waitForTimeout({wait_ms});"
+            " const text = await page.evaluate(() => document.body ? document.body.innerText : '');"
+            " return JSON.stringify({title: await page.title(), url: page.url(), text});"
+            " }"
+        )
+        with self._client_factory() as client:
+            client.initialize()
+            available = {item.name for item in client.list_tools()}
+            if "browser_run_code_unsafe" not in available:
+                raise AdapterUnavailable(
+                    "the MCP server does not expose browser_run_code_unsafe; an "
+                    "authenticated SPA cannot be observed through it"
+                )
+            call = client.call_tool("browser_run_code_unsafe", {"code": script})
+            if not call.ok:
+                raise AdapterUnavailable(
+                    f"session navigation failed: {call.text[:400]}"
+                )
+            from research_core.program_discovery import unwrap_tool_text
+
+            raw = unwrap_tool_text(call.text)
+            title = ""
+            final_url = url
+            text = ""
+            try:
+                decoded = json.loads(raw)
+                if isinstance(decoded, str):
+                    decoded = json.loads(decoded)
+                if isinstance(decoded, dict):
+                    title = str(decoded.get("title") or "")
+                    final_url = str(decoded.get("url") or url)
+                    text = str(decoded.get("text") or "")
+                else:
+                    text = raw
+            except Exception:
+                text = raw
+            network = ""
+            console = ""
+            if "browser_network_requests" in available:
+                requests = client.call_tool("browser_network_requests", {"all": True})
+                if requests.ok:
+                    network = unwrap_tool_text(requests.text)[:200_000]
+            if "browser_console_messages" in available:
+                messages = client.call_tool("browser_console_messages", {})
+                if messages.ok:
+                    console = messages.text[:50_000]
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="SESSION_PAGE",
+            data={
+                "url": final_url,
+                "title": title,
+                "text": text,
+                "network": network,
+                "console": console,
+                "characters": len(text),
+                "server": self.server_name,
                 "external_effect": True,
             },
             provenance={

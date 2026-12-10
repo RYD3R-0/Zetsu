@@ -84,7 +84,7 @@ zetsu live recon <engagement-id> --depth DEEP   # read-only, policy-gated
 zetsu live recon <engagement-id> --depth DEEP \
     --session-file ~/.secrets/linktree.headers \
     --session-host linktr.ee --session-host www.linktr.ee \
-    --session-label linktree-account-a            # authenticated recon, host-bound
+    --session-label linktree-account-a --browser  # authenticated SPA recon
 zetsu web serve                       # Dashboard, signed in, one link
 zetsu web demo                        # the same, against synthetic data
 zetsu runtime drain <engagement-id>   # perform Dashboard commands queued by the UI
@@ -102,7 +102,10 @@ session metadata; the credential is not.
 At Standard and Deep, Zetsu also reads the application's own script bundles for declared
 API paths. The bundle body is never stored (bundles can embed keys); the extracted paths
 are recorded as leads, and only an observed response becomes a feature. Routes that the
-SPA builds at runtime are not visible to static analysis and need a browser runtime.
+SPA builds at runtime are not visible to static analysis. `--browser` installs the
+session cookies in a headless browser context (via a fixed script in the adapter, never
+caller code), navigates the page, and records the rendered text plus the network request
+list as Evidence. The page's own JavaScript runs; that is an explicit external-tool opt-in.
 
 ### OpenCode
 

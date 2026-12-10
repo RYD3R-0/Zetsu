@@ -789,6 +789,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     live_recon.add_argument(
+        "--browser",
+        action="store_true",
+        help=(
+            "observe the rendered page through the host's browser MCP server at "
+            "Standard/Deep, including an authenticated SPA when a session is supplied. "
+            "The page's own scripts run; this is an explicit external-tool opt-in."
+        ),
+    )
+    live_recon.add_argument(
         "--session-file",
         default="",
         help=(
@@ -2678,6 +2687,43 @@ def _run_runtime_command(store, args, *, data_dir) -> int:
         return 0
 
 
+def _build_browser_adapter(store: Store) -> object:
+    """Build the host's browser adapter from the host's own MCP declaration."""
+    from research_core.adapters import McpBrowserAdapter
+    from research_core.environment_discovery import discover_browser_server
+    from research_core.mcp_client import McpStdioClient
+    from research_core.model_catalogue import ModelCatalogue
+
+    document = ModelCatalogue(store).opencode_document()
+    declared = (document.get("mcp") or {}).get("servers") or {}
+    servers: list[dict[str, object]] = []
+    if isinstance(declared, dict):
+        for name, spec in declared.items():
+            if not isinstance(spec, dict):
+                continue
+            command = spec.get("command")
+            if isinstance(command, str):
+                command = [command]
+            if not isinstance(command, list) or not command:
+                continue
+            servers.append(
+                {
+                    "name": str(name),
+                    "command": [str(item) for item in command],
+                    "tools": [],
+                }
+            )
+    candidate = discover_browser_server(servers)
+    if candidate is None or not candidate.get("command"):
+        raise RuntimeError("no browser server is declared by the host")
+    command = [str(item) for item in candidate["command"]]
+    return McpBrowserAdapter(
+        adapter_id="real-browser-mcp",
+        client_factory=lambda: McpStdioClient(command, timeout=120),
+        server_name=str(candidate.get("server") or "browser"),
+    )
+
+
 def _read_session_headers(path: Path) -> tuple[tuple[str, str], ...]:
     """Read owner-only session headers, never echoing their values.
 
@@ -2892,6 +2938,14 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     engine = build_live_execution_engine(
         store, stack=stack, evidence_store=evidence
     )
+    browser = None
+    if getattr(args, "browser", False):
+        try:
+            browser = _build_browser_adapter(store)
+        except Exception as exc:  # noqa: BLE001 - explicit flag, explicit refusal
+            print(f"error: no browser server is available: {exc}", file=sys.stderr)
+            _print_json({"error": "browser unavailable", "detail": str(exc)})
+            return 2
     if session_headers and args.session_label:
         _record_research_session(store, engagement_id, str(args.session_label))
     recon = LiveReconEngine(
@@ -2899,6 +2953,7 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         evidence,
         engine,
         resolver=getattr(stack, "resolver", None),
+        browser=browser,
         request_headers=session_headers,
         auth_hosts=auth_hosts,
         auth_label=str(args.session_label or ""),
