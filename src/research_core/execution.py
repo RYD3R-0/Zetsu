@@ -615,7 +615,9 @@ def engagement_has_live_assets(store: object, engagement_id: str) -> bool:
         return True
     for asset in assets:
         source = str(asset.get("source_reference") or "").strip()
-        if source == "live recon observation" or source.startswith("dns-enumeration:"):
+        if source.startswith("live recon observation") or source.startswith(
+            "dns-enumeration:"
+        ):
             return True
     return False
 

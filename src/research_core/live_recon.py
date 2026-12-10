@@ -80,6 +80,31 @@ _WELL_KNOWN_PATHS: tuple[tuple[str, str], ...] = (
 
 _QUICK_PATHS = frozenset({"/robots.txt", "/sitemap.xml", "/api", "/openapi.json"})
 
+# The architecture assigns crawling and source correlation to Standard and deeper
+# crawling plus enumeration to Deep (RE06, RW06). The profiles below are the operational
+# reading of that decision: Quick is the fixed surface only, Standard adds a bounded
+# sitemap pass and a bounded crawl, Deep widens both and adds resolver enumeration.
+_DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
+    ReconDepth.QUICK: {
+        "sitemap_urls": 0,
+        "crawl_pages": 0,
+        "crawl_paths": 0,
+        "enumerate": 0,
+    },
+    ReconDepth.STANDARD: {
+        "sitemap_urls": 25,
+        "crawl_pages": 20,
+        "crawl_paths": 60,
+        "enumerate": 0,
+    },
+    ReconDepth.DEEP: {
+        "sitemap_urls": 50,
+        "crawl_pages": 100,
+        "crawl_paths": 250,
+        "enumerate": 1,
+    },
+}
+
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 _GENERATOR = re.compile(
     r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']([^"\']+)["\']',
@@ -191,6 +216,9 @@ class LiveReconEngine:
     # The pipeline is component-generic; the note used to claim "no external network
     # request was made" even when the recon engine had just sent hundreds.
     is_live = True
+    # Exposed for callers that report or test the depth profile without reaching into
+    # the module namespace.
+    _DEPTH_BUDGETS = _DEPTH_BUDGETS
 
     def __init__(
         self,
@@ -221,6 +249,15 @@ class LiveReconEngine:
         # run, the console, and client-rendered features. Without one, recon reports
         # only what a server response shows, and says so in its limitations.
         self.browser = browser
+        # Per-run mechanism usage, reset at the start of every run and reported as part
+        # of the depth profile. RW09: budgets are ceilings, and consumption is visible.
+        self._usage: dict[str, int] = {
+            "well_known_paths": 0,
+            "sitemap_urls": 0,
+            "crawl_pages": 0,
+            "enumerated_hosts": 0,
+            "enumeration_candidates": 0,
+        }
 
     def _browser_observe(
         self, engagement_id: str, run_id: str, *, origin: str, adapter: object
@@ -332,6 +369,13 @@ class LiveReconEngine:
         # report the first run's discoveries as its own. Snapshotting here lets the run
         # say what it added, which is the only reading that can be verified. It is taken
         # before enumeration so names found below count as this run's work.
+        self._usage = {
+            "well_known_paths": 0,
+            "sitemap_urls": 0,
+            "crawl_pages": 0,
+            "enumerated_hosts": 0,
+            "enumeration_candidates": 0,
+        }
         baseline = self._count(engagement_id)
         requests_made = 0
         refused: list[str] = []
@@ -345,8 +389,9 @@ class LiveReconEngine:
         # as assets, and then never requested any of them -- and the next run would not
         # either, because seeds come from the scope rules and a wildcard seeds only its
         # base domain. The assets looked discovered and had no surface behind them.
+        budget = _DEPTH_BUDGETS[depth]
         enumerated: list[str] = []
-        if depth is ReconDepth.DEEP:
+        if budget["enumerate"]:
             found, skipped_hosts, enumeration_limits = self._enumerate_subdomains(
                 engagement_id, run_id, rules=rules
             )
@@ -382,12 +427,20 @@ class LiveReconEngine:
                         if permitted
                         else AssetEligibility.NOT_ELIGIBLE.value
                     ),
-                    source_reference=f"dns-enumeration:{run_id}",
+                    source_reference=(
+                        f"dns-enumeration:{run_id}; "
+                        + (
+                            "policy=permitted"
+                            if permitted
+                            else f"policy=excluded: {refusal}"
+                        )
+                    ),
                 )
                 if permitted:
                     enumerated.append(host)
                 else:
                     refused.append(f"{host}: resolved but excluded by policy ({refusal})")
+            self._usage["enumerated_hosts"] += len(found)
             refused.extend(skipped_hosts)
             extra_limitations = enumeration_limits
         else:
@@ -434,9 +487,47 @@ class LiveReconEngine:
         # the negative net change is reported separately rather than hidden.
         discovered = {key: max(0, value) for key, value in raw_change.items()}
         regressions = {key: value for key, value in raw_change.items() if value < 0}
+        sources = ["well-known paths", "redirect following"]
+        if budget["sitemap_urls"]:
+            sources.append("published sitemap")
+        if budget["crawl_pages"]:
+            sources.append("application links")
+        if budget["enumerate"]:
+            sources.append("resolver enumeration")
+        if self.browser:
+            sources.append("browser observation")
         coverage = {
-            "coverage_schema_version": 2,
+            "coverage_schema_version": 3,
             "depth": depth.value,
+            "depth_profile": {
+                "depth": depth.value,
+                "budgets": {
+                    "well_known_paths": (
+                        len(_QUICK_PATHS)
+                        if depth is ReconDepth.QUICK
+                        else len(_WELL_KNOWN_PATHS)
+                    ),
+                    "sitemap_urls": budget["sitemap_urls"],
+                    "crawl_pages": budget["crawl_pages"],
+                    "crawl_paths": budget["crawl_paths"],
+                    "enumeration_candidates": (
+                        len(self._SUBDOMAIN_LABELS)
+                        * len(
+                            [
+                                rule
+                                for rule in rules
+                                if str(getattr(rule, "host_pattern", "") or "").startswith(
+                                    "*."
+                                )
+                            ]
+                        )
+                        if budget["enumerate"]
+                        else 0
+                    ),
+                },
+                "usage": dict(self._usage),
+                "sources": sources,
+            },
             "assets": counts["assets"],
             "in_scope_assets": counts["in_scope_assets"],
             "applications": counts["applications"],
@@ -460,14 +551,15 @@ class LiveReconEngine:
                 "(`endpoint_observations`); canonical endpoint templates are derived "
                 "later, so `endpoints` counts templates and is normally zero after a "
                 "reconnaissance run.",
-                "A fixed, bounded path list plus, at DEEP depth, a bounded same-origin "
-                "crawl of links the application itself publishes and a bounded "
-                "resolver-based enumeration of names under any wildcard-scoped domain; no "
-                "wordlist beyond the built-in candidate set, and no request-level "
-                "brute force.",
+                "Quick probes the fixed well-known path list. Standard adds a bounded "
+                "published-sitemap pass and a bounded same-origin crawl. Deep widens both "
+                "and adds resolver enumeration under wildcard scope. There is no "
+                "request-level brute force and no third-party enumeration source.",
                 (
-                    "Client-rendered surfaces are discovered only when a browser "
-                    "adapter is configured; without one they are not observed."
+                    "Browser-driven crawl and full network-traffic capture (RE07/RE08) "
+                    "are not part of this pass. A configured browser adapter observes "
+                    "the root document only; without one, client-rendered surfaces are "
+                    "not observed at all."
                 ),
                 "No authentication; only anonymously reachable surfaces are observed.",
                 *extra_limitations,
@@ -580,7 +672,16 @@ class LiveReconEngine:
                 requests_made=requests_made,
             )
         parsed_root = parse_target_url(origin)
-        in_scope = any(rule.matches(parsed_root) for rule in rules)
+        matching_rules = [rule for rule in rules if rule.matches(parsed_root)]
+        in_scope = bool(matching_rules)
+        # RA02: retain the provenance *and* the explanation for each scope decision.
+        # "live recon observation" alone says where the asset came from, not why it was
+        # classified as it was.
+        scope_explanation = (
+            f"scope_rule={_describe_rule(matching_rules[0])}"
+            if matching_rules
+            else "no matching scope rule"
+        )
         asset = self.store.add_asset(
             engagement_id,
             origin=origin,
@@ -595,9 +696,19 @@ class LiveReconEngine:
                 if in_scope
                 else AssetEligibility.NOT_ELIGIBLE.value
             ),
-            source_reference="live recon observation",
+            source_reference=f"live recon observation; {scope_explanation}",
         )
         if not in_scope:
+            return requests_made, refused
+
+        root_final = str(root.get("final_url") or origin + "/")
+        if _hostname(root_final) != _hostname(origin):
+            # The asset exists and answers with a redirect. Its surface belongs to the
+            # host that answered; that host has its own seed and its own application.
+            self.redirect_notes.append(
+                f"{origin}/: served a redirect to {root_final}; its surface is recorded "
+                "under that asset"
+            )
             return requests_made, refused
 
         name, technology = self._describe(root, origin=origin)
@@ -672,11 +783,13 @@ class LiveReconEngine:
             features += 1
             endpoints += 1
 
+        budget = _DEPTH_BUDGETS[depth]
         paths = (
             tuple(path for path, _ in _WELL_KNOWN_PATHS)
             if depth is not ReconDepth.QUICK
             else tuple(_QUICK_PATHS)
         )
+        self._usage["well_known_paths"] += len(paths)
         discovered_paths: list[str] = []
         for path in paths:
             response = self._fetch(engagement_id, run_id, origin + path)
@@ -704,19 +817,24 @@ class LiveReconEngine:
                 endpoints += 1
                 discovered_paths.append(path)
 
-        if depth is ReconDepth.DEEP:
+        sitemap_remaining = max(
+            0, budget["sitemap_urls"] - self._usage["sitemap_urls"]
+        )
+        if sitemap_remaining:
             # Parse the *sitemap's* body. Passing the root document here looked for
             # <urlset> in the landing page and silently found nothing, so deep depth
             # behaved exactly like standard depth.
             sitemap_response = self._fetch(engagement_id, run_id, origin + "/sitemap.xml")
             requests_made += 1
+            sitemap_cap = min(_MAX_SITEMAP_URLS, sitemap_remaining)
             for path in self._sitemap_paths(sitemap_response or {}):
                 if path in discovered_paths or path == "/":
                     continue
-                if len(discovered_paths) >= _MAX_SITEMAP_URLS:
+                if self._usage["sitemap_urls"] >= sitemap_cap:
                     break
                 response = self._fetch(engagement_id, run_id, origin + path)
                 requests_made += 1
+                self._usage["sitemap_urls"] += 1
                 if response is None:
                     continue
                 if self._discover_feature(
@@ -735,13 +853,20 @@ class LiveReconEngine:
 
         # Follow the application's own links. This is the one discovery mechanism that
         # finds a surface nobody enumerated in advance, and it is why DEEP depth exists.
+        crawl_remaining = max(
+            0, budget["crawl_pages"] - self._usage["crawl_pages"]
+        )
+        paths_remaining = max(
+            0, budget["crawl_paths"] - self._usage["crawl_pages"]
+        )
         crawled_requests, crawled_features, crawled_endpoints, crawled_paths = self._crawl(
             engagement_id,
             run_id,
             application_id=application_id,
             origin=origin,
             root_response=root,
-            depth=depth,
+            max_pages=crawl_remaining,
+            max_paths=paths_remaining,
         )
         requests_made += crawled_requests
         features += crawled_features
@@ -762,6 +887,11 @@ class LiveReconEngine:
         response: dict,
         requests_made: int,
     ) -> bool:
+        # A response that arrived from a different host is that host's surface. Recording
+        # it under this application would attribute another asset's page to this one.
+        final_url = str(response.get("final_url") or origin + path)
+        if _hostname(final_url) != _hostname(origin):
+            return False
         status = int(response.get("status") or 0)
         evidence_id = self._save_observation(
             engagement_id,
@@ -868,7 +998,8 @@ class LiveReconEngine:
         application_id: str,
         origin: str,
         root_response: dict,
-        depth: ReconDepth,
+        max_pages: int,
+        max_paths: int,
     ) -> tuple[int, int, int, list[str]]:
         """Follow same-origin links a bounded distance, breadth first.
 
@@ -881,9 +1012,7 @@ class LiveReconEngine:
         unbounded crawl generates traffic the program did not authorise, which is the
         same failure as an unbounded wordlist, only harder to interrupt.
         """
-        if depth is not ReconDepth.DEEP:
-            # STANDARD and QUICK stay on the fixed surface: a crawl is the one part of
-            # recon whose request count depends on the target rather than on us.
+        if max_pages <= 0 or max_paths <= 0:
             return 0, 0, 0, []
         requests_made = 0
         features = 0
@@ -894,13 +1023,16 @@ class LiveReconEngine:
         )
         seen = set(queue)
         pages = 0
-        while queue and pages < _MAX_CRAWL_PAGES and len(visited) < _MAX_CRAWL_PATHS:
+        while queue and pages < min(_MAX_CRAWL_PAGES, max_pages) and len(visited) < min(
+            _MAX_CRAWL_PATHS, max_paths
+        ):
             path = queue.pop(0)
             if path in visited or path == "/":
                 continue
             response = self._fetch(engagement_id, run_id, origin + path)
             requests_made += 1
             pages += 1
+            self._usage["crawl_pages"] += 1
             if response is None:
                 continue
             status = int(response.get("status") or 0)
@@ -1013,6 +1145,10 @@ class LiveReconEngine:
                 )
                 continue
 
+            self._usage["enumeration_candidates"] = (
+                self._usage.get("enumeration_candidates", 0)
+                + len(self._SUBDOMAIN_LABELS)
+            )
             for label in self._SUBDOMAIN_LABELS:
                 candidate = f"{label}.{suffix}"
                 try:
@@ -1156,6 +1292,12 @@ class LiveReconEngine:
                 "the response was completed but no exchange or Evidence record could be read"
             )
             return None
+        # A redirect chain means the bytes did not come from the URL that was asked for.
+        # Persisting the requested URL as if it answered is how linktr.ee content was
+        # recorded as linktree.com evidence. Both are kept; the final URL is the source.
+        response = dict(response)
+        response.setdefault("requested_url", url)
+        response.setdefault("final_url", url)
         return self._follow_once(engagement_id, run_id, url, response, hop=hop)
 
     def _follow_once(
@@ -1274,12 +1416,15 @@ class LiveReconEngine:
                 if str(key).lower() not in {"set-cookie", "authorization"}
             }
         status = int(response.get("status") or 0)
+        final_url = str(response.get("final_url") or url)
+        requested_url = str(response.get("requested_url") or url)
         payload = {
             "source": "live-recon",
             "origin": origin,
-            "url": url,
+            "url": final_url,
+            "requested_url": requested_url,
             "label": label,
-            "request": {"method": "GET", "url": url},
+            "request": {"method": "GET", "url": final_url},
             "response": {
                 "status": status,
                 "headers": headers,
@@ -1293,7 +1438,7 @@ class LiveReconEngine:
             # actually answered are claimed.
             "endpoints": [
                 {
-                    "path_template": _normalised_path(url),
+                    "path_template": _normalised_path(final_url),
                     "methods": ["GET"] if status < 500 else [],
                     "function_class": _function_class(status),
                     "security_notes": (
@@ -1310,7 +1455,12 @@ class LiveReconEngine:
             engagement_id=engagement_id,
             evidence_type="LIVE_RECON_OBSERVATION",
             raw_bytes=raw,
-            metadata={"origin": origin, "url": url, "label": label},
+            metadata={
+                "origin": origin,
+                "url": final_url,
+                "requested_url": requested_url,
+                "label": label,
+            },
         )
         return evidence_id
 
@@ -1394,6 +1544,31 @@ class LiveReconEngine:
             "endpoint_observations": len(features),
             "out_of_scope_origins": out,
         }
+
+
+def _describe_rule(rule: object) -> str:
+    """A short, stable description of the scope rule that authorised an asset."""
+    scheme = str(getattr(rule, "scheme", "") or "https")
+    host = str(
+        getattr(rule, "host_pattern", "")
+        or getattr(rule, "host", "")
+        or ""
+    )
+    prefix = str(getattr(rule, "path_prefix", "") or "/")
+    if prefix == "/":
+        prefix = ""
+    port = getattr(rule, "port", None)
+    default = 443 if scheme == "https" else 80
+    port_part = f":{port}" if port is not None and int(port) != default else ""
+    return f"{scheme}://{host}{port_part}{prefix}"
+
+
+def _hostname(url: str) -> str:
+    """The host a URL names, lower-cased, or an empty string if it cannot be parsed."""
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
 
 
 def _normalised_path(url: str) -> str:

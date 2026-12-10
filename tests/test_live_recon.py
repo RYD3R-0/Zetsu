@@ -204,6 +204,14 @@ class DiscoveryTests(_Base):
         ]
         self.assertNotIn("Humans policy", names)
 
+    def test_a_discovered_asset_records_the_scope_decision(self) -> None:
+        """RA02: provenance must explain *why* an asset is in scope, not only where it came from."""
+        self.recon.run(self.engagement_id, depth=ReconDepth.QUICK)
+        assets = self.store.list_assets(self.engagement_id)
+        self.assertTrue(assets)
+        source = str(assets[0]["source_reference"])
+        self.assertTrue(source.startswith("live recon observation; scope_rule="), source)
+
     def test_quick_depth_makes_fewer_requests_than_standard(self) -> None:
         quick = self.recon.run(self.engagement_id, depth=ReconDepth.QUICK)
         self.assertGreater(quick.requests_made, 0)
@@ -429,23 +437,35 @@ class CrawlTests(_Base):
         )
         self.assertEqual(links, ["/a"])
 
-    def test_crawling_only_happens_at_deep_depth(self) -> None:
-        """STANDARD and QUICK stay on the fixed surface.
+    def test_crawling_is_bounded_by_the_depth_profile(self) -> None:
+        """Quick does not crawl; Standard and Deep do, with different budgets.
 
-        A crawl's request count depends on the target rather than on us, so it is the
-        one discovery mechanism that is opt-in by depth.
+        The architecture assigns crawling to Standard and deeper crawling to Deep
+        (RE06, RW06). The earlier code crawled only at Deep, which made Standard a
+        larger fixed path list rather than a broader pass.
         """
         recon = LiveReconEngine(self.store, self.evidence, self.engine)
-        for depth in (ReconDepth.QUICK, ReconDepth.STANDARD):
-            made, features, endpoints, visited = recon._crawl(
-                self.engagement_id,
-                "run",
-                application_id="app",
-                origin="https://app.example.test",
-                root_response={"body": self.INDEX.decode()},
-                depth=depth,
-            )
-            self.assertEqual((made, features, endpoints, visited), (0, 0, 0, []))
+        quick = recon._crawl(
+            self.engagement_id,
+            "run-quick",
+            application_id="app",
+            origin="https://app.example.test",
+            root_response={"body": self.INDEX.decode()},
+            max_pages=0,
+            max_paths=0,
+        )
+        self.assertEqual(quick, (0, 0, 0, []))
+        standard = recon._crawl(
+            self.engagement_id,
+            "run-standard",
+            application_id="app",
+            origin="https://app.example.test",
+            root_response={"body": self.INDEX.decode()},
+            max_pages=10,
+            max_paths=30,
+        )
+        self.assertGreater(standard[0], 0)
+        self.assertLessEqual(standard[0], 10)
 
 
 class SubdomainEnumerationTests(unittest.TestCase):
@@ -581,11 +601,26 @@ class SubdomainEnumerationTests(unittest.TestCase):
         )
 
     def test_enumeration_is_gated_to_deep_depth(self) -> None:
-        source = (
-            Path(__file__).resolve().parents[1] / "src/research_core/live_recon.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("if depth is ReconDepth.DEEP:", source)
-        self.assertIn("_enumerate_subdomains", source)
+        """The profile budgets, not a hand-read source line, decide the gate.
+
+        Quick and Standard must not resolve candidate names under a wildcard; Deep must.
+        """
+        budgets = LiveReconEngine._DEPTH_BUDGETS
+        self.assertEqual(budgets[ReconDepth.QUICK]["enumerate"], 0)
+        self.assertEqual(budgets[ReconDepth.STANDARD]["enumerate"], 0)
+        self.assertEqual(budgets[ReconDepth.DEEP]["enumerate"], 1)
+
+    def test_standard_depth_budgets_are_between_quick_and_deep(self) -> None:
+        """RE06: Standard is broader than Quick and narrower than Deep on every axis."""
+        budgets = LiveReconEngine._DEPTH_BUDGETS
+        for axis in ("sitemap_urls", "crawl_pages", "crawl_paths"):
+            self.assertLessEqual(
+                budgets[ReconDepth.QUICK][axis], budgets[ReconDepth.STANDARD][axis]
+            )
+            self.assertLessEqual(
+                budgets[ReconDepth.STANDARD][axis], budgets[ReconDepth.DEEP][axis]
+            )
+        self.assertGreater(budgets[ReconDepth.STANDARD]["crawl_pages"], 0)
 
 
 class RedirectTests(_Base):
@@ -1108,3 +1143,59 @@ class SeedCanonicalisationTests(unittest.TestCase):
         self.assertEqual(
             LiveReconEngine._seed_origins(rules), ("https://app.example.test:8443",)
         )
+
+
+class RedirectProvenanceTests(_Base):
+    """Evidence must name the URL that actually answered.
+
+    Measured: `linktree.com` 301s everything to `linktr.ee`. The engine followed the
+    redirect and then persisted `https://linktree.com/robots.txt` with a 200 body -- which
+    was linktr.ee's body. The record asserted that linktree.com served content it never
+    served.
+    """
+
+    def test_evidence_records_the_final_url_and_the_requested_one(self) -> None:
+        response = {
+            "status": 200,
+            "headers": {"content-type": "text/html"},
+            "body": "<html><title>Final</title></html>",
+            "requested_url": "https://seed.example/",
+            "final_url": "https://final.example/home",
+        }
+        evidence_id = self.recon._save_observation(
+            self.engagement_id,
+            origin="https://seed.example",
+            url="https://seed.example/",
+            label="root",
+            response=response,
+            extra={},
+        )
+        raw = self.evidence.read_verified(
+            evidence_id, accessor="test", purpose="provenance"
+        )
+        payload = json.loads(raw)
+        self.assertEqual(payload["url"], "https://final.example/home")
+        self.assertEqual(payload["requested_url"], "https://seed.example/")
+        self.assertEqual(
+            payload["endpoints"][0]["path_template"], "/home"
+        )
+
+    def test_a_feature_is_not_created_from_another_hosts_response(self) -> None:
+        response = {
+            "status": 200,
+            "headers": {"content-type": "text/html"},
+            "body": "<html><title>Other</title></html>",
+            "requested_url": "https://seed.example/robots.txt",
+            "final_url": "https://other.example/robots.txt",
+        }
+        feature = self.recon._discover_feature(
+            self.engagement_id,
+            "run-provenance",
+            application_id="app",
+            origin="https://seed.example",
+            path="/robots.txt",
+            label="Robots policy",
+            response=response,
+            requests_made=1,
+        )
+        self.assertFalse(feature)
