@@ -19,14 +19,19 @@ _DOCS = _ROOT / "docs"
 
 # `[text](target)` or `[text](target#anchor)`. Images and external URLs are excluded:
 # the first is not shipped, the second is not ours to verify offline.
-_LINK = re.compile(r"\[[^\]]+\]\((\.\./)?([^)#\s]+)(#[^)]*)?\)")
+# The whole target, including any `../` prefix. The first version of this pattern
+# captured the prefix into a separate group and kept only group(2), so a link written
+# `[x](../security/y.md)` resolved as `security/y.md` -- a path that does not exist.
+# The checker then reported a correct document as broken, which is the failure mode a
+# checker must not have.
+_LINK = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(#[^)]*)?\)")
 
 
 def _links(path: Path) -> list[str]:
     text = path.read_text(encoding="utf-8")
     found: list[str] = []
     for match in _LINK.finditer(text):
-        target = match.group(2)
+        target = match.group(1)
         if target.startswith(("http://", "https://", "mailto:")):
             continue
         found.append(target)
@@ -57,6 +62,20 @@ class IndexLinkTests(unittest.TestCase):
             if not (_ROOT / target).exists():
                 missing.append(target)
         self.assertEqual(missing, [], f"broken links in README: {missing}")
+
+    def test_every_document_link_resolves(self) -> None:
+        """Not only the indexes: a broken link in any document is the same defect."""
+        broken: dict[str, list[str]] = {}
+        documents = list((_ROOT / "docs").rglob("*.md")) + [_ROOT / "README.md"]
+        for document in documents:
+            missing = [
+                target
+                for target in _links(document)
+                if not (document.parent / target).resolve().exists()
+            ]
+            if missing:
+                broken[str(document.relative_to(_ROOT))] = missing
+        self.assertEqual(broken, {}, f"broken documentation links: {broken}")
 
     def test_the_readme_does_not_overstate_coverage(self) -> None:
         """The status section must agree with the registry, not with optimism."""

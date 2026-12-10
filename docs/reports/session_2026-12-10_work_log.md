@@ -73,9 +73,9 @@ after. The last six rules had never worked.
 
 ### A README link to a file that has never existed
 
-The new documentation-link test caught `[LICENSE](LICENSE)` immediately. There is no
-license file, so the section now says so rather than linking to nothing: all rights
-reserved, and open-sourcing is the owner's decision to record.
+The new documentation-link test caught a link to `LICENSE` immediately. There is no
+license file, so the README section now says so rather than linking to nothing: all
+rights reserved, and open-sourcing is the owner's decision to record.
 
 ## Tests that could not fail, and were rewritten
 

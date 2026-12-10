@@ -1,6 +1,13 @@
 # Implementation status
 
-Last updated after the full mock-only implementation milestone.
+> **Superseded as a status authority.** This file records the mock-only implementation
+> milestone and is kept for the inventory it captured at that point. Coverage has moved
+> well past it: every approved vulnerability subclass now has a class-specific verifier,
+> and no class is decided by a fixture. For current status read `README.md`, then
+> `docs/architecture/architecture-requirement-registry.json`, then
+> `docs/reports/session_2026-12-10_work_log.md`.
+>
+> Last updated after the mock-only implementation milestone.
 
 ## Implemented and tested
 

@@ -1,20 +1,24 @@
 # Current Zetsu Capabilities
 
-This document describes what the current repository can actually do from a
-security researcher's perspective. It describes the current mock-only system,
-not future production capabilities. Implementation claims are grounded in
+This document describes what the repository could do at the Phase 5 milestone, from a
+security researcher's perspective. Implementation claims are grounded in
 `src/research_core/`, the CLI, SQLite records, and the test suite.
 
-**Current status framing:** the complete end-to-end **mock** research workflow
-is operational, but the full approved architecture is still
-**partially implemented**.
-
-**Scope note:** sections 1–8 describe the system as it stood at the Phase 5
-milestone. The matrix in section 9 has been reconciled against later phases;
-where the two disagree, `docs/architecture/architecture-requirement-registry.json`
-and `docs/architecture/phase8-implementation-report.md` are authoritative. An end-to-end mock demonstration does not mean
-every approved requirement, reasoning role, UI surface, or security boundary
-is complete.
+> **Status framing has moved.** This document is a Phase 5 snapshot and is kept for the
+> subsystem detail it records. It is no longer the status authority, and its opening
+> claim that the system is "mock-only" is now false: every approved vulnerability
+> subclass has a class-specific verifier and none is decided by a fixture.
+>
+> For current status read, in this order:
+>
+> 1. `README.md` — what the system does and its honest limits.
+> 2. `docs/architecture/architecture-requirement-registry.json` — generated status of
+>    all 353 requirements, with implementation, availability and inventory kept separate.
+> 3. `docs/reports/session_2026-12-10_work_log.md` — what changed most recently and why.
+>
+> **Scope note:** sections 1–8 describe the system as it stood at the Phase 5 milestone.
+> The matrix in section 9 was reconciled against the phases that followed; where any part
+> of this document disagrees with the registry, the registry is authoritative.
 
 ## 1. System Overview
 

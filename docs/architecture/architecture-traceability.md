@@ -30,7 +30,7 @@ bypass-resistant. No external runtime is included.
 
 ## Security review overlay
 
-See [`../security/implementation-security-review.md`](../security/implementation-security-review.md)
+See [`implementation-security-review.md`](../security/implementation-security-review.md)
 for the code-level review, local-only reproduction cases, findings, and
 recommended fixes. The review did not change application code.
 See [`execution-authority-proposal-review.md`](execution-authority-proposal-review.md)
