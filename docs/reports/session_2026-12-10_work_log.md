@@ -180,3 +180,89 @@ selection with backend detail, 3D orbit, filters, and the case board at 314 reco
 - Twelve adapters remain contracts; each needs an external service or an approved review.
 - No OpenCode plugin for auto-launch; the link is printed and written to
   `console-link.txt` for a host to pick up.
+
+---
+
+## Live readiness pass — one authorized engagement, end to end
+
+Commit `8d59dc9`. This section records what running Zetsu against one real Bugcrowd program
+proved, what broke, and where the design deliberately stops. It supersedes the earlier
+"no subdomain enumeration" note below: enumeration exists, is bounded, and is exercised.
+
+### What Zetsu did by itself
+
+Given one URL and no transcribed scope:
+
+- Read the rendered program page through the host's own browser MCP server (a plain HTTP
+  fetch returns a JavaScript shell with no scope, and the parser refuses to guess).
+- Extracted 15 in-scope entries (including one wildcard), 6 exclusions, 3 unclassified
+  hostnames, a 10,000 requests/hour limit and a safe-harbour statement.
+- Drafted and reviewed the policy, then activated the engagement.
+- Ran QUICK then DEEP read-only recon: 65 and 358 requests, 13 then 18 assets, 155 features,
+  5 enumerated subdomains, 50 followed redirects, one timed-out host, 62 candidate names that
+  did not resolve.
+
+Every request was GET, through the reviewed policy and the engagement's scope. The policy's
+own path carve-out fired on a real redirect (`/s/pricing` refused, the host allowed) and was
+recorded as a refusal, not as a transport failure.
+
+### Phase-by-phase
+
+The task-driven pipeline was run against a **copy** of the live engagement, so a mock
+artifact could not contaminate the authorized store:
+
+| Stage | Tasks completed | Output |
+|---|---|---|
+| recon | 1 | live discovery |
+| investigate | 46 | feature investigations |
+| hypothesize | 46 | 135 hypotheses |
+| plan | 46 | 27 usable plans |
+| attempt | 46 | 27 attempts |
+| execute | 46 | 0 findings; every attempt INCONCLUSIVE |
+| verify | 45 | nothing to verify |
+| review / critic / qualify / report / learn | 45 each | ran, no qualified claim |
+
+Execution was refused at the dispatch point because the architecture's execution runtimes are
+the deterministic mock ones; a scripted mock cannot answer for a real target. The run's
+remaining 109 tasks per stage stayed QUEUED and are reported as queued, not skipped.
+
+### Defects fixed (each measured before it was fixed)
+
+1. `ExecutionEngine` defaulted to the mock egress broker, so the live path could not send.
+2. A path-scoped policy exclusion was applied to the whole host; the inverse would have
+   authorised a whole host from one path inclusion.
+3. A redirect was treated as "nothing here", so every production host looked empty.
+4. Any duplicate response header was refused; CDNs send `x-nextjs-prerender` twice.
+5. One timeout poisoned the transport for every later host.
+6. The transport allowlist could not express a wildcard, so enumerated names were unreachable.
+7. A permit refusal left the operation `PREPARED` forever.
+8. Recon reported refusals as transport faults and reused a stale reason across hosts.
+9. A failed run stayed `RUNNING` with unattributed assets.
+10. A second run reported the first run's discoveries as its own, and counted endpoints by
+    counting features.
+11. A changed page title created a second application for the same asset.
+12. Fonts, images, css and webmanifest files were recorded as application features.
+13. Enumeration recorded hosts and never requested them; excluded names were still marked
+    in scope.
+14. Live recon never produced the Recon Handoff the research loop consumes.
+15. `/overview` returned 500 as soon as adaptive actions existed (argument shadowing).
+16. The mock dashboard engine could fabricate findings for an engagement holding live assets.
+17. The phase summary claimed "no external network request was made" during live recon.
+
+### Stated limits
+
+- Execution and verification remain mock-runtime capabilities. Live read-only probes per
+  vulnerability class do not exist; the engine refuses the substitution rather than faking it.
+- Client-rendered surface is observed only when a browser adapter is configured.
+- No authenticated discovery. The non-login phase has no accounts, and none are fabricated.
+- Three vulnerability classes remain not representable; 48 of 53 are verifier-backed.
+- A mock verdict for an engagement with live-recon assets is refused, keyed on the provenance
+  string live recon writes (`live recon observation`, `dns-enumeration:`), not on domain shape.
+
+### Verification
+
+343 targeted tests across recon, transport, sender, stack, resolver, program policy, policy
+enforcement, CLI, adapters, browser adapter, onboarding, UI and orchestration passed. Each new
+guard was revert-tested: path coverage, refusal ledger, failed-run state, enumeration policy,
+static-link filter, seed canonicalisation, mock-on-live assets, banner rendering. The full
+suite result is recorded in the final report of this session.

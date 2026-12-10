@@ -37,6 +37,9 @@ class OrchestrationSummary:
     # Work the run did not reach. A bounded run must not read as full coverage: these
     # tasks exist and are queued, not skipped.
     queued_tasks: int = 0
+    # Features whose hypotheses yielded no executable plan. Their attempt stage has
+    # nothing to create, and saying so is different from silently completing.
+    unplanned_features: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -563,7 +566,13 @@ class MockOrchestrator:
         def attempt_handler(payload):
             plan = output_of(payload["plan_task_id"])
             if not plan.get("plan_id"):
-                return {"attempt_id": None}
+                return {
+                    "attempt_id": None,
+                    "reason": (
+                        "No executable plan: every hypothesis for this feature needs "
+                        "more context or has no precise scope."
+                    ),
+                }
             attempt = self.store.create_test_attempt(
                 engagement_id,
                 test_plan_id=str(plan["plan_id"]),
@@ -1197,6 +1206,12 @@ class MockOrchestrator:
             for task in self.store.list_agent_tasks(engagement_id)
             if str(task.get("state")) == "QUEUED"
         )
+        unplanned = sum(
+            1
+            for task in tasks
+            if task["task_type"] == "control_attempt"
+            and not outputs.get(str(task["task_id"]), {}).get("attempt_id")
+        )
         base_notes = (
             (
                 "Executed through per-stage dependency-linked tasks and durable events.",
@@ -1218,6 +1233,11 @@ class MockOrchestrator:
                 f"{queued} stage task(s) remain QUEUED for features outside this run's "
                 "batch; they were not skipped.",
             )
+        if unplanned:
+            base_notes += (
+                f"{unplanned} feature(s) had no executable plan; no attempt was "
+                "recorded for them rather than inventing one.",
+            )
         return OrchestrationSummary(
             recon_run_id=recon_run_id,
             investigations=investigations,
@@ -1227,6 +1247,7 @@ class MockOrchestrator:
             reports=reports,
             awaiting_researcher=awaiting,
             queued_tasks=queued,
+            unplanned_features=unplanned,
             notes=base_notes,
         )
 

@@ -50,6 +50,23 @@ class ReconHandoffService:
         endpoint_templates = self.store.list_endpoint_templates(engagement_id)
         recon_runs = self.store.list_recon_runs(engagement_id)
         recon_run_id = str(recon_runs[-1]["recon_run_id"]) if recon_runs else None
+        # One handoff per recon run. The live recon engine builds one at the end of a run,
+        # and the orchestrator's recon handler builds another immediately afterwards; both
+        # describe the same run. Measured: four pipeline passes left two handoff rows per
+        # STANDARD run. Idempotence belongs here, where every caller converges.
+        if recon_run_id:
+            with self.store._connect() as connection:
+                existing = connection.execute(
+                    "SELECT handoff_id, handoff_json FROM recon_handoffs "
+                    "WHERE engagement_id = ? AND recon_run_id = ? "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    (engagement_id, recon_run_id),
+                ).fetchone()
+            if existing is not None:
+                return {
+                    "handoff_id": str(existing["handoff_id"]),
+                    **json.loads(str(existing["handoff_json"])),
+                }
         feature_items = []
         unknowns = []
         recommendations = []

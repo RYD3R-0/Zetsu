@@ -22,6 +22,11 @@ from research_core.store import EvidenceStore, Store
 # indefinitely. Splits are not budgeted: a split needs a specific structural defect,
 # and there are few of those.
 _MAX_MERGE_PROPOSALS = 25
+# The split queue is a researcher's review list, not a log. The generator can mark
+# thousands of relationship hypotheses as splittable, and one live engagement produced
+# 3,396 open proposals -- a queue nobody can review. Bound the *open* proposals, not the
+# proposals per call: once the researcher resolves some, the next run can propose more.
+_MAX_OPEN_SPLIT_PROPOSALS = 25
 
 # And the *comparison* count is bounded separately, because bounding proposals is not
 # the same thing. `merge_suggestion` is called once per candidate pair, and a pair that
@@ -124,11 +129,29 @@ class EvidenceDrivenHypothesisService:
                 str(item["investigation_id"]): item
                 for item in self.store.list_feature_investigations(engagement_id)
             }
-            for hypothesis in candidates:
-                split = self.evolution_advisor.split_suggestions(
-                    str(hypothesis["hypothesis_id"])
-                )
+            open_splits = sum(
+                1
+                for item in self.store.list_adaptive_actions(engagement_id)
+                if item.get("action_type") == "SPLIT_PROPOSAL"
+                and item.get("status") == "PROPOSED"
+            )
+            capacity = max(0, _MAX_OPEN_SPLIT_PROPOSALS - open_splits)
+            for hypothesis in sorted(
+                candidates, key=lambda item: str(item["hypothesis_id"])
+            ):
+                if capacity <= 0:
+                    break
+                hypothesis_id = str(hypothesis["hypothesis_id"])
+                if (
+                    self.store.find_adaptive_action(
+                        engagement_id, "SPLIT_PROPOSAL", hypothesis_id
+                    )
+                    is not None
+                ):
+                    continue
+                split = self.evolution_advisor.split_suggestions(hypothesis_id)
                 if split["eligible"]:
+                    capacity -= 1
                     investigation = investigations.get(
                         str(hypothesis["investigation_id"]), {}
                     )

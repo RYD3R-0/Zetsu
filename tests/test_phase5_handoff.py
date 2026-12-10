@@ -60,6 +60,19 @@ class HandoffConsumptionTests(unittest.TestCase):
             self.engagement.engagement_id, max_actions=max_actions
         )
 
+    def test_building_a_handoff_twice_for_one_run_is_idempotent(self) -> None:
+        """The recon engine and the orchestrator both build one; it must be one record.
+
+        Measured: four live pipeline passes left two handoffs per STANDARD recon run, so
+        the engagement accumulated ten handoffs for six runs.
+        """
+        first = self.system["handoff"].build(self.engagement.engagement_id)
+        second = self.system["handoff"].build(self.engagement.engagement_id)
+        self.assertEqual(first["handoff_id"], second["handoff_id"])
+        self.assertEqual(
+            len(self.system["handoff"].list_handoffs(self.engagement.engagement_id)), 1
+        )
+
     def test_planner_consumes_persisted_handoff_and_records_provenance(self) -> None:
         plan = self._plan()
         self.assertEqual(plan["handoff"]["status"], "ACTIVE")
