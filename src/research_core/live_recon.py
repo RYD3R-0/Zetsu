@@ -129,12 +129,17 @@ class LiveReconEngine:
         evidence_store: EvidenceStore,
         execution_engine: object,
         browser: object | None = None,
+        resolver: object | None = None,
     ):
         if not callable(getattr(execution_engine, "execute", None)):
             raise TypeError("execution_engine must expose execute(intent)")
         self.store = store
         self.evidence_store = evidence_store
         self.execution_engine = execution_engine
+        # Optional: name resolution for subdomain enumeration. Without it enumeration
+        # reports that it could not run rather than inventing names, because a resolver
+        # is the only thing that can say whether a name exists.
+        self.resolver = resolver
         # Optional. A browser observes what the HTML does not: the DOM after scripts
         # run, the console, and client-rendered features. Without one, recon reports
         # only what a server response shows, and says so in its limitations.
@@ -235,6 +240,37 @@ class LiveReconEngine:
             requests_made += made
             refused.extend(blocked)
 
+        # Subdomain enumeration runs at DEEP depth and only for a wildcard rule. It is
+        # the one discovery mechanism that resolves names the engagement did not name
+        # itself, so it is gated twice: by depth and by the rule's own shape.
+        enumerated: list[str] = []
+        if depth is ReconDepth.DEEP:
+            found, skipped_hosts, enumeration_limits = self._enumerate_subdomains(
+                engagement_id, run_id, rules=rules
+            )
+            from research_core.entities import AssetEligibility, AssetKind, AssetScopeStatus
+
+            for host in found:
+                # The scope status is not assumed: a name that resolved is in scope only
+                # because a wildcard rule said so, and that rule was checked at
+                # enumeration time. `add_asset` validates the vocabulary, so a mistake
+                # here fails loudly rather than becoming an invisible "not in scope".
+                self.store.add_asset(
+                    engagement_id,
+                    origin=f"https://{host}",
+                    kind=AssetKind.WEB_APP.value,
+                    scope_status=AssetScopeStatus.IN_SCOPE.value,
+                    eligibility=AssetEligibility.ELIGIBLE.value,
+                    source_reference=f"dns-enumeration:{run_id}",
+                )
+                enumerated.append(host)
+            refused.extend(skipped_hosts)
+            extra_limitations = enumeration_limits
+        else:
+            extra_limitations = [
+                "Subdomain enumeration runs only at DEEP depth."
+            ]
+
         counts = self._count(engagement_id)
         coverage = {
             "depth": depth.value,
@@ -247,16 +283,20 @@ class LiveReconEngine:
             "requests_made": requests_made,
             "refused": refused,
             "browser_used": bool(self.browser),
+            "subdomains_enumerated": enumerated,
             "limitations": [
                 "Read-only discovery: GET and HEAD only.",
                 "A fixed, bounded path list plus, at DEEP depth, a bounded same-origin "
-                "crawl of links the application itself publishes; no wordlist and no "
-                "subdomain brute force.",
+                "crawl of links the application itself publishes and a bounded "
+                "resolver-based enumeration of names under any wildcard-scoped domain; no "
+                "wordlist beyond the built-in candidate set, and no request-level "
+                "brute force.",
                 (
                     "Client-rendered surfaces are discovered only when a browser "
                     "adapter is configured; without one they are not observed."
                 ),
                 "No authentication; only anonymously reachable surfaces are observed.",
+                *extra_limitations,
             ],
         }
         self.store.complete_recon_run(run_id, coverage=coverage)
@@ -681,6 +721,135 @@ class LiveReconEngine:
                 seen.add(child)
                 queue.append(child)
         return requests_made, features, endpoints, visited
+
+    # -- subdomain enumeration ---------------------------------------------
+    #
+    # Deliberately narrow. Enumerating names under a domain nobody put in scope is
+    # reconnaissance of hosts the program did not authorize, so this runs only for a
+    # rule the engagement actually wrote as a wildcard (`*.example.com`), and every
+    # candidate is re-checked against that rule before it becomes an asset.
+    #
+    # The wordlist is built in rather than read from a file. A path to SecLists would
+    # make this environment-dependent, which is the one thing the system must not be.
+    _SUBDOMAIN_LABELS: tuple[str, ...] = (
+        "www", "api", "app", "admin", "portal", "dashboard", "auth", "login",
+        "sso", "id", "accounts", "billing", "pay", "payments", "checkout",
+        "static", "assets", "cdn", "media", "img", "files", "download",
+        "upload", "uploads", "docs", "help", "support", "status", "health",
+        "dev", "staging", "stage", "test", "qa", "uat", "sandbox", "demo",
+        "internal", "intranet", "corp", "vpn", "mail", "smtp", "imap", "webmail",
+        "git", "gitlab", "jenkins", "ci", "build", "registry", "monitor",
+        "metrics", "grafana", "kibana", "logs", "trace", "beta", "v2", "v3",
+        "graphql", "ws", "socket", "realtime", "search", "cache", "queue",
+    )
+
+    # Bounded: a name list that grows without limit is a scanner, and the program
+    # authorized recon, not a brute-force campaign.
+    _MAX_SUBDOMAIN_CANDIDATES = len(_SUBDOMAIN_LABELS)
+
+    def _enumerate_subdomains(
+        self,
+        engagement_id: str,
+        run_id: str,
+        *,
+        rules: list,
+        resolver: object = None,
+    ) -> tuple[list[str], list[str], list[str]]:
+        """Resolve candidate labels under a wildcard-scoped domain.
+
+        Returns `(hosts, skipped, limitations)`. `hosts` are fully-qualified names that
+        resolved *and* matched a wildcard rule from this engagement. A name that resolves
+        but is out of scope is not returned at all -- it is not the engagement's surface.
+
+        Wildcard DNS detection is the part that makes the result usable. If the zone
+        answers for a name that cannot exist, then every candidate resolves and the
+        enumeration says nothing. That case is reported as a limitation rather than
+        producing a list of forty false positives.
+        """
+        hosts: list[str] = []
+        skipped: list[str] = []
+        limitations: list[str] = []
+
+        wildcard_suffixes: set[str] = set()
+        for rule in rules:
+            pattern = str(getattr(rule, "host_pattern", "") or "").strip()
+            if pattern.startswith("*."):
+                wildcard_suffixes.add(pattern[2:].lower())
+        if not wildcard_suffixes:
+            return hosts, skipped, [
+                "Subdomain enumeration did not run: it requires a wildcard scope rule."
+            ]
+
+        targets = resolver if resolver is not None else getattr(self, "resolver", None)
+        if targets is None or not callable(getattr(targets, "resolve", None)):
+            return hosts, skipped, [
+                "Subdomain enumeration did not run: no resolver is available to this "
+                "process."
+            ]
+
+        for suffix in sorted(wildcard_suffixes):
+            # Canary first. A zone that answers for a random label cannot be enumerated
+            # meaningfully, and discovering that before the real pass is the difference
+            # between a limitation and forty fabricated assets.
+            import secrets as _secrets
+
+            canary = f"zetsu-probe-{_secrets.token_hex(6)}.{suffix}"
+            try:
+                canary_answer = targets.resolve(canary)
+            except Exception:
+                canary_answer = []
+            if canary_answer:
+                limitations.append(
+                    f"Wildcard DNS is active for {suffix}: a random name resolves, so "
+                    "resolved candidates prove nothing and none were recorded."
+                )
+                continue
+
+            for label in self._SUBDOMAIN_LABELS:
+                candidate = f"{label}.{suffix}"
+                try:
+                    addresses = targets.resolve(candidate)
+                except Exception as exc:
+                    # A refused or non-existent name is the normal case. Distinguishing
+                    # it from a transport failure matters only for the limitation list.
+                    if type(exc).__name__ == "ResolverRefused":
+                        skipped.append(candidate)
+                    continue
+                if not addresses:
+                    continue
+                # Re-check scope: the rule decides, not this loop. The parse helper is
+                # the same one the rest of recon uses, so a rule that matches here
+                # matches there.
+                from research_core.domain import parse_target_url
+
+                try:
+                    parsed = parse_target_url(f"https://{candidate}/")
+                except Exception:
+                    skipped.append(candidate)
+                    continue
+                if not any(
+                    getattr(rule, "host_pattern", "") == f"*.{suffix}"
+                    and rule.matches(parsed)
+                    for rule in rules
+                ):
+                    skipped.append(candidate)
+                    continue
+                hosts.append(candidate)
+                self.store.add_relationship(
+                    engagement_id,
+                    source_type="recon_run",
+                    source_id=run_id,
+                    target_type="host",
+                    target_id=candidate,
+                    relationship_type="DISCOVERED_BY_DNS",
+                    provenance=f"live_recon_run:{run_id}",
+                    confidence="HIGH",
+                )
+        if not hosts:
+            limitations.append(
+                "Subdomain enumeration resolved no in-scope names."
+            )
+        return hosts, skipped, limitations
 
     def _fetch(
         self, engagement_id: str, run_id: str, url: str

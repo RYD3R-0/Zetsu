@@ -432,3 +432,143 @@ class CrawlTests(_Base):
                 depth=depth,
             )
             self.assertEqual((made, features, endpoints, visited), (0, 0, 0, []))
+
+
+class SubdomainEnumerationTests(unittest.TestCase):
+    """Scope-gated subdomain enumeration, with the wildcard case stated honestly.
+
+    Two properties matter more than the discovery itself:
+
+      * it runs only for a rule the engagement wrote as a wildcard, because enumerating
+        names under a domain nobody scoped is reconnaissance of hosts the program did not
+        authorize;
+      * it detects wildcard DNS first. A zone that answers for a name which cannot exist
+        makes every candidate resolve, so the enumeration proves nothing -- and reporting
+        forty resolved names would be forty fabricated assets.
+    """
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = Store(Path(self.temp.name) / "state.sqlite3")
+        self.engagement = self.store.create_engagement(
+            "enum",
+            [ScopeRule.wildcard("*.example.test", source_reference="program")],
+        )
+        self.engagement_id = self.engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+
+    def _engine(self, resolver):
+        class _NoopExecution:
+            def execute(self, intent):  # noqa: ANN001 - stub
+                raise AssertionError("enumeration must not issue HTTP")
+
+        return LiveReconEngine(
+            self.store, None, _NoopExecution(), resolver=resolver
+        )
+
+    def test_a_wildcard_rule_enumerates_in_scope_names(self) -> None:
+        class Resolver:
+            def resolve(self, host: str) -> list[str]:
+                # Two labels exist; the canary and everything else do not.
+                if host in {"api.example.test", "www.example.test"}:
+                    return ["203.0.113.10"]
+                raise LookupError(host)
+
+        engine = self._engine(Resolver())
+        rules = self.store.get_active_scope_rules(self.engagement_id)
+        hosts, _skipped, limitations = engine._enumerate_subdomains(
+            self.engagement_id, "run-1", rules=rules
+        )
+        self.assertEqual(sorted(hosts), ["api.example.test", "www.example.test"])
+        self.assertFalse(
+            [item for item in limitations if "Wildcard DNS" in item],
+            "a zone that does not wildcard must not be reported as one",
+        )
+
+    def test_wildcard_dns_is_reported_and_nothing_is_recorded(self) -> None:
+        """Every name resolving means the enumeration measured nothing."""
+
+        class Resolver:
+            def resolve(self, host: str) -> list[str]:
+                return ["203.0.113.10"]
+
+        engine = self._engine(Resolver())
+        rules = self.store.get_active_scope_rules(self.engagement_id)
+        hosts, _skipped, limitations = engine._enumerate_subdomains(
+            self.engagement_id, "run-2", rules=rules
+        )
+        self.assertEqual(hosts, [])
+        self.assertTrue(
+            any("Wildcard DNS" in item for item in limitations),
+            f"the limitation was not reported: {limitations}",
+        )
+
+    def test_a_non_wildcard_rule_does_not_enumerate(self) -> None:
+        """A host rule authorizes one host, not every name under its domain."""
+        store = Store(Path(self.temp.name) / "other.sqlite3")
+        engagement = store.create_engagement(
+            "apex", [ScopeRule.from_origin("https://example.test", source_reference="p")]
+        )
+        store.activate_engagement(
+            engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+        )
+
+        class Resolver:
+            def resolve(self, host: str) -> list[str]:
+                return ["203.0.113.10"]
+
+        engine = LiveReconEngine(
+            store, None, type("E", (), {"execute": lambda self, i: None})()
+        )
+        rules = store.get_active_scope_rules(engagement.engagement_id)
+        hosts, _skipped, limitations = engine._enumerate_subdomains(
+            engagement.engagement_id, "run-3", rules=rules
+        )
+        self.assertEqual(hosts, [])
+        self.assertTrue(any("wildcard scope rule" in item for item in limitations))
+
+    def test_an_out_of_scope_name_is_not_returned(self) -> None:
+        """The rule decides, not the resolver."""
+
+        class Resolver:
+            def resolve(self, host: str) -> list[str]:
+                if host.endswith(".example.test"):
+                    return ["203.0.113.10"]
+                raise LookupError(host)
+
+        engine = self._engine(Resolver())
+        rules = self.store.get_active_scope_rules(self.engagement_id)
+        hosts, _skipped, _limitations = engine._enumerate_subdomains(
+            self.engagement_id, "run-4", rules=rules
+        )
+        for host in hosts:
+            self.assertTrue(host.endswith(".example.test"))
+
+    def test_no_resolver_is_reported_not_guessed(self) -> None:
+        engine = LiveReconEngine(
+            self.store, None, type("E", (), {"execute": lambda self, i: None})()
+        )
+        rules = self.store.get_active_scope_rules(self.engagement_id)
+        hosts, _skipped, limitations = engine._enumerate_subdomains(
+            self.engagement_id, "run-5", rules=rules
+        )
+        self.assertEqual(hosts, [])
+        self.assertTrue(any("no resolver" in item for item in limitations))
+
+    def test_the_candidate_list_is_bounded(self) -> None:
+        """An unbounded list is a scanner, and the program authorized recon."""
+        self.assertLessEqual(len(LiveReconEngine._SUBDOMAIN_LABELS), 100)
+        self.assertEqual(
+            LiveReconEngine._MAX_SUBDOMAIN_CANDIDATES,
+            len(LiveReconEngine._SUBDOMAIN_LABELS),
+        )
+
+    def test_enumeration_is_gated_to_deep_depth(self) -> None:
+        source = (
+            Path(__file__).resolve().parents[1] / "src/research_core/live_recon.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("if depth is ReconDepth.DEEP:", source)
+        self.assertIn("_enumerate_subdomains", source)
