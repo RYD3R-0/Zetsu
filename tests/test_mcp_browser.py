@@ -25,6 +25,7 @@ from research_core.adapters import (
     AdapterUnavailable,
     McpBrowserAdapter,
     _first_json_value,
+    _redact_header_text,
 )
 from research_core.environment_discovery import discover_browser_server
 from research_core.mcp_client import McpError, McpStdioClient
@@ -79,6 +80,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 <a href="/crawl2">next</a><a href="/style.css">style</a>
 <a href="/feed.xml">feed</a><a href="/data.json">data</a>
 <a href="/logout">logout</a><a href="#section">fragment</a>
+<a href="/logout.php">logoutphp</a><a href="/delete.php?id=1">delete</a>
+<a href="/index.php?action=logout">action</a>
 <script>document.body.dataset.ready = "yes";</script></body></html>"""
         elif self.path == "/crawl2":
             body = b"""<html><head><title>Crawl Two</title></head><body>second</body></html>"""
@@ -178,6 +181,8 @@ class BrowserTests(unittest.TestCase):
         self.assertFalse(any("/feed.xml" in item for item in urls), urls)
         self.assertFalse(any("/data.json" in item for item in urls), urls)
         self.assertFalse(any("/logout" in item for item in urls), urls)
+        self.assertFalse(any("/delete.php" in item for item in urls), urls)
+        self.assertFalse(any("/index.php" in item for item in urls), urls)
         self.assertFalse(any("#" in item for item in urls), urls)
 
     def test_a_quoted_then_framed_result_is_parsed(self) -> None:
@@ -195,6 +200,13 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(
             decoded["pages"], [{"url": "/crawl2", "title": "Two"}]
         )
+
+    def test_a_quoted_scalar_then_a_framed_object_is_parsed(self) -> None:
+        """A quoted status line must not hide the structured result after it."""
+        raw = '"navigation failed"\n```json\n{"pages":[{"url":"/a"}]}\n```'
+        decoded = _first_json_value(raw)
+        self.assertIsInstance(decoded, dict)
+        self.assertEqual(decoded["pages"], [{"url": "/a"}])
 
     def test_session_cookies_authenticate_a_client_rendered_page(self) -> None:
         """The SPA evaluates the session in JavaScript; the cookie is installed first."""
@@ -216,9 +228,17 @@ class BrowserTests(unittest.TestCase):
         self.assertIn("AUTHENTICATED", authenticated.data["text"])
         self.assertTrue(authenticated.data["network"])
         self.assertTrue(authenticated.data["traffic"])
+        self.assertLessEqual(len(authenticated.data["traffic"]), 3)
+        # Capture must actually happen: an absent header key would pass an
+        # "assertNotIn" check while proving nothing.
+        first = authenticated.data["traffic"][0]
+        self.assertTrue(str(first.get("url", "")).endswith("/session"), first)
+        self.assertIn("Session", str(first.get("response_body", "")))
+        self.assertIn("request_headers", first)
+        self.assertIn("response_headers", first)
+        self.assertIn("response_body", first)
         # A credential-bearing header must not be stored; the page's own JavaScript may
         # legitimately contain the literal string, so only headers are asserted.
-        first = authenticated.data["traffic"][0]
         self.assertNotIn("approved=yes", str(first.get("request_headers", "")))
         self.assertNotIn("approved=yes", str(first.get("response_headers", "")))
         self.assertNotIn("cookie: approved", str(first.get("request_headers", "")).lower())
@@ -442,3 +462,47 @@ class CommandLineTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 2)
         self.assertIn("no command", result.stdout)
+
+
+class RedactionTests(unittest.TestCase):
+    """Credential removal must not depend on one server's header rendering."""
+
+    def test_line_shaped_headers_keep_the_name_and_drop_the_value(self) -> None:
+        text = (
+            "Cookie: approved=yes\n"
+            "AUTHORIZATION: Bearer abc123\n"
+            "x-api-key: key456\n"
+            "Accept: */*"
+        )
+        redacted = _redact_header_text(text)
+        self.assertIn("Cookie: [redacted]", redacted)
+        self.assertIn("AUTHORIZATION: [redacted]", redacted)
+        self.assertIn("x-api-key: [redacted]", redacted)
+        self.assertIn("Accept: */*", redacted)
+        for secret in ("approved=yes", "Bearer abc123", "key456"):
+            self.assertNotIn(secret, redacted)
+
+    def test_json_headers_and_credential_keys(self) -> None:
+        text = '{"cookie":"approved=yes","access_token":"tok789","ok":1}'
+        redacted = _redact_header_text(text, ("approved=yes",))
+        self.assertNotIn("approved=yes", redacted)
+        self.assertNotIn("tok789", redacted)
+        self.assertIn('"ok":1', redacted)
+
+    def test_a_folded_header_continuation_is_redacted(self) -> None:
+        text = "Set-Cookie: session=abc123\n  Domain=example.test\n  HttpOnly"
+        redacted = _redact_header_text(text)
+        self.assertIn("Set-Cookie: [redacted]", redacted)
+        self.assertNotIn("abc123", redacted)
+        self.assertNotIn("Domain=example.test", redacted)
+
+    def test_query_string_credentials_are_redacted(self) -> None:
+        text = "GET https://example.test/cb?code=secret123&state=ok"
+        redacted = _redact_header_text(text)
+        self.assertNotIn("secret123", redacted)
+        self.assertIn("state=ok", redacted)
+
+    def test_a_known_cookie_value_is_removed_from_a_body(self) -> None:
+        text = '{"html":"approved=yes"}'
+        redacted = _redact_header_text(text, ("approved=yes",))
+        self.assertNotIn("approved=yes", redacted)

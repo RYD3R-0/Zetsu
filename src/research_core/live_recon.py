@@ -365,7 +365,8 @@ class LiveReconEngine:
         if not isinstance(data, dict):
             return None
         self._usage["traffic_requests"] += len(data.get("traffic") or [])
-        self._usage["browser_pages"] += len(data.get("pages") or [])
+        observed_pages = data.get("pages") or []
+        self._usage["browser_pages"] += len(observed_pages) if observed_pages else 1
         if not (data.get("snapshot") or data.get("text")):
             return None
         raw = json.dumps(
@@ -828,7 +829,7 @@ class LiveReconEngine:
         matching_rules = [rule for rule in rules if rule.matches(parsed_root)]
         if scope_status is AssetScopeStatus.SCOPE_UNRESOLVED:
             self.scope_unresolved.append(
-                f"{origin}/: scope could not be resolved (no active scope rules); "
+                f"{origin}/: scope could not be resolved; "
                 "recorded as SCOPE_UNRESOLVED and not eligible for testing"
             )
         # RA02: retain the provenance *and* the explanation for each scope decision.
@@ -941,14 +942,22 @@ class LiveReconEngine:
         # rendered observation is captured as its own Evidence and recorded as a
         # feature, so a client-rendered surface reaches hypothesis planning instead
         # of being invisible to it.
-        browser_evidence = self._browser_observe(
-            engagement_id,
-            run_id,
-            origin=origin,
-            adapter=self.browser,
-            traffic_limit=budget["traffic_requests"],
-            crawl_pages=budget["browser_pages"],
+        browser_evidence = None
+        browser_remaining = max(
+            0, budget["browser_pages"] - self._usage["browser_pages"]
         )
+        if self.browser is not None and browser_remaining > 0:
+            browser_evidence = self._browser_observe(
+                engagement_id,
+                run_id,
+                origin=origin,
+                adapter=self.browser,
+                traffic_limit=max(
+                    0,
+                    budget["traffic_requests"] - self._usage["traffic_requests"],
+                ),
+                crawl_pages=browser_remaining,
+            )
         if browser_evidence:
             rendered = self.store.add_feature(
                 engagement_id,

@@ -505,8 +505,21 @@ _NETWORK_LINE = re.compile(
     r"^(\d+)\.\s+\[(\w+)\]\s+(\S+)\s+=>\s+\[(\d+)\]"
 )
 _SECRET_HEADER = re.compile(
-    r"(?im)^(\s*(?:cookie|set-cookie|authorization|proxy-authorization|"
-    r"x-api-key|x-auth-token)\s*:).*$"
+    r"(?im)^([ \t]*(?:cookie|set-cookie|authorization|proxy-authorization|"
+    r"x-api-key|x-auth-token)[ \t]*:).*$"
+)
+_SECRET_JSON = re.compile(
+    r'(?i)("(?:cookie|set-cookie|authorization|proxy-authorization|x-api-key|'
+    r'x-auth-token)"\s*:\s*")([^"]*)(")'
+)
+_SECRET_VALUE_KEYS = re.compile(
+    r'(?i)("(?:token|access_token|refresh_token|id_token|csrf|csrf_token|'
+    r'csrftoken|session|sessionid|password|secret|api_key|apikey)"\s*:\s*")'
+    r'([^"]*)(")'
+)
+_SECRET_QUERY = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|id_token|session|sessionid|"
+    r"sid|code|key|api_key|apikey|signature|sig)=)[^&#\s]+"
 )
 
 
@@ -531,7 +544,12 @@ def _first_json_value(text: object) -> object:
         else:
             if isinstance(value, str):
                 nested = _first_json_value(value)
-                return nested if isinstance(nested, (dict, list)) else value
+                if isinstance(nested, (dict, list)):
+                    return nested
+                remainder = stripped[_end:].lstrip()
+                if remainder:
+                    return _first_json_value(remainder)
+                return value
             return value
     for index, character in enumerate(text):
         if character not in "{[":
@@ -544,9 +562,36 @@ def _first_json_value(text: object) -> object:
     return text
 
 
-def _redact_header_text(text: str) -> str:
-    """Keep a header's name and drop its value for credential-bearing headers."""
-    return _SECRET_HEADER.sub(r"\1 [redacted]", text)
+def _redact_header_text(
+    text: str, secret_values: tuple[str, ...] = ()
+) -> str:
+    """Remove credential values from headers, bodies, and URLs.
+
+    Redaction must not depend on one server's rendering. The line-shaped header form
+    (including obs-fold continuations), a JSON object of headers, JSON credential keys,
+    query-string credentials, and the concrete cookie values the caller already holds
+    are all handled. Header names are kept; values become `[redacted]`.
+    """
+    value = str(text or "")
+    for secret in secret_values:
+        if len(secret) >= 4:
+            value = value.replace(secret, "[redacted]")
+    lines: list[str] = []
+    redacting = False
+    for line in value.splitlines():
+        if redacting and line[:1] in (" ", "\t"):
+            lines.append(" [redacted]")
+            continue
+        redacting = False
+        replaced = _SECRET_HEADER.sub(r"\1 [redacted]", line)
+        if replaced != line:
+            redacting = True
+        lines.append(replaced)
+    value = "\n".join(lines)
+    value = _SECRET_JSON.sub(r"\1[redacted]\3", value)
+    value = _SECRET_VALUE_KEYS.sub(r"\1[redacted]\3", value)
+    value = _SECRET_QUERY.sub(r"\1[redacted]", value)
+    return value
 
 
 class McpBrowserAdapter(BaseAdapter):
@@ -738,8 +783,16 @@ class McpBrowserAdapter(BaseAdapter):
             cookies.append(cookie)
         wait_ms = int(data.get("wait_ms") or 1500)
         wait_ms = max(0, min(wait_ms, 8_000))
-        crawl_pages = int(data.get("crawl_pages") or 1)
+        try:
+            crawl_pages = int(data.get("crawl_pages") or 1)
+        except (TypeError, ValueError):
+            crawl_pages = 1
         crawl_pages = max(1, min(crawl_pages, 10))
+        secret_values = tuple(
+            str(item.get("value") or "")
+            for item in cookies
+            if len(str(item.get("value") or "")) >= 4
+        )
         if crawl_pages > 1:
             # A rendered crawl, bounded: same-origin links found in the DOM, breadth
             # first, static assets excluded. The page's own JavaScript runs for each.
@@ -775,7 +828,18 @@ class McpBrowserAdapter(BaseAdapter):
                 "     if (parsed.origin !== origin || seen.has(parsed.href)) continue;"
                 "     const lower = parsed.pathname.toLowerCase();"
                 "     if (skip.some(ext => lower.endsWith(ext))) continue;"
-                "     if (lower.split('/').some(part => risky.includes(part))) continue;"
+                "     const sideEffect = lower.split('/').some(part => {"
+                "      const stem = part.split('.')[0];"
+                "      return risky.includes(stem) || risky.some(word =>"
+                "       stem.startsWith(word + '-') || stem.startsWith(word + '_'));"
+                "     });"
+                "     if (sideEffect) continue;"
+                "     const action = [...parsed.searchParams.entries()].some(([key, value]) => {"
+                "      const name = key.toLowerCase(); const verb = value.toLowerCase();"
+                "      return ['action','op','do','cmd','operation','event'].includes(name)"
+                "       && risky.includes(verb);"
+                "     });"
+                "     if (action) continue;"
                 "     seen.add(parsed.href); queue.push(parsed.href);"
                 "    } catch (ignored) {}"
                 "   }"
@@ -818,19 +882,24 @@ class McpBrowserAdapter(BaseAdapter):
                 decoded = _first_json_value(raw)
                 if isinstance(decoded, str):
                     decoded = _first_json_value(decoded)
-                if isinstance(decoded, dict) and isinstance(decoded.get("pages"), list):
-                    pages = [
-                        item for item in decoded["pages"] if isinstance(item, dict)
-                    ]
-                    if pages:
-                        title = str(pages[0].get("title") or "")
-                        final_url = str(pages[0].get("url") or url)
-                        text = str(pages[0].get("text") or "")
-                        rendered_pages = pages
-                elif isinstance(decoded, dict):
-                    title = str(decoded.get("title") or "")
-                    final_url = str(decoded.get("url") or url)
-                    text = str(decoded.get("text") or "")
+                if isinstance(decoded, dict):
+                    pages = decoded.get("pages")
+                    valid_pages = (
+                        [item for item in pages if isinstance(item, dict)]
+                        if isinstance(pages, list)
+                        else []
+                    )
+                    if valid_pages:
+                        title = str(valid_pages[0].get("title") or "")
+                        final_url = str(valid_pages[0].get("url") or url)
+                        text = str(valid_pages[0].get("text") or "")
+                        rendered_pages = valid_pages
+                    else:
+                        # An empty or malformed `pages` list must not hide the
+                        # top-level error text the tool did return.
+                        title = str(decoded.get("title") or "")
+                        final_url = str(decoded.get("url") or url)
+                        text = str(decoded.get("text") or "")
                 else:
                     text = raw
             except Exception:
@@ -843,8 +912,13 @@ class McpBrowserAdapter(BaseAdapter):
                     "browser_network_requests", {"all": True, "static": True}
                 )
                 if requests.ok:
-                    network = unwrap_tool_text(requests.text)[:200_000]
-                    traffic_limit = int(data.get("traffic_limit") or 0)
+                    network = _redact_header_text(
+                        unwrap_tool_text(requests.text), secret_values
+                    )[:200_000]
+                    try:
+                        traffic_limit = int(data.get("traffic_limit") or 0)
+                    except (TypeError, ValueError):
+                        traffic_limit = 0
                     traffic_limit = max(0, min(traffic_limit, 25))
                     if traffic_limit and "browser_network_request" in available:
                         for line in network.splitlines():
@@ -856,7 +930,7 @@ class McpBrowserAdapter(BaseAdapter):
                                 break
                             entry: dict[str, object] = {
                                 "method": method,
-                                "url": target,
+                                "url": _redact_header_text(target, secret_values),
                                 "status": int(status),
                             }
                             for part, key in (
@@ -870,7 +944,7 @@ class McpBrowserAdapter(BaseAdapter):
                                 )
                                 if detail.ok:
                                     entry[key] = _redact_header_text(
-                                        unwrap_tool_text(detail.text)
+                                        unwrap_tool_text(detail.text), secret_values
                                     )[:32_000]
                             # Request bodies are deliberately not read: they can carry
                             # credentials, and a recon capture has no need for them.
@@ -878,7 +952,9 @@ class McpBrowserAdapter(BaseAdapter):
             if "browser_console_messages" in available:
                 messages = client.call_tool("browser_console_messages", {})
                 if messages.ok:
-                    console = messages.text[:50_000]
+                    console = _redact_header_text(
+                        messages.text, secret_values
+                    )[:50_000]
         return AdapterResult(
             adapter_id=self.adapter_id,
             status="SESSION_PAGE",
