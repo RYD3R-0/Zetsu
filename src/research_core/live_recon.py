@@ -120,6 +120,28 @@ class LiveReconResult:
     limitations: tuple[str, ...] = field(default_factory=tuple)
 
 
+def _describe_refusal(status: str, result: object | None) -> str:
+    """Turn an execution outcome into something an operator can act on."""
+    reason = ""
+    for attribute in ("reason", "detail", "refusal"):
+        value = getattr(result, attribute, None) if result is not None else None
+        if value:
+            reason = str(value)
+            break
+    detail = f": {reason[:160]}" if reason else ""
+    if "POLICY" in status:
+        return f"refused by policy{detail}"
+    if "SCOPE" in status:
+        return f"refused by scope{detail}"
+    if "APPROVAL" in status:
+        return f"requires an approval that does not exist{detail}"
+    if "CANCELLED" in status:
+        return f"cancelled{detail}"
+    if "FAILED" in status:
+        return f"transport failed{detail}"
+    return f"{status.lower() or 'no result'}{detail}"
+
+
 class LiveReconEngine:
     """Discover an application's surface by observing real responses."""
 
@@ -140,6 +162,14 @@ class LiveReconEngine:
         # reports that it could not run rather than inventing names, because a resolver
         # is the only thing that can say whether a name exists.
         self.resolver = resolver
+        # Why the most recent fetch produced nothing. Reported in the recon coverage so a
+        # refusal is distinguishable from silence.
+        self.last_refusal = ""
+        # Redirects followed, and redirects refused because their destination is outside
+        # scope. Both are reported: the first shows reachability, the second is a scope
+        # boundary the researcher needs to know about.
+        self.redirects_followed: list[str] = []
+        self.redirect_notes: list[str] = []
         # Optional. A browser observes what the HTML does not: the DOM after scripts
         # run, the console, and client-rendered features. Without one, recon reports
         # only what a server response shows, and says so in its limitations.
@@ -284,6 +314,8 @@ class LiveReconEngine:
             "refused": refused,
             "browser_used": bool(self.browser),
             "subdomains_enumerated": enumerated,
+            "redirects_followed": self.redirects_followed[:50],
+            "redirect_notes": self.redirect_notes[:50],
             "limitations": [
                 "Read-only discovery: GET and HEAD only.",
                 "A fixed, bounded path list plus, at DEEP depth, a bounded same-origin "
@@ -379,8 +411,9 @@ class LiveReconEngine:
         root = self._fetch(engagement_id, run_id, origin + "/")
         requests_made += 1
         if root is None:
+            reason = self.last_refusal or "no readable response"
             raise _OriginUnavailable(
-                f"{origin}: no readable response; the origin was not discovered"
+                f"{origin}: {reason}; the origin was not discovered"
             )
         parsed_root = parse_target_url(origin)
         in_scope = any(rule.matches(parsed_root) for rule in rules)
@@ -851,15 +884,35 @@ class LiveReconEngine:
             )
         return hosts, skipped, limitations
 
+    # How many redirect hops recon will follow. A target that redirects more than this is
+    # a loop or a deliberate maze, and either way the honest answer is to stop.
+    _MAX_REDIRECTS = 5
+
     def _fetch(
         self, engagement_id: str, run_id: str, url: str
     ) -> dict | None:
-        """One read-only request through the Execution Engine, or None.
+        """One read-only request through the Execution Engine, following redirects.
 
-        A refusal is not an error here: a host that the policy gateway blocks is
-        simply not discovered. Recording every refusal as a failure would make a
-        correctly-restricted run look broken.
+        Measured against a real target: `www.example.com` answered **301** for every
+        path, and the engine treated a 301 as "nothing here" -- so a host that redirects
+        to its own apex, which is what most real hosts do, appeared to have no surface at
+        all. That is the single most common shape of a production web property.
+
+        A redirect is followed only while it stays inside the engagement's scope. An
+        out-of-scope destination is *not* fetched, and the fact of it is recorded rather
+        than swallowed: "this host redirects somewhere you are not scoped for" is a real
+        research finding, and silence about it is what sent the first run looking for a
+        network fault that did not exist.
+
+        A refusal is not an error: a host the policy gateway blocks is simply not
+        discovered. Recording every refusal as a failure would make a correctly-restricted
+        run look broken.
         """
+        return self._fetch_following(engagement_id, run_id, url, hop=0)
+
+    def _fetch_following(
+        self, engagement_id: str, run_id: str, url: str, *, hop: int
+    ) -> dict | None:
         intent = OperationIntent(
             engagement_id,
             "GET",
@@ -877,19 +930,88 @@ class LiveReconEngine:
             return None
         status = str(getattr(result, "status", ""))
         if "COMPLETED" not in status:
-            # BLOCKED_BY_POLICY, AWAITING_APPROVAL, CANCELLED, FAILED: none of
-            # these produced a response, so there is nothing to observe.
+            # The reason matters to whoever reads the recon report. Reporting every
+            # non-completion as "no readable response" sent an operator looking for a
+            # network fault when the actual cause was "the host is not in scope" --
+            # measured on a real engagement, where `*.example.com` correctly excludes
+            # `example.com` and the wildcard apex was refused.
+            self.last_refusal = _describe_refusal(status, result)
             return None
         # `ExecutionResult` carries the Evidence id, not the exchange, and a runtime
         # may hand its response back either way. Prefer the in-process exchange when
         # present and fall back to the persisted Evidence, which is the authoritative
         # record the rest of the system reads.
         exchange = getattr(result, "exchange", None)
+        response: dict | None = None
         if isinstance(exchange, dict):
-            response = exchange.get("response")
-            if isinstance(response, dict):
-                return response
-        return self._response_from_evidence(result)
+            candidate = exchange.get("response")
+            if isinstance(candidate, dict):
+                response = candidate
+        if response is None:
+            response = self._response_from_evidence(result)
+        if response is None:
+            return None
+        return self._follow_once(engagement_id, run_id, url, response, hop=hop)
+
+    def _follow_once(
+        self,
+        engagement_id: str,
+        run_id: str,
+        url: str,
+        response: dict,
+        *,
+        hop: int,
+    ) -> dict | None:
+        """Follow one in-scope redirect hop, or stop and say why."""
+        status = int(response.get("status") or 0)
+        if status not in {301, 302, 303, 307, 308}:
+            return response
+        headers = {
+            str(key).lower(): str(value)
+            for key, value in (response.get("headers") or {}).items()
+        }
+        location = headers.get("location", "").strip()
+        if not location:
+            return response
+        from urllib.parse import urljoin
+
+        target = urljoin(url, location)
+        if hop >= self._MAX_REDIRECTS:
+            self.redirect_notes.append(
+                f"{url}: stopped after {self._MAX_REDIRECTS} redirects at {target}"
+            )
+            return response
+        if not self._url_is_in_scope(engagement_id, target):
+            # Not fetched. Reported, because a redirect out of scope is information: the
+            # host exists and is reachable, and the researcher may be scoped for where it
+            # points. Silently returning the 301 would hide both facts.
+            self.redirect_notes.append(
+                f"{url}: redirects to {target}, which this Engagement's scope does not "
+                "cover; not followed"
+            )
+            return response
+        followed = self._fetch_following(engagement_id, run_id, target, hop=hop + 1)
+        if followed is None:
+            self.redirect_notes.append(
+                f"{url}: redirect to {target} could not be read"
+            )
+            return response
+        self.redirects_followed.append(f"{url} -> {target}")
+        return followed
+
+    def _url_is_in_scope(self, engagement_id: str, url: str) -> bool:
+        """Whether a URL falls inside the engagement's active scope rules."""
+        from research_core.domain import parse_target_url
+
+        try:
+            parsed = parse_target_url(url)
+        except Exception:
+            return False
+        try:
+            rules = self.store.get_active_scope_rules(engagement_id)
+        except Exception:
+            return False
+        return any(rule.matches(parsed) for rule in rules)
 
     def _response_from_evidence(self, result: object) -> dict | None:
         evidence_id = getattr(result, "evidence_id", None)

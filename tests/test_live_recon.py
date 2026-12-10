@@ -56,6 +56,20 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             "/settings": (200, "<html><title>Settings</title></html>"),
             "/billing": (200, "<html><title>Billing</title></html>"),
         }
+        # Redirect behaviour: a host that redirects to itself is the normal production
+        # shape, and recon must follow an in-scope hop, refuse an out-of-scope one, and
+        # terminate a loop.
+        redirects = {
+            "/redirect": f"http://127.0.0.1:{port}/settings",
+            "/redirect-offsite": "https://example.com/",
+            "/redirect-loop": f"http://127.0.0.1:{port}/redirect-loop",
+        }
+        if self.path in redirects:
+            self.send_response(302)
+            self.send_header("Location", redirects[self.path])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         status, body = pages.get(self.path, (404, "not found"))
         raw = body.encode()
         self.send_response(status)
@@ -572,3 +586,59 @@ class SubdomainEnumerationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("if depth is ReconDepth.DEEP:", source)
         self.assertIn("_enumerate_subdomains", source)
+
+
+class RedirectTests(_Base):
+    """A host that redirects is the normal case, and recon must handle it.
+
+    Found against a real target: `www.<host>` answered **301** for every path, pointing at
+    its own apex. The engine treated a 301 as "nothing here", so a production web property
+    with a perfectly good surface appeared to have none -- and because the apex was outside
+    the engagement's wildcard scope, the run reported only "no readable response".
+
+    Two behaviours follow, and both matter:
+
+      * an **in-scope** redirect is followed, because that is the same site;
+      * an **out-of-scope** redirect is not followed, and the fact is recorded, because
+        "this host points somewhere you are not scoped for" is what the researcher needs to
+        know -- silence about it is what made the first run look like a network fault.
+    """
+
+    def test_an_in_scope_redirect_is_followed(self) -> None:
+        recon = LiveReconEngine(self.store, self.evidence, self.engine)
+        origin = self.origin
+        response = recon._fetch(self.engagement_id, "run-redirect", origin + "/redirect")
+        self.assertIsNotNone(response)
+        self.assertEqual(
+            int(response.get("status") or 0),
+            200,
+            "the redirect was not followed to its destination",
+        )
+        self.assertTrue(recon.redirects_followed)
+        self.assertIn("/redirect", recon.redirects_followed[0])
+
+    def test_an_out_of_scope_redirect_is_reported_not_followed(self) -> None:
+        recon = LiveReconEngine(self.store, self.evidence, self.engine)
+        response = recon._fetch(
+            self.engagement_id, "run-redirect-out", self.origin + "/redirect-offsite"
+        )
+        self.assertIsNotNone(response)
+        self.assertEqual(
+            int(response.get("status") or 0),
+            302,
+            "an out-of-scope redirect must be left unfollowed",
+        )
+        notes = " ".join(recon.redirect_notes)
+        self.assertIn("does not cover", notes)
+        self.assertIn("example.com", notes)
+
+    def test_a_redirect_loop_terminates(self) -> None:
+        """A target that redirects to itself must stop, not spin."""
+        recon = LiveReconEngine(self.store, self.evidence, self.engine)
+        response = recon._fetch(
+            self.engagement_id, "run-loop", self.origin + "/redirect-loop"
+        )
+        self.assertIsNotNone(response)
+        self.assertLessEqual(
+            len(recon.redirects_followed), LiveReconEngine._MAX_REDIRECTS + 1
+        )

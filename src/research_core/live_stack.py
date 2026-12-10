@@ -119,6 +119,69 @@ def build_scope_validator(
     return validate
 
 
+class LiveEgressBroker:
+    """Presents the egress-broker contract over the live permit issuer.
+
+    `ExecutionEngine` asks its egress broker to `authorize(operation_id, intent,
+    decision)`, then `consume(permit, intent)`, then `record_result(...)`. The live path
+    has an authority that does the same job with a different name -- `LivePermitIssuer`,
+    which mints a single-use permit bound to the operation id, the intent fingerprint and
+    a short TTL, and refuses while the transport gate is closed.
+
+    Without this adapter the engine fell back to `LocalEgressBroker`, the *mock* broker,
+    which refuses any destination that is not loopback or `.test`. Measured on a real
+    engagement: every request to an in-scope host came back `BLOCKED_BY_POLICY` with
+    "Destination is not a reserved local mock destination". The live path could resolve,
+    validate scope and pass policy, and then be stopped by a broker that only exists to
+    protect the mock slice.
+
+    This adapter is not a widening. It adds no check of its own and removes none: the
+    issuer it delegates to performs the engagement, scope and gate checks, and the
+    transport re-reads current state and consumes the permit at the effect boundary.
+    `record_result` deliberately does not write an egress event: the live transport
+    already records the outcome at the effect boundary, and writing a second, weaker
+    event here would report one operation twice.
+    """
+
+    def __init__(self, issuer: object):
+        if not callable(getattr(issuer, "issue", None)):
+            raise TypeError("LiveEgressBroker requires a permit issuer")
+        if not callable(getattr(issuer, "consume", None)):
+            raise TypeError("LiveEgressBroker requires a consumable permit issuer")
+        self.issuer = issuer
+
+    def authorize(
+        self,
+        operation_id: str,
+        intent: object,
+        decision: object,
+    ) -> object:
+        outcome = getattr(decision, "outcome", None)
+        # The engine only calls this after its own gateway returned ALLOW, but the value
+        # is re-read rather than assumed: a broker that trusts its caller is not a gate.
+        if str(getattr(outcome, "value", outcome)) != "ALLOW":
+            from research_core.egress import EgressDenied
+
+            raise EgressDenied(
+                "Policy decision is not ALLOW; no live permit was issued"
+            )
+        return self.issuer.issue(operation_id, intent)
+
+    def consume(self, permit: object, intent: object) -> None:
+        self.issuer.consume(permit, intent)
+
+    def record_result(
+        self,
+        permit: object,
+        intent: object,
+        *,
+        outcome: str,
+        evidence_id: str | None,
+    ) -> None:
+        # Recorded once, by the transport, at the effect boundary.
+        return None
+
+
 def build_live_execution_engine(
     store: Store,
     *,
@@ -149,6 +212,10 @@ def build_live_execution_engine(
         RequestPolicyGateway(store, PolicyEngine(store)),
         stack.runtime,
         broker_required=False,
+        # The live issuer, presented under the contract the engine calls. Without this
+        # the engine constructs `LocalEgressBroker`, which refuses every non-loopback
+        # destination and made the live path unreachable.
+        egress_broker=LiveEgressBroker(stack.issuer),
     )
 
 
