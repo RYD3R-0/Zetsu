@@ -86,6 +86,12 @@ class IndexLinkTests(unittest.TestCase):
             if item.get("runtime") == "MOCK" and item.get("runtime_supported")
         ]
         if not mock:
+            # Nothing is mock-backed any more, so there is no count to state. The
+            # README must not claim otherwise -- that is the assertion that still
+            # applies, and it is checked directly.
+            readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+            self.assertNotIn("32 of 53", readme)
+            self.assertNotIn("Mock-backed | 32", readme)
             self.skipTest("no mock-backed classes remain")
         readme = (_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(

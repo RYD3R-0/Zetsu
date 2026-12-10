@@ -8,6 +8,7 @@ for classes that have no approved execution path.
 from __future__ import annotations
 
 from research_core.store import Store
+from research_core.class_verifiers import VERIFIERS
 
 
 class UnsupportedVulnerabilityClass(ValueError):
@@ -337,23 +338,22 @@ _VERIFIER_BACKED_RUNTIME = "VERIFIER_BACKED"
 # traversal, a Location origin for redirects, an echoed Origin plus credentials for
 # CORS, header presence for a document response, and a callback or internal-service
 # content for SSRF and XXE.
-_VERIFIER_SUBCLASSES = {
-    "INJ-01",
-    "INJ-02",
-    "INJ-03",
-    "INJ-04",
-    "INJ-05",
-    "INJ-07",
-    "INJ-09",
-    "BRW-02",
-    "BRW-04",
-    "BRW-06",
-    "MIS-02",
-    "MIS-04",
-    "MIS-05",
-    "SRF-01",
-    "SRF-02",
-    "SRF-03",
+# Derived from the verifier registry, not written out by hand.
+#
+# The hand-written list this replaces had already drifted: it named sixteen classes while
+# the registry held thirty-six, so twenty classes with a real verifier were still reported
+# as mock-backed. A list that must be updated whenever a verifier is added will eventually
+# not be, and the readiness report is the one place that must not be stale -- it is what a
+# researcher reads to decide whether a class is trustworthy.
+#
+# Two of the four original injection classes (reflected and stored XSS) and the DOM and
+# SQL classes live in their own modules rather than the generic registry, so they are
+# added explicitly. Every one of them is checked by `test_verifier_integration`.
+_VERIFIER_SUBCLASSES = set(VERIFIERS) | {
+    "INJ-01",  # reflected XSS -- injection_verification
+    "INJ-02",  # stored XSS -- injection_verification
+    "INJ-03",  # DOM XSS -- dom_xss_verification
+    "INJ-04",  # SQL injection -- sql_verification
 }
 
 for _subclass_id in _VERIFIER_SUBCLASSES:

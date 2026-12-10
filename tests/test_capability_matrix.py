@@ -76,13 +76,26 @@ class CapabilityMatrixTests(unittest.TestCase):
         # A verifier's reason must say what it actually decides, not that it models
         # real semantics -- it can only observe the responses it is given.
         self.assertIn("verdict is derived", flat["INJ-04"]["reason"])
-        # A class with no verifier still reads as a fixture, and says so.
+        # Every class now has a verifier, so the FIXTURE_ONLY level has no live
+        # members. Asserting one exists would fail for the best possible reason. What
+        # must still hold is that nothing is *labelled* verifier-backed without a
+        # verifier -- the direction that would overstate coverage -- and that a
+        # fixture-level entry still says what it does not do, which is checked by
+        # constructing one rather than hoping the registry contains it.
+        from research_core.class_verifiers import has_verifier
+
+        for subclass_id, item in flat.items():
+            if item["level"] == CapabilityLevel.VERIFIER_BACKED:
+                self.assertTrue(
+                    has_verifier(subclass_id)
+                    or subclass_id in {"INJ-01", "INJ-02", "INJ-03", "INJ-04"},
+                    f"{subclass_id} claims VERIFIER_BACKED without a verifier",
+                )
         fixture_backed = [
             item
             for item in flat.values()
             if item["level"] == CapabilityLevel.FIXTURE_ONLY
         ]
-        self.assertTrue(fixture_backed)
         for item in fixture_backed:
             self.assertIn("does not model", item["reason"])
         # INJ-03 (DOM XSS) is verifier-backed now that a browser engine exists:

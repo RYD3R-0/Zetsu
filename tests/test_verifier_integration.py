@@ -74,11 +74,21 @@ class DispatchMatrixTests(unittest.TestCase):
                 )
 
     def test_a_class_without_a_verifier_is_not_dispatched(self) -> None:
-        """The generic path is unchanged for the classes that have none."""
+        """The generic path is unchanged for a class that has no verifier.
+
+        This used AZ-01 as its example until AZ-01 gained a verifier, at which point the
+        test was asserting the opposite of the truth. Every taxonomy class now has one,
+        so the property is exercised with an id the registry cannot contain -- which is
+        the same code path: an unknown subclass must fall through to the generic evidence
+        checks rather than being silently claimed by a verifier.
+        """
         self.assertIsNone(
             self.engine._verify_injection_claim(
                 scope={
-                    "dimensions": {"subclass_id": "AZ-01", "vulnerability_class": "AUTHORIZATION"},
+                    "dimensions": {
+                        "subclass_id": "ZZ-99",
+                        "vulnerability_class": "AUTHORIZATION",
+                    },
                     "coverage": {},
                 },
                 mapping={},

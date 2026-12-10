@@ -207,17 +207,29 @@ Honest status, generated from the registry rather than asserted in prose.
 
 | | Count | Meaning |
 |---|---|---|
-| **Verifier-backed** | **16** | A verdict is derived from recorded evidence by a class-specific verifier |
-| Mock-backed | 32 | The control plane is exercised; the class itself is not decided |
-| Observation-only | 2 | No executable control decision exists |
-| Not representable | 3 | Needs a capability the runtime does not have (e.g. a framing browser) |
+| **Verifier-backed** | **48** | A verdict is derived from recorded evidence by a class-specific verifier |
+| Mock-backed | **0** | Nothing is decided by a fixture |
+| Observation-only | 2 | No executable control decision exists (sensitive-data disclosure) |
+| Not representable | 3 | Needs a capability the runtime does not have |
 
-Verifier-backed: reflected XSS, stored XSS, DOM XSS, SQL injection, NoSQL injection, SSTI,
-HTML injection, CORS, open redirect, host-header injection, security headers, SSRF, XXE,
-path traversal, backup exposure, debug exposure.
+All 48 are listed on the **Coverage** page in the Dashboard, with the evidence contract
+each one applies.
 
-The remaining 32 are listed on the **Coverage** page in the Dashboard. They are not
-counted as done, and changing a registry entry does not make them done.
+**What "verifier-backed" claims, and what it does not.** It means the verdict is decided
+by class-specific logic reading recorded evidence, and that it refuses the tempting wrong
+answer for its class: a `200` is not an authentication bypass, a reflected header is not
+cache poisoning, an echoed price is not price manipulation. It does **not** mean the
+verifier has been exercised against a live target — that needs an authorized engagement,
+and this repository contains none.
+
+Three classes are declared not representable, with the reason recorded rather than the
+class quietly dropped:
+
+| Class | Why |
+|---|---|
+| `BRW-03` clickjacking | Needs a framing browser observing a victim origin |
+| `BRW-05` request smuggling | Needs a front-end/back-end parser pair to disagree |
+| `INJ-10` client-side data flow | Needs a source-to-sink model over a rendered page |
 
 ### Requirements registry
 
@@ -326,11 +338,16 @@ activation review. Zetsu will not infer it, and this repository does not contain
 
 Known gaps, stated rather than hidden:
 
-- 32 of 53 vulnerability subclasses have no verifier. This is the largest remaining gap.
-- No subdomain enumeration. Wildcard-scope discovery needs a resolver enumeration path
+- **No verifier has been exercised against a live target.** They decide from recorded
+  evidence and are tested against constructed cases; a real engagement is the next step
+  and requires authorization this repository does not contain.
+- **Claim generation is PARTIAL for six classes** (`AZ-04`, `AZ-05`, `AZ-06`, `BL-03`,
+  `BL-05`, `BL-06`): their scope cannot be generated automatically, so a researcher states
+  it.
+- **No subdomain enumeration.** Wildcard-scope discovery needs a resolver enumeration path
   that does not exist.
-- No authenticated discovery. Live credential handling is not implemented.
-- Twelve adapters remain contracts. Each needs an external service, credentials, or a
+- **No authenticated discovery.** Live credential handling is not implemented.
+- **Twelve adapters remain contracts.** Each needs an external service, credentials, or a
   separate approved safety review.
 
 ---

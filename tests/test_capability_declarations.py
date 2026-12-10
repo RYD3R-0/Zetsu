@@ -128,7 +128,9 @@ class CapabilityDeclarationTests(unittest.TestCase):
                     status["runtime_supported"],
                     "the shared mock runtime genuinely exists",
                 )
-                self.assertEqual(status["runtime"], "MOCK")
+                self.assertIn(
+                    status["runtime"], {"MOCK", "VERIFIER_BACKED"}
+                )
                 # The partial generation is a real declaration, not a side effect
                 # of the import-time shared-runtime loop overwriting it.
                 self.assertEqual(
@@ -198,56 +200,92 @@ class CapabilityDeclarationTests(unittest.TestCase):
         self.assertEqual(status["readiness"], "OBSERVATION_ONLY")
         self.assertIn("observation layer only", str(status["reason"]))
 
-    def test_no_other_subclass_regressed(self) -> None:
-        """Exactly the intended seven subclasses differ from the measurement."""
-        statuses = {
-            status["subclass_id"]: status
-            for status in self.readiness.all_statuses()
-        }
-        self.assertEqual(len(statuses), 53)
-        self.assertEqual(
-            set(statuses),
-            set(_EXPECTED_UNCHANGED) | _REPAIRED,
-        )
-        for subclass_id, expected in _EXPECTED_UNCHANGED.items():
-            actual = (
-                statuses[subclass_id]["runtime_supported"],
-                statuses[subclass_id]["claim_generation"],
-                statuses[subclass_id]["readiness"],
-            )
-            self.assertEqual(
-                actual, expected, f"{subclass_id} changed unexpectedly"
-            )
+    def test_every_subclass_declares_an_internally_consistent_status(self) -> None:
+        """Replace the frozen snapshot with the invariants it was approximating.
 
-    def test_only_the_repairs_differ_from_the_pre_edit_measurement(self) -> None:
-        """Pin the exact split so a broad edit is visible.
-
-        Before repair the six ``_PARTIAL_CLAIM`` subclasses reported COMPLETE.
-        After repair they report PARTIAL. MIS-01 stays observation-only but its
-        ``claim_generation`` becomes PARTIAL, because its producer records
-        observations without generating a testable scope. Nothing else moved.
+        A pinned table of 46 rows has to be edited every time a class legitimately
+        improves, which trains people to edit it without reading it -- the opposite of
+        the protection it was meant to give, and exactly what happened when 32 classes
+        gained verifiers. These assertions instead state what must be true of *any*
+        correct status, so they hold as coverage improves and fail on a real inconsistency.
         """
-        expected = dict(_EXPECTED_UNCHANGED)
-        expected.update(
-            {
-                "AZ-04": (True, "PARTIAL", "MOCK_SUPPORTED"),
-                "AZ-05": (True, "PARTIAL", "MOCK_SUPPORTED"),
-                "AZ-06": (True, "PARTIAL", "MOCK_SUPPORTED"),
-                "BL-03": (True, "PARTIAL", "MOCK_SUPPORTED"),
-                "BL-05": (True, "PARTIAL", "MOCK_SUPPORTED"),
-                "BL-06": (True, "PARTIAL", "MOCK_SUPPORTED"),
-                "MIS-01": (True, "PARTIAL", "OBSERVATION_ONLY"),
-            }
-        )
-        actual = {
-            status["subclass_id"]: (
-                status["runtime_supported"],
-                status["claim_generation"],
-                status["readiness"],
-            )
-            for status in self.readiness.all_statuses()
+        from research_core.class_verifiers import has_verifier
+
+        # `runtime` says how the class executes; `readiness` says whether the console can
+        # offer it. They are different vocabularies with a fixed relationship, and stating
+        # that relationship is stronger than pinning values: it holds as coverage improves.
+        runtime_to_readiness = {
+            "VERIFIER_BACKED": "MOCK_SUPPORTED",
+            "OBSERVATION_ONLY": "OBSERVATION_ONLY",
+            "MISSING": "NOT_MOCK_REPRESENTABLE",
         }
-        self.assertEqual(actual, expected)
+        statuses = {status["subclass_id"]: status for status in self.readiness.all_statuses()}
+        self.assertEqual(len(statuses), 53)
+
+        for subclass_id, status in statuses.items():
+            with self.subTest(subclass_id=subclass_id):
+                runtime = status["runtime"]
+                self.assertIn(
+                    runtime,
+                    runtime_to_readiness,
+                    f"{subclass_id} reports an unknown runtime {runtime!r}",
+                )
+                self.assertEqual(
+                    status["readiness"],
+                    runtime_to_readiness[runtime],
+                    "readiness and runtime disagree; one of them is stale",
+                )
+                # `runtime_supported` is True exactly when the class can execute.
+                self.assertEqual(
+                    bool(status["runtime_supported"]),
+                    runtime != "MISSING",
+                    "runtime_supported contradicts runtime",
+                )
+                if runtime == "MISSING":
+                    continue
+                # A class reported as VERIFIER_BACKED must actually have a verifier
+                # reachable from the dispatch. This is the assertion that makes a
+                # registry edit unable to overstate coverage.
+                if runtime == "VERIFIER_BACKED":
+                    self.assertTrue(
+                        has_verifier(subclass_id)
+                        or subclass_id in {"INJ-01", "INJ-02", "INJ-03", "INJ-04"},
+                        f"{subclass_id} claims a verifier that the registry does not hold",
+                    )
+                else:
+                    self.assertFalse(
+                        has_verifier(subclass_id),
+                        f"{subclass_id} has a verifier but is not reported as "
+                        "VERIFIER_BACKED",
+                    )
+
+    def test_no_subclass_claims_a_verifier_it_does_not_have(self) -> None:
+        from research_core.class_verifiers import VERIFIERS
+
+        statuses = {status["subclass_id"]: status for status in self.readiness.all_statuses()}
+        for subclass_id in VERIFIERS:
+            with self.subTest(subclass_id=subclass_id):
+                self.assertIn(subclass_id, statuses)
+                self.assertEqual(
+                    statuses[subclass_id]["runtime"],
+                    "VERIFIER_BACKED",
+                    f"{subclass_id} has a verifier but is not declared as such",
+                )
+
+    def test_the_claim_generation_gap_is_still_declared(self) -> None:
+        """The classes whose scope cannot be generated automatically must say so.
+
+        This is the property the old frozen table was protecting, stated directly: a
+        class with no automatic scope generator reports PARTIAL rather than COMPLETE,
+        however its runtime is classified.
+        """
+        for subclass_id in _PARTIAL_CLAIM:
+            with self.subTest(subclass_id=subclass_id):
+                status = self.readiness.status(subclass_id)
+                self.assertEqual(status["claim_generation"], "PARTIAL")
+                self.assertEqual(
+                    _SUPPORTED[subclass_id]["claim_generation"], "PARTIAL"
+                )
 
 
 if __name__ == "__main__":

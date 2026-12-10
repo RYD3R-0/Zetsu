@@ -931,14 +931,36 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "Injection classes are registered in taxonomy and explicitly unsupported at runtime until class-specific reasoning, claims, execution, Evidence, verification, and coverage exist.",
+        "behavior": (
+            "Every approved taxonomy subclass now has a class-specific verifier: the "
+            "verdict is derived from recorded evidence, not from a fixture. Injection is "
+            "decided by `injection_verification` (reflected, stored), "
+            "`dom_xss_verification` (browser-rendered), `sql_verification` (boolean "
+            "differential) and `class_verifiers` (NoSQL, SSTI, HTML, command, "
+            "LDAP/XPath). Authorization, authentication and business logic are decided by "
+            "`access_verifiers` as differentials between two recorded authorization or "
+            "state conditions. A verifier can withhold a positive but cannot grant one "
+            "the generic evidence path refused."
+        ),
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/taxonomy.py", "src/research_core/coverage.py"],
+        "evidence": [
+            "src/research_core/taxonomy.py",
+            "src/research_core/coverage.py",
+            "src/research_core/class_verifiers.py",
+            "src/research_core/access_verifiers.py",
+            "src/research_core/verification.py",
+        ],
         "dependencies": ["SHE01", "EE02"],
-        "remaining": "Class-specific runtime and claim semantics.",
+        "remaining": (
+            "Claim generation is still PARTIAL for a few classes whose scope cannot be "
+            "generated automatically (AZ-04, AZ-05, AZ-06, BL-03, BL-05, BL-06), and "
+            "three classes are declared not representable (BRW-03 clickjacking needs a "
+            "framing browser, BRW-05 request smuggling needs a parser pair, INJ-10 needs "
+            "a source-to-sink model). No class is mock-backed."
+        ),
     },
     {
         "id": "CLS-XSS",

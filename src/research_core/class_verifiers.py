@@ -893,6 +893,16 @@ VERIFIERS: dict[str, Verifier] = {
 }
 
 
+# The authorization, authentication and business-logic families live in their own module
+# because they share a different shape from the injection verifiers: almost all of them
+# are differentials between two authorization states, and they share the reading helpers
+# that decide whether a response is content or a refusal. Imported here, at the bottom,
+# so those helpers are already defined when the module loads.
+from research_core.access_verifiers import ACCESS_VERIFIERS  # noqa: E402
+
+VERIFIERS.update(ACCESS_VERIFIERS)
+
+
 def has_verifier(subclass_id: str) -> bool:
     return str(subclass_id) in VERIFIERS
 
