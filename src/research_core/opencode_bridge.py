@@ -48,6 +48,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 import subprocess
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -55,6 +56,11 @@ from typing import Any, Callable
 # How long a single `opencode api` call may take. The CLI does its own service
 # discovery; a hung call must not hang the Dashboard.
 _DEFAULT_TIMEOUT = 8.0
+
+# How long a host session list is reused. Short enough that a session started seconds
+# ago appears, long enough that a page read per event does not spawn a subprocess each
+# time.
+_SESSION_CACHE_TTL = 5.0
 
 # The one field of a session record that identifies Zetsu as the driver. OpenCode
 # exposes the agent name, and Zetsu runs under a named agent; anything else is another
@@ -126,10 +132,23 @@ class OpenCodeSessionClient:
         runner: Callable[[list[str]], tuple[int, str]] | None = None,
         executable: str | None = None,
         timeout: float = _DEFAULT_TIMEOUT,
+        cache_ttl: float = _SESSION_CACHE_TTL,
     ):
         self._runner = runner
         self._executable = executable or shutil.which("opencode") or "opencode"
         self._timeout = timeout
+        self._cache_ttl = max(0.0, float(cache_ttl))
+        # `list_sessions` shells out to the host CLI, which takes a second or two. The
+        # Dashboard calls `/api/state` on *every* recorded event, and a state read that
+        # blocks on a subprocess makes the live indicator report a failed read while a
+        # previous probe is still running. Measured: 6.5 seconds per state read, which
+        # is longer than the event interval.
+        #
+        # Cached for a few seconds rather than not at all, because "which sessions exist
+        # right now" does not need sub-second accuracy and a stale answer for five
+        # seconds is not a wrong answer about the research state -- the research state
+        # comes from the database, not from here.
+        self._sessions_cache: tuple[float, list[SessionIdentity]] | None = None
 
     # -- transport ---------------------------------------------------------
     def _invoke(self, arguments: list[str]) -> tuple[int, str]:
@@ -180,6 +199,9 @@ class OpenCodeSessionClient:
             return False
 
     def list_sessions(self, *, limit: int = 50) -> list[SessionIdentity]:
+        cached = self._sessions_cache
+        if cached is not None and (time.monotonic() - cached[0]) < self._cache_ttl:
+            return list(cached[1])[:limit]
         payload = self._get("/api/session")
         records = payload.get("data") if isinstance(payload, dict) else payload
         if not isinstance(records, list):
@@ -191,7 +213,13 @@ class OpenCodeSessionClient:
             identity = _to_identity(record)
             if identity is not None:
                 identities.append(identity)
-        return identities
+        if self._cache_ttl > 0:
+            self._sessions_cache = (time.monotonic(), identities)
+        return identities[:limit]
+
+    def invalidate(self) -> None:
+        """Drop the cached session list, for a caller that knows it changed."""
+        self._sessions_cache = None
 
     def find(self, session_id: str) -> SessionIdentity | None:
         for identity in self.list_sessions(limit=200):

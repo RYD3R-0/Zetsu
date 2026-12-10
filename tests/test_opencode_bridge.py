@@ -361,3 +361,88 @@ class LiveServiceTests(unittest.TestCase):
         if identity is None:
             self.skipTest("the host does not list the declared session")
         self.assertEqual(identity.session_id, declared)
+
+
+class SessionCacheTests(unittest.TestCase):
+    """A page read per event must not spawn a subprocess per event.
+
+    Measured live: `/api/state` took 6.5 seconds because the host session list was fetched
+    by shelling out to the CLI twice, and the Dashboard calls that endpoint on *every*
+    recorded event. The live client then reported "the state read failed" while an earlier
+    probe was still running -- a stale-looking page with no stale data, which is the most
+    confusing possible failure.
+    """
+
+    def _client(self, calls: list[list[str]], delay: float = 0.0) -> OpenCodeSessionClient:
+        import time as _time
+
+        def runner(arguments: list[str]) -> tuple[int, str]:
+            calls.append(arguments)
+            if delay:
+                _time.sleep(delay)
+            if arguments == ["get", "/api/session"]:
+                return 0, json.dumps(
+                    {"data": [{"id": "ses_a", "title": "t", "time": {"updated": 1}}]}
+                )
+            return 1, ""
+
+        return OpenCodeSessionClient(runner=runner, cache_ttl=5.0)
+
+    def test_repeated_reads_do_not_shell_out_each_time(self) -> None:
+        calls: list[list[str]] = []
+        client = self._client(calls)
+        for _ in range(20):
+            client.list_sessions()
+        self.assertEqual(
+            len(calls), 1, f"the host was asked {len(calls)} times for one cached window"
+        )
+
+    def test_the_cache_expires(self) -> None:
+        import time as _time
+
+        calls: list[list[str]] = []
+        client = OpenCodeSessionClient(
+            runner=lambda arguments: (
+                calls.append(arguments)
+                or (0, json.dumps({"data": [{"id": "ses_a", "time": {"updated": 1}}]}))
+            ),
+            cache_ttl=0.05,
+        )
+        client.list_sessions()
+        _time.sleep(0.08)
+        client.list_sessions()
+        self.assertEqual(len(calls), 2, "a stale session list was served past its TTL")
+
+    def test_invalidate_forces_a_fresh_read(self) -> None:
+        calls: list[list[str]] = []
+        client = self._client(calls)
+        client.list_sessions()
+        client.invalidate()
+        client.list_sessions()
+        self.assertEqual(len(calls), 2)
+
+    def test_a_cached_read_is_fast(self) -> None:
+        """The property the live indicator depends on."""
+        import time as _time
+
+        calls: list[list[str]] = []
+        client = self._client(calls, delay=0.05)
+        client.list_sessions()
+        started = _time.monotonic()
+        for _ in range(50):
+            client.list_sessions()
+        elapsed = _time.monotonic() - started
+        self.assertLess(elapsed, 0.2, f"50 cached reads took {elapsed:.2f}s")
+
+    def test_zero_ttl_disables_the_cache(self) -> None:
+        calls: list[list[str]] = []
+        client = OpenCodeSessionClient(
+            runner=lambda arguments: (
+                calls.append(arguments)
+                or (0, json.dumps({"data": [{"id": "ses_a", "time": {"updated": 1}}]}))
+            ),
+            cache_ttl=0.0,
+        )
+        client.list_sessions()
+        client.list_sessions()
+        self.assertEqual(len(calls), 2)
