@@ -664,9 +664,6 @@ class McpBrowserAdapter(BaseAdapter):
             raise ValueError("A session page requires at least one cookie")
         if len(raw_cookies) > 40:
             raise ValueError("Too many cookies for one session page")
-        from urllib.parse import urlsplit
-
-        default_domain = "." + (urlsplit(url).hostname or "")
         cookies: list[dict[str, object]] = []
         for item in raw_cookies:
             if not isinstance(item, dict):
@@ -679,14 +676,17 @@ class McpBrowserAdapter(BaseAdapter):
                 raise ValueError(f"Invalid cookie value for {name!r}")
             if len(value) > 8_192:
                 raise ValueError(f"Cookie value too long for {name!r}")
-            cookies.append(
-                {
-                    "name": name,
-                    "value": value,
-                    "domain": str(item.get("domain") or default_domain),
-                    "path": str(item.get("path") or "/"),
-                }
-            )
+            cookie: dict[str, object] = {"name": name, "value": value}
+            domain = str(item.get("domain") or "").strip()
+            if domain:
+                cookie["domain"] = domain
+                cookie["path"] = str(item.get("path") or "/")
+            else:
+                # Playwright infers the host from the URL. No URL parsing belongs in
+                # this file: the adapter boundary test forbids a network-capable import,
+                # and a parser import here is exactly how that boundary erodes.
+                cookie["url"] = url
+            cookies.append(cookie)
         wait_ms = int(data.get("wait_ms") or 1500)
         wait_ms = max(0, min(wait_ms, 8_000))
         script = (

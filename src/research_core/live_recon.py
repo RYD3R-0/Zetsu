@@ -564,8 +564,31 @@ class LiveReconEngine:
             sources.append("application bundles")
         if self.browser:
             sources.append("browser observation")
+        recommendation = None
+        if depth is ReconDepth.QUICK and (
+            discovered["assets"] or discovered["features"]
+        ):
+            recommendation = {
+                "recommended": "STANDARD",
+                "reason": (
+                    "Quick discovered new surface; Standard adds a bounded sitemap "
+                    "pass and a same-origin crawl."
+                ),
+            }
+        elif depth is ReconDepth.STANDARD and (
+            self._usage["crawl_pages"] >= budget["crawl_pages"]
+            or self._usage["sitemap_urls"] >= budget["sitemap_urls"]
+        ):
+            recommendation = {
+                "recommended": "DEEP",
+                "reason": (
+                    "Standard exhausted a discovery budget; Deep widens the crawl and "
+                    "adds resolver enumeration under wildcard scope."
+                ),
+            }
         coverage = {
             "coverage_schema_version": 3,
+            "depth_recommendation": recommendation,
             "depth": depth.value,
             "authentication": {
                 "mode": (

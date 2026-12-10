@@ -1376,3 +1376,21 @@ class SitemapIndexTests(unittest.TestCase):
             ),
             (),
         )
+
+
+class DepthRecommendationTests(_Base):
+    """RW10: evidence may justify a deeper pass; the run states it."""
+
+    def test_a_quick_run_that_found_surface_recommends_standard(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.QUICK)
+        run = self.store.list_recon_runs(self.engagement_id)[-1]
+        coverage = json.loads(run["coverage_json"])
+        recommendation = coverage["depth_recommendation"]
+        self.assertIsNotNone(recommendation)
+        self.assertEqual(recommendation["recommended"], "STANDARD")
+
+    def test_a_deep_run_makes_no_recommendation(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.DEEP)
+        run = self.store.list_recon_runs(self.engagement_id)[-1]
+        coverage = json.loads(run["coverage_json"])
+        self.assertIsNone(coverage["depth_recommendation"])
