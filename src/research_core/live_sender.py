@@ -126,11 +126,20 @@ def _build_request_head(request: Any) -> bytes:
     if not path.startswith("/"):
         path = "/" + path
 
+    supplied = {
+        str(name).lower() for name, _value in (getattr(request, "headers", ()) or ())
+    }
     lines = [
         f"{method} {path} HTTP/1.1",
         f"Host: {host_header}",
         "Connection: close",
     ]
+    if "user-agent" not in supplied:
+        # Identify the client. Measured: a target's edge returned 406 to a request with no
+        # User-Agent and 200 to the same request with one; omitting it made an ordinary page
+        # look unavailable. The caller may override it (a real browser session may require
+        # its own UA).
+        lines.append("User-Agent: Zetsu/1.0 (authorized bug bounty reconnaissance)")
     for name, value in getattr(request, "headers", ()) or ():
         lowered = str(name).lower()
         if lowered in {"host", "connection", "content-length", "transfer-encoding"}:

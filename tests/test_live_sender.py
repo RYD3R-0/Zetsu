@@ -368,3 +368,18 @@ class InertnessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UserAgentTests(unittest.TestCase):
+    """A request with no User-Agent was refused (406) by a real edge."""
+
+    def test_a_default_user_agent_is_sent(self) -> None:
+        with _Server(_OK) as server:
+            SocketSender()(_Request(server.port))
+        self.assertIn("User-Agent: Zetsu/1.0", server.head)
+
+    def test_a_caller_supplied_user_agent_wins(self) -> None:
+        with _Server(_OK) as server:
+            SocketSender()(_Request(server.port, headers=(("User-Agent", "Browser/1.0"),)))
+        self.assertIn("User-Agent: Browser/1.0", server.head)
+        self.assertNotIn("Zetsu/1.0", server.head)

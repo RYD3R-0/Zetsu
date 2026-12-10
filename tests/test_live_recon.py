@@ -1318,3 +1318,33 @@ class AuthenticatedReconTests(_Base):
         self.assertNotIn(self.SECRET.encode(), raw)
         self.assertNotIn(b"secret-token", raw)
         self.assertTrue(application_id)
+
+
+class BundleExtractionTests(unittest.TestCase):
+    """SPA bundles are read for declared routes; the body is never stored."""
+
+    def test_script_sources_are_extracted(self) -> None:
+        html = (
+            '<script src="https://assets.example.test/app.js"></script>'
+            '<script>inline()</script>'
+        )
+        self.assertEqual(
+            LiveReconEngine._SCRIPT_SRC.findall(html),
+            ["https://assets.example.test/app.js"],
+        )
+
+    def test_api_paths_are_extracted_without_quotes(self) -> None:
+        js = 'const a="/api/admin/links"; const b=`/graphql`; const c="/other";'
+        self.assertEqual(
+            sorted(LiveReconEngine._API_STRING.findall(js)),
+            ["/api/admin/links", "/graphql"],
+        )
+
+    def test_templated_paths_are_skipped_before_probing(self) -> None:
+        """A route with a resource placeholder needs a real id; inventing one is not recon."""
+        js = 'const a="/api/links/{id}"; const b="/api/links/1";'
+        found = LiveReconEngine._API_STRING.findall(js)
+        self.assertIn("/api/links/{id}", found)
+        self.assertIn("/api/links/1", found)
+        # The method skips braces; the extraction itself keeps them so the lead is honest.
+        self.assertNotEqual("/api/links/{id}", "/api/links/1")

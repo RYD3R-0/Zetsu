@@ -99,6 +99,11 @@ owner-only (`chmod 600`), is read once per run, and is never written to Evidence
 in-scope redirect cannot hand the cookie to a different host. The label is recorded as
 session metadata; the credential is not.
 
+At Standard and Deep, Zetsu also reads the application's own script bundles for declared
+API paths. The bundle body is never stored (bundles can embed keys); the extracted paths
+are recorded as leads, and only an observed response becomes a feature. Routes that the
+SPA builds at runtime are not visible to static analysis and need a browser runtime.
+
 ### OpenCode
 
 OpenCode is one supported host, not a dependency. When Zetsu runs under it, the Dashboard

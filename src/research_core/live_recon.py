@@ -90,18 +90,27 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "crawl_pages": 0,
         "crawl_paths": 0,
         "enumerate": 0,
+        "bundles": 0,
+        "api_paths": 0,
+        "api_probes": 0,
     },
     ReconDepth.STANDARD: {
         "sitemap_urls": 25,
         "crawl_pages": 20,
         "crawl_paths": 60,
         "enumerate": 0,
+        "bundles": 2,
+        "api_paths": 15,
+        "api_probes": 5,
     },
     ReconDepth.DEEP: {
         "sitemap_urls": 50,
         "crawl_pages": 100,
         "crawl_paths": 250,
         "enumerate": 1,
+        "bundles": 3,
+        "api_paths": 25,
+        "api_probes": 10,
     },
 }
 
@@ -272,6 +281,10 @@ class LiveReconEngine:
             "crawl_pages": 0,
             "enumerated_hosts": 0,
             "enumeration_candidates": 0,
+            "bundles": 0,
+            "api_probes": 0,
+            "api_endpoints": 0,
+            "api_paths_found": 0,
         }
 
     def _browser_observe(
@@ -390,6 +403,10 @@ class LiveReconEngine:
             "crawl_pages": 0,
             "enumerated_hosts": 0,
             "enumeration_candidates": 0,
+            "bundles": 0,
+            "api_probes": 0,
+            "api_endpoints": 0,
+            "api_paths_found": 0,
         }
         baseline = self._count(engagement_id)
         requests_made = 0
@@ -509,6 +526,8 @@ class LiveReconEngine:
             sources.append("application links")
         if budget["enumerate"]:
             sources.append("resolver enumeration")
+        if budget["bundles"]:
+            sources.append("application bundles")
         if self.browser:
             sources.append("browser observation")
         coverage = {
@@ -537,6 +556,8 @@ class LiveReconEngine:
                     "sitemap_urls": budget["sitemap_urls"],
                     "crawl_pages": budget["crawl_pages"],
                     "crawl_paths": budget["crawl_paths"],
+                    "bundles": budget["bundles"],
+                    "api_probes": budget["api_probes"],
                     "enumeration_candidates": (
                         len(self._SUBDOMAIN_LABELS)
                         * len(
@@ -588,7 +609,10 @@ class LiveReconEngine:
                     "the root document only; without one, client-rendered surfaces are "
                     "not observed at all."
                 ),
-                "No authentication; only anonymously reachable surfaces are observed.",
+                "Authenticated requests use the researcher-supplied session, bound to the "
+                "hosts they named; no credential is stored in Evidence.",
+                "SPA bundles are read for declared API paths, but the bundle body is not "
+                "stored. Extracted paths are leads; only an observed response is a feature.",
                 *extra_limitations,
             ],
         }
@@ -689,6 +713,7 @@ class LiveReconEngine:
     ) -> tuple[int, list[str]]:
         requests_made = 0
         refused: list[str] = []
+        budget = _DEPTH_BUDGETS[depth]
 
         root = self._fetch(engagement_id, run_id, origin + "/")
         requests_made += 1
@@ -779,6 +804,18 @@ class LiveReconEngine:
         features = 1 if root_feature else 0
         endpoints = 1 if root_feature else 0
 
+        # The application's own bundle is where an SPA declares its API routes. Bounded,
+        # and the body is not stored (bundles can embed keys).
+        bundle_requests, _bundle_paths = self._discover_bundles(
+            engagement_id,
+            run_id,
+            origin=origin,
+            application_id=application_id,
+            root=root,
+            budget=budget,
+        )
+        requests_made += bundle_requests
+
         # A browser sees what the HTML does not. When one is configured, the
         # rendered observation is captured as its own Evidence and recorded as a
         # feature, so a client-rendered surface reaches hypothesis planning instead
@@ -810,7 +847,6 @@ class LiveReconEngine:
             features += 1
             endpoints += 1
 
-        budget = _DEPTH_BUDGETS[depth]
         paths = (
             tuple(path for path, _ in _WELL_KNOWN_PATHS)
             if depth is not ReconDepth.QUICK
@@ -901,6 +937,142 @@ class LiveReconEngine:
         discovered_paths.extend(crawled_paths)
 
         return requests_made, refused
+
+    _SCRIPT_SRC = re.compile(r'<script[^>]+src=["\']([^"\']+)["\']', re.IGNORECASE)
+    _API_STRING = re.compile(
+        r"""["'`](/(?:api|graphql)[A-Za-z0-9_./%?=&{}-]*)["'`]"""
+    )
+
+    def _discover_bundles(
+        self,
+        engagement_id: str,
+        run_id: str,
+        *,
+        origin: str,
+        application_id: str,
+        root: dict,
+        budget: dict,
+    ) -> tuple[int, list[str]]:
+        """Read the application's own script bundles for declared API paths.
+
+        The admin application is an SPA: its server HTML is identical signed in or out, and
+        its API routes exist only in the bundle. The bundle body is NOT stored -- bundles
+        routinely embed keys -- only its URL, hash, size, and the extracted paths. A path is
+        a lead, not a finding; a probe becomes a feature only when a response is observed.
+        """
+        bundle_remaining = max(0, budget["bundles"] - self._usage["bundles"])
+        if not bundle_remaining:
+            return 0, []
+        body = root.get("body")
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        if not isinstance(body, str):
+            return 0, []
+        urls: list[str] = []
+        for src in self._SCRIPT_SRC.findall(body):
+            absolute = urljoin(origin + "/", src.strip())
+            if not absolute.lower().startswith(("http://", "https://")):
+                continue
+            if not self._url_is_in_scope(engagement_id, absolute):
+                continue
+            if absolute not in urls:
+                urls.append(absolute)
+        urls = urls[:bundle_remaining]
+
+        import hashlib
+
+        discovered: list[str] = []
+        path_budget = max(
+            0, budget["api_paths"] - self._usage["api_paths_found"]
+        )
+        requests_made = 0
+        for url in urls:
+            response = self._fetch(engagement_id, run_id, url)
+            requests_made += 1
+            if response is None:
+                continue
+            if int(response.get("status") or 0) != 200:
+                continue
+            js = response.get("body")
+            if isinstance(js, bytes):
+                js = js.decode("utf-8", errors="replace")
+            if not isinstance(js, str) or not js:
+                continue
+            self._usage["bundles"] += 1
+            paths: list[str] = []
+            for match in self._API_STRING.finditer(js):
+                path = match.group(1)
+                if "{" in path or "}" in path:
+                    # A templated route needs a concrete resource id; inventing one is not
+                    # reconnaissance.
+                    continue
+                if path not in paths:
+                    paths.append(path)
+                if len(paths) >= path_budget:
+                    break
+            summary = json.dumps(
+                {
+                    "source": "live-recon-bundle-summary",
+                    "url": url,
+                    "sha256": hashlib.sha256(js.encode("utf-8", "replace")).hexdigest(),
+                    "bytes": len(js),
+                    "api_paths": paths,
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+            evidence_id, _sha = self.evidence_store.save(
+                engagement_id=engagement_id,
+                evidence_type="LIVE_RECON_BUNDLE_SUMMARY",
+                raw_bytes=summary,
+                metadata={"origin": origin, "url": url, "kind": "bundle-summary"},
+            )
+            for path in paths:
+                if path not in discovered:
+                    discovered.append(path)
+                    self._usage["api_paths_found"] += 1
+                self.store.create_lead(
+                    engagement_id,
+                    title=f"API path declared in bundle: {path}",
+                    fact=(
+                        f"The application's own bundle at {url} declares {path}. "
+                        "This is a route the application publishes, not a finding."
+                    ),
+                    category="ENDPOINT",
+                    confidence="LOW",
+                    evidence_ids=[evidence_id],
+                    future_use="Candidate endpoint for read-only observation.",
+                )
+        discovered = discovered[: budget["api_paths"]]
+
+        probe_budget = max(0, budget["api_probes"] - self._usage["api_probes"])
+        probed = 0
+        for path in discovered:
+            if probed >= probe_budget or len(discovered) > path_budget:
+                break
+            target = origin + path
+            if not self._url_is_in_scope(engagement_id, target):
+                continue
+            response = self._fetch(engagement_id, run_id, target)
+            requests_made += 1
+            probed += 1
+            self._usage["api_probes"] += 1
+            if response is None:
+                continue
+            status = int(response.get("status") or 0)
+            if not (200 <= status < 300 or status in {401, 403, 405}):
+                continue
+            if self._discover_feature(
+                engagement_id,
+                run_id,
+                application_id=application_id,
+                origin=origin,
+                path=path,
+                label=f"API endpoint {path}",
+                response=response,
+                requests_made=1,
+            ):
+                self._usage["api_endpoints"] += 1
+        return requests_made, discovered
 
     def _discover_feature(
         self,
