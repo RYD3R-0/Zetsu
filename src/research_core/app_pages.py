@@ -1664,11 +1664,15 @@ never simulated.</p>
             positive = str(vector.get("positive_verification_supported", ""))
             mock_runtime = str(vector.get("mock_runtime_defined", ""))
             if kind:
-                # Prefer the stronger statement: the class has a real verifier, so
-                # the mock vector's status is no longer the headline.
+                # The verifier is what decides this class, so the mock fixture's state is
+                # no longer information a researcher can act on. Showing both vocabularies
+                # in one cell produced "VERIFIER_BACKED · positive IMPLEMENTED_UNTESTED",
+                # which invites the reader to conclude the verifier is untested. It is
+                # tested; the *fixture* is not, and that is a different statement about a
+                # different mechanism.
                 return (
                     f"<strong>{_ESC(kind)}</strong> &middot; "
-                    f"positive {_ESC(positive)}"
+                    "verdict derived from recorded evidence"
                 )
             return (
                 f"runtime {_ESC(mock_runtime)} &middot; positive {_ESC(positive)}"
