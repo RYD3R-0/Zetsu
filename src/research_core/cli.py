@@ -788,6 +788,32 @@ def main(argv: list[str] | None = None) -> int:
             "Cloud metadata, link-local and reserved ranges stay refused."
         ),
     )
+    live_recon.add_argument(
+        "--session-file",
+        default="",
+        help=(
+            "owner-only file of request headers for authenticated recon, one "
+            "'Name: value' per line (for example a Cookie). Values are never stored "
+            "in Evidence or printed. Requires at least one --session-host."
+        ),
+    )
+    live_recon.add_argument(
+        "--session-host",
+        action="append",
+        default=[],
+        help=(
+            "host the session headers belong to; repeatable. Exact match only: a "
+            "cookie is never sent to a redirect target or subdomain you did not name."
+        ),
+    )
+    live_recon.add_argument(
+        "--session-label",
+        default="",
+        help=(
+            "researcher-facing label for the authenticated session, recorded without "
+            "the credential (for example 'linktree-account-a')"
+        ),
+    )
     _add_data_dir(live_recon)
     live_browser = live_commands.add_parser(
         "browser",
@@ -2652,6 +2678,103 @@ def _run_runtime_command(store, args, *, data_dir) -> int:
         return 0
 
 
+def _read_session_headers(path: Path) -> tuple[tuple[str, str], ...]:
+    """Read owner-only session headers, never echoing their values.
+
+    The file is the researcher's credential; it lives outside the repository and is
+    read once per run. Group/other-readable files are refused rather than quietly used:
+    a cookie on a world-readable path is already compromised.
+    """
+    resolved = Path(path).expanduser()
+    if not resolved.is_file():
+        raise ValueError("session file does not exist or is not a regular file")
+    mode = resolved.stat().st_mode
+    if mode & 0o077:
+        raise PermissionError(
+            "session file must be owner-only (chmod 600); group/other access is refused"
+        )
+    forbidden = {"host", "content-length", "transfer-encoding", "connection"}
+    headers: list[tuple[str, str]] = []
+    for number, raw in enumerate(
+        resolved.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, separator, value = line.partition(":")
+        name = name.strip()
+        if not separator or not name:
+            raise ValueError(f"session file line {number} is not 'Name: value'")
+        if name.lower() in forbidden:
+            raise ValueError(
+                f"session file line {number} sets a framing header ({name}); "
+                "those belong to the transport"
+            )
+        headers.append((name, value.strip()))
+    if not headers:
+        raise ValueError("session file contains no headers")
+    return tuple(headers)
+
+
+def _session_arguments(
+    args: argparse.Namespace,
+) -> tuple[tuple[tuple[str, str], ...] | None, tuple[str, ...]]:
+    """Validate the session options and return (headers, hosts).
+
+    `(None, ())` means the command must stop; the reason has already been printed.
+    """
+    path = str(getattr(args, "session_file", "") or "").strip()
+    hosts = tuple(
+        str(host).strip().lower()
+        for host in (getattr(args, "session_host", []) or [])
+        if str(host).strip()
+    )
+    if not path and not hosts:
+        return (), ()
+    if not path or not hosts:
+        print(
+            "error: --session-file and at least one --session-host must be supplied "
+            "together; a credential is never sent to an unnamed host",
+            file=sys.stderr,
+        )
+        _print_json({"error": "session host binding required"})
+        return None, ()
+    try:
+        headers = _read_session_headers(Path(path))
+    except (OSError, ValueError, PermissionError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": "session file refused", "detail": str(exc)})
+        return None, ()
+    return headers, hosts
+
+
+def _record_research_session(store: Store, engagement_id: str, label: str) -> None:
+    """Record that a researcher-supplied session was used, without its secret.
+
+    The session row carries a label and role, not a credential. It is metadata for the
+    audit trail and the account context; recon's header binding is what actually
+    authenticates the requests.
+    """
+    try:
+        for session in store.list_account_sessions(engagement_id):
+            if str(session.get("label")) == label:
+                return
+        store.create_account_session(
+            engagement_id,
+            label=label,
+            role="USER",
+            tenant="researcher-supplied",
+            auth_state="AUTHENTICATED",
+            permissions=[],
+        )
+    except Exception as exc:  # noqa: BLE001 - metadata, not the run
+        print(
+            f"note: session metadata was not recorded ({type(exc).__name__}: {exc}); "
+            "the run itself is unaffected",
+            file=sys.stderr,
+        )
+
+
 def _allowlist_from_scope(store: Store, engagement_id: str) -> list[str]:
     """The transport allowlist a reviewed Engagement already authorises.
 
@@ -2730,6 +2853,10 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         _print_json({"error": "allowlist required"})
         return 2
 
+    session_headers, auth_hosts = _session_arguments(args)
+    if session_headers is None:
+        return 2
+
     from research_core.live_recon import LiveReconEngine
     from research_core.live_stack import build_live_execution_engine
     from research_core.live_resolver import StrictResolver
@@ -2765,8 +2892,16 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     engine = build_live_execution_engine(
         store, stack=stack, evidence_store=evidence
     )
+    if session_headers and args.session_label:
+        _record_research_session(store, engagement_id, str(args.session_label))
     recon = LiveReconEngine(
-        store, evidence, engine, resolver=getattr(stack, "resolver", None)
+        store,
+        evidence,
+        engine,
+        resolver=getattr(stack, "resolver", None),
+        request_headers=session_headers,
+        auth_hosts=auth_hosts,
+        auth_label=str(args.session_label or ""),
     )
     result = recon.run(
         engagement_id, depth=ReconDepth(str(args.depth))

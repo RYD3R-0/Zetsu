@@ -56,6 +56,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             "/settings": (200, "<html><title>Settings</title></html>"),
             "/billing": (200, "<html><title>Billing</title></html>"),
         }
+        if self.path == "/private":
+            if "session=secret-token" in str(self.headers.get("Cookie") or ""):
+                body = b"<html><title>Private Area</title></html>"
+                self.send_response(200)
+            else:
+                body = b"auth required"
+                self.send_response(401)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         # Redirect behaviour: a host that redirects to itself is the normal production
         # shape, and recon must follow an in-scope hop, refuse an out-of-scope one, and
         # terminate a loop.
@@ -1199,3 +1211,110 @@ class RedirectProvenanceTests(_Base):
             requests_made=1,
         )
         self.assertFalse(feature)
+
+
+class AuthenticatedReconTests(_Base):
+    """A researcher-supplied session is attached only to the hosts it belongs to.
+
+    Authenticated reconnaissance does not perform a login. A state-changing POST is
+    fail-closed in this architecture, so the researcher supplies the session headers and
+    names the hosts they belong to. The binding is the security property: following an
+    in-scope redirect must not hand the cookie to another host.
+    """
+
+    SECRET = "session=secret-token"
+
+    def _headers(self):
+        return (("Cookie", self.SECRET),)
+
+    def _seeded_application(self) -> str:
+        self.recon.run(self.engagement_id, depth=ReconDepth.QUICK)
+        applications = self.store.list_applications(self.engagement_id)
+        self.assertTrue(applications)
+        return str(applications[0]["application_id"])
+
+    def test_an_authenticated_request_reaches_a_gated_page(self) -> None:
+        application_id = self._seeded_application()
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=self._headers(),
+            auth_hosts=("127.0.0.1",),
+        )
+        response = recon._fetch(
+            self.engagement_id, "auth-run", self.origin + "/private"
+        )
+        self.assertIsNotNone(response)
+        self.assertEqual(int(response["status"]), 200)
+
+        feature = recon._discover_feature(
+            self.engagement_id,
+            "auth-run",
+            application_id=application_id,
+            origin=self.origin,
+            path="/private",
+            label="Private page",
+            response=response,
+            requests_made=1,
+        )
+        self.assertTrue(feature)
+
+    def test_the_same_request_without_the_session_is_refused(self) -> None:
+        response = self.recon._fetch(
+            self.engagement_id, "anon-run", self.origin + "/private"
+        )
+        self.assertIsNotNone(response)
+        self.assertEqual(int(response["status"]), 401)
+
+    def test_headers_are_not_attached_to_a_host_that_was_not_named(self) -> None:
+        self._seeded_application()
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=self._headers(),
+            auth_hosts=("example.test",),
+        )
+        response = recon._fetch(
+            self.engagement_id, "bound-run", self.origin + "/private"
+        )
+        self.assertIsNotNone(response)
+        self.assertEqual(int(response["status"]), 401)
+
+    def test_session_headers_without_a_host_binding_are_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            LiveReconEngine(
+                self.store,
+                self.evidence,
+                self.engine,
+                request_headers=self._headers(),
+            )
+
+    def test_the_credential_never_reaches_evidence_or_coverage(self) -> None:
+        application_id = self._seeded_application()
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=self._headers(),
+            auth_hosts=("127.0.0.1",),
+            auth_label="account-a",
+        )
+        response = recon._fetch(
+            self.engagement_id, "leak-run", self.origin + "/private"
+        )
+        evidence_id = recon._save_observation(
+            self.engagement_id,
+            origin=self.origin,
+            url=self.origin + "/private",
+            label="Private page",
+            response=response,
+            extra={},
+        )
+        raw = self.evidence.read_verified(
+            evidence_id, accessor="test", purpose="leak check"
+        )
+        self.assertNotIn(self.SECRET.encode(), raw)
+        self.assertNotIn(b"secret-token", raw)
+        self.assertTrue(application_id)

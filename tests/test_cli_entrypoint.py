@@ -302,3 +302,72 @@ class ScopeAllowlistTests(unittest.TestCase):
             self.assertEqual(
                 _allowlist_from_scope(store, engagement.engagement_id), []
             )
+
+
+class SessionFileTests(unittest.TestCase):
+    """Authenticated recon takes a researcher-supplied session, never a stored secret."""
+
+    def _file(self, text: str, mode: int = 0o600):
+        import tempfile
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / "session"
+        path.write_text(text, encoding="utf-8")
+        path.chmod(mode)
+        return path
+
+    def test_an_owner_only_cookie_file_is_read(self) -> None:
+        from research_core.cli import _read_session_headers
+
+        path = self._file("Cookie: session=secret-token\n")
+        self.assertEqual(
+            _read_session_headers(path), (("Cookie", "session=secret-token"),)
+        )
+
+    def test_a_group_readable_file_is_refused(self) -> None:
+        from research_core.cli import _read_session_headers
+
+        path = self._file("Cookie: session=secret-token\n", mode=0o644)
+        with self.assertRaises(PermissionError) as caught:
+            _read_session_headers(path)
+        self.assertIn("owner-only", str(caught.exception))
+        self.assertNotIn("secret-token", str(caught.exception))
+
+    def test_a_framing_header_is_refused(self) -> None:
+        from research_core.cli import _read_session_headers
+
+        path = self._file("Host: evil.test\n")
+        with self.assertRaises(ValueError) as caught:
+            _read_session_headers(path)
+        self.assertIn("framing", str(caught.exception))
+
+    def test_an_empty_file_is_refused(self) -> None:
+        from research_core.cli import _read_session_headers
+
+        with self.assertRaises(ValueError):
+            _read_session_headers(self._file("# only a comment\n"))
+
+    def test_a_session_requires_a_host_binding(self) -> None:
+        import argparse
+
+        from research_core.cli import _session_arguments
+
+        path = self._file("Cookie: session=secret-token\n")
+        headers, hosts = _session_arguments(
+            argparse.Namespace(session_file=str(path), session_host=[])
+        )
+        self.assertIsNone(headers)
+        self.assertEqual(hosts, ())
+
+    def test_the_file_and_host_are_passed_through_when_both_are_supplied(self) -> None:
+        import argparse
+
+        from research_core.cli import _session_arguments
+
+        path = self._file("Cookie: session=secret-token\n")
+        headers, hosts = _session_arguments(
+            argparse.Namespace(session_file=str(path), session_host=["App.Example"])
+        )
+        self.assertEqual(headers, (("Cookie", "session=secret-token"),))
+        self.assertEqual(hosts, ("app.example",))

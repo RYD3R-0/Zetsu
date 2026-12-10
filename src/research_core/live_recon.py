@@ -227,6 +227,9 @@ class LiveReconEngine:
         execution_engine: object,
         browser: object | None = None,
         resolver: object | None = None,
+        request_headers: tuple[tuple[str, str], ...] = (),
+        auth_hosts: tuple[str, ...] = (),
+        auth_label: str = "",
     ):
         if not callable(getattr(execution_engine, "execute", None)):
             raise TypeError("execution_engine must expose execute(intent)")
@@ -249,6 +252,18 @@ class LiveReconEngine:
         # run, the console, and client-rendered features. Without one, recon reports
         # only what a server response shows, and says so in its limitations.
         self.browser = browser
+        # A researcher-supplied session (Cookie, bearer token, ...) for authenticated
+        # reconnaissance. It is attached only to hosts the researcher named: a Cookie is
+        # scoped to a domain, and following an in-scope redirect to a different host with
+        # the same header would hand that host the credential.
+        self.request_headers = tuple(request_headers)
+        self.auth_hosts = tuple(host.strip().lower() for host in auth_hosts if host.strip())
+        self.auth_label = str(auth_label or "").strip()
+        if self.request_headers and not self.auth_hosts:
+            raise ValueError(
+                "Session headers require at least one auth host; a credential must "
+                "never be sent to a host the researcher did not name"
+            )
         # Per-run mechanism usage, reset at the start of every run and reported as part
         # of the depth profile. RW09: budgets are ceilings, and consumption is visible.
         self._usage: dict[str, int] = {
@@ -499,6 +514,18 @@ class LiveReconEngine:
         coverage = {
             "coverage_schema_version": 3,
             "depth": depth.value,
+            "authentication": {
+                "mode": (
+                    "researcher-supplied-session"
+                    if self.request_headers
+                    else "anonymous"
+                ),
+                "label": self.auth_label,
+                "header_names": sorted(
+                    {name.strip().lower() for name, _ in self.request_headers}
+                ),
+                "hosts": list(self.auth_hosts),
+            },
             "depth_profile": {
                 "depth": depth.value,
                 "budgets": {
@@ -1234,6 +1261,19 @@ class LiveReconEngine:
         """
         return self._fetch_following(engagement_id, run_id, url, hop=0)
 
+    def _auth_headers_for(self, url: str) -> tuple[tuple[str, str], ...]:
+        """Session headers for this URL, or none.
+
+        Matching is exact-host, case-insensitive. The researcher names the hosts the
+        session belongs to; a subdomain or a redirect target is not implied.
+        """
+        if not self.request_headers:
+            return ()
+        host = _hostname(url)
+        if host in self.auth_hosts:
+            return self.request_headers
+        return ()
+
     def _fetch_following(
         self, engagement_id: str, run_id: str, url: str, *, hop: int
     ) -> dict | None:
@@ -1248,6 +1288,7 @@ class LiveReconEngine:
             OperationClass.READ_ONLY,
             f"Live recon discovery ({run_id})",
             agent_role=AgentRole.RECON.value,
+            request_headers=self._auth_headers_for(url),
         )
         try:
             result = self.execution_engine.execute(intent)

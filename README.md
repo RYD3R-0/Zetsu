@@ -81,11 +81,23 @@ zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
 zetsu live recon <engagement-id> --depth DEEP   # read-only, policy-gated
+zetsu live recon <engagement-id> --depth DEEP \
+    --session-file ~/.secrets/linktree.headers \
+    --session-host linktr.ee --session-host www.linktr.ee \
+    --session-label linktree-account-a            # authenticated recon, host-bound
 zetsu web serve                       # Dashboard, signed in, one link
 zetsu web demo                        # the same, against synthetic data
 zetsu runtime drain <engagement-id>   # perform Dashboard commands queued by the UI
 zetsu health
 ```
+
+**Authenticated reconnaissance** uses a session the researcher supplies, not a login
+Zetsu performs: a state-changing `POST /login` is still fail-closed in this architecture.
+The session file is one `Name: value` header per line (a `Cookie` or bearer token), must be
+owner-only (`chmod 600`), is read once per run, and is never written to Evidence or printed.
+`--session-host` is mandatory and exact: the header is attached only to those hosts, so an
+in-scope redirect cannot hand the cookie to a different host. The label is recorded as
+session metadata; the credential is not.
 
 ### OpenCode
 
