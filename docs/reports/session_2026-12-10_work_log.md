@@ -13,6 +13,57 @@ authority if the two disagree.
 | `bd1fd3e` | Merge **comparison** budget (separate from the proposal budget) |
 | `87a8388` | Merge-queue test states the outcome, not the mechanism |
 | `1395470` | README rewrite, `docs/README.md` index, documentation tests |
+| `bda0353` | Footer states the real execution boundary |
+| `bd6aa93` | `.gitignore` repair, this work log |
+| `c25869b` | Two tests that encoded superseded contracts |
+| `231a57b` | **48 verifiers: no vulnerability class decided by a fixture** |
+| `cc087de` | Scope-gated subdomain enumeration with wildcard detection |
+| `5669314` | Stale status claims corrected; links checked in all 88 docs |
+| `02b93d9` | Host session list cached (state read was 6.5s) |
+| `4435029` | One mechanism per cell on the coverage page |
+
+## The largest change: no class is decided by a fixture
+
+Thirty-two vulnerability subclasses were mock-backed. All thirty-two now have a
+class-specific verifier, and readiness *derives* its list from the registry rather than
+naming classes by hand — the hand-written list had already drifted, naming sixteen while
+the registry held thirty-six.
+
+The family shares a shape: each is a differential between two recorded authorization or
+state conditions, and the recurring wrong answer is that a status code means success. A
+login wall, an error page, a redirect target and a correctly-authorized admin all answer
+200. Every verifier therefore asks for the specific observable instead, and returns
+`INCONCLUSIVE` when the evidence cannot supply it.
+
+Seven bugs in the first draft, each caught by writing the negative case first: a reset
+token pattern that missed JSON, a credential comparison against a literal `user:pass`, a
+step regex where `checkout` ate the prefix of `/checkout/step/3`, `\b` failing to bound a
+hyphenated header, a parser regex that matched the *correct* validation message, `str(True)`
+not matching JSON's lowercase `true`, and a login-marker list where `session` matched before
+`login` so the rotation check compared the wrong two exchanges.
+
+**What this does not claim.** No verifier has been exercised against a live target. They
+decide from recorded evidence and are tested against constructed cases; a real engagement
+is the next step and requires authorization this repository does not contain.
+
+## Reconnaissance
+
+Subdomain enumeration now runs, gated twice: by DEEP depth and by the rule being a
+wildcard. Wildcard DNS is detected with a canary *before* the real pass, because a zone
+that answers for a name which cannot exist makes every candidate resolve — forty fabricated
+assets instead of one honest limitation. The wordlist is built in rather than a path to
+SecLists, which would make the engine environment-dependent, and bounded at under a hundred
+labels because an unbounded list is a scanner.
+
+## Measured defects found in the browser, not in tests
+
+| Symptom | Cause | Result |
+|---|---|---|
+| "state read failed" while the stream was live | `/api/state` took 6.5s, longer than the event interval | 133ms cold, 0.0ms warm |
+| Board timeline filled to its 400-tick cap in 11s | stream sent no cursor, then started at rowid 0 | 4 ticks in 12s, the event rate |
+| Labels an unreadable mass | every label drawn regardless of overlap | occupancy set, nearest-first |
+| Selecting a node highlighted everything | unbounded reachability on a dense graph | two hops |
+| "VERIFIER_BACKED · positive IMPLEMENTED_UNTESTED" | two mechanisms in one cell | one statement per cell |
 
 ## Defects found, and how
 
