@@ -313,9 +313,12 @@ def layout(
 </header>
 <nav class="tabs">{links}</nav>
 <main>{live_bar}{notice_html}{error_html}{body}</main>
-<footer>Zetsu loopback Mock-Only control center. No live target, provider,
-mailbox, MCP, cloud, or submission operation is enabled. Raw Evidence bytes are
-never rendered here; use the protected Evidence viewer.</footer>
+<footer>Zetsu loopback research console. Live execution is disabled in source
+(<code>LIVE_TRANSPORT_ENABLED = False</code>), no external target is configured, and no
+external operation runs without an explicit, permitted request. Real adapters may be
+registered; none is a default, and <code>/health</code> reports
+<code>execution_enabled</code>. Raw Evidence bytes are never rendered here; use the
+protected Evidence viewer.</footer>
 </body></html>"""
 
 
