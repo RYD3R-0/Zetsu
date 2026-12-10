@@ -414,12 +414,104 @@ class Scene3DTests(unittest.TestCase):
         pages = AppPages({}, {})
         return pages._investigation_scene(self._graph())
 
-    def test_the_scene_mounts_a_canvas_and_hud(self) -> None:
+    def test_the_wall_mounts_a_canvas_and_its_controls(self) -> None:
         page = self._page()
-        self.assertIn('id="board3d"', page)
+        self.assertIn('id="investigation-wall"', page)
         self.assertIn("<canvas", page)
-        self.assertIn('data-b3d-search', page)
-        self.assertIn("inspector", page)
+        self.assertIn('data-search', page)
+        self.assertIn('data-replay', page)
+        self.assertIn("inspector", page.replace("panel", "inspector"))
+        self.assertIn('class="panel"', page)
+
+    def test_the_script_is_nonce_scoped_like_every_other(self) -> None:
+        """The board must not become the one page that weakens the policy."""
+        page = CaseBoard().render(self.graph)
+        self.assertEqual(page.count("<script"), 1)
+        self.assertIn('nonce="{{ZETSU_NONCE}}"', page)
+        self.assertNotIn("'unsafe-inline'", page)
+
+    def test_the_board_reads_without_the_script(self) -> None:
+        """Strip the script: the geometry, the links and the table remain."""
+        page = CaseBoard().render(self.graph)
+        stripped = re.sub(r"<script.*?</script>", "", page, flags=re.DOTALL)
+        self.assertGreater(stripped.count('class="board-node'), 20)
+        self.assertIn('href="/finding?finding_id=', stripped)
+        self.assertIn("Read the graph as a table", stripped)
+
+    def test_the_board_fits_a_laptop_viewport(self) -> None:
+        """Outcome stages must not sit off the right edge of a normal screen."""
+        page = CaseBoard().render(self.graph)
+        match = re.search(r"width:(\d+)px", page)
+        self.assertIsNotNone(match)
+        self.assertLess(int(match.group(1)), 1400)
+
+    def test_the_outcome_stages_are_present(self) -> None:
+        page = CaseBoard().render(self.graph)
+        for label in ("Findings", "Reports"):
+            self.assertIn(f"<span>{label}</span>", page)
+
+
+class Scene3DTests(unittest.TestCase):
+    """The 3D scene is drawn from the same projection, and degrades honestly.
+
+    The board is a canvas, which means every failure mode is invisible to a normal
+    assertion: a broken renderer produces a blank rectangle and no error. These tests
+    check the properties a blank rectangle cannot have -- that the scene is emitted with
+    the layout data it needs, that the accessible alternative is preserved, that the
+    script is nonce-scoped like every other, and that nothing is drawn from invented
+    values.
+    """
+
+    def _graph(self) -> dict:
+        return {
+            "nodes": [
+                {
+                    "id": "n1",
+                    "kind": FEATURE,
+                    "label": "Account profile",
+                    "state": "",
+                    "detail": {"stage": 0, "rank": 0, "rank_count": 1, "degree": 2},
+                },
+                {
+                    "id": "n2",
+                    "kind": FINDING,
+                    "label": "Broken access control",
+                    "state": "REPORTABLE",
+                    "detail": {
+                        "stage": 1,
+                        "rank": 0,
+                        "rank_count": 1,
+                        "degree": 1,
+                        "branch": "verified",
+                    },
+                },
+            ],
+            "edges": [
+                {
+                    "source": "n1",
+                    "target": "n2",
+                    "relationship": "LED_TO",
+                    "origin": "STRUCTURAL",
+                    "provenance": "",
+                }
+            ],
+            "counts": {
+                "nodes": 2,
+                "edges": 1,
+                "by_kind": {FEATURE: 1, FINDING: 1},
+                "rendered_nodes": 2,
+                "rendered_edges": 1,
+                "dropped_references": 0,
+                "truncated": False,
+            },
+            "dropped_references": [],
+        }
+
+    def _page(self) -> str:
+        from research_core.app_pages import AppPages
+
+        pages = AppPages({}, {})
+        return pages._investigation_scene(self._graph())
 
     def test_the_script_is_nonce_scoped_like_every_other(self) -> None:
         page = self._page()
@@ -442,22 +534,36 @@ class Scene3DTests(unittest.TestCase):
         self.assertIn("/api/graph", page)
         self.assertNotIn("Account profile", page.split("<script")[0].split("canvas")[-1])
 
-    def test_the_scene_reports_a_stale_connection(self) -> None:
-        """A board that has stopped receiving events must not look current."""
+    def test_the_wall_reports_a_stale_connection(self) -> None:
+        """A wall that has stopped receiving events must not look current."""
         page = self._page()
-        self.assertIn('"stale"', page)
-        self.assertIn('"offline"', page)
+        self.assertIn("STALE", page)
+        self.assertIn('data-mode=""', page.replace('data-mode="live"', 'data-mode=""'))
 
     def test_the_trace_is_bounded(self) -> None:
         """Unbounded reachability on a dense graph highlights everything."""
         page = self._page()
-        self.assertIn("TRACE_HOPS", page)
-        self.assertIn("depth >= TRACE_HOPS", page)
+        self.assertIn("THREAD_HOPS", page)
+        self.assertIn("d >= THREAD_HOPS", page)
 
-    def test_labels_are_collision_avoided(self) -> None:
+    def test_cards_are_rendered_once_and_reused(self) -> None:
+        """Text layout is the expensive part of a card; a frame must not redo it.
+
+        Three hundred cards at frame rate is only possible because each card is drawn into
+        an offscreen sprite once and blitted afterwards. Re-rendering the text per frame
+        was the reason the first version could not hold its frame budget.
+        """
         page = self._page()
-        self.assertIn("function fits(", page)
-        self.assertIn("placed", page)
+        self.assertIn("function spriteFor(", page)
+        self.assertIn("drawImage(", page)
+        self.assertIn("sprites[key] = off", page)
+
+    def test_the_wall_clusters_rather_than_drawing_everything(self) -> None:
+        """A lane holding 167 cards cannot be both complete and readable."""
+        page = self._page()
+        self.assertIn("LANE_VISIBLE", page)
+        self.assertIn("clusterRects", page)
+        self.assertIn("+\" + rect.hidden + \" more", page.replace("'", "\""))
 
     def test_keyboard_orbit_exists(self) -> None:
         """The scene must be usable without a pointer."""

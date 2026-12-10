@@ -74,13 +74,25 @@ class RegistryTests(unittest.TestCase):
                 self.assertFalse(verdict.confirms)
 
     def test_an_unregistered_class_returns_none(self) -> None:
-        """None is what keeps the generic evidence path unchanged."""
-        self.assertIsNone(verify("AZ-01", {"dimensions": {}}, {}))
+        """None is what keeps the generic evidence path unchanged.
+
+        This used AZ-01 as its example until AZ-01 gained a verifier, at which point it
+        was asserting that a registered class had none. Every taxonomy subclass now has
+        one, so the property is exercised with an id the registry cannot contain.
+        """
+        self.assertIsNone(verify("ZZ-99", {"dimensions": {}}, {}))
 
     def test_has_verifier_agrees_with_the_registry(self) -> None:
+        """The predicate must agree with the registry in both directions.
+
+        `has_verifier("AZ-01") is False` was true when the assertion was written and
+        false once AZ-01 gained one. Asserting a specific *absent* class pins the
+        coverage of the day; asserting agreement holds as coverage grows.
+        """
         for subclass in VERIFIERS:
             self.assertTrue(has_verifier(subclass))
-        self.assertFalse(has_verifier("AZ-01"))
+        self.assertFalse(has_verifier("ZZ-99"))
+        self.assertFalse(has_verifier(""))
 
 
 class SstiTests(unittest.TestCase):

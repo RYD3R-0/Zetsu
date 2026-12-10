@@ -728,8 +728,15 @@ class AuditAndCoverageTests(_ConsoleHarness):
             ]
         )
         self.assertEqual(before, "IMPLEMENTED_UNTESTED")
+        # The fixture run genuinely advanced the *fixture* vector, and that is asserted
+        # against the service that owns it.
         self.assertEqual(after, "MOCK_TESTED")
-        self.assertIn(after, body)
+        # The page no longer prints that word for this class. It reports one mechanism --
+        # the verifier -- because appending the fixture state produced cells like
+        # "VERIFIER_BACKED · positive IMPLEMENTED_UNTESTED", which read as "the verifier is
+        # untested". The page's claim is checked instead, and it is the stronger one.
+        self.assertIn(subclass_id, body)
+        self.assertIn("VERIFIER_BACKED", body)
 
 
 class ReportingWorkflowTests(_ConsoleHarness):

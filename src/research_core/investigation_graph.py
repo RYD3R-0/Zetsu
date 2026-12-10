@@ -496,6 +496,17 @@ class InvestigationGraph:
             for edge in edges.values()
             if edge.source in kept_ids and edge.target in kept_ids
         ]
+        # An edge appears when both endpoints exist, so its sequence is the later of the
+        # two. Computing it here rather than in the browser keeps the replay deterministic
+        # and lets a client that draws nothing still report correct ordering.
+        sequence_of = {str(node.node_id): int(node.detail.get("sequence") or 0) for node in ordered}
+        for edge in kept_edges:
+            edge.provenance = edge.provenance or ""
+            setattr(
+                edge,
+                "_sequence",
+                max(sequence_of.get(edge.source, 0), sequence_of.get(edge.target, 0)),
+            )
 
         by_kind: dict[str, int] = {}
         for node in ordered:
@@ -524,10 +535,34 @@ class InvestigationGraph:
             total = max(1, by_kind.get(node.kind, 1))
             node.detail["rank_count"] = total
 
+        # A chronological sequence, so a replay can follow the investigation as it
+        # actually happened rather than in the order this projection happens to emit.
+        # Each record already carries when it was created (under a different column per
+        # kind), so the sequence is derived rather than invented; a record with no
+        # timestamp sorts last and is reported with an empty one, which is honest about
+        # what is not known.
+        def created_at(node: GraphNode) -> str:
+            for key in ("created_at", "first_seen_at", "captured_at"):
+                value = node.detail.get(key)
+                if isinstance(value, str) and value:
+                    return value
+            return ""
+
+        timeline = sorted(
+            ordered,
+            key=lambda item: (created_at(item) or "\uffff", item.node_id),
+        )
+        for position, node in enumerate(timeline):
+            node.detail["sequence"] = position
+            node.detail["created_at"] = created_at(node)
+
         return {
             "engagement_id": engagement_id,
             "nodes": [item.to_dict() for item in kept],
-            "edges": [item.to_dict() for item in kept_edges],
+            "edges": [
+                {**item.to_dict(), "sequence": getattr(item, "_sequence", 0)}
+                for item in kept_edges
+            ],
             "counts": {
                 "nodes": len(ordered),
                 "edges": len(edges),

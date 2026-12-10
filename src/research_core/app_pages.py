@@ -747,53 +747,55 @@ class AppPages:
 
     # -- 3D investigation scene ---------------------------------------------
     def _investigation_scene(self, graph: dict[str, object]) -> str:
-        """The interactive scene, with the layered board as its accessible equivalent.
+        """The 3D investigation wall, with the layered board as its accessible equivalent.
 
-        The canvas is `aria-hidden` and the layered board carries the semantics: a
-        picture of a graph is not a substitute for the graph, and a screen reader cannot
-        orbit a camera. Both are the same projection of the same records.
+        The canvas is `aria-hidden` and the layered board below carries the semantics: a
+        picture of a graph is not the graph, and a screen reader cannot orbit a camera.
+        Both are the same projection of the same records.
         """
-        from research_core.investigation_board import BOARD_3D_SCRIPT, BOARD_3D_STYLE
+        from research_core.investigation_board import BOARD_SCRIPT, BOARD_STYLE
 
         counts = graph.get("counts") or {}
         by_kind = counts.get("by_kind") or {}
-        kinds = [
-            kind
-            for kind in (
-                "asset", "application", "feature", "investigation", "hypothesis",
-                "test_plan", "attempt", "evidence", "finding", "report", "lead",
-                "objection",
-            )
-            if by_kind.get(kind)
-        ]
+        order = (
+            "asset", "application", "feature", "investigation", "hypothesis",
+            "test_plan", "attempt", "evidence", "finding", "report", "lead", "objection",
+        )
+        kinds = [kind for kind in order if by_kind.get(kind)]
         chips = "".join(
-            f'<button type="button" class="chip" data-b3d-kind="{_ESC(kind)}" '
-            f'aria-pressed="true">{_ESC(kind.replace("_", " "))} '
-            f'{_ESC(str(by_kind.get(kind)))}</button>'
+            f'<button type="button" class="chip" data-kind-chip="{_ESC(kind)}" '
+            f'aria-pressed="true">{_ESC(kind.replace("_", " "))}'
+            f'<span class="n">{_ESC(str(by_kind.get(kind)))}</span></button>'
             for kind in kinds
         )
-        return f"""<style>{BOARD_3D_STYLE}</style>
-<div class="board3d" id="board3d" data-ready="false">
+        return f"""<style>{BOARD_STYLE}</style>
+<div class="iw" id="investigation-wall" data-ready="false">
 <canvas aria-hidden="true" tabindex="0"
-  aria-label="Investigation scene. Use arrow keys to orbit, plus and minus to zoom, Escape to clear the selection."></canvas>
-<div class="hud">
-  <div class="hud-top">
-    <div class="hud-chips">{chips}</div>
-    <div class="hud-right">
-      <input type="search" data-b3d-search placeholder="Find a record&hellip;"
-        aria-label="Find a record in the scene">
-    </div>
-  </div>
-  <aside class="inspector" role="region" aria-label="Selected record"></aside>
-  <div class="timeline" aria-hidden="true"><span class="cursor"></span></div>
-  <div class="hud-bottom">
-    <span class="readout" data-readout></span>
-    <span class="muted">Drag to orbit &middot; scroll to zoom &middot; double-click to
-      reset &middot; select a record to trace its thread</span>
-  </div>
+  aria-label="Investigation wall. Arrow keys orbit, plus and minus zoom, R replays, space pauses, Escape clears the selection."></canvas>
+<div class="bar">
+  <span class="brand">Investigation wall</span>
+  <span class="mode" data-mode="live">LIVE</span>
+  <button type="button" class="btn primary" data-replay>Rerun investigation</button>
+  <button type="button" class="btn" data-play aria-pressed="false">Play</button>
+  <button type="button" class="btn" data-speed>1&times;</button>
+  <button type="button" class="btn" data-live>Back to live</button>
+  <button type="button" class="btn" data-workview>Work view</button>
+  <span class="spacer"></span>
+  <input type="search" data-search placeholder="Find a record&hellip;"
+    aria-label="Find a record on the wall">
+  <button type="button" class="btn" data-reset>Whole board</button>
+</div>
+<div class="chips">{chips}</div>
+<aside class="panel" role="region" aria-label="Selected record"></aside>
+<div class="dock">
+  <span class="read" data-readout></span>
+  <input type="range" class="scrub" data-scrub min="0" max="100" value="100"
+    aria-label="Replay position">
+  <span class="muted">Drag to orbit &middot; shift-drag to pan &middot; scroll to zoom
+    &middot; select a card to trace its strings</span>
 </div>
 </div>
-{BOARD_3D_SCRIPT}"""
+{BOARD_SCRIPT}"""
 
     # -- engagements --------------------------------------------------------
     def engagements(

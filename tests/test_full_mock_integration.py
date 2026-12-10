@@ -3343,7 +3343,11 @@ class FullMockIntegrationTests(unittest.TestCase):
             response = connection.getresponse()
             html_body = response.read().decode()
             self.assertEqual(response.status, 200)
-            self.assertIn("loopback Mock-Only control center", html_body)
+            # The footer no longer says "Mock-Only": real adapters exist and are
+            # registered, so that claim would be false. What it must still say is that
+            # nothing external runs without an explicit, permitted request.
+            self.assertIn("Zetsu loopback research console", html_body)
+            self.assertIn("LIVE_TRANSPORT_ENABLED = False", html_body)
             self.assertNotIn("ZETSENC", html_body)
             csrf_match = re.search(r'name="csrf" value="([^"]+)"', html_body)
             self.assertIsNotNone(csrf_match)
