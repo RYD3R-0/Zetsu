@@ -147,6 +147,14 @@ def _claim_binding_matches(hypothesis: dict, verification: dict) -> bool:
     return recorded == current
 
 
+# Composite relationship candidates are pairs of features within one application, and
+# the generator is O(n^2). That is fine for a fixture with a handful of features and
+# catastrophic for a real crawl: one live application had 76 features, which alone is
+# 2,850 untestable NEEDS_CONTEXT hypotheses. The review set is bounded; the pairs beyond
+# it are not "covered", they are simply not proposed.
+_MAX_COMPOSITE_CANDIDATES = 25
+
+
 class HuntingEngine:
     def __init__(self, store: Store, evidence_store: EvidenceStore):
         self.store = store
@@ -996,8 +1004,14 @@ class HypothesisEngine:
         existing = {str(item["claim"]) for item in self.store.list_hypotheses(engagement_id)}
         created: list[dict[str, object]] = []
         for application_id, features in by_application.items():
+            if len(created) >= _MAX_COMPOSITE_CANDIDATES:
+                break
             for index, first in enumerate(features):
+                if len(created) >= _MAX_COMPOSITE_CANDIDATES:
+                    break
                 for second in features[index + 1 :]:
+                    if len(created) >= _MAX_COMPOSITE_CANDIDATES:
+                        break
                     claim = (
                         f"Cross-feature access between {first['name']} and {second['name']} "
                         "may cross an identity or resource boundary."
@@ -1024,7 +1038,11 @@ class HypothesisEngine:
                                 str(first["evidence_id"]),
                                 str(second["evidence_id"]),
                             ],
-                            rationale="Relationship-driven composite candidate from the connected mock Application Map.",
+                            rationale=(
+                                "Relationship-driven composite candidate from the "
+                                "connected Application Map; the candidate set is "
+                                "bounded for review."
+                            ),
                             claim_scope={
                                 "schema_version": 1,
                                 "vulnerability_class": "BROKEN_ACCESS_CONTROL",

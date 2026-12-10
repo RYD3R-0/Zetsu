@@ -157,6 +157,29 @@ class MockPipelineTests(unittest.TestCase):
         self.assertTrue(scope["unresolved_cases"])
         self.assertFalse(validate_claim_scope(scope)["precise"])
 
+    def test_composite_candidates_are_bounded(self) -> None:
+        """Pairs are O(n^2); a real crawl makes that thousands of untestable claims.
+
+        Measured on a live engagement: one application with 76 features alone produced
+        2,850 NEEDS_CONTEXT relationship hypotheses, and the researcher queue reached
+        3,387. The bound is on the review set, not on coverage.
+        """
+        from unittest import mock
+
+        self.recon.run(self.engagement.engagement_id)
+        features = self.store.list_features(self.engagement.engagement_id)
+        for feature in features[:2]:
+            self.hunting.start_feature_investigation(
+                self.engagement.engagement_id,
+                feature_id=feature["feature_id"],
+                feature_model={"roles": ["account-a", "account-b"]},
+            )
+        with mock.patch("research_core.hunting._MAX_COMPOSITE_CANDIDATES", 1):
+            composite = self.hypotheses.generate_composite_hypotheses(
+                self.engagement.engagement_id
+            )
+        self.assertEqual(len(composite), 1)
+
     def test_quick_recon_limits_feature_coverage(self) -> None:
         from research_core.entities import ReconDepth
 

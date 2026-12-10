@@ -982,9 +982,20 @@ class MockOrchestrator:
             synthesis = CrossAgentSynthesisService(self.store).synthesize(
                 engagement_id
             )
+            # The pass that just finished may have used the live read-only transport.
+            # Saying "mock-only" then is false, and the researcher reads this reason to
+            # decide what happens next.
+            live_pass = bool(getattr(self.recon_engine, "is_live", False))
+            stop_reason = (
+                "Live orchestration pass completed; discovery used the read-only "
+                "transport, execution is bounded by the reviewed policy and the "
+                "available runtimes, and researcher direction is required."
+                if live_pass
+                else "Mock-only orchestration pass completed; awaiting researcher direction."
+            )
             self.store.await_researcher(
                 engagement_id,
-                reason="Mock-only orchestration pass completed; awaiting researcher direction.",
+                reason=stop_reason,
                 stop_basis="BOUNDED_COMPLETION",
             )
             self.store.publish_event(
@@ -993,7 +1004,7 @@ class MockOrchestrator:
                 aggregate_type="engagement",
                 aggregate_id=engagement_id,
                 payload={
-                    "reason": "Mock-only orchestration pass completed",
+                    "reason": stop_reason,
                     "researcher_handoff": (
                         self.researcher_handoff.build(engagement_id)
                         if self.researcher_handoff is not None
