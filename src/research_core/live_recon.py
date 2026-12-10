@@ -149,6 +149,7 @@ _STATIC_ASSET_SUFFIXES = frozenset(
 )
 _MAX_CRAWL_PATHS = 60
 _MAX_SITEMAP_URLS = 50
+_MAX_SITEMAP_CHILDREN = 5
 
 
 @dataclass(frozen=True)
@@ -278,6 +279,7 @@ class LiveReconEngine:
         self._usage: dict[str, int] = {
             "well_known_paths": 0,
             "sitemap_urls": 0,
+            "sitemap_documents": 0,
             "crawl_pages": 0,
             "enumerated_hosts": 0,
             "enumeration_candidates": 0,
@@ -431,6 +433,7 @@ class LiveReconEngine:
         self._usage = {
             "well_known_paths": 0,
             "sitemap_urls": 0,
+            "sitemap_documents": 0,
             "crawl_pages": 0,
             "enumerated_hosts": 0,
             "enumeration_candidates": 0,
@@ -585,6 +588,9 @@ class LiveReconEngine:
                         else len(_WELL_KNOWN_PATHS)
                     ),
                     "sitemap_urls": budget["sitemap_urls"],
+                    "sitemap_documents": (
+                        1 + _MAX_SITEMAP_CHILDREN if budget["sitemap_urls"] else 0
+                    ),
                     "crawl_pages": budget["crawl_pages"],
                     "crawl_paths": budget["crawl_paths"],
                     "bundles": budget["bundles"],
@@ -920,8 +926,26 @@ class LiveReconEngine:
             # behaved exactly like standard depth.
             sitemap_response = self._fetch(engagement_id, run_id, origin + "/sitemap.xml")
             requests_made += 1
+            documents = [sitemap_response] if sitemap_response else []
+            # A sitemap index is the normal shape on a large site. Parsing only <urlset>
+            # made every such target look as if it published no sitemap.
+            for child_url in self._sitemap_index_locations(sitemap_response or {}):
+                if len(documents) > _MAX_SITEMAP_CHILDREN:
+                    break
+                if not self._url_is_in_scope(engagement_id, child_url):
+                    continue
+                child = self._fetch(engagement_id, run_id, child_url)
+                requests_made += 1
+                self._usage["sitemap_documents"] += 1
+                if child is not None:
+                    documents.append(child)
             sitemap_cap = min(_MAX_SITEMAP_URLS, sitemap_remaining)
-            for path in self._sitemap_paths(sitemap_response or {}):
+            extracted = []
+            for document in documents:
+                for path in self._sitemap_paths(document):
+                    if path not in extracted:
+                        extracted.append(path)
+            for path in extracted:
                 if path in discovered_paths or path == "/":
                     continue
                 if self._usage["sitemap_urls"] >= sitemap_cap:
@@ -1756,6 +1780,26 @@ class LiveReconEngine:
             if path not in paths:
                 paths.append(path)
         return tuple(paths)
+
+    @staticmethod
+    def _sitemap_index_locations(root_response: dict) -> tuple[str, ...]:
+        """Child sitemap URLs declared by a `<sitemapindex>` document."""
+        body = root_response.get("body")
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        if not isinstance(body, str) or "<sitemapindex" not in body.lower():
+            return ()
+        base = str(
+            root_response.get("final_url")
+            or root_response.get("requested_url")
+            or ""
+        )
+        locations: list[str] = []
+        for match in _LOC.finditer(body):
+            target = urljoin(base, match.group(1)) if base else match.group(1)
+            if target not in locations:
+                locations.append(target)
+        return tuple(locations)
 
     def _count(self, engagement_id: str) -> dict:
         assets = self.store.list_assets(engagement_id)

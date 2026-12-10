@@ -1348,3 +1348,31 @@ class BundleExtractionTests(unittest.TestCase):
         self.assertIn("/api/links/1", found)
         # The method skips braces; the extraction itself keeps them so the lead is honest.
         self.assertNotEqual("/api/links/{id}", "/api/links/1")
+
+
+class SitemapIndexTests(unittest.TestCase):
+    """A large site publishes an index of sitemaps, not one flat urlset."""
+
+    def test_child_sitemaps_are_extracted(self) -> None:
+        response = {
+            "body": (
+                "<sitemapindex><sitemap><loc>https://app.example.test/one.xml</loc>"
+                "</sitemap><sitemap><loc>/two.xml</loc></sitemap></sitemapindex>"
+            ),
+            "final_url": "https://app.example.test/sitemap.xml",
+        }
+        self.assertEqual(
+            LiveReconEngine._sitemap_index_locations(response),
+            (
+                "https://app.example.test/one.xml",
+                "https://app.example.test/two.xml",
+            ),
+        )
+
+    def test_a_flat_urlset_is_not_an_index(self) -> None:
+        self.assertEqual(
+            LiveReconEngine._sitemap_index_locations(
+                {"body": "<urlset><url><loc>https://x/y</loc></url></urlset>"}
+            ),
+            (),
+        )
