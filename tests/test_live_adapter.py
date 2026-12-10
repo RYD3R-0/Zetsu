@@ -245,11 +245,31 @@ class SelectionTests(_Base):
         )
 
     def test_the_boundary_report_is_honest_once_a_live_adapter_exists(self) -> None:
+        """Three separate answers, and this adapter must move exactly one of them.
+
+        `mock_only` used to mean "no real adapter is registered", which conflated a
+        capability with an exposure: installing a real adapter flipped it to False and
+        made every health check report FAIL, which teaches an operator to ignore the
+        health check. The three questions are now separate:
+
+          * is every *default* selection a mock?      -> stays True
+          * does a real adapter exist that could run? -> becomes True, with its id
+          * is any reachable without being named?     -> stays empty
+        """
         registry = AdapterRegistry(store=self.store)
         registry.register(self.adapter)
         boundary = registry.assert_mock_only()
-        self.assertFalse(boundary["mock_only"])
+        self.assertTrue(
+            boundary["mock_only"],
+            "registering a capability must not make a default selection real",
+        )
+        self.assertTrue(boundary["default_selections_are_mock"])
         self.assertIn("real-target-http", boundary["ready_adapters"])
+        self.assertEqual(
+            boundary["execution_enabled"],
+            [],
+            "a real adapter became reachable without being named",
+        )
 
 
 class DnsAdapterTests(unittest.TestCase):

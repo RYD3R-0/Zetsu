@@ -535,7 +535,10 @@ class Scene3DTests(unittest.TestCase):
         """
         page = self._page()
         self.assertIn("lastEventId", page)
-        self.assertIn('"?after=" + lastEventId', page)
+        # The stream is opened with a cursor, and the first connection starts at the
+        # head rather than at rowid 0.
+        self.assertIn('"/api/events?after="', page)
+        self.assertIn('(lastEventId || "latest")', page)
 
     def test_duplicate_events_are_not_double_counted(self) -> None:
         """Delivery is at-least-once; a replay must not inflate the timeline."""
