@@ -266,3 +266,41 @@ enforcement, CLI, adapters, browser adapter, onboarding, UI and orchestration pa
 guard was revert-tested: path coverage, refusal ledger, failed-run state, enumeration policy,
 static-link filter, seed canonicalisation, mock-on-live assets, banner rendering. The full
 suite result is recorded in the final report of this session.
+
+### Final live state, after the pipeline was bounded
+
+The engagement was rebuilt on the final code and run to its natural stop. Records:
+
+| Measure | Value |
+|---|---|
+| Assets / applications / features | 18 / 18 / 165 (canonical origins, no `:443` duplicates) |
+| Feature investigations | 165 (every feature) |
+| Hypotheses | 721 (621 READY_FOR_TESTING, 100 NEEDS_CONTEXT) |
+| Test plans / attempts | 621 / 125 |
+| Attempt results | 125 INCONCLUSIVE (mock runtime refused for live surface) |
+| Findings / reports / verifications | 0 / 0 / 0 |
+| Adaptive proposals | 125 revise, 25 split, 4 merge — bounded |
+| Leads | 259 |
+| Recon runs / handoffs / duplicates | 6 / 6 / 0 |
+| Synthetic sessions | 0 |
+| Mock evidence | 0 |
+| Engagement state | AWAITING_RESEARCHER |
+
+Researcher handoff: stop evidence names the live read-only pass (not "mock-only"); 100
+context-blocked hypotheses; 721 unresolved and explicitly not disproven.
+
+Defects fixed after the first phase pass:
+
+- **Composite hypotheses were O(n^2).** `generate_composite_hypotheses` paired every feature
+  with every other feature in an application. One live application with 76 features produced
+  2,850 pairs; the engagement reached 3,987 hypotheses and 3,387 context-blocked rows. The
+  review set is bounded at 25 candidates.
+- **Split proposals were unbounded.** The evolution advisor proposed a split for every
+  eligible hypothesis; one pass left 3,396 open proposals. Open split proposals are bounded
+  at 25; resolving one frees a slot for the next.
+- **One recon run produced two handoffs.** The engine and the orchestrator both built one;
+  the service is now idempotent per `recon_run_id`.
+- **A completed attempt stage could hide that it had no plan.** The stage returns the reason
+  and the summary reports `unplanned_features` (40 on the final pass).
+- **The stop reason said "mock-only" after a live pass.** It now reflects the live read-only
+  transport and the execution boundary.
