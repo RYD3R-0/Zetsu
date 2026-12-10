@@ -20,19 +20,29 @@ from research_core.domain import (
 from research_core.store import Store
 
 
+def classify_scope_status(rules, target) -> ScopeStatus:
+    """Classify a target against the active scope rules.
+
+    No rules is *unresolved*, not out of scope: an empty rule set means the policy
+    never made a decision, and reporting that as an exclusion asserts something the
+    program did not say. The same distinction is required after discovery (RA02).
+    """
+    if not rules:
+        return ScopeStatus.SCOPE_UNRESOLVED
+    if any(rule.excluded and rule.matches(target) for rule in rules):
+        return ScopeStatus.OUT_OF_SCOPE
+    if any(not rule.excluded and rule.matches(target) for rule in rules):
+        return ScopeStatus.IN_SCOPE
+    return ScopeStatus.OUT_OF_SCOPE
+
+
 class PolicyEngine:
     def __init__(self, store: Store):
         self.store = store
 
     @staticmethod
     def _scope_status(rules, target) -> ScopeStatus:
-        if not rules:
-            return ScopeStatus.SCOPE_UNRESOLVED
-        if any(rule.excluded and rule.matches(target) for rule in rules):
-            return ScopeStatus.OUT_OF_SCOPE
-        if any(not rule.excluded and rule.matches(target) for rule in rules):
-            return ScopeStatus.IN_SCOPE
-        return ScopeStatus.OUT_OF_SCOPE
+        return classify_scope_status(rules, target)
 
     def evaluate(self, intent: OperationIntent) -> PolicyDecision:
         engagement = self.store.get_engagement(intent.engagement_id)

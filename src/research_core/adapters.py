@@ -510,6 +510,40 @@ _SECRET_HEADER = re.compile(
 )
 
 
+def _first_json_value(text: object) -> object:
+    """Parse the first complete JSON value in a tool result.
+
+    The browser tool returns its result followed by the code it ran. `json.loads` on the
+    whole payload fails, which made a crawl's `pages` array disappear. Taking the first
+    decodable value is what lets the frame carry both. A JSON-quoted payload is decoded
+    at offset 0 first: the quoted-then-framed shape is real, and scanning for `{` inside
+    its escaped body cannot succeed.
+    """
+    if not isinstance(text, str):
+        return text
+    decoder = json.JSONDecoder()
+    stripped = text.lstrip()
+    if stripped:
+        try:
+            value, _end = decoder.raw_decode(stripped)
+        except ValueError:
+            pass
+        else:
+            if isinstance(value, str):
+                nested = _first_json_value(value)
+                return nested if isinstance(nested, (dict, list)) else value
+            return value
+    for index, character in enumerate(text):
+        if character not in "{[":
+            continue
+        try:
+            value, _end = decoder.raw_decode(text[index:])
+            return value
+        except ValueError:
+            continue
+    return text
+
+
 def _redact_header_text(text: str) -> str:
     """Keep a header's name and drop its value for credential-bearing headers."""
     return _SECRET_HEADER.sub(r"\1 [redacted]", text)
@@ -704,15 +738,62 @@ class McpBrowserAdapter(BaseAdapter):
             cookies.append(cookie)
         wait_ms = int(data.get("wait_ms") or 1500)
         wait_ms = max(0, min(wait_ms, 8_000))
-        script = (
-            "async (page) => {"
-            f" await page.context().addCookies({json.dumps(cookies)});"
-            f" await page.goto({json.dumps(url)}, {{waitUntil: 'domcontentloaded'}});"
-            f" await page.waitForTimeout({wait_ms});"
-            " const text = await page.evaluate(() => document.body ? document.body.innerText : '');"
-            " return JSON.stringify({title: await page.title(), url: page.url(), text});"
-            " }"
-        )
+        crawl_pages = int(data.get("crawl_pages") or 1)
+        crawl_pages = max(1, min(crawl_pages, 10))
+        if crawl_pages > 1:
+            # A rendered crawl, bounded: same-origin links found in the DOM, breadth
+            # first, static assets excluded. The page's own JavaScript runs for each.
+            script = (
+                "async (page) => {"
+                f" await page.context().addCookies({json.dumps(cookies)});"
+                f" const origin = new URL({json.dumps(url)}).origin;"
+                f" const queue = [{json.dumps(url)}];"
+                f" const seen = new Set(queue);"
+                " const pages = [];"
+                " const skip = ['.png','.jpg','.jpeg','.gif','.webp','.avif','.svg',"
+                "'.ico','.css','.js','.mjs','.map','.woff','.woff2','.ttf','.otf',"
+                "'.eot','.bmp','.mp4','.webm','.mov','.avi','.mp3','.wav','.pdf',"
+                "'.zip','.gz','.json','.xml','.txt','.csv','.rss','.atom','.webmanifest',"
+                "'.wasm'];"
+                " const risky = ['logout','signout','sign-out','unsubscribe','delete',"
+                "'remove','destroy','revoke'];"
+                f" while (queue.length && pages.length < {crawl_pages}) {{"
+                "  const current = queue.shift();"
+                "  try {"
+                "   await page.goto(current, {waitUntil: 'domcontentloaded'});"
+                f"   await page.waitForTimeout({wait_ms});"
+                "   const data = await page.evaluate(() => ({"
+                "    title: document.title,"
+                "    text: document.body ? document.body.innerText : '',"
+                "    links: [...document.querySelectorAll('a[href]')].map(a => a.href)"
+                "   }));"
+                "   pages.push({url: page.url(), title: data.title, text: data.text});"
+                "   for (const link of data.links) {"
+                "    try {"
+                "     const parsed = new URL(link);"
+                "     parsed.hash = '';"
+                "     if (parsed.origin !== origin || seen.has(parsed.href)) continue;"
+                "     const lower = parsed.pathname.toLowerCase();"
+                "     if (skip.some(ext => lower.endsWith(ext))) continue;"
+                "     if (lower.split('/').some(part => risky.includes(part))) continue;"
+                "     seen.add(parsed.href); queue.push(parsed.href);"
+                "    } catch (ignored) {}"
+                "   }"
+                "  } catch (error) { pages.push({url: current, error: String(error)}); }"
+                " }"
+                " return JSON.stringify({pages});"
+                " }"
+            )
+        else:
+            script = (
+                "async (page) => {"
+                f" await page.context().addCookies({json.dumps(cookies)});"
+                f" await page.goto({json.dumps(url)}, {{waitUntil: 'domcontentloaded'}});"
+                f" await page.waitForTimeout({wait_ms});"
+                " const text = await page.evaluate(() => document.body ? document.body.innerText : '');"
+                " return JSON.stringify({title: await page.title(), url: page.url(), text});"
+                " }"
+            )
         with self._client_factory() as client:
             client.initialize()
             available = {item.name for item in client.list_tools()}
@@ -732,11 +813,21 @@ class McpBrowserAdapter(BaseAdapter):
             title = ""
             final_url = url
             text = ""
+            rendered_pages: list[dict[str, object]] = []
             try:
-                decoded = json.loads(raw)
+                decoded = _first_json_value(raw)
                 if isinstance(decoded, str):
-                    decoded = json.loads(decoded)
-                if isinstance(decoded, dict):
+                    decoded = _first_json_value(decoded)
+                if isinstance(decoded, dict) and isinstance(decoded.get("pages"), list):
+                    pages = [
+                        item for item in decoded["pages"] if isinstance(item, dict)
+                    ]
+                    if pages:
+                        title = str(pages[0].get("title") or "")
+                        final_url = str(pages[0].get("url") or url)
+                        text = str(pages[0].get("text") or "")
+                        rendered_pages = pages
+                elif isinstance(decoded, dict):
                     title = str(decoded.get("title") or "")
                     final_url = str(decoded.get("url") or url)
                     text = str(decoded.get("text") or "")
@@ -795,6 +886,7 @@ class McpBrowserAdapter(BaseAdapter):
                 "url": final_url,
                 "title": title,
                 "text": text,
+                "pages": rendered_pages,
                 "network": network,
                 "traffic": traffic,
                 "console": console,

@@ -10,6 +10,7 @@ evidence does not belong in a test file.
 """
 from __future__ import annotations
 
+import json
 import unittest
 
 from research_core.program_discovery import (
@@ -76,6 +77,29 @@ class UnwrapToolTextTests(unittest.TestCase):
         program = parse_rendered_page(decoded, source_url="program-page")
         self.assertEqual(program.in_scope, ["api.example.com"])
         self.assertEqual(program.out_of_scope, ["legacy.example.com"])
+
+    def test_json_quoted_result_with_trailing_code_block_is_decoded(self) -> None:
+        """A quoted result followed by the code that produced it must decode whole.
+
+        Prevents a rendered crawl's `pages` array from being lost: Playwright returns
+        the JSON result as a quoted string and then echoes the code that produced it,
+        so the payload neither ends with a quote nor parses as one unit. Stripping the
+        opening quote alone left literal `\\"` escapes and no decodable JSON.
+        """
+        payload = (
+            "### Result\n"
+            '"{\\"pages\\":[{\\"title\\":\\"One\\"}]}"\n'
+            "### Ran Playwright code\n"
+            "```js\n"
+            "code\n"
+            "```"
+        )
+        unwrapped = unwrap_tool_text(payload)
+        self.assertNotIn('\\"', unwrapped)
+        self.assertIn('"pages"', unwrapped)
+
+        decoded, _end = json.JSONDecoder().raw_decode(unwrapped)
+        self.assertEqual(decoded["pages"], [{"title": "One"}])
 
     def test_framing_headings_are_dropped_content_kept(self) -> None:
         """`### Page` / `### Snapshot` are structure; what follows them is content.

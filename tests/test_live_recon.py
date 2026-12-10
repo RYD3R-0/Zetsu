@@ -14,10 +14,11 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import research_core.live_transport as live_transport_module
 from research_core.domain import ScopeRule
-from research_core.entities import ReconDepth
+from research_core.entities import AssetScopeStatus, ReconDepth
 from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
 from research_core.execution import ExecutionEngine
 from research_core.live_recon import LiveReconEngine
@@ -75,6 +76,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             "/redirect": f"http://127.0.0.1:{port}/settings",
             "/redirect-offsite": "https://example.com/",
             "/redirect-loop": f"http://127.0.0.1:{port}/redirect-loop",
+            "/redirect-unresolved": "mailto:security@example.com",
         }
         if self.path in redirects:
             self.send_response(302)
@@ -678,6 +680,50 @@ class RedirectTests(_Base):
         notes = " ".join(recon.redirect_notes)
         self.assertIn("does not cover", notes)
         self.assertIn("example.com", notes)
+
+    def test_an_unparseable_redirect_target_is_unresolved_not_out_of_scope(self) -> None:
+        """RA02: the absence of a decision is not an exclusion.
+
+        A `mailto:` Location is a real redirect shape and cannot be parsed as a
+        target URL. Reporting it as "out of scope" would assert a program decision;
+        it is SCOPE_UNRESOLVED, it is recorded, and it is never fetched.
+        """
+        recon = LiveReconEngine(self.store, self.evidence, self.engine)
+        response = recon._fetch(
+            self.engagement_id,
+            "run-redirect-unresolved",
+            self.origin + "/redirect-unresolved",
+        )
+        self.assertIsNotNone(response)
+        self.assertEqual(int(response.get("status") or 0), 302)
+        self.assertFalse(recon.redirects_followed)
+        self.assertTrue(recon.scope_unresolved)
+        note = recon.scope_unresolved[-1]
+        self.assertIn("could not be resolved", note)
+        self.assertNotIn("does not cover", note)
+
+    def test_an_unresolved_http_redirect_target_is_not_fetched(self) -> None:
+        """The gate is the classification, not the target's unfetchability.
+
+        The mailto case above is unresolved *and* unfetchable. Here the target is a
+        real HTTP URL and only the classification is unresolved, so a missing gate
+        would visibly follow it. The 302 must be returned unchanged.
+        """
+        recon = LiveReconEngine(self.store, self.evidence, self.engine)
+        unresolved = (
+            AssetScopeStatus.SCOPE_UNRESOLVED,
+            "no active scope rules",
+        )
+        with mock.patch.object(
+            recon, "_scope_classification", return_value=unresolved
+        ):
+            response = recon._fetch(
+                self.engagement_id, "run-unresolved-http", self.origin + "/redirect"
+            )
+        self.assertIsNotNone(response)
+        self.assertEqual(int(response.get("status") or 0), 302)
+        self.assertFalse(recon.redirects_followed)
+        self.assertTrue(recon.scope_unresolved)
 
     def test_a_redirect_loop_terminates(self) -> None:
         """A target that redirects to itself must stop, not spin."""
@@ -1385,6 +1431,7 @@ class DepthRecommendationTests(_Base):
         self.recon.run(self.engagement_id, depth=ReconDepth.QUICK)
         run = self.store.list_recon_runs(self.engagement_id)[-1]
         coverage = json.loads(run["coverage_json"])
+        self.assertEqual(coverage["scope_unresolved"], [])
         recommendation = coverage["depth_recommendation"]
         self.assertIsNotNone(recommendation)
         self.assertEqual(recommendation["recommended"], "STANDARD")

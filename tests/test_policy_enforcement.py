@@ -15,7 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from research_core.domain import ScopeRule
+from research_core.domain import ScopeRule, ScopeStatus, parse_target_url
+from research_core.policy import classify_scope_status
 from research_core.policy_enforcement import (
     PolicyEnforcer,
     PolicyViolation,
@@ -203,3 +204,42 @@ class PolicyEnforcementTests(unittest.TestCase):
         """The enforcer decides; it must not be able to send."""
         for attribute in ("sender", "transport", "permit_authority"):
             self.assertFalse(hasattr(self.enforcer, attribute))
+
+
+class ScopeClassificationTests(unittest.TestCase):
+    """RA02: an empty rule set is unresolved, never an unstated exclusion."""
+
+    def test_no_rules_is_unresolved_not_out_of_scope(self) -> None:
+        target = parse_target_url("https://api.acme.example.com/")
+        self.assertIs(
+            classify_scope_status([], target), ScopeStatus.SCOPE_UNRESOLVED
+        )
+
+    def test_an_included_rule_is_in_scope(self) -> None:
+        rule = ScopeRule.from_origin(
+            "https://api.acme.example.com", source_reference="test"
+        )
+        target = parse_target_url("https://api.acme.example.com/v1")
+        self.assertIs(classify_scope_status([rule], target), ScopeStatus.IN_SCOPE)
+
+    def test_an_exclusion_wins_over_an_inclusion(self) -> None:
+        included = ScopeRule.from_origin(
+            "https://acme.example.com", source_reference="test"
+        )
+        excluded = ScopeRule.from_origin(
+            "https://admin.acme.example.com", source_reference="test"
+        ).as_exclusion()
+        target = parse_target_url("https://admin.acme.example.com/")
+        self.assertIs(
+            classify_scope_status([included, excluded], target),
+            ScopeStatus.OUT_OF_SCOPE,
+        )
+
+    def test_a_target_no_rule_mentions_is_out_of_scope_not_unresolved(self) -> None:
+        rule = ScopeRule.from_origin(
+            "https://api.acme.example.com", source_reference="test"
+        )
+        target = parse_target_url("https://elsewhere.example.com/")
+        self.assertIs(
+            classify_scope_status([rule], target), ScopeStatus.OUT_OF_SCOPE
+        )

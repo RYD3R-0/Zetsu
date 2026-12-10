@@ -94,6 +94,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "api_paths": 0,
         "api_probes": 0,
         "traffic_requests": 0,
+        "browser_pages": 1,
     },
     ReconDepth.STANDARD: {
         "sitemap_urls": 25,
@@ -104,6 +105,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "api_paths": 15,
         "api_probes": 5,
         "traffic_requests": 5,
+        "browser_pages": 4,
     },
     ReconDepth.DEEP: {
         "sitemap_urls": 50,
@@ -114,6 +116,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "api_paths": 25,
         "api_probes": 10,
         "traffic_requests": 10,
+        "browser_pages": 8,
     },
 }
 
@@ -261,6 +264,10 @@ class LiveReconEngine:
         # boundary the researcher needs to know about.
         self.redirects_followed: list[str] = []
         self.redirect_notes: list[str] = []
+        # Destinations whose scope could not be decided (malformed, rules unreadable,
+        # or no active rules). These are neither in nor out of scope, and must not be
+        # reported as either.
+        self.scope_unresolved: list[str] = []
         # Optional. A browser observes what the HTML does not: the DOM after scripts
         # run, the console, and client-rendered features. Without one, recon reports
         # only what a server response shows, and says so in its limitations.
@@ -291,6 +298,7 @@ class LiveReconEngine:
             "api_endpoints": 0,
             "api_paths_found": 0,
             "traffic_requests": 0,
+            "browser_pages": 0,
         }
 
     def _session_cookies(self) -> list[dict[str, str]]:
@@ -315,6 +323,7 @@ class LiveReconEngine:
         origin: str,
         adapter: object,
         traffic_limit: int = 0,
+        crawl_pages: int = 1,
     ) -> str | None:
         """Capture one rendered observation through a real browser adapter.
 
@@ -329,7 +338,11 @@ class LiveReconEngine:
             return None
         cookies = self._session_cookies()
         operation = "session_page" if cookies else "navigate"
-        payload = {"url": origin + "/", "traffic_limit": traffic_limit}
+        payload = {
+            "url": origin + "/",
+            "traffic_limit": traffic_limit,
+            "crawl_pages": crawl_pages,
+        }
         if cookies:
             payload["cookies"] = cookies
         try:
@@ -352,6 +365,7 @@ class LiveReconEngine:
         if not isinstance(data, dict):
             return None
         self._usage["traffic_requests"] += len(data.get("traffic") or [])
+        self._usage["browser_pages"] += len(data.get("pages") or [])
         if not (data.get("snapshot") or data.get("text")):
             return None
         raw = json.dumps(
@@ -364,6 +378,7 @@ class LiveReconEngine:
                 "text": data.get("text", ""),
                 "network": data.get("network", ""),
                 "traffic": data.get("traffic") or [],
+                "pages": data.get("pages") or [],
                 "console": data.get("console", ""),
                 "navigation": data.get("navigation", ""),
                 "authenticated": bool(cookies),
@@ -454,6 +469,7 @@ class LiveReconEngine:
             "api_endpoints": 0,
             "api_paths_found": 0,
             "traffic_requests": 0,
+            "browser_pages": 0,
         }
         baseline = self._count(engagement_id)
         requests_made = 0
@@ -631,6 +647,7 @@ class LiveReconEngine:
                     "crawl_paths": budget["crawl_paths"],
                     "bundles": budget["bundles"],
                     "traffic_requests": budget["traffic_requests"],
+                    "browser_pages": budget["browser_pages"],
                     "api_probes": budget["api_probes"],
                     "enumeration_candidates": (
                         len(self._SUBDOMAIN_LABELS)
@@ -665,6 +682,7 @@ class LiveReconEngine:
             "subdomains_enumerated": enumerated,
             "redirects_followed": self.redirects_followed[:50],
             "redirect_notes": self.redirect_notes[:50],
+            "scope_unresolved": self.scope_unresolved[:50],
             "limitations": [
                 "Read-only discovery: GET and HEAD only.",
                 "Counts are cumulative for the Engagement; `discovered_this_run` states "
@@ -678,10 +696,10 @@ class LiveReconEngine:
                 "and adds resolver enumeration under wildcard scope. There is no "
                 "request-level brute force and no third-party enumeration source.",
                 (
-                    "Browser-driven crawl and full network-traffic capture (RE07/RE08) "
-                    "are not part of this pass. A configured browser adapter observes "
-                    "the root document only; without one, client-rendered surfaces are "
-                    "not observed at all."
+                    "A configured browser adapter crawls a bounded number of same-origin "
+                    "rendered pages (Quick 1, Standard 4, Deep 8) and captures redacted "
+                    "per-request traffic for a bounded count. Without an adapter, "
+                    "client-rendered surfaces are not observed at all."
                 ),
                 "Authenticated requests use the researcher-supplied session, bound to the "
                 "hosts they named; no credential is stored in Evidence.",
@@ -801,25 +819,51 @@ class LiveReconEngine:
                 requests_made=requests_made,
             )
         parsed_root = parse_target_url(origin)
+        from research_core.policy import classify_scope_status
+
+        scope_status = AssetScopeStatus(
+            classify_scope_status(rules, parsed_root).value
+        )
+        in_scope = scope_status is AssetScopeStatus.IN_SCOPE
         matching_rules = [rule for rule in rules if rule.matches(parsed_root)]
-        in_scope = bool(matching_rules)
+        if scope_status is AssetScopeStatus.SCOPE_UNRESOLVED:
+            self.scope_unresolved.append(
+                f"{origin}/: scope could not be resolved (no active scope rules); "
+                "recorded as SCOPE_UNRESOLVED and not eligible for testing"
+            )
         # RA02: retain the provenance *and* the explanation for each scope decision.
         # "live recon observation" alone says where the asset came from, not why it was
-        # classified as it was.
-        scope_explanation = (
-            f"scope_rule={_describe_rule(matching_rules[0])}"
-            if matching_rules
-            else "no matching scope rule"
-        )
+        # classified as it was. An empty rule set is SCOPE_UNRESOLVED, not a decision
+        # that the asset is out of scope. Cite the rule that actually decided the
+        # outcome: an exclusion for OUT_OF_SCOPE, an inclusion for IN_SCOPE.
+        if matching_rules:
+            if scope_status is AssetScopeStatus.OUT_OF_SCOPE:
+                cited = next(
+                    (rule for rule in matching_rules if rule.excluded),
+                    matching_rules[0],
+                )
+            else:
+                cited = next(
+                    (rule for rule in matching_rules if not rule.excluded),
+                    matching_rules[0],
+                )
+            scope_explanation = (
+                f"scope_rule={_describe_rule(cited)}; "
+                f"scope_status={scope_status.value}"
+            )
+        elif scope_status is AssetScopeStatus.SCOPE_UNRESOLVED:
+            scope_explanation = (
+                f"no active scope rules; scope_status={scope_status.value}"
+            )
+        else:
+            scope_explanation = (
+                f"no matching scope rule; scope_status={scope_status.value}"
+            )
         asset = self.store.add_asset(
             engagement_id,
             origin=origin,
             kind=AssetKind.WEB_APP.value,
-            scope_status=(
-                AssetScopeStatus.IN_SCOPE.value
-                if in_scope
-                else AssetScopeStatus.OUT_OF_SCOPE.value
-            ),
+            scope_status=scope_status.value,
             eligibility=(
                 AssetEligibility.ELIGIBLE.value
                 if in_scope
@@ -903,6 +947,7 @@ class LiveReconEngine:
             origin=origin,
             adapter=self.browser,
             traffic_limit=budget["traffic_requests"],
+            crawl_pages=budget["browser_pages"],
         )
         if browser_evidence:
             rendered = self.store.add_feature(
@@ -1640,14 +1685,25 @@ class LiveReconEngine:
                 f"{url}: stopped after {self._MAX_REDIRECTS} redirects at {target}"
             )
             return response
-        if not self._url_is_in_scope(engagement_id, target):
+        scope, scope_reason = self._scope_classification(engagement_id, target)
+        if scope is not AssetScopeStatus.IN_SCOPE:
             # Not fetched. Reported, because a redirect out of scope is information: the
             # host exists and is reachable, and the researcher may be scoped for where it
-            # points. Silently returning the 301 would hide both facts.
-            self.redirect_notes.append(
-                f"{url}: redirects to {target}, which this Engagement's scope does not "
-                "cover; not followed"
-            )
+            # points. An unresolved classification is reported as unresolved: saying the
+            # scope "does not cover" a target the policy never decided would be a claim
+            # the program did not make.
+            if scope is AssetScopeStatus.SCOPE_UNRESOLVED:
+                note = (
+                    f"{url}: redirects to {target}; its scope could not be resolved "
+                    f"({scope_reason}); not followed"
+                )
+                self.scope_unresolved.append(note)
+            else:
+                note = (
+                    f"{url}: redirects to {target}, which this Engagement's scope does "
+                    "not cover; not followed"
+                )
+            self.redirect_notes.append(note)
             return response
         followed = self._fetch_following(engagement_id, run_id, target, hop=hop + 1)
         if followed is None:
@@ -1668,19 +1724,45 @@ class LiveReconEngine:
         self.redirects_followed.append(f"{url} -> {target}")
         return followed
 
-    def _url_is_in_scope(self, engagement_id: str, url: str) -> bool:
-        """Whether a URL falls inside the engagement's active scope rules."""
+    def _scope_classification(
+        self, engagement_id: str, url: str
+    ) -> tuple[AssetScopeStatus, str]:
+        """Classify a URL as in scope, out of scope, or unresolved, with a reason.
+
+        Out of scope is a decision. Unresolved is the absence of one: a malformed
+        target, unreadable rules, or no active rules. Reporting the absence as an
+        exclusion asserts a program decision that was never made (RA02).
+        """
         from research_core.domain import parse_target_url
+        from research_core.policy import classify_scope_status
 
         try:
             parsed = parse_target_url(url)
-        except Exception:
-            return False
+        except Exception as exc:
+            return (
+                AssetScopeStatus.SCOPE_UNRESOLVED,
+                f"destination cannot be parsed: {exc}",
+            )
         try:
             rules = self.store.get_active_scope_rules(engagement_id)
-        except Exception:
-            return False
-        return any(rule.matches(parsed) for rule in rules)
+        except Exception as exc:
+            return (
+                AssetScopeStatus.SCOPE_UNRESOLVED,
+                f"active scope rules could not be read: {exc}",
+            )
+        status = AssetScopeStatus(classify_scope_status(rules, parsed).value)
+        if status is AssetScopeStatus.SCOPE_UNRESOLVED:
+            return status, "no active scope rules"
+        if status is AssetScopeStatus.IN_SCOPE:
+            return status, "scope rule matched"
+        if any(rule.excluded and rule.matches(parsed) for rule in rules):
+            return status, "scope exclusion matched"
+        return status, "no scope rule matched"
+
+    def _url_is_in_scope(self, engagement_id: str, url: str) -> bool:
+        """Whether a URL falls inside the engagement's active scope rules."""
+        status, _reason = self._scope_classification(engagement_id, url)
+        return status is AssetScopeStatus.IN_SCOPE
 
     def _response_from_evidence(self, result: object) -> dict | None:
         evidence_id = getattr(result, "evidence_id", None)
@@ -1857,7 +1939,7 @@ class LiveReconEngine:
         out = [
             str(item.get("origin"))
             for item in assets
-            if str(item.get("scope_status")) != AssetScopeStatus.IN_SCOPE.value
+            if str(item.get("scope_status")) == AssetScopeStatus.OUT_OF_SCOPE.value
         ]
         # "endpoints" used to be `len(features)`, which made the number look like a second
         # discovery when it was the first one counted twice. A feature does record the

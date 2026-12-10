@@ -24,6 +24,7 @@ from research_core.adapters import (
     AdapterDenied,
     AdapterUnavailable,
     McpBrowserAdapter,
+    _first_json_value,
 )
 from research_core.environment_discovery import discover_browser_server
 from research_core.mcp_client import McpError, McpStdioClient
@@ -73,7 +74,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     """A page that is meaningless without JavaScript."""
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
-        if self.path == "/session":
+        if self.path == "/crawl":
+            body = b"""<html><head><title>Crawl One</title></head><body>
+<a href="/crawl2">next</a><a href="/style.css">style</a>
+<a href="/feed.xml">feed</a><a href="/data.json">data</a>
+<a href="/logout">logout</a><a href="#section">fragment</a>
+<script>document.body.dataset.ready = "yes";</script></body></html>"""
+        elif self.path == "/crawl2":
+            body = b"""<html><head><title>Crawl Two</title></head><body>second</body></html>"""
+        elif self.path == "/style.css":
+            body = b"body{color:blue}"
+        elif self.path == "/session":
             body = b"""<html><head><title>Session</title></head><body>
 <div id="out">empty</div>
 <script>
@@ -141,6 +152,49 @@ class BrowserTests(unittest.TestCase):
             tools = {item.name for item in client.list_tools()}
             self.assertIn("browser_navigate", tools)
             self.assertGreaterEqual(len(tools), 5)
+
+    def test_a_bounded_browser_crawl_follows_rendered_links(self) -> None:
+        """RE07: the crawl follows same-origin links as rendered, not as fetched HTML."""
+        url = f"http://127.0.0.1:{_PORT['value']}/crawl"
+        adapter = self._adapter()
+        result = adapter.execute(
+            self._context(),
+            operation="session_page",
+            payload={
+                "url": url,
+                "cookies": [
+                    {"name": "approved", "value": "no", "domain": "127.0.0.1"}
+                ],
+                "crawl_pages": 3,
+                "wait_ms": 200,
+            },
+        )
+        self.assertEqual(result.status, "SESSION_PAGE")
+        pages = result.data["pages"]
+        self.assertEqual(len(pages), 2, pages)
+        urls = [str(page.get("url")) for page in pages]
+        self.assertTrue(any(item.endswith("/crawl2") for item in urls), urls)
+        self.assertFalse(any("/style.css" in item for item in urls), urls)
+        self.assertFalse(any("/feed.xml" in item for item in urls), urls)
+        self.assertFalse(any("/data.json" in item for item in urls), urls)
+        self.assertFalse(any("/logout" in item for item in urls), urls)
+        self.assertFalse(any("#" in item for item in urls), urls)
+
+    def test_a_quoted_then_framed_result_is_parsed(self) -> None:
+        """The real tool frame is a quoted JSON string followed by the code it ran.
+
+        The crawl test's fake client returns an unquoted object, so this covers the
+        shape Playwright actually emits without pretending the fake client models it.
+        """
+        raw = (
+            '"{\\"pages\\":[{\\"url\\":\\"/crawl2\\",\\"title\\":\\"Two\\"}]}"'
+            "\n### Ran Playwright code\n```js\ncode\n```"
+        )
+        decoded = _first_json_value(raw)
+        self.assertIsInstance(decoded, dict)
+        self.assertEqual(
+            decoded["pages"], [{"url": "/crawl2", "title": "Two"}]
+        )
 
     def test_session_cookies_authenticate_a_client_rendered_page(self) -> None:
         """The SPA evaluates the session in JavaScript; the cookie is installed first."""

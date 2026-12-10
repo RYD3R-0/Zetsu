@@ -408,7 +408,18 @@ def unwrap_tool_text(text: str) -> str:
             except Exception:
                 value = value[1:-1] if len(value) > 1 else ""
         else:
-            value = value[1:]
+            # Playwright returns the result as a quoted string and then echoes the code
+            # that produced it, so the value does not end with a quote. Decoding the
+            # string at offset 0 keeps the result whole; stripping the opening quote
+            # alone left literal `\"` escapes and lost a crawl's `pages` array.
+            try:
+                decoded, end = _json.JSONDecoder().raw_decode(value)
+            except Exception:
+                decoded, end = None, 0
+            if isinstance(decoded, str):
+                value = decoded + value[end:]
+            else:
+                value = value[1:]
 
     # The result can be encoded twice: a JSON string whose payload is itself JSON-escaped
     # text. Measured on a real program page -- the scope list arrived as one line
