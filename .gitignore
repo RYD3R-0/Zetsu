@@ -44,9 +44,22 @@ dist/
 *.log
 
 # Editor and tooling residue (never source)
-.mypy_cache/  # type-checker cache
-.ruff_cache/  # linter cache
-*.orig  # merge/apply residue
-*.rej  # merge/apply residue
-*~  # editor backup
-Thumbs.db  # Windows metadata
+#
+# Comments must be on their own line. Git treats everything after a pattern as part of
+# the pattern, so `.mypy_cache/  # cache` ignores nothing and silently looks like it
+# does. Verified with `git check-ignore` after fixing.
+.mypy_cache/
+.ruff_cache/
+*.orig
+*.rej
+*~
+Thumbs.db
+
+# The Dashboard writes a signed launch link next to its database. It is a short-lived
+# single-use capability, but it is still a credential and must never be committed.
+console-link.txt
+
+# Demonstration fixtures are isolated by design; if one is ever pointed at a directory
+# inside the repo, its data still does not belong in source control.
+zetsu-demo/
+console-link.txt
