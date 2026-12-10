@@ -93,6 +93,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "bundles": 0,
         "api_paths": 0,
         "api_probes": 0,
+        "traffic_requests": 0,
     },
     ReconDepth.STANDARD: {
         "sitemap_urls": 25,
@@ -102,6 +103,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "bundles": 2,
         "api_paths": 15,
         "api_probes": 5,
+        "traffic_requests": 5,
     },
     ReconDepth.DEEP: {
         "sitemap_urls": 50,
@@ -111,6 +113,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "bundles": 3,
         "api_paths": 25,
         "api_probes": 10,
+        "traffic_requests": 10,
     },
 }
 
@@ -287,6 +290,7 @@ class LiveReconEngine:
             "api_probes": 0,
             "api_endpoints": 0,
             "api_paths_found": 0,
+            "traffic_requests": 0,
         }
 
     def _session_cookies(self) -> list[dict[str, str]]:
@@ -304,7 +308,13 @@ class LiveReconEngine:
         return cookies
 
     def _browser_observe(
-        self, engagement_id: str, run_id: str, *, origin: str, adapter: object
+        self,
+        engagement_id: str,
+        run_id: str,
+        *,
+        origin: str,
+        adapter: object,
+        traffic_limit: int = 0,
     ) -> str | None:
         """Capture one rendered observation through a real browser adapter.
 
@@ -319,7 +329,7 @@ class LiveReconEngine:
             return None
         cookies = self._session_cookies()
         operation = "session_page" if cookies else "navigate"
-        payload = {"url": origin + "/"}
+        payload = {"url": origin + "/", "traffic_limit": traffic_limit}
         if cookies:
             payload["cookies"] = cookies
         try:
@@ -341,6 +351,7 @@ class LiveReconEngine:
         data = getattr(result, "data", None)
         if not isinstance(data, dict):
             return None
+        self._usage["traffic_requests"] += len(data.get("traffic") or [])
         if not (data.get("snapshot") or data.get("text")):
             return None
         raw = json.dumps(
@@ -352,6 +363,7 @@ class LiveReconEngine:
                 "snapshot": data.get("snapshot", ""),
                 "text": data.get("text", ""),
                 "network": data.get("network", ""),
+                "traffic": data.get("traffic") or [],
                 "console": data.get("console", ""),
                 "navigation": data.get("navigation", ""),
                 "authenticated": bool(cookies),
@@ -441,6 +453,7 @@ class LiveReconEngine:
             "api_probes": 0,
             "api_endpoints": 0,
             "api_paths_found": 0,
+            "traffic_requests": 0,
         }
         baseline = self._count(engagement_id)
         requests_made = 0
@@ -617,6 +630,7 @@ class LiveReconEngine:
                     "crawl_pages": budget["crawl_pages"],
                     "crawl_paths": budget["crawl_paths"],
                     "bundles": budget["bundles"],
+                    "traffic_requests": budget["traffic_requests"],
                     "api_probes": budget["api_probes"],
                     "enumeration_candidates": (
                         len(self._SUBDOMAIN_LABELS)
@@ -671,6 +685,9 @@ class LiveReconEngine:
                 ),
                 "Authenticated requests use the researcher-supplied session, bound to the "
                 "hosts they named; no credential is stored in Evidence.",
+                "Browser traffic records method, URL, status, redacted headers and a "
+                "capped response body for a bounded number of requests; request bodies "
+                "are not read.",
                 "SPA bundles are read for declared API paths, but the bundle body is not "
                 "stored. Extracted paths are leads; only an observed response is a feature.",
                 *extra_limitations,
@@ -881,7 +898,11 @@ class LiveReconEngine:
         # feature, so a client-rendered surface reaches hypothesis planning instead
         # of being invisible to it.
         browser_evidence = self._browser_observe(
-            engagement_id, run_id, origin=origin, adapter=self.browser
+            engagement_id,
+            run_id,
+            origin=origin,
+            adapter=self.browser,
+            traffic_limit=budget["traffic_requests"],
         )
         if browser_evidence:
             rendered = self.store.add_feature(

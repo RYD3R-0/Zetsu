@@ -12,6 +12,7 @@ The skip is explicit and reports why, rather than silently passing.
 from __future__ import annotations
 
 import http.server
+import json
 import shutil
 import socketserver
 import threading
@@ -154,11 +155,22 @@ class BrowserTests(unittest.TestCase):
                     {"name": "approved", "value": "yes", "domain": "127.0.0.1"}
                 ],
                 "wait_ms": 300,
+                "traffic_limit": 3,
             },
         )
         self.assertEqual(authenticated.status, "SESSION_PAGE")
         self.assertIn("AUTHENTICATED", authenticated.data["text"])
         self.assertTrue(authenticated.data["network"])
+        self.assertTrue(authenticated.data["traffic"])
+        # A credential-bearing header must not be stored; the page's own JavaScript may
+        # legitimately contain the literal string, so only headers are asserted.
+        first = authenticated.data["traffic"][0]
+        self.assertNotIn("approved=yes", str(first.get("request_headers", "")))
+        self.assertNotIn("approved=yes", str(first.get("response_headers", "")))
+        self.assertNotIn("cookie: approved", str(first.get("request_headers", "")).lower())
+        self.assertTrue(
+            any(item.get("status") == 200 for item in authenticated.data["traffic"])
+        )
 
         anonymous = adapter.execute(
             self._context(),

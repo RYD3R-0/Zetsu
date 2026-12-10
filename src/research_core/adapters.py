@@ -10,6 +10,7 @@ No adapter in this module imports a network client or opens a connection.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Callable
@@ -500,6 +501,20 @@ _PAGE_SETTLE_ATTEMPTS = 4
 _PAGE_SETTLE_SECONDS = 0.8
 
 
+_NETWORK_LINE = re.compile(
+    r"^(\d+)\.\s+\[(\w+)\]\s+(\S+)\s+=>\s+\[(\d+)\]"
+)
+_SECRET_HEADER = re.compile(
+    r"(?im)^(\s*(?:cookie|set-cookie|authorization|proxy-authorization|"
+    r"x-api-key|x-auth-token)\s*:).*$"
+)
+
+
+def _redact_header_text(text: str) -> str:
+    """Keep a header's name and drop its value for credential-bearing headers."""
+    return _SECRET_HEADER.sub(r"\1 [redacted]", text)
+
+
 class McpBrowserAdapter(BaseAdapter):
     """A real browser adapter over a Model Context Protocol server.
 
@@ -731,10 +746,44 @@ class McpBrowserAdapter(BaseAdapter):
                 text = raw
             network = ""
             console = ""
+            traffic: list[dict[str, object]] = []
             if "browser_network_requests" in available:
-                requests = client.call_tool("browser_network_requests", {"all": True})
+                requests = client.call_tool(
+                    "browser_network_requests", {"all": True, "static": True}
+                )
                 if requests.ok:
                     network = unwrap_tool_text(requests.text)[:200_000]
+                    traffic_limit = int(data.get("traffic_limit") or 0)
+                    traffic_limit = max(0, min(traffic_limit, 25))
+                    if traffic_limit and "browser_network_request" in available:
+                        for line in network.splitlines():
+                            match = _NETWORK_LINE.match(line.strip())
+                            if match is None:
+                                continue
+                            index, method, target, status = match.groups()
+                            if len(traffic) >= traffic_limit:
+                                break
+                            entry: dict[str, object] = {
+                                "method": method,
+                                "url": target,
+                                "status": int(status),
+                            }
+                            for part, key in (
+                                ("request-headers", "request_headers"),
+                                ("response-headers", "response_headers"),
+                                ("response-body", "response_body"),
+                            ):
+                                detail = client.call_tool(
+                                    "browser_network_request",
+                                    {"index": int(index), "part": part},
+                                )
+                                if detail.ok:
+                                    entry[key] = _redact_header_text(
+                                        unwrap_tool_text(detail.text)
+                                    )[:32_000]
+                            # Request bodies are deliberately not read: they can carry
+                            # credentials, and a recon capture has no need for them.
+                            traffic.append(entry)
             if "browser_console_messages" in available:
                 messages = client.call_tool("browser_console_messages", {})
                 if messages.ok:
@@ -747,6 +796,7 @@ class McpBrowserAdapter(BaseAdapter):
                 "title": title,
                 "text": text,
                 "network": network,
+                "traffic": traffic,
                 "console": console,
                 "characters": len(text),
                 "server": self.server_name,
