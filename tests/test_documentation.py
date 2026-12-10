@@ -1,0 +1,95 @@
+"""Documentation links must resolve.
+
+Eighty-six documents accumulated across the build, and an index is only useful if its
+links work. A broken link in a documentation index is invisible to every other test in
+this suite: nothing imports a Markdown file, so nothing notices when a document is
+renamed or removed.
+
+These tests are deliberately cheap. They do not judge prose, they check the one property
+a machine can: that a link in the index points at a file that exists.
+"""
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+_DOCS = _ROOT / "docs"
+
+# `[text](target)` or `[text](target#anchor)`. Images and external URLs are excluded:
+# the first is not shipped, the second is not ours to verify offline.
+_LINK = re.compile(r"\[[^\]]+\]\((\.\./)?([^)#\s]+)(#[^)]*)?\)")
+
+
+def _links(path: Path) -> list[str]:
+    text = path.read_text(encoding="utf-8")
+    found: list[str] = []
+    for match in _LINK.finditer(text):
+        target = match.group(2)
+        if target.startswith(("http://", "https://", "mailto:")):
+            continue
+        found.append(target)
+    return found
+
+
+class IndexLinkTests(unittest.TestCase):
+    def test_the_docs_index_exists(self) -> None:
+        self.assertTrue(
+            (_DOCS / "README.md").is_file(),
+            "docs/README.md is the navigation for 86 documents",
+        )
+
+    def test_every_link_in_the_docs_index_resolves(self) -> None:
+        index = _DOCS / "README.md"
+        self.assertTrue(index.is_file())
+        missing = []
+        for target in _links(index):
+            if not (_DOCS / target).exists():
+                missing.append(target)
+        self.assertEqual(missing, [], f"broken documentation links: {missing}")
+
+    def test_every_link_in_the_readme_resolves(self) -> None:
+        readme = _ROOT / "README.md"
+        self.assertTrue(readme.is_file())
+        missing = []
+        for target in _links(readme):
+            if not (_ROOT / target).exists():
+                missing.append(target)
+        self.assertEqual(missing, [], f"broken links in README: {missing}")
+
+    def test_the_readme_does_not_overstate_coverage(self) -> None:
+        """The status section must agree with the registry, not with optimism."""
+        import json
+
+        registry = _ROOT / "docs/architecture/architecture-requirement-registry.json"
+        if not registry.is_file():
+            self.skipTest("registry has not been generated")
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        counts = data["counts"]["implementation_completeness"]
+        readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+
+        # The README quotes the implementation counts; a regenerated registry must not
+        # leave the prose stale.
+        self.assertIn(str(counts["COMPLETE"]), readme)
+        self.assertIn(str(counts["PARTIAL"]), readme)
+        self.assertIn(str(counts["MISSING"]), readme)
+
+    def test_the_readme_states_the_verifier_gap(self) -> None:
+        """The largest remaining gap must be visible in the README, not buried."""
+        from research_core.class_readiness import ClassReadinessRegistry
+
+        statuses = ClassReadinessRegistry().all_statuses()
+        mock = [
+            item
+            for item in statuses
+            if item.get("runtime") == "MOCK" and item.get("runtime_supported")
+        ]
+        if not mock:
+            self.skipTest("no mock-backed classes remain")
+        readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(
+            str(len(mock)),
+            readme,
+            f"the README does not mention the {len(mock)} mock-backed classes",
+        )
