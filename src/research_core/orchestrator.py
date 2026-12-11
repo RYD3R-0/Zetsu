@@ -630,13 +630,24 @@ class MockOrchestrator:
             if verification["outcome"] == "VERIFIED":
                 finding = self.store.get_finding(str(execution["finding_id"]))
                 if finding is not None and finding["hypothesis_id"]:
+                    conditions = (
+                        scope.get("conclusion_conditions", {})
+                        if isinstance(scope, dict)
+                        else {}
+                    )
+                    from research_core.claim_integrity import live_class_identity
+
+                    live_class = live_class_identity(scope) is not None
                     ConclusionVerificationService(
                         self.store, self.evidence_store
                     ).verify(str(finding["hypothesis_id"]))
                     self.hypothesis_engine.evaluate_conclusion(
                         str(finding["hypothesis_id"]),
                         rationale=(
-                            "Claim-specific Evidence and independent verification "
+                            "Live class verifier Evidence and independent verification "
+                            "were evaluated for the tested scope."
+                            if live_class
+                            else "Claim-specific Evidence and independent verification "
                             "were evaluated for the tested scope."
                         ),
                     )
@@ -1417,6 +1428,98 @@ class MockOrchestrator:
         )
         return records
 
+    def _execute_live_class_probe(
+        self,
+        engagement_id: str,
+        feature: dict[str, object],
+        attempt: dict[str, object],
+        scope: dict[str, object],
+    ) -> dict[str, object] | None:
+        """Execute a live class probe and let its verifier decide the outcome."""
+        from research_core.claim_integrity import LIVE_CLASS_SOURCES
+        from research_core.live_class_attempt import LiveClassAttemptService
+
+        service = LiveClassAttemptService(
+            self.store, self.evidence_store, self.execution_engine
+        )
+        outcome = service.execute(
+            engagement_id,
+            hypothesis_id=str(attempt.get("hypothesis_id") or ""),
+            attempt_id=str(attempt["test_attempt_id"]),
+        )
+        attempt_id = str(attempt["test_attempt_id"])
+        if outcome is None:
+            self.hypothesis_engine.record_attempt_result(
+                attempt_id,
+                result="INVALID_TEST",
+                rationale="The live scope is not bound to an enabled class verifier.",
+            )
+            return None
+        verdict = outcome["verdict"]
+        evidence_ids = [str(item) for item in outcome.get("evidence_ids", [])]
+        subclass = str(outcome.get("subclass_id") or "LIVE")
+        rule = LIVE_CLASS_SOURCES.get(subclass)
+        if rule is None:
+            self.hypothesis_engine.record_attempt_result(
+                attempt_id,
+                result="INVALID_TEST",
+                rationale="The live subclass is not registered for this release.",
+            )
+            return None
+        status = str(verdict.get("verdict") or "INCONCLUSIVE")
+        reason = str(verdict.get("reason") or "")
+        if status == "VULNERABLE":
+            if not evidence_ids:
+                self.hypothesis_engine.record_attempt_result(
+                    attempt_id,
+                    result="INCONCLUSIVE",
+                    rationale="The live verdict carried no Evidence.",
+                )
+                return None
+            self.hypothesis_engine.record_attempt_result(
+                attempt_id,
+                result="SUPPORTED",
+                evidence_ids=evidence_ids,
+                rationale=reason or "The live class verifier confirmed the claim.",
+            )
+            impact = reason or "The live class verifier reported a vulnerability."
+            missing = verdict.get("missing")
+            if isinstance(missing, list) and missing:
+                impact += " Missing: " + ", ".join(str(item) for item in missing)
+            finding = self.store.create_finding(
+                engagement_id,
+                hypothesis_id=str(attempt.get("hypothesis_id") or "") or None,
+                test_attempt_id=attempt_id,
+                title=f"{subclass} in {feature['name']}",
+                vulnerability_class=rule["vulnerability_class"],
+                impact=impact,
+            )
+            if self.lead_intelligence is not None:
+                self.lead_intelligence.record_finding_for_leads(
+                    engagement_id,
+                    hypothesis_id=str(attempt.get("hypothesis_id") or ""),
+                    finding_id=str(finding["finding_id"]),
+                )
+            return {
+                "finding_id": str(finding["finding_id"]),
+                "evidence_ids": evidence_ids,
+            }
+        if status == "NOT_VULNERABLE":
+            self.hypothesis_engine.record_attempt_result(
+                attempt_id,
+                result="NOT_SUPPORTED",
+                evidence_ids=evidence_ids,
+                rationale=reason or "The live class verifier did not confirm the claim.",
+            )
+            return None
+        self.hypothesis_engine.record_attempt_result(
+            attempt_id,
+            result="INCONCLUSIVE",
+            evidence_ids=evidence_ids,
+            rationale=reason or "The live class verifier could not decide the claim.",
+        )
+        return None
+
     def _execute_claim_probe(
         self,
         engagement_id: str,
@@ -1502,6 +1605,36 @@ class MockOrchestrator:
                 ),
             )
             return None
+        conditions = (
+            scope.get("conclusion_conditions", {})
+            if isinstance(scope, dict)
+            else {}
+        )
+        if isinstance(conditions, dict) and "LIVE_VERIFIER" in conditions:
+            from research_core.claim_integrity import live_class_identity
+
+            if live_class_identity(scope) is None:
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="INVALID_TEST",
+                    rationale=(
+                        "A live class scope must carry the exact registered source, "
+                        "subclass, vulnerability class, and read-only operation."
+                    ),
+                )
+                return None
+            if _runtime_is_mock(self.execution_engine.runtime):
+                self.hypothesis_engine.record_attempt_result(
+                    str(attempt["test_attempt_id"]),
+                    result="INVALID_TEST",
+                    rationale=(
+                        "A live class scope cannot be answered by a mock runtime."
+                    ),
+                )
+                return None
+            return self._execute_live_class_probe(
+                engagement_id, feature, attempt, scope
+            )
         runtime_keys = {
             "BROKEN_ACCESS_CONTROL": "access_control",
             "ACCESS_CONTROL": "access_control",

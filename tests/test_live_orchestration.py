@@ -15,6 +15,7 @@ Two things are verified here, and the second is the important one:
 from __future__ import annotations
 
 import http.server
+import json
 import socketserver
 import tempfile
 import threading
@@ -257,6 +258,48 @@ class LifecycleTests(_Base):
         self.assertEqual(len(self.store.list_findings(self.engagement_id)), 0)
         for finding in self.store.list_findings(self.engagement_id):
             self.assertNotIn("Simulated", str(finding.get("title")), finding)
+
+
+class LiveClassOrchestratorTests(_Base):
+    """The full pipeline with a live recon engine and a live class engine."""
+
+    def test_a_live_mis_04_probe_creates_a_real_finding(self) -> None:
+        from research_core.live_stack import build_live_class_engine
+
+        live_class_engine = build_live_class_engine(
+            self.store,
+            stack=self.stack,
+            evidence_store=self.system["evidence"],
+        )
+        orchestrator = self.system["orchestrator"]
+        orchestrator.recon_engine = self.live_recon
+        orchestrator.execution_engine = live_class_engine
+        summary = orchestrator.run_mock_engagement(self.engagement_id)
+
+        findings = self.store.list_findings(self.engagement_id)
+        self.assertGreaterEqual(summary.findings, 1)
+        self.assertTrue(
+            any("MIS-04" in str(item.get("title")) for item in findings),
+            [item.get("title") for item in findings],
+        )
+        self.assertFalse(
+            any("Simulated" in str(item.get("title")) for item in findings)
+        )
+        finding = next(
+            item for item in findings if "MIS-04" in str(item.get("title"))
+        )
+        impact = str(finding.get("impact") or "")
+        self.assertNotIn("Simulated", impact)
+        self.assertNotIn("mock", impact.lower())
+        attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
+        self.assertEqual(attempt["result"], "SUPPORTED")
+        evidence_ids = json.loads(str(attempt["evidence_ids_json"] or "[]"))
+        self.assertEqual(len(evidence_ids), 2)
+        self.assertTrue(
+            self.store.list_verifications(str(finding["finding_id"]))
+        )
+        hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
+        self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
 
 
 class MockClassificationTests(unittest.TestCase):

@@ -1,0 +1,243 @@
+"""Execute a live read-only class probe and let the class verifier decide.
+
+The mock orchestration path decides a claim from fixture-shaped conclusion
+conditions. A live class cannot be forced to match those conditions: its evidence is
+a real exchange, and the registered verifier is the authority on what that exchange
+means.
+
+The caller supplies only a hypothesis ID. The scope, feature, endpoint, and subclass
+are loaded and re-derived from the store; the scope dict is never accepted as an
+authorization input. The endpoint must be one recorded on the feature's own
+Evidence. The service executes only GET/HEAD for an enabled subclass, through the
+Execution Engine (policy gateway, scope, permit, transport), and returns the verdict.
+It does not create findings or add authority.
+"""
+from __future__ import annotations
+
+import json
+
+from research_core.claim_integrity import live_class_identity, map_attempt_evidence
+from research_core.class_verifiers import verify as verify_class
+from research_core.domain import OperationClass, OperationIntent
+from research_core.entities import AgentRole
+from research_core.execution import ExecutionEngine
+from research_core.store import EvidenceStore, Store
+
+
+class LiveClassAttemptService:
+    """Execute only the live classes that have been explicitly enabled."""
+
+    DEFAULT_ENABLED_SUBCLASSES = frozenset({"MIS-04"})
+
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        execution_engine: ExecutionEngine,
+        *,
+        enabled_subclasses: object | None = None,
+    ):
+        self.store = store
+        self.evidence_store = evidence_store
+        self.execution_engine = execution_engine
+        self.enabled_subclasses = frozenset(
+            enabled_subclasses or self.DEFAULT_ENABLED_SUBCLASSES
+        )
+
+    def execute(
+        self,
+        engagement_id: str,
+        *,
+        hypothesis_id: str,
+        attempt_id: str,
+        request_headers: tuple[tuple[str, str], ...] = (),
+    ) -> dict[str, object] | None:
+        """Run the probes for a stored live-class hypothesis.
+
+        Returns None when the hypothesis does not carry a trusted live-class
+        identity, the subclass is not enabled, or the endpoint is not recorded on
+        the feature's own Evidence. Every other outcome is a verdict, including
+        INCONCLUSIVE.
+        """
+        hypothesis = self.store.get_hypothesis(str(hypothesis_id))
+        if (
+            hypothesis is None
+            or str(hypothesis.get("engagement_id")) != str(engagement_id)
+        ):
+            return None
+        attempt = self.store.get_test_attempt(str(attempt_id))
+        if (
+            attempt is None
+            or str(attempt.get("engagement_id")) != str(engagement_id)
+            or str(attempt.get("hypothesis_id")) != str(hypothesis_id)
+            or attempt.get("result") is not None
+        ):
+            return None
+        plan = self.store.get_test_plan(str(attempt.get("test_plan_id") or ""))
+        if (
+            plan is None
+            or str(plan.get("engagement_id")) != str(engagement_id)
+            or str(plan.get("hypothesis_id")) != str(hypothesis_id)
+        ):
+            return None
+        feature = self.store.get_feature(str(hypothesis.get("feature_id") or ""))
+        if (
+            feature is None
+            or str(feature.get("engagement_id")) != str(engagement_id)
+        ):
+            return None
+        try:
+            scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+        except json.JSONDecodeError:
+            return None
+        subclass_id = live_class_identity(scope)
+        if subclass_id is None or subclass_id not in self.enabled_subclasses:
+            return None
+        coverage = scope.get("coverage", {}) if isinstance(scope, dict) else {}
+        endpoints = coverage.get("endpoints", []) if isinstance(coverage, dict) else []
+        if not isinstance(endpoints, list) or len(endpoints) != 1:
+            return self._inconclusive(
+                subclass_id, "the live probe requires exactly one endpoint"
+            )
+        endpoint = endpoints[0] if isinstance(endpoints[0], dict) else {}
+        path_template = str(endpoint.get("path_template", "")).strip()
+        methods = endpoint.get("methods", [])
+        if not path_template or "{" in path_template:
+            return self._inconclusive(
+                subclass_id, "the live probe requires one concrete endpoint path"
+            )
+        if not isinstance(methods, list) or len(methods) != 1:
+            return self._inconclusive(
+                subclass_id, "the live probe requires exactly one HTTP method"
+            )
+        method = str(methods[0]).strip().upper()
+        if method not in {"GET", "HEAD"}:
+            return self._inconclusive(
+                subclass_id,
+                f"{method} is not a read-only probe method; approval is required",
+            )
+        scope_feature = str(
+            scope.get("dimensions", {}).get("feature", "")
+            if isinstance(scope.get("dimensions"), dict)
+            else ""
+        ).strip()
+        feature_name = str(feature.get("name") or "").strip()
+        if not scope_feature or scope_feature != feature_name:
+            return self._inconclusive(
+                subclass_id,
+                "the live scope feature does not match the feature being tested",
+            )
+        trusted_paths = self._feature_paths(feature)
+        if not trusted_paths:
+            return self._inconclusive(
+                subclass_id,
+                "the feature has no recorded endpoint Evidence to bind the probe",
+            )
+        if path_template not in trusted_paths:
+            return self._inconclusive(
+                subclass_id,
+                "the live probe endpoint is not bound to the feature's Evidence",
+            )
+        application = self.store.get_application(
+            str(feature.get("application_id") or "")
+        )
+        origin = self._origin(application or {})
+        if not origin:
+            return self._inconclusive(
+                subclass_id, "the application has no asset origin"
+            )
+        url = origin.rstrip("/") + path_template
+
+        evidence_ids: list[str] = []
+        for variation, account in (
+            ("baseline", "account-a"),
+            ("alternate-account", "account-b"),
+        ):
+            result = self.execution_engine.execute(
+                OperationIntent(
+                    engagement_id,
+                    method,
+                    url,
+                    OperationClass.READ_ONLY,
+                    f"live {subclass_id} class probe ({variation})",
+                    account_context=account,
+                    variation=variation,
+                    agent_role=AgentRole.EXECUTION.value,
+                    request_headers=request_headers,
+                )
+            )
+            if "COMPLETED" not in str(result.status) or not result.evidence_id:
+                return self._inconclusive(
+                    subclass_id,
+                    f"the {variation} probe did not complete: "
+                    f"{result.message or result.status}",
+                )
+            evidence_ids.append(str(result.evidence_id))
+
+        mapping = map_attempt_evidence(
+            self.store,
+            self.evidence_store,
+            engagement_id=engagement_id,
+            scope=scope,
+            attempt={"evidence_ids_json": json.dumps(evidence_ids)},
+        )
+        verdict = verify_class(subclass_id, scope, mapping)
+        if verdict is None:
+            return None
+        return {
+            "subclass_id": subclass_id,
+            "verdict": verdict.to_dict(),
+            "evidence_ids": evidence_ids,
+            "mapping": {
+                "coverage_complete": mapping.get("coverage_complete"),
+                "invalid_count": mapping.get("invalid_count"),
+            },
+        }
+
+    def _feature_paths(self, feature: dict[str, object]) -> set[str]:
+        """The endpoint paths recorded on the feature's own Evidence."""
+        evidence_id = str(feature.get("evidence_id") or "").strip()
+        if not evidence_id:
+            return set()
+        try:
+            raw = self.evidence_store.read_verified(
+                evidence_id,
+                accessor="live-class-planner",
+                purpose="feature-endpoint-binding",
+            )
+            payload = json.loads(raw)
+        except Exception:
+            return set()
+        endpoints = payload.get("endpoints", []) if isinstance(payload, dict) else []
+        return {
+            str(item.get("path_template")).strip()
+            for item in endpoints
+            if isinstance(item, dict)
+            and str(item.get("path_template") or "").strip()
+        }
+
+    def _origin(self, application: dict[str, object]) -> str:
+        asset_id = str(application.get("asset_id") or "").strip()
+        if not asset_id:
+            return ""
+        asset = self.store.get_asset(asset_id)
+        if asset is None:
+            return ""
+        return str(asset.get("origin") or "").strip()
+
+    @staticmethod
+    def _inconclusive(subclass_id: str, reason: str) -> dict[str, object]:
+        return {
+            "subclass_id": subclass_id,
+            "verdict": {
+                "subclass": subclass_id,
+                "verdict": "INCONCLUSIVE",
+                "confirms": False,
+                "reason": reason,
+            },
+            "evidence_ids": [],
+            "mapping": {},
+        }
+
+
+__all__ = ["LiveClassAttemptService"]

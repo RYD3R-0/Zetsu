@@ -12,6 +12,7 @@ from research_core.claim_integrity import (
     access_control_claim_scope,
     build_claim_scope,
     graphql_claim_scope,
+    live_class_claim_scope,
     rest_api_claim_scope,
     synthetic_class_claim_scope,
 )
@@ -215,6 +216,30 @@ class HuntingEngine:
 # the stored approved version.
 
 
+def _is_html_document(evidence: dict[str, object]) -> bool:
+    """Whether a feature's recorded response is an HTML document.
+
+    The MIS-04 header policy applies to documents, not JSON APIs. Recon stores the
+    exchange under ``response``; a missing or malformed body is not a document.
+    """
+    response = evidence.get("response") if isinstance(evidence, dict) else None
+    if not isinstance(response, dict):
+        return False
+    headers = response.get("headers")
+    content_type = ""
+    if isinstance(headers, dict):
+        for key, value in headers.items():
+            if str(key).lower() == "content-type":
+                content_type = str(value).lower()
+                break
+    body = response.get("body")
+    if isinstance(body, bytes):
+        text = body.decode("utf-8", errors="replace")
+    else:
+        text = str(body or "")
+    return "html" in content_type or "<html" in text[:500].lower()
+
+
 class HypothesisEngine:
     """Produces and versions structured hypotheses from persisted features."""
 
@@ -397,6 +422,8 @@ class HypothesisEngine:
         feature: dict[str, object],
         evidence: dict[str, object],
         investigation: dict[str, object],
+        *,
+        live: bool = False,
     ) -> list[dict[str, object]]:
         model = json.loads(str(investigation.get("feature_model_json") or "{}"))
         roles = [
@@ -409,6 +436,7 @@ class HypothesisEngine:
         ]
         owner = roles[0] if roles else "account-a"
         principal = roles[1] if len(roles) > 1 else "account-b"
+        is_document = _is_html_document(evidence)
         candidates: list[dict[str, object]] = []
         for endpoint in evidence.get("endpoints", []):
             if not isinstance(endpoint, dict):
@@ -508,6 +536,46 @@ class HypothesisEngine:
                             ),
                         }
                     )
+                continue
+            if (
+                live
+                and is_document
+                and path
+                and "GET" in methods
+                and function_class
+                not in {
+                    "REST_API",
+                    "GRAPHQL",
+                    "CLASS_FIXTURE",
+                    "BUSINESS_LOGIC",
+                    "FILE_HANDLING",
+                }
+            ):
+                scope = live_class_claim_scope(
+                    feature_name=str(feature["name"]),
+                    path_template=path,
+                    method="GET",
+                    subclass_id="MIS-04",
+                    vulnerability_class="MISCONFIGURATION",
+                    source="generated-live-security-headers",
+                )
+                candidates.append(
+                    {
+                        "mode": HypothesisGenerationMode.EVIDENCE,
+                        "title": f"Browser security headers: {path}",
+                        "claim": (
+                            f"GET {path} in {feature['name']} should return the "
+                            "browser security headers expected for an HTML document."
+                        ),
+                        "confidence": "LOW",
+                        "rationale": (
+                            "Live document endpoint observed; the header policy is "
+                            "decided by the registered MIS-04 verifier from the "
+                            "response itself."
+                        ),
+                        "claim_scope": scope,
+                    }
+                )
                 continue
             methods = [
                 method for method in methods if method in {"GET", "HEAD"}
@@ -632,6 +700,9 @@ class HypothesisEngine:
             str(item["claim"])
             for item in self.store.list_hypotheses(engagement_id)
         }
+        from research_core.execution import engagement_has_live_assets
+
+        live_assets = engagement_has_live_assets(self.store, engagement_id)
         created: list[dict[str, object]] = []
         for mode, title, claim, confidence, rationale in candidates:
             if claim in existing:
@@ -653,7 +724,10 @@ class HypothesisEngine:
             created.append(hypothesis)
             existing.add(claim)
         for candidate in self._endpoint_specific_candidates(
-            feature, feature_payload, investigation
+            feature,
+            feature_payload,
+            investigation,
+            live=live_assets,
         ):
             claim = str(candidate["claim"])
             if claim in existing:

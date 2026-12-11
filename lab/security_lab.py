@@ -25,7 +25,8 @@ _SECURE_HEADERS: tuple[tuple[str, str], ...] = (
 
 _DOCUMENT = (
     "<html><head><title>Zetsu Lab</title></head>"
-    "<body><h1>Deterministic lab page</h1></body></html>"
+    "<body><h1>Deterministic lab page</h1>"
+    "<a href=\"/insecure\">insecure variant</a></body></html>"
 )
 
 

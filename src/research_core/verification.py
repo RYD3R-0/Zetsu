@@ -334,12 +334,35 @@ class VerificationEngine:
             },
         )
         classification = classify_evidence_against_scope(scope, mapping)
-        positive = bool(classification["positive_ready"])
         conditions = (
             scope.get("conclusion_conditions", {})
             if isinstance(scope, dict)
             else {}
         )
+        # Class-specific verification, where the class has a real verifier. A
+        # generic "the evidence is in scope" check cannot decide whether a response
+        # would execute; the verifier reads the recorded exchange and answers the
+        # class question. It can only *withhold* a positive: it never upgrades a
+        # verdict the generic path refused.
+        class_verification = self._verify_injection_claim(
+            scope=scope, mapping=mapping
+        )
+        live_class = False
+        try:
+            from research_core.claim_integrity import live_class_identity
+
+            live_class = live_class_identity(scope) is not None
+        except Exception:
+            live_class = False
+        if live_class:
+            # A live class scope has no fixture-shaped conclusion conditions. The
+            # registered verifier is the decision authority for the real exchange.
+            positive = bool(
+                isinstance(class_verification, dict)
+                and class_verification.get("confirms")
+            )
+        else:
+            positive = bool(classification["positive_ready"])
         control_required = bool(
             isinstance(conditions, dict)
             and any(
@@ -367,14 +390,6 @@ class VerificationEngine:
             ):
                 control_blocks = False
                 break
-        # Class-specific verification, where the class has a real verifier. A
-        # generic "the evidence is in scope" check cannot decide whether a response
-        # would execute; the verifier reads the recorded exchange and answers the
-        # class question. It can only *withhold* a positive: it never upgrades a
-        # verdict the generic path refused.
-        class_verification = self._verify_injection_claim(
-            scope=scope, mapping=mapping
-        )
         class_confirms = class_verification is None or bool(
             class_verification.get("confirms")
         )
@@ -516,8 +531,37 @@ class VerificationEngine:
         is unchanged for every other family.
         """
         dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
-        subclass = str(dimensions.get("subclass_id") or "")
-        vulnerability_class = str(dimensions.get("vulnerability_class") or "")
+        try:
+            from research_core.claim_integrity import live_class_identity
+
+            is_live_class = live_class_identity(scope) is not None
+        except Exception:
+            is_live_class = False
+        subclass_ids = dimensions.get("subclass_ids", [])
+        subclass = str(
+            (
+                dimensions.get("subclass_id")
+                or (
+                    subclass_ids[0]
+                    if isinstance(subclass_ids, list) and subclass_ids
+                    else ""
+                )
+            )
+            if is_live_class
+            else (dimensions.get("subclass_id") or "")
+        )
+        vulnerability_class = str(
+            (
+                dimensions.get("vulnerability_class")
+                or (
+                    scope.get("vulnerability_class", "")
+                    if isinstance(scope, dict)
+                    else ""
+                )
+            )
+            if is_live_class
+            else (dimensions.get("vulnerability_class") or "")
+        )
 
         # Classes with their own verifier module keep it: each needs inputs the
         # generic mapping does not carry (a browser snapshot, a canary, three

@@ -181,6 +181,94 @@ def access_control_claim_scope(
     }
 
 
+LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
+    "MIS-04": {
+        "source": "generated-live-security-headers",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+}
+
+
+def live_class_identity(scope: dict | None) -> str | None:
+    """Return the enabled live subclass for a trusted live-class scope, or None.
+
+    A scope is just stored JSON; its ``source`` alone is forgeable. This predicate
+    requires the exact source registered for the subclass, the subclass's registered
+    vulnerability class, a read-only operation, and the live-verifier sentinel. It is
+    the single predicate used by execution, verification, and the conclusion handler.
+    """
+    if not isinstance(scope, dict):
+        return None
+    conditions = scope.get("conclusion_conditions", {})
+    if not (isinstance(conditions, dict) and "LIVE_VERIFIER" in conditions):
+        return None
+    dimensions = scope.get("dimensions", {})
+    if not isinstance(dimensions, dict):
+        return None
+    if str(dimensions.get("operation", "")).upper() != "READ_ONLY":
+        return None
+    subclass_ids = dimensions.get("subclass_ids", [])
+    if not isinstance(subclass_ids, list) or len(subclass_ids) != 1:
+        return None
+    subclass = str(subclass_ids[0]).strip().upper()
+    rule = LIVE_CLASS_SOURCES.get(subclass)
+    if rule is None:
+        return None
+    if str(scope.get("source", "")).strip() != rule["source"]:
+        return None
+    if (
+        str(scope.get("vulnerability_class", "")).strip().upper()
+        != rule["vulnerability_class"]
+    ):
+        return None
+    return subclass
+
+
+def live_class_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str,
+    subclass_id: str,
+    vulnerability_class: str,
+    source: str = "generated-live-class",
+) -> dict[str, object]:
+    """A precise live-class scope whose verdict belongs to the class verifier.
+
+    The mock scopes encode fixture-shaped conclusion conditions. A live class must
+    not be forced to match those; the registered verifier for ``subclass_id`` is the
+    decision authority. The sentinel condition keeps the scope structurally precise
+    for `validate_claim_scope` without pretending a fixture was observed.
+    """
+    identifier = str(subclass_id).strip().upper()
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "vulnerability_class": str(vulnerability_class).strip().upper(),
+        "dimensions": {
+            "feature": feature_name,
+            "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+            "operation": "READ_ONLY",
+            "subclass_ids": [identifier],
+            "verifier": "class_verifier",
+        },
+        "required_dimensions": ["feature", "endpoint", "operation", "subclass_ids"],
+        "coverage": {
+            "endpoints": [
+                {"path_template": path_template, "methods": [method.upper()]}
+            ],
+            "resource_ids": [],
+        },
+        "compound": False,
+        "conclusion_conditions": {
+            "LIVE_VERIFIER": {
+                "subclass_id": identifier,
+                "authority": "class_verifier",
+            }
+        },
+        "source": source,
+    }
+
+
 def _path_captures(template: str, actual: str) -> list[str]:
     pattern = re.escape(template)
     pattern = re.sub(r"\\\{[^}]+\\\}", r"([^/]+)", pattern)
@@ -1826,6 +1914,49 @@ def evaluate_attempt_adequacy(
     confirmed_conditions = conditions.get("CONFIRMED") if isinstance(conditions, dict) else None
     disproven_conditions = conditions.get("DISPROVEN") if isinstance(conditions, dict) else None
     result = str(attempt.get("result") or "")
+    live_subclass = live_class_identity(scope)
+    if live_subclass is not None:
+        from research_core.class_verifiers import verify as verify_class
+
+        verdict = verify_class(live_subclass, scope, mapping)
+        adequate_positive = bool(
+            validation["precise"]
+            and mapping["coverage_complete"]
+            and result == "SUPPORTED"
+            and verdict is not None
+            and verdict.confirms
+        )
+        adequate_negative = bool(
+            validation["precise"]
+            and mapping["coverage_complete"]
+            and result == "NOT_SUPPORTED"
+            and verdict is not None
+            and verdict.verdict == "NOT_VULNERABLE"
+        )
+        reasons = []
+        if not validation["precise"]:
+            reasons.extend(validation["reasons"])
+        if not mapping["coverage_complete"]:
+            reasons.append(
+                "Attempt lacks valid baseline/alternate Evidence for the claim"
+            )
+        if result not in {"SUPPORTED", "NOT_SUPPORTED"}:
+            reasons.append(
+                f"Attempt outcome {result or 'UNKNOWN'} cannot support a conclusion"
+            )
+        if verdict is None:
+            reasons.append("No registered live class verifier exists")
+        elif verdict.verdict == "INCONCLUSIVE":
+            reasons.append(verdict.reason)
+        return {
+            **mapping,
+            "attempt_id": str(attempt.get("test_attempt_id", "")),
+            "attempt_result": result,
+            "scope_validation": validation,
+            "adequate_positive": adequate_positive,
+            "adequate_negative": adequate_negative,
+            "reasons": reasons,
+        }
     adequate_positive = bool(
         validation["precise"]
         and mapping["coverage_complete"]

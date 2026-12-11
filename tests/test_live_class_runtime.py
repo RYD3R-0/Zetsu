@@ -16,10 +16,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import research_core.live_transport as live_transport_module
 from lab.security_lab import build_lab_server
+from research_core.claim_integrity import live_class_claim_scope
 from research_core.class_verifiers import verify_security_headers
 from research_core.dispatch import DispatchDenied, dispatch_grant, operation_scope
 from research_core.domain import OperationClass, OperationIntent, ScopeRule
 from research_core.factory import build_mock_system
+from research_core.live_class_attempt import LiveClassAttemptService
+from research_core.live_recon import LiveReconEngine
 from research_core.live_resolver import StrictResolver
 from research_core.live_runtime import LiveClassRuntime, LiveRuntimeRefused
 from research_core.live_sender import SocketSender
@@ -163,3 +166,133 @@ class LiveClassRuntimeTests(unittest.TestCase):
         )
         with self.assertRaises(DispatchDenied):
             self.runtime.execute(intent)
+
+    def _live_features(self):
+        if not getattr(self, "_recon_ready", False):
+            recon = LiveReconEngine(
+                self.store, self.system["evidence"], self.engine
+            )
+            recon.run(self.engagement_id)
+            self._recon_ready = True
+        return self.store.list_features(self.engagement_id)
+
+    def _feature_for_path(self, path: str) -> dict:
+        for feature in self._live_features():
+            try:
+                raw = self.system["evidence"].read_verified(
+                    str(feature["evidence_id"]),
+                    accessor="class-test",
+                    purpose="feature lookup",
+                )
+                payload = json.loads(raw)
+            except Exception:
+                continue
+            for endpoint in payload.get("endpoints", []):
+                if (
+                    isinstance(endpoint, dict)
+                    and endpoint.get("path_template") == path
+                ):
+                    return feature
+        self.fail(f"no live feature recorded for {path}")
+
+    def _hypothesis_for(
+        self,
+        path: str,
+        *,
+        method: str = "GET",
+        subclass: str = "MIS-04",
+        vulnerability: str = "MISCONFIGURATION",
+        source: str = "generated-live-security-headers",
+    ) -> dict:
+        feature = self._feature_for_path(path)
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            feature_model={"roles": ["account-a", "account-b"]},
+        )
+        scope = live_class_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template=path,
+            method=method,
+            subclass_id=subclass,
+            vulnerability_class=vulnerability,
+            source=source,
+        )
+        hypothesis = self.store.create_hypothesis(
+            self.engagement_id,
+            investigation_id=str(investigation["investigation_id"]),
+            title="Live class probe",
+            claim=f"{method} {path} should carry the expected security headers.",
+            mode="EVIDENCE",
+            confidence="LOW",
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="live lab conformance",
+            claim_scope=scope,
+        )
+        plan = self.system["hypothesis"].create_test_plan(
+            self.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="live-lab conformance",
+        )
+        return hypothesis, attempt
+
+    def test_the_service_returns_a_live_verifier_verdict(self) -> None:
+        service = LiveClassAttemptService(
+            self.store, self.system["evidence"], self.engine
+        )
+        insecure, attempt = self._hypothesis_for("/insecure")
+        outcome = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(insecure["hypothesis_id"]),
+            attempt_id=str(attempt["test_attempt_id"]),
+        )
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome["verdict"]["verdict"], "VULNERABLE")
+        self.assertEqual(len(outcome["evidence_ids"]), 2)
+        self.assertTrue(outcome["mapping"]["coverage_complete"])
+
+        secure, attempt = self._hypothesis_for("/")
+        outcome = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(secure["hypothesis_id"]),
+            attempt_id=str(attempt["test_attempt_id"]),
+        )
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome["verdict"]["verdict"], "NOT_VULNERABLE")
+
+    def test_the_service_refuses_a_state_changing_scope(self) -> None:
+        service = LiveClassAttemptService(
+            self.store, self.system["evidence"], self.engine
+        )
+        hypothesis, attempt = self._hypothesis_for("/insecure", method="POST")
+        outcome = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            attempt_id=str(attempt["test_attempt_id"]),
+        )
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome["verdict"]["verdict"], "INCONCLUSIVE")
+        self.assertEqual(outcome["evidence_ids"], [])
+
+    def test_the_service_rejects_an_unenabled_subclass(self) -> None:
+        service = LiveClassAttemptService(
+            self.store, self.system["evidence"], self.engine
+        )
+        hypothesis, attempt = self._hypothesis_for(
+            "/insecure",
+            subclass="AUTH-01",
+            vulnerability="AUTHENTICATION",
+            source="generated-live-class",
+        )
+        self.assertIsNone(
+            service.execute(
+                self.engagement_id,
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                attempt_id=str(attempt["test_attempt_id"]),
+            )
+        )
