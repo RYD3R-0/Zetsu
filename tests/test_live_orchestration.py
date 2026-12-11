@@ -358,6 +358,9 @@ class LiveClassOrchestratorTests(_Base):
         self.assertTrue(
             self.store.list_verifications(str(finding["finding_id"]))
         )
+        verification = self.store.list_verifications(str(finding["finding_id"]))[0]
+        self.assertNotIn("mock Evidence", str(verification.get("rationale")))
+        self.assertIn("live", str(verification.get("rationale")).lower())
         hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
         self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
         redirect = next(
@@ -625,3 +628,36 @@ class MockAnswerForRealEngagementTests(_Base):
         )
         result = engine.execute(intent, runtime_key="access_control")
         self.assertNotIn("mock class runtime", str(result.message).lower())
+
+
+class LiveProbeSessionTests(unittest.TestCase):
+    """A researcher-supplied session must reach the class probe, not only recon."""
+
+    def test_the_orchestrator_passes_the_session_to_the_probe_service(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        from research_core.orchestrator import MockOrchestrator
+
+        orchestrator = object.__new__(MockOrchestrator)
+        orchestrator.store = MagicMock()
+        orchestrator.evidence_store = MagicMock()
+        orchestrator.execution_engine = MagicMock()
+        orchestrator.hypothesis_engine = MagicMock()
+        orchestrator.live_request_headers = (("Cookie", "session=abc"),)
+
+        with patch(
+            "research_core.live_class_attempt.LiveClassAttemptService"
+        ) as service_cls:
+            service_cls.return_value.execute.return_value = None
+            outcome = orchestrator._execute_live_class_probe(
+                "engagement",
+                {"feature_id": "feature"},
+                {"test_attempt_id": "attempt", "hypothesis_id": "hypothesis"},
+                {},
+            )
+
+        self.assertIsNone(outcome)
+        kwargs = service_cls.return_value.execute.call_args.kwargs
+        self.assertEqual(
+            kwargs["request_headers"], (("Cookie", "session=abc"),)
+        )

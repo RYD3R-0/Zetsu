@@ -7,6 +7,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from research_core.domain import (
     OperationClass,
@@ -798,6 +799,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     live_recon.add_argument(
+        "--browser-url",
+        action="append",
+        default=[],
+        help=(
+            "absolute page URL to observe through the browser; repeatable. With no "
+            "seed the application root is observed, subject to the page budget."
+        ),
+    )
+    live_recon.add_argument(
         "--session-file",
         default="",
         help=(
@@ -854,9 +864,26 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="observe rendered pages through the host's browser MCP server.",
     )
+    live_hunt.add_argument(
+        "--browser-url",
+        action="append",
+        default=[],
+        help=(
+            "absolute page URL to observe through the browser; repeatable. With no "
+            "seed the application root is observed, subject to the page budget."
+        ),
+    )
     live_hunt.add_argument("--session-file", default="")
     live_hunt.add_argument("--session-host", action="append", default=[])
     live_hunt.add_argument("--session-label", default="")
+    live_hunt.add_argument(
+        "--resume",
+        action="store_true",
+        help=(
+            "explicit researcher approval: resume an engagement that is not ACTIVE "
+            "and run the post-pipeline live-class sweep"
+        ),
+    )
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
@@ -2887,6 +2914,153 @@ def _allowlist_from_scope(store: Store, engagement_id: str) -> list[str]:
     return entries
 
 
+def _host_covered(host: str, entries: list[str]) -> bool:
+    """Whether an exact host is named by the allowlist, exactly or by wildcard."""
+    wanted = str(host).strip().lower().rstrip(".")
+    if not wanted:
+        return False
+    for entry in entries:
+        text = str(entry).strip().lower()
+        if not text:
+            continue
+        if text.startswith("*."):
+            suffix = text[2:].rstrip(".")
+            if suffix and "*" not in suffix and wanted.endswith("." + suffix):
+                return True
+        elif wanted == text.rstrip("."):
+            return True
+    return False
+
+
+def _narrow_allowlist(scope_entries: list[str], requested: list[str]) -> list[str]:
+    """Keep only requested destinations the reviewed scope already covers.
+
+    `--allow-host` may narrow the scope-derived allowlist; it must never widen it.
+    A requested wildcard is accepted only when the scope states the same wildcard or
+    a scope wildcard covers the requested suffix. The apex is never implied by a
+    wildcard, matching the transport's own allowlist semantics.
+    """
+    wanted = [str(item).strip() for item in (requested or []) if str(item).strip()]
+    if not wanted:
+        return list(scope_entries)
+    scope = [str(item).strip() for item in (scope_entries or []) if str(item).strip()]
+    kept: list[str] = []
+    refused: list[str] = []
+    for entry in wanted:
+        text = entry.lower()
+        if text.startswith("*."):
+            suffix = text[2:].rstrip(".")
+            if (
+                not suffix
+                or "*" in suffix
+                or suffix.startswith(".")
+                or ".." in suffix
+            ):
+                refused.append(entry)
+                continue
+            covered = False
+            for scoped in scope:
+                scoped_text = scoped.lower()
+                if not scoped_text.startswith("*."):
+                    continue
+                scoped_suffix = scoped_text[2:].rstrip(".")
+                if (
+                    scoped_suffix
+                    and "*" not in scoped_suffix
+                    and (
+                        suffix == scoped_suffix
+                        or suffix.endswith("." + scoped_suffix)
+                    )
+                ):
+                    covered = True
+                    break
+            if covered:
+                kept.append(entry)
+            else:
+                refused.append(entry)
+        elif _host_covered(text, scope):
+            kept.append(entry)
+        else:
+            refused.append(entry)
+    if refused:
+        raise ValueError(
+            "requested host(s) are not covered by the Engagement scope: "
+            + ", ".join(sorted(refused))
+        )
+    if not kept:
+        raise ValueError("no requested host is covered by the Engagement scope")
+    return kept
+
+
+def _safe_error(exc: BaseException) -> str:
+    """An error label without the exception message, which may carry a credential."""
+    return type(exc).__name__
+
+
+def _validate_live_limits(max_per_feature: int, max_hypotheses: int) -> str | None:
+    if max_per_feature < 0:
+        return "--max-per-feature must be zero or greater"
+    if max_hypotheses < 0:
+        return "--max-hypotheses must be zero or greater"
+    return None
+
+
+def _sweep_failed(sweep: object) -> bool:
+    """Whether a sweep result must not read as success."""
+    if not isinstance(sweep, dict):
+        return True
+    if str(sweep.get("status", "")).strip().upper() == "FAILED":
+        return True
+    return bool(sweep.get("error") or sweep.get("transition_error"))
+
+
+def _validate_browser_urls(
+    raw: list[str], allowlist: list[str]
+) -> tuple[str, ...]:
+    """Absolute, credential-free browser seeds whose hosts are allowlisted."""
+    seeds: list[str] = []
+    for item in raw or []:
+        text = str(item).strip()
+        if not text:
+            continue
+        split = urlsplit(text)
+        if split.scheme.lower() not in {"http", "https"} or not split.hostname:
+            raise ValueError("browser URLs must be absolute http(s) URLs")
+        try:
+            split.port
+        except ValueError as exc:
+            raise ValueError("browser URLs must use a valid port") from exc
+        if split.username or split.password:
+            raise ValueError("browser URLs must not embed credentials")
+        if split.fragment:
+            raise ValueError("browser URLs must not contain a fragment")
+        if split.query:
+            raise ValueError("browser URLs must not contain a query string")
+        host = split.hostname.lower()
+        if not _host_covered(host, allowlist):
+            raise ValueError(
+                f"browser URL host {host!r} is outside the allowlist"
+            )
+        seeds.append(text)
+    return tuple(seeds)
+
+
+def _best_effort_await_researcher(
+    store: Store, engagement_id: str, reason: str
+) -> None:
+    """Return an engagement to the researcher after a failed live setup."""
+    try:
+        store.await_researcher(
+            engagement_id, reason=reason, stop_basis="EXECUTION_FAILURE"
+        )
+    except Exception as exc:  # noqa: BLE001 - the setup failure is the reportable event
+        print(
+            "note: engagement was not returned to the researcher "
+            f"({_safe_error(exc)})",
+            file=sys.stderr,
+        )
+
+
 def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     """The researcher-facing entry point for the read-only live path.
 
@@ -2951,6 +3125,18 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     session_headers, auth_hosts = _session_arguments(args)
     if session_headers is None:
         return 2
+    try:
+        browser_urls = _validate_browser_urls(
+            list(getattr(args, "browser_url", []) or []), allowlist
+        )
+    except ValueError as exc:
+        print("error: a browser URL is not permitted", file=sys.stderr)
+        _print_json({"error": "invalid browser URL"})
+        return 2
+    if browser_urls and not getattr(args, "browser", False):
+        print("error: --browser-url requires --browser", file=sys.stderr)
+        _print_json({"error": "browser URL requires --browser"})
+        return 2
 
     from research_core.live_recon import LiveReconEngine
     from research_core.live_stack import build_live_execution_engine
@@ -2976,12 +3162,14 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
             sender=SocketSender(),
         )
     except LiveTransportDisabled as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        _print_json({"error": "live transport disabled", "detail": str(exc)})
+        print(
+            f"error: live transport disabled ({_safe_error(exc)})", file=sys.stderr
+        )
+        _print_json({"error": "live transport disabled"})
         return 2
     except LiveStackRefused as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        _print_json({"error": "live stack refused", "detail": str(exc)})
+        print(f"error: live stack refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live stack refused"})
         return 2
 
     engine = build_live_execution_engine(
@@ -2992,8 +3180,11 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         try:
             browser = _build_browser_adapter(store)
         except Exception as exc:  # noqa: BLE001 - explicit flag, explicit refusal
-            print(f"error: no browser server is available: {exc}", file=sys.stderr)
-            _print_json({"error": "browser unavailable", "detail": str(exc)})
+            print(
+                f"error: no browser server is available ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "browser unavailable"})
             return 2
     if session_headers and args.session_label:
         _record_research_session(store, engagement_id, str(args.session_label))
@@ -3006,10 +3197,16 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         request_headers=session_headers,
         auth_hosts=auth_hosts,
         auth_label=str(args.session_label or ""),
+        browser_urls=browser_urls,
     )
-    result = recon.run(
-        engagement_id, depth=ReconDepth(str(args.depth))
-    )
+    try:
+        result = recon.run(
+            engagement_id, depth=ReconDepth(str(args.depth))
+        )
+    except Exception as exc:  # noqa: BLE001 - credential-safe refusal
+        print(f"error: live recon failed ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live recon failed"})
+        return 2
     _print_json(
         {
             "recon_run_id": result.recon_run_id,
@@ -3029,6 +3226,40 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
+    """Run the bounded live hunt behind a credential-safe last-resort handler."""
+    from research_core.domain import EngagementState
+
+    engagement_id = str(getattr(args, "engagement_id", "") or "")
+    try:
+        result = _run_live_hunt_bounded(store, args)
+    except Exception as exc:  # noqa: BLE001 - never emit a message that may hold a secret
+        if engagement_id:
+            try:
+                current = store.get_engagement(engagement_id)
+            except Exception:  # noqa: BLE001 - the original failure is the report
+                current = None
+            if current is not None and current.state is EngagementState.ACTIVE:
+                _best_effort_await_researcher(
+                    store, engagement_id, "live hunt failed"
+                )
+        print(f"error: live hunt failed ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live hunt failed"})
+        return 2
+    if engagement_id:
+        try:
+            current = store.get_engagement(engagement_id)
+        except Exception:  # noqa: BLE001 - the run result is still the answer
+            current = None
+        if current is not None and current.state is EngagementState.ACTIVE:
+            _best_effort_await_researcher(
+                store,
+                engagement_id,
+                "live hunt completed without a researcher handoff",
+            )
+    return result
+
+
+def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     """Run the live pipeline and the bounded live-class sweep.
 
     Recon discovers real features, the normal pipeline attempts one claim per feature,
@@ -3064,9 +3295,39 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
         )
         _print_json({"error": "live transport disabled"})
         return 2
-    allowlist = [str(item) for item in (args.allow_host or []) if str(item).strip()]
-    if not allowlist:
-        allowlist = _allowlist_from_scope(store, engagement_id)
+    permitted_states = {
+        EngagementState.ACTIVE,
+        EngagementState.PAUSED,
+        EngagementState.AWAITING_RESEARCHER,
+    }
+    if engagement.state not in permitted_states:
+        print(
+            "error: live hunt requires an ACTIVE engagement, or PAUSED/"
+            "AWAITING_RESEARCHER with --resume",
+            file=sys.stderr,
+        )
+        _print_json({"error": "engagement state does not permit a live hunt"})
+        return 2
+    if engagement.state is not EngagementState.ACTIVE and not bool(args.resume):
+        print(
+            "error: the engagement is not ACTIVE; pass --resume to authorise "
+            "resuming it and running the live-class sweep",
+            file=sys.stderr,
+        )
+        _print_json({"error": "explicit resume approval required"})
+        return 2
+    scope_allowlist = _allowlist_from_scope(store, engagement_id)
+    try:
+        allowlist = _narrow_allowlist(
+            scope_allowlist, list(getattr(args, "allow_host", []) or [])
+        )
+    except ValueError as exc:
+        print(
+            "error: the requested allowlist is not covered by the Engagement scope",
+            file=sys.stderr,
+        )
+        _print_json({"error": "allowlist is not covered by the Engagement scope"})
+        return 2
     if not allowlist:
         print(
             "error: no destination allowlist could be derived; supply --allow-host",
@@ -3077,13 +3338,51 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
     session_headers, auth_hosts = _session_arguments(args)
     if session_headers is None:
         return 2
+    for host in auth_hosts:
+        if not _host_covered(host, allowlist):
+            print(
+                f"error: session host {host!r} is not covered by the destination "
+                "allowlist",
+                file=sys.stderr,
+            )
+            _print_json({"error": "session host is outside the allowlist"})
+            return 2
+    try:
+        browser_urls = _validate_browser_urls(
+            list(getattr(args, "browser_url", []) or []), allowlist
+        )
+    except ValueError as exc:
+        print("error: a browser URL is not permitted", file=sys.stderr)
+        _print_json({"error": "invalid browser URL"})
+        return 2
+    if browser_urls and not getattr(args, "browser", False):
+        print("error: --browser-url requires --browser", file=sys.stderr)
+        _print_json({"error": "browser URL requires --browser"})
+        return 2
+    try:
+        max_per_feature = int(args.max_per_feature)
+        max_hypotheses = int(args.max_hypotheses)
+    except (TypeError, ValueError) as exc:
+        print(f"error: invalid live limit ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "invalid live limit"})
+        return 2
+    limits_error = _validate_live_limits(max_per_feature, max_hypotheses)
+    if limits_error:
+        print(f"error: {limits_error}", file=sys.stderr)
+        _print_json({"error": "invalid live limit"})
+        return 2
+    resumed = False
     if engagement.state is not EngagementState.ACTIVE:
         try:
             store.resume_engagement(
-                engagement_id, reason="live hunt: resume for read-only probes"
+                engagement_id, reason="live hunt: explicit --resume approval"
             )
+            resumed = True
         except Exception as exc:  # noqa: BLE001 - explicit refusal to the operator
-            print(f"error: cannot resume the engagement: {exc}", file=sys.stderr)
+            print(
+                f"error: cannot resume the engagement ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
             _print_json({"error": "engagement cannot be resumed"})
             return 2
     system = build_mock_system(store, args.data_dir)
@@ -3098,12 +3397,26 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
             sender=SocketSender(),
         )
     except LiveTransportDisabled as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        _print_json({"error": "live transport disabled", "detail": str(exc)})
+        print(
+            f"error: live transport disabled ({_safe_error(exc)})", file=sys.stderr
+        )
+        _print_json({"error": "live transport disabled"})
+        if resumed:
+            _best_effort_await_researcher(
+                store,
+                engagement_id,
+                "live hunt setup failed after an explicit resume",
+            )
         return 2
     except LiveStackRefused as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        _print_json({"error": "live stack refused", "detail": str(exc)})
+        print(f"error: live stack refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live stack refused"})
+        if resumed:
+            _best_effort_await_researcher(
+                store,
+                engagement_id,
+                "live hunt setup failed after an explicit resume",
+            )
         return 2
     engine = build_live_class_engine(
         store, stack=stack, evidence_store=evidence
@@ -3113,8 +3426,17 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
         try:
             browser = _build_browser_adapter(store)
         except Exception as exc:  # noqa: BLE001 - explicit opt-in, explicit refusal
-            print(f"error: no browser server is available: {exc}", file=sys.stderr)
-            _print_json({"error": "browser unavailable", "detail": str(exc)})
+            print(
+                f"error: no browser server is available ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "browser unavailable"})
+            if resumed:
+                _best_effort_await_researcher(
+                    store,
+                    engagement_id,
+                    "live hunt setup failed after an explicit resume",
+                )
             return 2
     recon = LiveReconEngine(
         store,
@@ -3125,6 +3447,7 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
         request_headers=session_headers or (),
         auth_hosts=auth_hosts,
         auth_label=str(args.session_label or ""),
+        browser_urls=browser_urls,
     )
 
     class _DepthRecon:
@@ -3138,27 +3461,60 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
     orchestrator = system["orchestrator"]
     orchestrator.recon_engine = _DepthRecon(recon, ReconDepth(str(args.depth)))
     orchestrator.execution_engine = engine
+    orchestrator.live_request_headers = tuple(session_headers or ())
     if session_headers and args.session_label:
         _record_research_session(store, engagement_id, str(args.session_label))
     summary = orchestrator.run_mock_engagement(engagement_id)
-    store.resume_engagement(
-        engagement_id, reason="live hunt: bounded live-class sweep"
-    )
+    if not bool(args.resume):
+        sweep: dict[str, object] = {
+            "status": "SKIPPED",
+            "reason": "explicit --resume approval was not supplied",
+        }
+    else:
+        try:
+            current = store.get_engagement(engagement_id)
+            if current is None:
+                raise LookupError("engagement disappeared before the sweep")
+            if current.state not in permitted_states:
+                raise ValueError("engagement state changed before the sweep")
+            if current.state is not EngagementState.ACTIVE:
+                store.resume_engagement(
+                    engagement_id,
+                    reason="live hunt: explicit --resume approval for the sweep",
+                )
+            sweep = orchestrator.run_live_class_sweep(
+                engagement_id,
+                max_per_feature=max_per_feature,
+                max_hypotheses=max_hypotheses,
+            )
+        except Exception as exc:  # noqa: BLE001 - report the stage, do not hide it
+            sweep = {"status": "FAILED", "error": _safe_error(exc)}
     try:
-        sweep = orchestrator.run_live_class_sweep(
-            engagement_id,
-            max_per_feature=max(0, int(args.max_per_feature)),
-            max_hypotheses=max(0, int(args.max_hypotheses)),
-        )
-    except Exception as exc:  # noqa: BLE001 - report the stage, do not hide it
-        sweep = {"status": "FAILED", "reason": f"{type(exc).__name__}: {exc}"}
-    store.await_researcher(
-        engagement_id, reason="live hunt complete; awaiting researcher review"
-    )
+        current_after = store.get_engagement(engagement_id)
+        if current_after is None:
+            raise LookupError(
+                "engagement disappeared before the researcher handoff"
+            )
+        if current_after.state is not EngagementState.AWAITING_RESEARCHER:
+            store.await_researcher(
+                engagement_id,
+                reason="live hunt complete; awaiting researcher review",
+            )
+    except Exception as exc:  # noqa: BLE001 - the results matter more than the transition
+        if isinstance(sweep, dict):
+            sweep = dict(sweep)
+        else:
+            sweep = {
+                "status": "FAILED",
+                "error": "UnexpectedSweepResult",
+                "original": type(sweep).__name__,
+            }
+        sweep["transition_error"] = _safe_error(exc)
     findings = store.list_findings(engagement_id)
     _print_json(
         {
             "engagement_id": engagement_id,
+            "allowlist": allowlist,
             "depth": str(args.depth),
             "pipeline": {
                 "recon_run_id": summary.recon_run_id,
@@ -3185,7 +3541,7 @@ def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
             "network_request_sent": True,
         }
     )
-    return 0
+    return 1 if _sweep_failed(sweep) else 0
 
 
 def _run_live_browser(store: Store, args: argparse.Namespace) -> int:

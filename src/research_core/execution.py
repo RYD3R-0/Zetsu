@@ -674,12 +674,26 @@ def _project_exchange(
     raw = body.encode("utf-8", errors="replace") if isinstance(body, str) else b""
     text = body if isinstance(body, str) else ""
     content_type = ""
+    # The flag decides whether MIS-05 may skip a response as a catch-all page. It is
+    # derived from the safe header projection only: a body that merely contains `<html`
+    # (a real dump can) must not suppress an exposure finding.
     if isinstance(record.get("headers"), dict):
-        content_type = str(
-            record["headers"].get("content-type", "")
-        ).lower()
+        for key, value in record["headers"].items():
+            if str(key).lower() == "content-type":
+                content_type = str(value).lower()
+                break
+    elif isinstance(record.get("headers"), (list, tuple)):
+        for item in record["headers"]:
+            if (
+                isinstance(item, (list, tuple))
+                and len(item) == 2
+                and str(item[0]).lower() == "content-type"
+            ):
+                content_type = str(item[1]).lower()
+                break
     record["body_is_html"] = (
-        "html" in content_type or "<html" in text[:500].lower()
+        content_type.split(";", 1)[0].strip()
+        in {"text/html", "application/xhtml+xml"}
     )
     if request:
         # GET/HEAD probes carry no request body in this path.

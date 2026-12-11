@@ -1415,7 +1415,7 @@ class AuthenticatedReconTests(_Base):
         evidence_id = recon._browser_observe(
             self.engagement_id,
             "rotated-cookie",
-            origin=self.origin,
+            url=self.origin + "/",
             adapter=recon.browser,
         )
         self.assertIsNotNone(evidence_id)
@@ -1456,7 +1456,7 @@ class AuthenticatedReconTests(_Base):
         evidence_id = recon._browser_observe(
             self.engagement_id,
             "browser-leak",
-            origin=self.origin,
+            url=self.origin + "/",
             adapter=recon.browser,
         )
         self.assertIsNotNone(evidence_id)
@@ -1465,6 +1465,75 @@ class AuthenticatedReconTests(_Base):
         )
         self.assertNotIn(b"secret-token", raw)
         self.assertIn(b"[redacted]", raw)
+
+    def test_a_browser_seed_targets_only_its_origin(self) -> None:
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            browser_urls=(self.origin + "/admin",),
+        )
+        self.assertEqual(
+            recon._browser_seed_for(self.origin), self.origin + "/admin"
+        )
+        self.assertEqual(recon._browser_seed_for("https://other.test"), "")
+
+    def test_browser_seeds_with_credentials_or_parameters_are_refused(self) -> None:
+        for seed in (
+            "https://user:pass@127.0.0.1/admin",
+            "https://127.0.0.1/admin#frag",
+            "https://127.0.0.1/admin?token=x",
+            "https://127.0.0.1/app;jsessionid=x",
+        ):
+            with self.assertRaises(ValueError):
+                LiveReconEngine(
+                    self.store,
+                    self.evidence,
+                    self.engine,
+                    browser_urls=(seed,),
+                )
+
+    def test_a_browser_seed_gets_the_cookie_only_on_a_named_host(self) -> None:
+        class _RecordingAdapter:
+            def __init__(self) -> None:
+                self.payloads: list[tuple[str, dict]] = []
+
+            def execute(self, context, *, operation, payload):
+                self.payloads.append((operation, dict(payload)))
+
+                class _Result:
+                    data = {"url": payload["url"], "text": "rendered"}
+
+                return _Result()
+
+        adapter = _RecordingAdapter()
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=self._headers(),
+            auth_hosts=("127.0.0.1",),
+            browser=adapter,
+        )
+        recon._browser_observe(
+            self.engagement_id,
+            "seed-off-host",
+            url="https://other.test/admin",
+            adapter=adapter,
+        )
+        operation, payload = adapter.payloads[-1]
+        self.assertEqual(operation, "navigate")
+        self.assertNotIn("cookies", payload)
+
+        recon._browser_observe(
+            self.engagement_id,
+            "seed-on-host",
+            url=self.origin + "/admin",
+            adapter=adapter,
+        )
+        operation, payload = adapter.payloads[-1]
+        self.assertEqual(operation, "session_page")
+        self.assertIn("cookies", payload)
 
 
 class BundleExtractionTests(unittest.TestCase):

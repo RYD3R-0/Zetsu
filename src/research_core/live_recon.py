@@ -248,6 +248,7 @@ class LiveReconEngine:
         request_headers: tuple[tuple[str, str], ...] = (),
         auth_hosts: tuple[str, ...] = (),
         auth_label: str = "",
+        browser_urls: tuple[str, ...] = (),
     ):
         if not callable(getattr(execution_engine, "execute", None)):
             raise TypeError("execution_engine must expose execute(intent)")
@@ -274,12 +275,41 @@ class LiveReconEngine:
         # run, the console, and client-rendered features. Without one, recon reports
         # only what a server response shows, and says so in its limitations.
         self.browser = browser
+        # Optional absolute pages to seed the browser with. A global page budget spent
+        # on the first application root never reaches a client-rendered admin surface;
+        # a seed names the page that matters. Empty means the application root, which
+        # preserves the original behaviour.
+        self.browser_urls = tuple(
+            str(url).strip() for url in browser_urls if str(url).strip()
+        )
+        for seed in self.browser_urls:
+            try:
+                split = urlsplit(seed)
+                _ = split.port
+                valid = _url_origin(seed) is not None
+            except ValueError:
+                valid = False
+            if (
+                not valid
+                or split.username
+                or split.password
+                or split.fragment
+                or split.query
+                or ";" in split.path
+            ):
+                raise ValueError(
+                    "Browser seed URLs must be absolute http(s) URLs without "
+                    "credentials, a query, or a fragment"
+                )
         # A researcher-supplied session (Cookie, bearer token, ...) for authenticated
         # reconnaissance. It is attached only to hosts the researcher named: a Cookie is
         # scoped to a domain, and following an in-scope redirect to a different host with
         # the same header would hand that host the credential.
         self.request_headers = tuple(request_headers)
-        self.auth_hosts = tuple(host.strip().lower() for host in auth_hosts if host.strip())
+        normalized_auth_hosts = (
+            host.strip().lower().rstrip(".") for host in auth_hosts
+        )
+        self.auth_hosts = tuple(host for host in normalized_auth_hosts if host)
         self.auth_label = str(auth_label or "").strip()
         # The concrete credential values, never a header name alone. They are scrubbed
         # from every Evidence payload so a target that echoes the session back cannot
@@ -392,12 +422,29 @@ class LiveReconEngine:
             value = value.replace(secret, "[redacted]")
         return value
 
+    def _browser_seed_for(self, origin: str) -> str:
+        """The page to render for this application.
+
+        With no configured seeds the application root is used, preserving the
+        original behaviour. With seeds, only an application whose origin matches a
+        seed is observed; the global page budget is not spent on unrelated roots.
+        """
+        if not self.browser_urls:
+            return origin.rstrip("/") + "/"
+        target = _url_origin(origin)
+        if target is None:
+            return ""
+        for url in self.browser_urls:
+            if _url_origin(url) == target:
+                return url
+        return ""
+
     def _browser_observe(
         self,
         engagement_id: str,
         run_id: str,
         *,
-        origin: str,
+        url: str,
         adapter: object,
         traffic_limit: int = 0,
         crawl_pages: int = 1,
@@ -413,10 +460,19 @@ class LiveReconEngine:
             return None
         if not callable(getattr(adapter, "execute", None)):
             return None
-        cookies = self._session_cookies()
+        try:
+            split = urlsplit(url)
+        except ValueError:
+            return None
+        origin = f"{split.scheme}://{split.netloc}"
+        # A session is bound to the exact hosts the researcher named. A browser seed
+        # on any other origin is observed anonymously rather than handed the cookie.
+        cookies = (
+            self._session_cookies() if _hostname(url) in self.auth_hosts else []
+        )
         operation = "session_page" if cookies else "navigate"
         payload = {
-            "url": origin + "/",
+            "url": url,
             "traffic_limit": traffic_limit,
             "crawl_pages": crawl_pages,
         }
@@ -464,7 +520,7 @@ class LiveReconEngine:
                 {
                     "source": "live-recon-browser",
                     "origin": origin,
-                    "url": scrub(data.get("url", origin + "/")),
+                    "url": scrub(data.get("url", url)),
                     "title": scrub(data.get("title", "")),
                     "snapshot": scrub(data.get("snapshot", "")),
                     "text": scrub(data.get("text", "")),
@@ -1039,11 +1095,12 @@ class LiveReconEngine:
         browser_remaining = max(
             0, budget["browser_pages"] - self._usage["browser_pages"]
         )
-        if self.browser is not None and browser_remaining > 0:
+        browser_seed = self._browser_seed_for(origin)
+        if self.browser is not None and browser_remaining > 0 and browser_seed:
             browser_evidence = self._browser_observe(
                 engagement_id,
                 run_id,
-                origin=origin,
+                url=browser_seed,
                 adapter=self.browser,
                 traffic_limit=max(
                     0,
@@ -1058,7 +1115,8 @@ class LiveReconEngine:
                 name="Client-rendered observation",
                 description=(
                     "Observed through a real browser after the page's own scripts "
-                    "ran. Client-side behaviour has not been tested for vulnerabilities."
+                    f"ran at {browser_seed}. Client-side behaviour has not been "
+                    "tested for vulnerabilities."
                 ),
                 evidence_id=browser_evidence,
             )
@@ -2091,9 +2149,30 @@ def _describe_rule(rule: object) -> str:
 def _hostname(url: str) -> str:
     """The host a URL names, lower-cased, or an empty string if it cannot be parsed."""
     try:
-        return (urlsplit(url).hostname or "").lower()
+        return (urlsplit(url).hostname or "").lower().rstrip(".")
     except ValueError:
         return ""
+
+
+def _url_origin(url: str) -> tuple[str, str, int] | None:
+    """A comparable (scheme, host, port) identity for a URL, or None.
+
+    Used to decide whether a browser seed belongs to the application being
+    discovered. The default port is normalised so `https://a.test` and
+    `https://a.test:443` are the same origin.
+    """
+    try:
+        split = urlsplit(url)
+        port = split.port
+    except ValueError:
+        return None
+    scheme = split.scheme.lower()
+    host = (split.hostname or "").lower()
+    if scheme not in {"http", "https"} or not host:
+        return None
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    return scheme, host, port
 
 
 def _normalised_path(url: str) -> str:

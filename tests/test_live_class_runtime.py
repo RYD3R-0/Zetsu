@@ -389,3 +389,91 @@ class CredentialScrubTests(unittest.TestCase):
             request=False,
         )
         self.assertTrue(html["body_is_html"])
+
+        capitalized = _project_exchange(
+            {"headers": {"Content-Type": "text/html; charset=utf-8"}, "body": ""},
+            "MIS-05",
+            request=False,
+        )
+        self.assertTrue(capitalized["body_is_html"])
+
+        body_only = _project_exchange(
+            {"headers": {}, "body": "<html>this is a SQL dump fragment</html>"},
+            "MIS-05",
+            request=False,
+        )
+        self.assertFalse(body_only["body_is_html"])
+
+        pairs = _project_exchange(
+            {
+                "headers": [["Content-Type", "text/html"]],
+                "body": "<html>x</html>",
+            },
+            "MIS-05",
+            request=False,
+        )
+        self.assertTrue(pairs["body_is_html"])
+
+        named_html = _project_exchange(
+            {
+                "headers": {
+                    "content-type": 'text/plain; name="backup.html"'
+                },
+                "body": "CREATE TABLE t (id int);",
+            },
+            "MIS-05",
+            request=False,
+        )
+        self.assertFalse(named_html["body_is_html"])
+
+        xhtml = _project_exchange(
+            {"headers": {"content-type": "application/xhtml+xml"}, "body": ""},
+            "MIS-05",
+            request=False,
+        )
+        self.assertTrue(xhtml["body_is_html"])
+
+    def test_the_projected_flag_is_the_field_mis05_reads(self) -> None:
+        from research_core.class_verifiers import verify
+        from research_core.execution import _project_exchange
+
+        def verdict_for(content_type: str, body: str) -> str:
+            projected = _project_exchange(
+                {"headers": {"content-type": content_type}, "body": body},
+                "MIS-05",
+                request=False,
+            )
+            record = {
+                "_payload": {
+                    "request": {
+                        "url": "https://a.test/backup.zip",
+                        "method": "GET",
+                        "headers": {},
+                    },
+                    "response": projected,
+                }
+            }
+            return verify(
+                "MIS-05",
+                {"dimensions": {}},
+                {
+                    "baseline": [record],
+                    "alternate": [],
+                    "control": [],
+                    "mapped": [],
+                    "coverage_complete": True,
+                    "invalid_count": 0,
+                },
+            ).verdict
+
+        self.assertEqual(
+            verdict_for("text/html; charset=utf-8", "<html>Not found</html>"),
+            "NOT_VULNERABLE",
+        )
+        self.assertEqual(
+            verdict_for(
+                'text/plain; name="backup.html"',
+                "CREATE TABLE t (id int);",
+            ),
+            "VULNERABLE",
+        )

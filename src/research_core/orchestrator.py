@@ -101,6 +101,10 @@ class MockOrchestrator:
         # Accepted so factory wiring stays uniform. The Orchestrator does not
         # generate technique candidates itself; the Hypothesis engine does.
         self.technique_knowledge = technique_knowledge
+        # A researcher-supplied session for live class probes. The CLI sets this from
+        # the owner-only session file; the services load scope/endpoint/application
+        # from stored records, so the headers are the only caller-supplied input.
+        self.live_request_headers: tuple[tuple[str, str], ...] = ()
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -618,13 +622,19 @@ class MockOrchestrator:
                     )["claim_scope_json"]
                 )
             )
+            from research_core.claim_integrity import live_class_identity
+
+            live_class = live_class_identity(scope) is not None
             verification = self.verification_engine.verify_claim_evidence(
                 str(execution["finding_id"]),
                 scope=scope,
                 evidence_ids=[str(item) for item in execution["evidence_ids"]],
                 rationale=(
-                    "Independent deterministic review of class-specific baseline and "
-                    "alternate mock Evidence."
+                    "Independent deterministic review of the registered class "
+                    "verifier's live baseline and alternate exchanges."
+                    if live_class
+                    else "Independent deterministic review of class-specific baseline "
+                    "and alternate mock Evidence."
                 ),
             )
             if verification["outcome"] == "VERIFIED":
@@ -635,9 +645,6 @@ class MockOrchestrator:
                         if isinstance(scope, dict)
                         else {}
                     )
-                    from research_core.claim_integrity import live_class_identity
-
-                    live_class = live_class_identity(scope) is not None
                     ConclusionVerificationService(
                         self.store, self.evidence_store
                     ).verify(str(finding["hypothesis_id"]))
@@ -1583,6 +1590,7 @@ class MockOrchestrator:
             engagement_id,
             hypothesis_id=str(attempt.get("hypothesis_id") or ""),
             attempt_id=str(attempt["test_attempt_id"]),
+            request_headers=tuple(self.live_request_headers),
         )
         attempt_id = str(attempt["test_attempt_id"])
         if outcome is None:

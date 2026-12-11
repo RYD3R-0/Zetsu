@@ -526,6 +526,18 @@ class BackupExposureTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_a_non_html_backup_starting_with_html_markup_is_still_exposed(self) -> None:
+        """A real dump may begin with markup; the header, not the body, decides."""
+        record = self._record(
+            "https://a.test/db.sql",
+            "<html>\nCREATE TABLE t (id int);",
+        )
+        record["_payload"]["response"]["body_is_html"] = False
+        verdict = verify(
+            "MIS-05", {"dimensions": {}}, _mapping(baseline=[record])
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
     def test_no_backup_path_is_inconclusive(self) -> None:
         verdict = verify(
             "MIS-05",
