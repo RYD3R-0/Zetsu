@@ -63,6 +63,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<html><title>Acme</title><body>"
                 "<a href='/cors'>cors</a>"
                 "<a href='/debug'>debug</a>"
+                "<a href='/debug/multi'>debug multi</a>"
                 "<a href='/redirect'>redirect</a>"
                 "</body></html>"
             )
@@ -89,6 +90,13 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "Traceback (most recent call last):\n"
                 "  File \"/srv/app.py\", line 42, in handler\n"
                 "RuntimeError: lab debug detail\n"
+            )
+        elif path == "/debug/multi":
+            status = 200
+            body = (
+                "<html><body><pre>Traceback (most recent call last):\n"
+                "  File \"/srv/multi.py\", line 7, in handler\n"
+                "RuntimeError: multi-class debug detail</pre></body></html>"
             )
         elif path == "/backup.zip":
             status = 200
@@ -312,7 +320,7 @@ class LifecycleTests(_Base):
 class LiveClassOrchestratorTests(_Base):
     """The full pipeline with a live recon engine and a live class engine."""
 
-    def test_a_live_class_run_creates_real_findings(self) -> None:
+    def _live_orchestrator(self):
         from research_core.live_stack import build_live_class_engine
 
         live_class_engine = build_live_class_engine(
@@ -323,6 +331,10 @@ class LiveClassOrchestratorTests(_Base):
         orchestrator = self.system["orchestrator"]
         orchestrator.recon_engine = self.live_recon
         orchestrator.execution_engine = live_class_engine
+        return orchestrator
+
+    def test_a_live_class_run_creates_real_findings(self) -> None:
+        orchestrator = self._live_orchestrator()
         summary = orchestrator.run_mock_engagement(self.engagement_id)
 
         findings = self.store.list_findings(self.engagement_id)
@@ -396,6 +408,41 @@ class LiveClassOrchestratorTests(_Base):
             self.assertNotIn("super-secret", body)
             self.assertIn("[backup body omitted:", body)
             self.assertIn("sha256", body)
+
+
+    def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="live class sweep"
+        )
+        result = orchestrator.run_live_class_sweep(self.engagement_id)
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertGreaterEqual(int(result["selected"]), 1)
+        titles = [
+            str(item.get("title"))
+            for item in self.store.list_findings(self.engagement_id)
+        ]
+        multi = [title for title in titles if "/debug/multi" in title]
+        self.assertTrue(any("MIS-04" in title for title in multi), multi)
+        self.assertTrue(any("MIS-02" in title for title in multi), multi)
+
+    def test_the_live_class_sweep_refuses_a_mock_engine(self) -> None:
+        result = self.system["orchestrator"].run_live_class_sweep(
+            self.engagement_id
+        )
+        self.assertEqual(result["status"], "REFUSED")
+
+    def test_the_live_class_sweep_respects_the_per_feature_bound(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="live class sweep"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=1
+        )
+        self.assertEqual(result["selected"], 0)
 
 
 class MockClassificationTests(unittest.TestCase):

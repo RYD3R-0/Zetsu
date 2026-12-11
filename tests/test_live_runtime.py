@@ -181,9 +181,10 @@ class ResponseShapeTests(AdapterTestCase):
         self.assertEqual(exchange.request["url"], "https://target.example.com/api/items")
         self.assertEqual(exchange.request["operation_id"], OPERATION_ID)
         self.assertEqual(exchange.request["network"], "sent")
+        self.assertEqual(exchange.request["headers"], {})
         self.assertEqual(
             set(exchange.request),
-            {"method", "url", "operation_id", "network"},
+            {"method", "url", "operation_id", "headers", "network"},
         )
 
         response = exchange.response

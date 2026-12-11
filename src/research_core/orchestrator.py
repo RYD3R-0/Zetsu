@@ -1428,6 +1428,143 @@ class MockOrchestrator:
         )
         return records
 
+    def run_live_class_sweep(
+        self,
+        engagement_id: str,
+        *,
+        max_per_feature: int = 3,
+        max_hypotheses: int = 25,
+    ) -> dict[str, object]:
+        """Execute the live-class hypotheses the normal pipeline left unattempted.
+
+        The standard pipeline attempts one hypothesis per feature. A real feature can
+        be eligible for several live classes (for example headers and CORS on the same
+        page), so this sweep creates a plan and attempt for the remaining live-class
+        hypotheses. It is bounded per feature and per run, requires a non-mock engine,
+        and refuses rather than fabricate when the execution path is not live.
+        """
+        import json as _json
+        from collections import Counter
+
+        from research_core.claim_integrity import live_class_identity
+
+        engagement = self.store.get_engagement(engagement_id)
+        if engagement is None:
+            raise ValueError("Sweep requires an existing Engagement")
+        if engagement.state is not EngagementState.ACTIVE or not engagement.policy_approved:
+            raise PermissionError(
+                "Live class sweep requires an active, policy-approved Engagement"
+            )
+        if _runtime_is_mock(self.execution_engine.runtime):
+            return {
+                "status": "REFUSED",
+                "reason": "A live execution engine is required.",
+                "selected": 0,
+                "executed": 0,
+                "findings": [],
+                "skipped": [],
+            }
+        attempts = self.store.list_test_attempts(engagement_id)
+        attempted = {str(item["hypothesis_id"]) for item in attempts}
+        hypotheses = {
+            str(item["hypothesis_id"]): item
+            for item in self.store.list_hypotheses(engagement_id)
+        }
+        existing_per_feature: Counter[str] = Counter()
+        for attempt in attempts:
+            hypothesis = hypotheses.get(str(attempt["hypothesis_id"]))
+            if hypothesis is not None:
+                existing_per_feature[str(hypothesis["feature_id"])] += 1
+        priority = {
+            "MIS-04": 0,
+            "MIS-02": 1,
+            "MIS-05": 2,
+            "BRW-02": 3,
+            "BRW-04": 4,
+        }
+        candidates: list[tuple[int, str, dict[str, object], str]] = []
+        for hypothesis in hypotheses.values():
+            if str(hypothesis["hypothesis_id"]) in attempted:
+                continue
+            try:
+                scope = _json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+            except _json.JSONDecodeError:
+                continue
+            subclass = live_class_identity(scope)
+            if subclass is None:
+                continue
+            candidates.append(
+                (
+                    priority.get(subclass, 99),
+                    str(hypothesis.get("created_at") or ""),
+                    hypothesis,
+                    subclass,
+                )
+            )
+        candidates.sort(key=lambda item: (item[0], item[1], item[2]["hypothesis_id"]))
+        selected: list[dict[str, object]] = []
+        per_feature: Counter[str] = Counter()
+        for _priority, _created, hypothesis, _subclass in candidates:
+            if len(selected) >= max_hypotheses:
+                break
+            feature_id = str(hypothesis["feature_id"])
+            if (
+                existing_per_feature[feature_id] + per_feature[feature_id]
+                >= max_per_feature
+            ):
+                continue
+            selected.append(hypothesis)
+            per_feature[feature_id] += 1
+        findings: list[dict[str, object]] = []
+        skipped: list[dict[str, object]] = []
+        for hypothesis in selected:
+            feature = self.store.get_feature(str(hypothesis["feature_id"]))
+            application = (
+                self.store.get_application(str(feature["application_id"]))
+                if feature is not None
+                else None
+            )
+            try:
+                plan = self.hypothesis_engine.create_test_plan(
+                    engagement_id, str(hypothesis["hypothesis_id"])
+                )
+            except Exception as exc:  # noqa: BLE001 - a skipped class must not abort the sweep
+                skipped.append(
+                    {
+                        "hypothesis_id": str(hypothesis["hypothesis_id"]),
+                        "reason": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+                continue
+            attempt = self.store.create_test_attempt(
+                engagement_id,
+                test_plan_id=str(plan["test_plan_id"]),
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                account_context="account-a",
+                notes="Live class sweep; read-only claim probe.",
+            )
+            try:
+                scope = _json.loads(str(hypothesis["claim_scope_json"]))
+            except _json.JSONDecodeError:
+                continue
+            outcome = self._execute_live_class_probe(
+                engagement_id, feature, attempt, scope
+            )
+            if outcome and outcome.get("finding_id"):
+                findings.append(
+                    {
+                        "finding_id": str(outcome["finding_id"]),
+                        "hypothesis_id": str(hypothesis["hypothesis_id"]),
+                    }
+                )
+        return {
+            "status": "COMPLETED",
+            "selected": len(selected),
+            "executed": len(selected) - len(skipped),
+            "findings": findings,
+            "skipped": skipped,
+        }
+
     def _execute_live_class_probe(
         self,
         engagement_id: str,
