@@ -361,3 +361,51 @@ same stem-prefix rule as paths, and quoted prose survives an unrelated trailing 
 - **Authenticated Linktree validation** was not re-run: the researcher-supplied session
   expired and was deleted. The engagement remains `AWAITING_RESEARCHER`; no credential
   was stored in state or Evidence.
+
+## 2026-12-11 — Authenticated live validation and credential-scrub hardening
+
+Final code commit for this pass: `cd7532b`. Full suite: **2,182 tests, OK (1 skipped),
+0 failures** in 4,581 s.
+
+### Authenticated live validation
+
+A fresh researcher-supplied session was bound to `linktr.ee` and `www.linktr.ee` and
+used for a Standard recon run with the browser adapter:
+
+- 18 assets, 16 applications, 192 features, 80 read-only requests.
+- The browser crawl parsed 3 rendered pages; the observation is marked
+  `authenticated: true`.
+- No new assets were invented; `scope_unresolved` was empty.
+- The session file was owner-only, outside the repository, and was removed after the
+  run. State and Evidence contain no new session values.
+
+### Security incident: raw browser frame stored on parse failure
+
+The first authenticated run (before the parser fix) hit rendered text containing raw
+newlines. The frame decoder invalidated the crawl JSON, and the adapter fell back to the
+raw tool result, which includes the generated cookie-injection code. Three immutable
+evidence records from that run contain session values:
+
+- `534df02a-1152-4633-9355-416d2f545674`
+- `6ae85444-c8f1-469d-aa76-0059fd11cbf8`
+- `a0c61436-cf78-4d53-a7cc-df968acbec42`
+
+The second authenticated run, after the fix, produced 3 parsed pages and no new leaks
+across the recent evidence records. The records are encrypted at rest and the evidence
+store is intentionally create-only, so they were not rewritten. The supplied session
+must be revoked/rotated; it was also disclosed in the operator conversation.
+
+Fixes in `cd7532b`: structured JSON keeps its escapes; a failed parse stores a marker,
+never the raw frame; session values are collected as canonical raw/decoded/encoded
+variants with scheme-stripped tokens and unquoted cookies; short benign cookies are not
+over-redacted; dynamic `Set-Cookie` values are included; every browser and HTTP evidence
+field is scrubbed before storage.
+
+### EE02 authorization
+
+The researcher approved the four recommended live-capability defaults (unauthenticated
+first, self-owned first target, human approval on the first request, existing
+kill-switch/no-replay rollback), recorded in
+`docs/architecture/live-capability-design-and-review.md` section 8. Live class-runtime
+implementation still needs the self-owned target and the orchestrator/probe-contract
+wiring; the mock runtime remains the default.
