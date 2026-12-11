@@ -673,6 +673,14 @@ def _project_exchange(
     body = record.get("body")
     raw = body.encode("utf-8", errors="replace") if isinstance(body, str) else b""
     text = body if isinstance(body, str) else ""
+    content_type = ""
+    if isinstance(record.get("headers"), dict):
+        content_type = str(
+            record["headers"].get("content-type", "")
+        ).lower()
+    record["body_is_html"] = (
+        "html" in content_type or "<html" in text[:500].lower()
+    )
     if request:
         # GET/HEAD probes carry no request body in this path.
         record["body"] = ""

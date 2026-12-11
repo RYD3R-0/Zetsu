@@ -775,6 +775,10 @@ def verify_backup_exposure(scope: dict, mapping: dict) -> ClassVerdict:
             continue
         attempted = True
         response = _response(payload) or {}
+        if response.get("body_is_html") is True:
+            # A projected evidence record reports whether the original body was an
+            # HTML page. A catch-all page for /backup.zip is not an exposed archive.
+            continue
         status = int(response.get("status") or 0)
         if status >= 400:
             continue

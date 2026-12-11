@@ -381,3 +381,11 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertNotIn("super-secret", backup["body"])
         self.assertIn("[backup body omitted:", backup["body"])
         self.assertIn("sha256", backup["body"])
+        self.assertFalse(backup["body_is_html"])
+
+        html = _project_exchange(
+            {"headers": {"content-type": "text/html"}, "body": "<html>x</html>"},
+            "MIS-05",
+            request=False,
+        )
+        self.assertTrue(html["body_is_html"])

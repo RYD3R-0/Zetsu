@@ -515,6 +515,17 @@ class BackupExposureTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_a_projected_html_page_is_not_exposed(self) -> None:
+        record = self._record(
+            "https://a.test/backup.zip",
+            "[backup body omitted: 100 bytes, sha256 abc]",
+        )
+        record["_payload"]["response"]["body_is_html"] = True
+        verdict = verify(
+            "MIS-05", {"dimensions": {}}, _mapping(baseline=[record])
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
     def test_no_backup_path_is_inconclusive(self) -> None:
         verdict = verify(
             "MIS-05",

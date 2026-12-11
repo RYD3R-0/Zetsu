@@ -824,6 +824,52 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     _add_data_dir(live_recon)
+    live_hunt = live_commands.add_parser(
+        "hunt",
+        help=(
+            "run the live pipeline and the bounded live-class sweep for an Engagement; "
+            "read-only class probes through the policy gateway, with real Evidence"
+        ),
+    )
+    live_hunt.add_argument("engagement_id")
+    live_hunt.add_argument(
+        "--depth",
+        choices=["QUICK", "STANDARD", "DEEP"],
+        default="STANDARD",
+        help="recon depth before the live class sweep",
+    )
+    live_hunt.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        help="narrow the destination allowlist; repeatable. Defaults to the scope rules.",
+    )
+    live_hunt.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="admit loopback and RFC 1918 destinations for local integration.",
+    )
+    live_hunt.add_argument(
+        "--browser",
+        action="store_true",
+        help="observe rendered pages through the host's browser MCP server.",
+    )
+    live_hunt.add_argument("--session-file", default="")
+    live_hunt.add_argument("--session-host", action="append", default=[])
+    live_hunt.add_argument("--session-label", default="")
+    live_hunt.add_argument(
+        "--max-per-feature",
+        type=int,
+        default=3,
+        help="maximum live classes attempted per feature (default 3)",
+    )
+    live_hunt.add_argument(
+        "--max-hypotheses",
+        type=int,
+        default=25,
+        help="maximum hypotheses in the live-class sweep (default 25)",
+    )
+    _add_data_dir(live_hunt)
     live_browser = live_commands.add_parser(
         "browser",
         help=(
@@ -2885,6 +2931,9 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     if args.live_action == "browser":
         return _run_live_browser(store, args)
 
+    if args.live_action == "hunt":
+        return _run_live_hunt(store, args)
+
     engagement_id = str(args.engagement_id)
     allowlist = [str(item) for item in (args.allow_host or []) if str(item).strip()]
     if not allowlist:
@@ -2974,6 +3023,166 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
             "limitations": list(result.limitations),
             "network_request_sent": True,
             "read_only": True,
+        }
+    )
+    return 0
+
+
+def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:
+    """Run the live pipeline and the bounded live-class sweep.
+
+    Recon discovers real features, the normal pipeline attempts one claim per feature,
+    and the sweep executes the remaining live-class hypotheses. Every request is
+    read-only and passes the policy gateway, scope validation, permit, and transport.
+    """
+    from research_core.domain import EngagementState
+    from research_core.entities import ReconDepth
+    from research_core.factory import build_mock_system
+    from research_core.live_recon import LiveReconEngine
+    from research_core.live_resolver import StrictResolver
+    from research_core.live_sender import SocketSender
+    from research_core.live_stack import (
+        LiveStackRefused,
+        build_live_class_engine,
+        build_live_stack,
+    )
+    from research_core.live_transport import (
+        LIVE_TRANSPORT_ENABLED,
+        LiveTransportDisabled,
+    )
+
+    engagement_id = str(args.engagement_id)
+    engagement = store.get_engagement(engagement_id)
+    if engagement is None:
+        print("error: unknown engagement", file=sys.stderr)
+        _print_json({"error": "unknown engagement"})
+        return 2
+    if not LIVE_TRANSPORT_ENABLED:
+        print(
+            "error: LIVE_TRANSPORT_ENABLED is False in source; live hunt is closed",
+            file=sys.stderr,
+        )
+        _print_json({"error": "live transport disabled"})
+        return 2
+    allowlist = [str(item) for item in (args.allow_host or []) if str(item).strip()]
+    if not allowlist:
+        allowlist = _allowlist_from_scope(store, engagement_id)
+    if not allowlist:
+        print(
+            "error: no destination allowlist could be derived; supply --allow-host",
+            file=sys.stderr,
+        )
+        _print_json({"error": "allowlist required"})
+        return 2
+    session_headers, auth_hosts = _session_arguments(args)
+    if session_headers is None:
+        return 2
+    if engagement.state is not EngagementState.ACTIVE:
+        try:
+            store.resume_engagement(
+                engagement_id, reason="live hunt: resume for read-only probes"
+            )
+        except Exception as exc:  # noqa: BLE001 - explicit refusal to the operator
+            print(f"error: cannot resume the engagement: {exc}", file=sys.stderr)
+            _print_json({"error": "engagement cannot be resumed"})
+            return 2
+    system = build_mock_system(store, args.data_dir)
+    evidence = system["evidence"]
+    try:
+        stack = build_live_stack(
+            store,
+            engagement_id=engagement_id,
+            allowed_cidrs_or_hosts=allowlist,
+            allow_private_addresses=bool(args.local_lab),
+            resolver=StrictResolver(allow_private=bool(args.local_lab)),
+            sender=SocketSender(),
+        )
+    except LiveTransportDisabled as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": "live transport disabled", "detail": str(exc)})
+        return 2
+    except LiveStackRefused as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": "live stack refused", "detail": str(exc)})
+        return 2
+    engine = build_live_class_engine(
+        store, stack=stack, evidence_store=evidence
+    )
+    browser = None
+    if getattr(args, "browser", False):
+        try:
+            browser = _build_browser_adapter(store)
+        except Exception as exc:  # noqa: BLE001 - explicit opt-in, explicit refusal
+            print(f"error: no browser server is available: {exc}", file=sys.stderr)
+            _print_json({"error": "browser unavailable", "detail": str(exc)})
+            return 2
+    recon = LiveReconEngine(
+        store,
+        evidence,
+        engine,
+        resolver=getattr(stack, "resolver", None),
+        browser=browser,
+        request_headers=session_headers or (),
+        auth_hosts=auth_hosts,
+        auth_label=str(args.session_label or ""),
+    )
+
+    class _DepthRecon:
+        def __init__(self, engine: LiveReconEngine, depth: ReconDepth):
+            self.engine = engine
+            self.depth = depth
+
+        def run(self, engagement_id: str):
+            return self.engine.run(engagement_id, depth=self.depth)
+
+    orchestrator = system["orchestrator"]
+    orchestrator.recon_engine = _DepthRecon(recon, ReconDepth(str(args.depth)))
+    orchestrator.execution_engine = engine
+    if session_headers and args.session_label:
+        _record_research_session(store, engagement_id, str(args.session_label))
+    summary = orchestrator.run_mock_engagement(engagement_id)
+    store.resume_engagement(
+        engagement_id, reason="live hunt: bounded live-class sweep"
+    )
+    try:
+        sweep = orchestrator.run_live_class_sweep(
+            engagement_id,
+            max_per_feature=max(0, int(args.max_per_feature)),
+            max_hypotheses=max(0, int(args.max_hypotheses)),
+        )
+    except Exception as exc:  # noqa: BLE001 - report the stage, do not hide it
+        sweep = {"status": "FAILED", "reason": f"{type(exc).__name__}: {exc}"}
+    store.await_researcher(
+        engagement_id, reason="live hunt complete; awaiting researcher review"
+    )
+    findings = store.list_findings(engagement_id)
+    _print_json(
+        {
+            "engagement_id": engagement_id,
+            "depth": str(args.depth),
+            "pipeline": {
+                "recon_run_id": summary.recon_run_id,
+                "investigations": summary.investigations,
+                "hypotheses": summary.hypotheses,
+                "test_attempts": summary.test_attempts,
+                "findings": summary.findings,
+                "reports": summary.reports,
+                "queued_tasks": summary.queued_tasks,
+                "unplanned_features": summary.unplanned_features,
+            },
+            "sweep": sweep,
+            "findings": [
+                {
+                    "finding_id": str(item["finding_id"]),
+                    "title": str(item["title"]),
+                    "vulnerability_class": str(item["vulnerability_class"]),
+                    "impact": str(item["impact"]),
+                }
+                for item in findings[:100]
+            ],
+            "findings_count": len(findings),
+            "read_only": True,
+            "network_request_sent": True,
         }
     )
     return 0
