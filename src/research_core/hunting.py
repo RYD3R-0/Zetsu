@@ -7,6 +7,7 @@ Execution Engine.
 from __future__ import annotations
 
 import json
+import re
 
 from research_core.claim_integrity import (
     access_control_claim_scope,
@@ -214,6 +215,80 @@ class HuntingEngine:
 # could inject methodology. Validation now lives in
 # HypothesisEngine._resolve_playbook_guidance, which rebuilds guidance from
 # the stored approved version.
+
+
+_LIVE_DEBUG_PATH = re.compile(
+    r"(?i)/(?:debug|phpinfo|server-status|server-info|actuator|console|"
+    r"trace|env|metrics|health/detail)(?:/|$)"
+)
+_LIVE_BACKUP_PATH = re.compile(
+    r"(?i)\.(?:bak|backup|old|orig|save|swp|sql|sql\.gz|tar|tar\.gz|tgz|zip|"
+    r"7z|env|ini|cfg|conf|log|dump)(?:\?|$)"
+)
+
+
+def _live_class_rules(
+    path: str, is_document: bool
+) -> tuple[tuple[str, str, str, str, str], ...]:
+    """The live class candidates an endpoint is eligible for.
+
+    Each rule names the subclass, its registered vulnerability class, the exact
+    scope source, a title, and the sentence completing the claim. The verifier for
+    the subclass decides the claim from the recorded exchange.
+    """
+    lower = str(path or "").lower()
+    rules: list[tuple[str, str, str, str, str]] = []
+    if is_document:
+        rules.append(
+            (
+                "MIS-04",
+                "MISCONFIGURATION",
+                "generated-live-security-headers",
+                "Browser security headers",
+                "should return the browser security headers expected for an HTML document.",
+            )
+        )
+    if _LIVE_DEBUG_PATH.search(lower):
+        rules.append(
+            (
+                "MIS-02",
+                "MISCONFIGURATION",
+                "generated-live-debug-exposure",
+                "Debug exposure",
+                "should not disclose internal debug detail.",
+            )
+        )
+    if _LIVE_BACKUP_PATH.search(lower):
+        rules.append(
+            (
+                "MIS-05",
+                "MISCONFIGURATION",
+                "generated-live-backup-exposure",
+                "Backup exposure",
+                "should not expose a backup or sensitive file.",
+            )
+        )
+    if "cors" in lower:
+        rules.append(
+            (
+                "BRW-02",
+                "MISCONFIGURATION",
+                "generated-live-cors",
+                "CORS policy",
+                "should not reflect an arbitrary Origin with credentials.",
+            )
+        )
+    if "redirect" in lower:
+        rules.append(
+            (
+                "BRW-04",
+                "OPEN_REDIRECT",
+                "generated-live-open-redirect",
+                "Open redirect",
+                "should not redirect to a different origin from a request parameter.",
+            )
+        )
+    return tuple(rules)
 
 
 def _is_html_document(evidence: dict[str, object]) -> bool:
@@ -539,7 +614,6 @@ class HypothesisEngine:
                 continue
             if (
                 live
-                and is_document
                 and path
                 and "GET" in methods
                 and function_class
@@ -551,31 +625,37 @@ class HypothesisEngine:
                     "FILE_HANDLING",
                 }
             ):
-                scope = live_class_claim_scope(
-                    feature_name=str(feature["name"]),
-                    path_template=path,
-                    method="GET",
-                    subclass_id="MIS-04",
-                    vulnerability_class="MISCONFIGURATION",
-                    source="generated-live-security-headers",
-                )
-                candidates.append(
-                    {
-                        "mode": HypothesisGenerationMode.EVIDENCE,
-                        "title": f"Browser security headers: {path}",
-                        "claim": (
-                            f"GET {path} in {feature['name']} should return the "
-                            "browser security headers expected for an HTML document."
-                        ),
-                        "confidence": "LOW",
-                        "rationale": (
-                            "Live document endpoint observed; the header policy is "
-                            "decided by the registered MIS-04 verifier from the "
-                            "response itself."
-                        ),
-                        "claim_scope": scope,
-                    }
-                )
+                for (
+                    subclass_id,
+                    vulnerability_class,
+                    source,
+                    title_prefix,
+                    claim_sentence,
+                ) in _live_class_rules(path, is_document):
+                    scope = live_class_claim_scope(
+                        feature_name=str(feature["name"]),
+                        path_template=path,
+                        method="GET",
+                        subclass_id=subclass_id,
+                        vulnerability_class=vulnerability_class,
+                        source=source,
+                    )
+                    candidates.append(
+                        {
+                            "mode": HypothesisGenerationMode.EVIDENCE,
+                            "title": f"{title_prefix}: {path}",
+                            "claim": (
+                                f"GET {path} in {feature['name']} "
+                                f"{claim_sentence}"
+                            ),
+                            "confidence": "LOW",
+                            "rationale": (
+                                "Live endpoint observed; the claim is decided by the "
+                                f"registered {subclass_id} verifier from the response."
+                            ),
+                            "claim_scope": scope,
+                        }
+                    )
                 continue
             methods = [
                 method for method in methods if method in {"GET", "HEAD"}

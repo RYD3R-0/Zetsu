@@ -51,16 +51,65 @@ _PORT = {"value": 0}
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
-        pages = {
-            "/": (200, "<html><title>Acme</title></html>"),
-            "/robots.txt": (200, "User-agent: *\n"),
-            "/api": (200, "{}"),
-            "/graphql": (401, "auth"),
-        }
-        status, body = pages.get(self.path, (404, "not found"))
+        from urllib.parse import parse_qs, urlsplit
+
+        parts = urlsplit(self.path)
+        path = parts.path
+        headers: list[tuple[str, str]] = []
+        content_type = "text/html; charset=utf-8"
+        if path == "/":
+            status = 200
+            body = (
+                "<html><title>Acme</title><body>"
+                "<a href='/cors'>cors</a>"
+                "<a href='/debug'>debug</a>"
+                "<a href='/redirect'>redirect</a>"
+                "</body></html>"
+            )
+        elif path == "/robots.txt":
+            status, body = 200, "User-agent: *\n"
+        elif path == "/api":
+            status, body = 200, "{}"
+            content_type = "application/json"
+        elif path == "/graphql":
+            status, body = 401, "auth"
+        elif path == "/cors":
+            status, body = 200, "{}"
+            content_type = "application/json"
+            origin = self.headers.get("Origin", "")
+            if origin:
+                headers = [
+                    ("Access-Control-Allow-Origin", origin),
+                    ("Access-Control-Allow-Credentials", "true"),
+                ]
+        elif path == "/debug":
+            status = 200
+            content_type = "text/plain; charset=utf-8"
+            body = (
+                "Traceback (most recent call last):\n"
+                "  File \"/srv/app.py\", line 42, in handler\n"
+                "RuntimeError: lab debug detail\n"
+            )
+        elif path == "/backup.zip":
+            status = 200
+            body = "PK\u0003\u0004 not a real archive\nDB_PASSWORD=super-secret\n"
+            content_type = "application/zip"
+        elif path == "/redirect":
+            target = parse_qs(parts.query).get("next", [""])[0]
+            if target:
+                status, body = 302, ""
+                headers = [("Location", target)]
+            else:
+                status, body = 200, '{"redirect":true}'
+                content_type = "application/json"
+        else:
+            status, body = 404, "not found"
         raw = body.encode()
         self.send_response(status)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(raw)))
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -263,7 +312,7 @@ class LifecycleTests(_Base):
 class LiveClassOrchestratorTests(_Base):
     """The full pipeline with a live recon engine and a live class engine."""
 
-    def test_a_live_mis_04_probe_creates_a_real_finding(self) -> None:
+    def test_a_live_class_run_creates_real_findings(self) -> None:
         from research_core.live_stack import build_live_class_engine
 
         live_class_engine = build_live_class_engine(
@@ -277,14 +326,13 @@ class LiveClassOrchestratorTests(_Base):
         summary = orchestrator.run_mock_engagement(self.engagement_id)
 
         findings = self.store.list_findings(self.engagement_id)
-        self.assertGreaterEqual(summary.findings, 1)
-        self.assertTrue(
-            any("MIS-04" in str(item.get("title")) for item in findings),
-            [item.get("title") for item in findings],
-        )
-        self.assertFalse(
-            any("Simulated" in str(item.get("title")) for item in findings)
-        )
+        self.assertGreaterEqual(summary.findings, 5)
+        titles = [str(item.get("title")) for item in findings]
+        for subclass in ("MIS-04", "MIS-02", "MIS-05", "BRW-02", "BRW-04"):
+            self.assertTrue(
+                any(subclass in title for title in titles), titles
+            )
+        self.assertFalse(any("Simulated" in title for title in titles))
         finding = next(
             item for item in findings if "MIS-04" in str(item.get("title"))
         )
@@ -300,6 +348,54 @@ class LiveClassOrchestratorTests(_Base):
         )
         hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
         self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
+        redirect = next(
+            item for item in findings if "BRW-04" in str(item.get("title"))
+        )
+        redirect_attempt = self.store.get_test_attempt(
+            str(redirect["test_attempt_id"])
+        )
+        redirect_evidence = json.loads(
+            str(redirect_attempt["evidence_ids_json"])
+        )
+        redirect_payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    str(eid), accessor="test", purpose="redirect evidence"
+                )
+            )
+            for eid in redirect_evidence
+        ]
+        self.assertTrue(
+            any(int(item["response"]["status"]) == 302 for item in redirect_payloads)
+        )
+        self.assertTrue(
+            any(
+                str(item["response"]["headers"].get("location", "")).startswith(
+                    "https://zetsu.invalid/"
+                )
+                for item in redirect_payloads
+            )
+        )
+        backup = next(
+            item for item in findings if "MIS-05" in str(item.get("title"))
+        )
+        backup_attempt = self.store.get_test_attempt(
+            str(backup["test_attempt_id"])
+        )
+        backup_ids = json.loads(str(backup_attempt["evidence_ids_json"]))
+        backup_payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    str(eid), accessor="test", purpose="backup evidence"
+                )
+            )
+            for eid in backup_ids
+        ]
+        for payload in backup_payloads:
+            body = str(payload["response"].get("body") or "")
+            self.assertNotIn("super-secret", body)
+            self.assertIn("[backup body omitted:", body)
+            self.assertIn("sha256", body)
 
 
 class MockClassificationTests(unittest.TestCase):

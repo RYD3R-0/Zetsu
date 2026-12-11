@@ -186,6 +186,22 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-security-headers",
         "vulnerability_class": "MISCONFIGURATION",
     },
+    "MIS-02": {
+        "source": "generated-live-debug-exposure",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+    "MIS-05": {
+        "source": "generated-live-backup-exposure",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+    "BRW-02": {
+        "source": "generated-live-cors",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+    "BRW-04": {
+        "source": "generated-live-open-redirect",
+        "vulnerability_class": "OPEN_REDIRECT",
+    },
 }
 
 

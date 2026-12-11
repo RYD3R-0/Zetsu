@@ -254,9 +254,19 @@ Tasks:
    secure.
 6. Measure: 4 classes × (vulnerable + secure) = 8 cases in P2; 10/10 including P1's
    MIS-04 pair.
+7. Add a **live class sweep** for the standard pipeline: create a plan and attempt for
+   every live-class hypothesis, keyed by feature + subclass, rather than one hypothesis
+   per feature. Bound the sweep (for example, three classes per feature) and order by
+   class priority. Acceptance: a lab feature that matches MIS-04 and BRW-02 yields both
+   attempts and both verdicts.
+8. Treat the path rules as **lab seeds, not generic detection**. In P4, replace them
+   with endpoint metadata, parameter names, response types, and class templates; add
+   positive/negative fixtures for `/phpinfo.php`, `/actuator/heapdump`,
+   `/login?next=`, `/out`, `/url`, and CORS on `/api/*` and `/graphql`.
 
 Exit gate:
 - 8/8 P2 lab cases correct (10/10 including MIS-04); no false positives on controls.
+- The sweep exercises two classes on one feature without dropping either.
 - A live finding draft contains the real class, impact, and evidence, not "Simulated".
 - Full suite + registry green.
 

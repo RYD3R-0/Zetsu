@@ -182,6 +182,10 @@ class LiveHttpRuntime(ExecutionRuntime):
                 "method": intent.method.upper(),
                 "url": intent.url,
                 "operation_id": operation_id,
+                "headers": {
+                    str(name): str(value)
+                    for name, value in intent.request_headers
+                },
                 "network": (
                     "sent"
                     if result.network_request_sent

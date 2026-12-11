@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlparse
@@ -556,9 +558,159 @@ class MockScriptRuntime:
 # record*, not for the in-process exchange, so a caller that legitimately needs the
 # header still has it.
 _REDACTED_REQUEST_HEADERS = frozenset(
-    {"authorization", "cookie", "proxy-authorization", "x-api-key", "x-auth-token"}
+    {
+        "authorization",
+        "cookie",
+        "proxy-authorization",
+        "x-api-key",
+        "x-auth-token",
+        "x-csrf-token",
+        "x-xsrf-token",
+        "x-amz-security-token",
+        "x-goog-api-key",
+    }
 )
 _REDACTED_RESPONSE_HEADERS = frozenset({"set-cookie", "set-cookie2"})
+
+_SECRET_BODY_KEYS = re.compile(
+    r'(?i)("(?:token|access_token|refresh_token|id_token|csrf|csrf_token|'
+    r'csrftoken|session|sessionid|password|passwd|secret|api_key|apikey|'
+    r'authorization|cookie|aws_secret_access_key|private_key)"\s*:\s*")([^"]*)(")'
+)
+_SECRET_BODY_JWT = re.compile(
+    r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
+)
+_SECRET_BODY_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+    re.DOTALL,
+)
+_SECRET_BODY_ASSIGNMENT = re.compile(
+    r"(?im)^(\s*(?:DB_PASSWORD|DB_PASS|SECRET_KEY|API_KEY|"
+    r"AWS_SECRET_ACCESS_KEY|PRIVATE_KEY|PASSWORD)\s*[=:]\s*)(\S+)"
+)
+_SECRET_BODY_HEADER = re.compile(
+    r"(?im)^(\s*(?:authorization|cookie|set-cookie|x-api-key|x-auth-token)"
+    r"\s*:\s*).*$"
+)
+
+# Live class probes store a projection, not raw target bodies. Debug and backup
+# endpoints exist to disclose internals; a regex denylist cannot make their output
+# safe to retain. These allowlists keep only what the class verifier needs.
+_SAFE_REQUEST_HEADERS = frozenset(
+    {
+        "accept",
+        "accept-language",
+        "content-type",
+        "origin",
+        "referer",
+        "user-agent",
+        "x-requested-with",
+    }
+)
+_SAFE_RESPONSE_HEADERS = frozenset(
+    {
+        "access-control-allow-credentials",
+        "access-control-allow-origin",
+        "content-length",
+        "content-security-policy",
+        "content-type",
+        "location",
+        "server",
+        "strict-transport-security",
+        "x-content-type-options",
+        "x-frame-options",
+    }
+)
+_DEBUG_BODY_MARKERS = (
+    (re.compile(r"Traceback \(most recent call last\)"), "Traceback (most recent call last): [redacted]"),
+    (re.compile(r"<b>(?:Fatal error|Parse error|Warning)</b>:"), "<b>Fatal error</b>: [redacted]"),
+    (re.compile(r"at [\w.$]+\([\w.]+\.java:\d+\)"), "Stack trace: [redacted]"),
+    (re.compile(r"Stack trace:", re.IGNORECASE), "Stack trace: [redacted]"),
+    (re.compile(r"Django Version:|DEBUG = True|SQLSTATE\["), "Django Version: [redacted]"),
+    (re.compile(r'"trace"\s*:\s*"', re.IGNORECASE), '"trace": "[redacted]"'),
+)
+
+_EVIDENCE_PROJECTION: ContextVar[str] = ContextVar(
+    "zetsu_evidence_projection", default=""
+)
+
+
+@contextmanager
+def evidence_projection(name: str):
+    """Project the next exchange's Evidence for a live class subclass."""
+    token = _EVIDENCE_PROJECTION.set(str(name or "").strip().upper())
+    try:
+        yield
+    finally:
+        _EVIDENCE_PROJECTION.reset(token)
+
+
+def _project_exchange(
+    exchange: object, projection: str, *, request: bool
+) -> object:
+    """Keep only the class-relevant, credential-safe part of a live exchange."""
+    if not isinstance(exchange, dict):
+        return exchange
+    record = dict(exchange)
+    allowed = _SAFE_REQUEST_HEADERS if request else _SAFE_RESPONSE_HEADERS
+    headers = record.get("headers")
+    if isinstance(headers, dict):
+        record["headers"] = {
+            str(key): str(value)
+            for key, value in headers.items()
+            if str(key).lower() in allowed
+        }
+    elif isinstance(headers, (list, tuple)):
+        record["headers"] = [
+            [str(item[0]), str(item[1])]
+            for item in headers
+            if isinstance(item, (list, tuple))
+            and len(item) == 2
+            and str(item[0]).lower() in allowed
+        ]
+    else:
+        record["headers"] = {}
+    body = record.get("body")
+    raw = body.encode("utf-8", errors="replace") if isinstance(body, str) else b""
+    text = body if isinstance(body, str) else ""
+    if request:
+        # GET/HEAD probes carry no request body in this path.
+        record["body"] = ""
+    elif projection == "MIS-02":
+        marker = next(
+            (
+                replacement
+                for pattern, replacement in _DEBUG_BODY_MARKERS
+                if pattern.search(text)
+            ),
+            "[debug body omitted]",
+        )
+        record["body"] = marker
+    elif projection == "MIS-05":
+        import hashlib
+
+        record["body"] = (
+            f"[backup body omitted: {len(raw)} bytes, "
+            f"sha256 {hashlib.sha256(raw).hexdigest()}]"
+        )
+    else:
+        record["body"] = ""
+    return record
+
+
+def _scrub_body(body: str) -> str:
+    """Remove credential-shaped values from a target response body.
+
+    Debug and backup endpoints exist to disclose internals; storing their output
+    verbatim is exactly how an environment secret reaches Evidence. This is a
+    conservative scrub for known credential shapes, not a completeness claim.
+    """
+    value = _SECRET_BODY_PRIVATE_KEY.sub("[redacted-private-key]", body)
+    value = _SECRET_BODY_JWT.sub("[redacted-jwt]", value)
+    value = _SECRET_BODY_KEYS.sub(r"\1[redacted]\3", value)
+    value = _SECRET_BODY_ASSIGNMENT.sub(r"\1[redacted]", value)
+    value = _SECRET_BODY_HEADER.sub(r"\1[redacted]", value)
+    return value
 
 
 # The only mock runtimes that do not derive from `MockRuntime`. Everything else is
@@ -627,7 +779,9 @@ def _runtime_is_mock(runtime: object) -> bool:
     return _labels_as_mock(runtime)
 
 
-def _redact_exchange_headers(exchange: object) -> object:
+def _redact_exchange_headers(
+    exchange: object, *, scrub_body: bool = False
+) -> object:
     """Return a copy of an exchange record with credential headers removed.
 
     Never mutates the caller's object: the live runtime hands the same dict to the
@@ -656,6 +810,8 @@ def _redact_exchange_headers(exchange: object) -> object:
                 in (_REDACTED_REQUEST_HEADERS | _REDACTED_RESPONSE_HEADERS)
             )
         ]
+    if scrub_body and isinstance(record.get("body"), str):
+        record["body"] = _scrub_body(record["body"])
     return record
 
 
@@ -1048,16 +1204,31 @@ class ExecutionEngine:
                 ):
                     with operation_scope(operation_id):
                         exchange = runtime.execute(intent)
+            is_mock_runtime = _labels_as_mock(runtime)
+            projection = _EVIDENCE_PROJECTION.get()
+            if projection:
+                request_record = _project_exchange(
+                    exchange.request, projection, request=True
+                )
+                response_record = _project_exchange(
+                    exchange.response, projection, request=False
+                )
+            else:
+                request_record = _redact_exchange_headers(
+                    exchange.request, scrub_body=not is_mock_runtime
+                )
+                response_record = _redact_exchange_headers(
+                    exchange.response, scrub_body=not is_mock_runtime
+                )
             raw = json.dumps(
                 {
                     "operation_id": operation_id,
-                    "request": _redact_exchange_headers(exchange.request),
-                    "response": _redact_exchange_headers(exchange.response),
+                    "request": request_record,
+                    "response": response_record,
                 },
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
-            is_mock_runtime = _labels_as_mock(runtime)
             evidence_type = "MOCK_HTTP_EXCHANGE" if is_mock_runtime else "RUNTIME_EXCHANGE"
             message = (
                 "Mock operation completed; no external request was sent."

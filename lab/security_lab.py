@@ -26,7 +26,10 @@ _SECURE_HEADERS: tuple[tuple[str, str], ...] = (
 _DOCUMENT = (
     "<html><head><title>Zetsu Lab</title></head>"
     "<body><h1>Deterministic lab page</h1>"
-    "<a href=\"/insecure\">insecure variant</a></body></html>"
+    "<a href=\"/insecure\">insecure variant</a>"
+    "<a href=\"/cors\">cors variant</a>"
+    "<a href=\"/debug\">debug variant</a>"
+    "<a href=\"/redirect\">redirect variant</a></body></html>"
 )
 
 
@@ -74,14 +77,25 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
                 status = 403
                 body = '{"error":"forbidden"}'
                 content_type = "application/json"
+        elif path == "/cors":
+            origin = self.headers.get("Origin", "")
+            if origin:
+                headers.append(("Access-Control-Allow-Origin", origin))
+                headers.append(("Access-Control-Allow-Credentials", "true"))
+        elif path == "/debug":
+            body = (
+                "<html><body><pre>Traceback (most recent call last):\n"
+                "  File \"/srv/app.py\", line 42, in handler\n"
+                "RuntimeError: lab debug detail</pre></body></html>"
+            )
         elif path == "/redirect":
             target = parse_qs(parts.query).get("next", [""])[0]
-            status = 302
-            headers = [("Location", target or "/")]
-            body = ""
-        elif path == "/debug":
-            status = 500
-            body = "<html><body>Traceback: File '/srv/app.py', line 42</body></html>"
+            if target:
+                status = 302
+                headers = [("Location", target)]
+                body = ""
+            else:
+                body = "<html><body><a href=\"/\">home</a></body></html>"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

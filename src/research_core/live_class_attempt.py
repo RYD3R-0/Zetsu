@@ -15,19 +15,35 @@ It does not create findings or add authority.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, replace
+from urllib.parse import urlencode
 
 from research_core.claim_integrity import live_class_identity, map_attempt_evidence
 from research_core.class_verifiers import verify as verify_class
 from research_core.domain import OperationClass, OperationIntent
 from research_core.entities import AgentRole
-from research_core.execution import ExecutionEngine
+from research_core.execution import ExecutionEngine, evidence_projection
 from research_core.store import EvidenceStore, Store
+
+
+@dataclass(frozen=True)
+class LiveProbe:
+    """One read-only request in a class probe plan."""
+
+    variation: str
+    account_context: str
+    method: str
+    path: str
+    query: str = ""
+    headers: tuple[tuple[str, str], ...] = ()
 
 
 class LiveClassAttemptService:
     """Execute only the live classes that have been explicitly enabled."""
 
-    DEFAULT_ENABLED_SUBCLASSES = frozenset({"MIS-04"})
+    DEFAULT_ENABLED_SUBCLASSES = frozenset(
+        {"MIS-04", "MIS-02", "MIS-05", "BRW-02", "BRW-04"}
+    )
 
     def __init__(
         self,
@@ -149,27 +165,26 @@ class LiveClassAttemptService:
         url = origin.rstrip("/") + path_template
 
         evidence_ids: list[str] = []
-        for variation, account in (
-            ("baseline", "account-a"),
-            ("alternate-account", "account-b"),
-        ):
-            result = self.execution_engine.execute(
-                OperationIntent(
-                    engagement_id,
-                    method,
-                    url,
-                    OperationClass.READ_ONLY,
-                    f"live {subclass_id} class probe ({variation})",
-                    account_context=account,
-                    variation=variation,
-                    agent_role=AgentRole.EXECUTION.value,
-                    request_headers=request_headers,
+        for probe in self._probes_for(subclass_id, path_template):
+            suffix = f"?{probe.query}" if probe.query else ""
+            with evidence_projection(subclass_id):
+                result = self.execution_engine.execute(
+                    OperationIntent(
+                        engagement_id,
+                        probe.method,
+                        url + suffix,
+                        OperationClass.READ_ONLY,
+                        f"live {subclass_id} class probe ({probe.variation})",
+                        account_context=probe.account_context,
+                        variation=probe.variation,
+                        agent_role=AgentRole.EXECUTION.value,
+                        request_headers=tuple(request_headers) + probe.headers,
+                    )
                 )
-            )
             if "COMPLETED" not in str(result.status) or not result.evidence_id:
                 return self._inconclusive(
                     subclass_id,
-                    f"the {variation} probe did not complete: "
+                    f"the {probe.variation} probe did not complete: "
                     f"{result.message or result.status}",
                 )
             evidence_ids.append(str(result.evidence_id))
@@ -193,6 +208,22 @@ class LiveClassAttemptService:
                 "invalid_count": mapping.get("invalid_count"),
             },
         }
+
+    @staticmethod
+    def _probes_for(subclass_id: str, path: str) -> tuple[LiveProbe, ...]:
+        baseline = LiveProbe("baseline", "account-a", "GET", path)
+        alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id == "BRW-02":
+            alternate = replace(
+                alternate,
+                headers=(("Origin", "https://zetsu.invalid"),),
+            )
+        elif subclass_id == "BRW-04":
+            alternate = replace(
+                alternate,
+                query=urlencode({"next": "https://zetsu.invalid/"}),
+            )
+        return (baseline, alternate)
 
     def _feature_paths(self, feature: dict[str, object]) -> set[str]:
         """The endpoint paths recorded on the feature's own Evidence."""

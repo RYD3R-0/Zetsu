@@ -296,3 +296,88 @@ class LiveClassRuntimeTests(unittest.TestCase):
                 attempt_id=str(attempt["test_attempt_id"]),
             )
         )
+
+
+class CredentialScrubTests(unittest.TestCase):
+    """Live evidence must not store credential-shaped target output."""
+
+    def test_credential_headers_are_removed_and_origin_is_kept(self) -> None:
+        from research_core.execution import _redact_exchange_headers
+
+        record = _redact_exchange_headers(
+            {
+                "headers": {
+                    "Cookie": "session=secret",
+                    "X-CSRF-Token": "csrf-secret",
+                    "Origin": "https://zetsu.invalid",
+                }
+            },
+            scrub_body=True,
+        )
+        self.assertNotIn("Cookie", record["headers"])
+        self.assertNotIn("X-CSRF-Token", record["headers"])
+        self.assertEqual(
+            record["headers"]["Origin"], "https://zetsu.invalid"
+        )
+
+    def test_credential_shaped_body_values_are_redacted(self) -> None:
+        from research_core.execution import _scrub_body
+
+        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturevalue"
+        body = (
+            "DB_PASSWORD=hunter2\n"
+            '{"access_token":"abc123","ok":true}\n'
+            f"{jwt}\n"
+            "-----BEGIN PRIVATE KEY-----\nsecretkeymaterial\n"
+            "-----END PRIVATE KEY-----"
+        )
+        scrubbed = _scrub_body(body)
+        self.assertNotIn("hunter2", scrubbed)
+        self.assertNotIn("abc123", scrubbed)
+        self.assertNotIn(jwt, scrubbed)
+        self.assertNotIn("secretkeymaterial", scrubbed)
+        self.assertIn('"ok":true', scrubbed)
+
+    def test_live_projection_drops_custom_headers_and_raw_bodies(self) -> None:
+        from research_core.execution import _project_exchange
+
+        request = _project_exchange(
+            {
+                "headers": {
+                    "Origin": "https://zetsu.invalid",
+                    "X-Access-Token": "custom-secret",
+                    "Content-Type": "text/html",
+                },
+                "body": "<html>should not be stored</html>",
+            },
+            "MIS-04",
+            request=True,
+        )
+        self.assertEqual(
+            request["headers"].get("Origin"), "https://zetsu.invalid"
+        )
+        self.assertNotIn("X-Access-Token", request["headers"])
+        self.assertEqual(request["body"], "")
+
+        debug = _project_exchange(
+            {
+                "headers": {},
+                "body": (
+                    "Traceback (most recent call last):\n"
+                    "AWS_SECRET_ACCESS_KEY=super-secret"
+                ),
+            },
+            "MIS-02",
+            request=False,
+        )
+        self.assertIn("Traceback (most recent call last)", debug["body"])
+        self.assertNotIn("super-secret", debug["body"])
+
+        backup = _project_exchange(
+            {"headers": {}, "body": "DB_PASSWORD=super-secret"},
+            "MIS-05",
+            request=False,
+        )
+        self.assertNotIn("super-secret", backup["body"])
+        self.assertIn("[backup body omitted:", backup["body"])
+        self.assertIn("sha256", backup["body"])

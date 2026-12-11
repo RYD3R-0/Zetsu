@@ -73,6 +73,8 @@ _WELL_KNOWN_PATHS: tuple[tuple[str, str], ...] = (
     ("/.well-known/security.txt", "Security contact policy"),
     ("/api", "API root"),
     ("/api/docs", "API documentation"),
+    ("/debug", "Debug endpoint"),
+    ("/backup.zip", "Backup archive"),
     ("/swagger.json", "OpenAPI document"),
     ("/openapi.json", "OpenAPI document"),
     ("/graphql", "GraphQL endpoint"),
