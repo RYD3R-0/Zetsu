@@ -307,8 +307,8 @@ Defects fixed after the first phase pass:
 
 ## 2026-12-11 — Rendered crawl, traffic hygiene, and RA02 scope classification
 
-Final code commit: `780b35a`. Full suite on that tree: **2,173 tests, OK (1 skipped),
-0 failures** in 4,585 s. Architecture registry `--check`: **353 entries, valid**
+Final code commit: `0570d1f`. Full suite on that tree: **2,174 tests, OK (1 skipped),
+0 failures** in 4,532 s. Architecture registry `--check`: **353 entries, valid**
 (COMPLETE 20, PARTIAL 332, MISSING 1; runtime BLOCKED 1, DISABLED 14, LOCAL_REAL 207,
 SYNTHETIC_OR_MOCK 131).
 
@@ -344,6 +344,8 @@ quoted-frame parsing, parsing outside the exception guard, caller-payload mutati
 format-dependent redaction, unscrubbed bodies/URLs, per-origin budgets, empty-`pages`
 fallback, side-effect filter gaps, and provenance citing an inclusion rule for an
 exclusion outcome. The fixes were re-verified with targeted tests and the full suite.
+A final narrow review approved the last two corrections: query action verbs now use the
+same stem-prefix rule as paths, and quoted prose survives an unrelated trailing object.
 
 ### Remaining boundaries (not marked done)
 
