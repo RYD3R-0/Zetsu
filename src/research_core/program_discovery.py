@@ -421,6 +421,19 @@ def unwrap_tool_text(text: str) -> str:
             else:
                 value = value[1:]
 
+    # A structured JSON payload's escapes belong to JSON. Decoding them here turned
+    # page-text newlines into raw control characters and invalidated the crawl result;
+    # the caller parses the structure and reads its strings. Validate the value first:
+    # text that merely starts with `[` or `{` is not necessarily JSON.
+    structured = value.lstrip()
+    if structured.startswith(("{", "[")):
+        try:
+            _json.JSONDecoder(strict=False).raw_decode(structured)
+        except ValueError:
+            pass
+        else:
+            return value.strip()
+
     # The result can be encoded twice: a JSON string whose payload is itself JSON-escaped
     # text. Measured on a real program page -- the scope list arrived as one line
     # containing literal `\n` sequences, so every heading and every token ran together and

@@ -1273,6 +1273,30 @@ class AuthenticatedReconTests(_Base):
     def _headers(self):
         return (("Cookie", self.SECRET),)
 
+    def test_benign_short_cookies_are_not_over_redacted(self) -> None:
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=(
+                ("Cookie", "theme=dark; session=secret-token-1234567890"),
+            ),
+            auth_hosts=("127.0.0.1",),
+        )
+        self.assertNotIn("dark", recon.session_secret_values)
+        self.assertIn("secret-token-1234567890", recon.session_secret_values)
+
+    def test_bearer_tokens_are_scrubbed_without_the_scheme(self) -> None:
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=(("Authorization", "Bearer abcdefghijklmnop"),),
+            auth_hosts=("127.0.0.1",),
+        )
+        self.assertIn("abcdefghijklmnop", recon.session_secret_values)
+        self.assertIn("Bearer abcdefghijklmnop", recon.session_secret_values)
+
     def _seeded_application(self) -> str:
         self.recon.run(self.engagement_id, depth=ReconDepth.QUICK)
         applications = self.store.list_applications(self.engagement_id)
@@ -1350,6 +1374,8 @@ class AuthenticatedReconTests(_Base):
         response = recon._fetch(
             self.engagement_id, "leak-run", self.origin + "/private"
         )
+        response = dict(response)
+        response["body"] = str(response.get("body") or "") + " echoed: secret-token"
         evidence_id = recon._save_observation(
             self.engagement_id,
             origin=self.origin,
@@ -1363,7 +1389,82 @@ class AuthenticatedReconTests(_Base):
         )
         self.assertNotIn(self.SECRET.encode(), raw)
         self.assertNotIn(b"secret-token", raw)
+        self.assertIn(b"[redacted]", raw)
         self.assertTrue(application_id)
+
+    def test_a_rotated_cookie_is_scrubbed_in_decoded_form(self) -> None:
+        class _RotatingAdapter:
+            def execute(self, context, *, operation, payload):
+                class _Result:
+                    data = {
+                        "url": "https://127.0.0.1/",
+                        "text": "decoded value: abc/123",
+                        "rotated_cookie_values": ["abc%2F123"],
+                    }
+
+                return _Result()
+
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=self._headers(),
+            auth_hosts=("127.0.0.1",),
+            browser=_RotatingAdapter(),
+        )
+        evidence_id = recon._browser_observe(
+            self.engagement_id,
+            "rotated-cookie",
+            origin=self.origin,
+            adapter=recon.browser,
+        )
+        self.assertIsNotNone(evidence_id)
+        raw = self.evidence.read_verified(
+            evidence_id, accessor="test", purpose="leak check"
+        )
+        self.assertNotIn(b"abc/123", raw)
+        self.assertNotIn(b"abc%2F123", raw)
+
+    def test_the_credential_is_scrubbed_from_browser_evidence(self) -> None:
+        class _EchoAdapter:
+            def execute(self, context, *, operation, payload):
+                class _Result:
+                    data = {
+                        "url": "https://127.0.0.1/",
+                        "text": "rendered echo: secret-token",
+                        "pages": [
+                            {
+                                "url": "https://127.0.0.1/",
+                                "title": "Echo",
+                                "text": "page echo: secret-token",
+                            }
+                        ],
+                        "network": "GET https://127.0.0.1/?token=secret-token",
+                        "console": "secret-token",
+                    }
+
+                return _Result()
+
+        recon = LiveReconEngine(
+            self.store,
+            self.evidence,
+            self.engine,
+            request_headers=self._headers(),
+            auth_hosts=("127.0.0.1",),
+            browser=_EchoAdapter(),
+        )
+        evidence_id = recon._browser_observe(
+            self.engagement_id,
+            "browser-leak",
+            origin=self.origin,
+            adapter=recon.browser,
+        )
+        self.assertIsNotNone(evidence_id)
+        raw = self.evidence.read_verified(
+            evidence_id, accessor="test", purpose="leak check"
+        )
+        self.assertNotIn(b"secret-token", raw)
+        self.assertIn(b"[redacted]", raw)
 
 
 class BundleExtractionTests(unittest.TestCase):

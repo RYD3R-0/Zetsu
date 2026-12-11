@@ -26,6 +26,7 @@ from research_core.adapters import (
     McpBrowserAdapter,
     _first_json_value,
     _redact_header_text,
+    _set_cookie_values,
 )
 from research_core.environment_discovery import discover_browser_server
 from research_core.mcp_client import McpError, McpStdioClient
@@ -215,6 +216,13 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(
             _first_json_value(raw), "Page content unavailable"
         )
+
+    def test_a_json_payload_with_a_raw_newline_in_text_is_parsed(self) -> None:
+        """Rendered text can contain a raw control character; the object is still JSON."""
+        raw = '{"pages":[{"text":"line1\nline2"}]}\n### Ran Playwright code\n```js\ncode\n```'
+        decoded = _first_json_value(raw)
+        self.assertIsInstance(decoded, dict)
+        self.assertEqual(decoded["pages"][0]["text"], "line1\nline2")
 
     def test_session_cookies_authenticate_a_client_rendered_page(self) -> None:
         """The SPA evaluates the session in JavaScript; the cookie is installed first."""
@@ -497,6 +505,13 @@ class RedactionTests(unittest.TestCase):
         self.assertNotIn("tok789", redacted)
         self.assertIn('"ok":1', redacted)
 
+    def test_set_cookie_values_are_extracted_for_scrubbing(self) -> None:
+        text = (
+            "set-cookie: session=rotated-secret; Path=/; HttpOnly\n"
+            "content-type: text/html"
+        )
+        self.assertEqual(_set_cookie_values(text), ["rotated-secret"])
+
     def test_a_folded_header_continuation_is_redacted(self) -> None:
         text = "Set-Cookie: session=abc123\n  Domain=example.test\n  HttpOnly"
         redacted = _redact_header_text(text)
@@ -514,3 +529,76 @@ class RedactionTests(unittest.TestCase):
         text = '{"html":"approved=yes"}'
         redacted = _redact_header_text(text, ("approved=yes",))
         self.assertNotIn("approved=yes", redacted)
+
+
+class _FakeTool:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+class _FakeBrowserClient:
+    def __init__(self, result_text: str) -> None:
+        self.result_text = result_text
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def initialize(self) -> None:
+        return None
+
+    def list_tools(self):
+        return [
+            _FakeTool(name)
+            for name in (
+                "browser_run_code_unsafe",
+                "browser_network_requests",
+                "browser_console_messages",
+            )
+        ]
+
+    def call_tool(self, name, arguments):
+        call = type("_Call", (), {})()
+        call.ok = True
+        call.text = self.result_text if name == "browser_run_code_unsafe" else ""
+        return call
+
+
+class ParseFailureSafetyTests(unittest.TestCase):
+    """A failed parse must never persist the raw tool frame or its cookie code."""
+
+    def test_a_failed_parse_stores_a_marker_not_the_raw_code(self) -> None:
+        secret = "super-secret-value"
+        raw = (
+            "### Result\nnot-json\n### Ran Playwright code\n```js\n"
+            'await page.context().addCookies([{"name":"session",'
+            f'"value":"{secret}"}}]);\n'
+            "```"
+        )
+        adapter = McpBrowserAdapter(
+            adapter_id="fake-browser",
+            client_factory=lambda: _FakeBrowserClient(raw),
+        )
+        result = adapter.execute(
+            AdapterCallContext(
+                engagement_id="parse-safety",
+                purpose="verify a failed parse does not store raw output",
+                authorization_reference="test",
+            ),
+            operation="session_page",
+            payload={
+                "url": "https://example.test/",
+                "cookies": [
+                    {"name": "session", "value": secret, "domain": "example.test"}
+                ],
+            },
+        )
+        self.assertEqual(result.status, "SESSION_PAGE")
+        self.assertEqual(
+            result.data["text"],
+            "[browser result could not be parsed; raw output omitted]",
+        )
+        self.assertNotIn(secret, json.dumps(result.data))
+        self.assertTrue(result.data["parse_error"])

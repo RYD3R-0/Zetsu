@@ -534,7 +534,7 @@ def _first_json_value(text: object) -> object:
     """
     if not isinstance(text, str):
         return text
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(strict=False)
     stripped = text.lstrip()
     if stripped:
         try:
@@ -600,6 +600,21 @@ def _redact_header_text(
     value = _SECRET_VALUE_KEYS.sub(r"\1[redacted]\3", value)
     value = _SECRET_QUERY.sub(r"\1[redacted]", value)
     return value
+
+
+_SET_COOKIE_VALUE = re.compile(
+    r"(?im)^\s*set-cookie\s*:\s*[^=;]+=([^;]*)"
+)
+
+
+def _set_cookie_values(text: str) -> list[str]:
+    """Cookie values a response set, used to scrub the same value from the page."""
+    values: list[str] = []
+    for match in _SET_COOKIE_VALUE.finditer(str(text or "")):
+        value = match.group(1).strip().strip("\"'")
+        if len(value) >= 4:
+            values.append(value)
+    return values
 
 
 class McpBrowserAdapter(BaseAdapter):
@@ -796,11 +811,11 @@ class McpBrowserAdapter(BaseAdapter):
         except (TypeError, ValueError):
             crawl_pages = 1
         crawl_pages = max(1, min(crawl_pages, 10))
-        secret_values = tuple(
+        secret_values = [
             str(item.get("value") or "")
             for item in cookies
             if len(str(item.get("value") or "")) >= 4
-        )
+        ]
         if crawl_pages > 1:
             # A rendered crawl, bounded: same-origin links found in the DOM, breadth
             # first, static assets excluded. The page's own JavaScript runs for each.
@@ -888,6 +903,8 @@ class McpBrowserAdapter(BaseAdapter):
             final_url = url
             text = ""
             rendered_pages: list[dict[str, object]] = []
+            parse_error = ""
+            unparsed = "[browser result could not be parsed; raw output omitted]"
             try:
                 decoded = _first_json_value(raw)
                 if isinstance(decoded, str):
@@ -911,14 +928,30 @@ class McpBrowserAdapter(BaseAdapter):
                         final_url = str(decoded.get("url") or url)
                         text = str(decoded.get("text") or "")
                         if not text and not title:
-                            text = raw
+                            text = unparsed
+                            parse_error = "the tool result contained no page fields"
                 else:
-                    text = raw
-            except Exception:
-                text = raw
+                    # Never persist the raw tool frame on a failed parse: it contains
+                    # the generated code, including the cookie values it installed.
+                    text = unparsed
+                    parse_error = "the tool result was not a JSON object"
+            except Exception as exc:
+                text = unparsed
+                parse_error = f"{type(exc).__name__}: {exc}"
+            parse_error = _redact_header_text(parse_error, secret_values)
+            title = _redact_header_text(title, secret_values)
+            text = _redact_header_text(text, secret_values)
+            final_url = _redact_header_text(final_url, secret_values)
+            for page in rendered_pages:
+                for key_name in ("url", "title", "text", "error"):
+                    if key_name in page:
+                        page[key_name] = _redact_header_text(
+                            str(page.get(key_name) or ""), secret_values
+                        )
             network = ""
             console = ""
             traffic: list[dict[str, object]] = []
+            rotated_cookie_values: list[str] = []
             if "browser_network_requests" in available:
                 requests = client.call_tool(
                     "browser_network_requests", {"all": True, "static": True}
@@ -942,9 +975,12 @@ class McpBrowserAdapter(BaseAdapter):
                                 break
                             entry: dict[str, object] = {
                                 "method": method,
-                                "url": _redact_header_text(target, secret_values),
+                                "url": _redact_header_text(
+                                    target, tuple(secret_values)
+                                ),
                                 "status": int(status),
                             }
+                            raw_parts: dict[str, str] = {}
                             for part, key in (
                                 ("request-headers", "request_headers"),
                                 ("response-headers", "response_headers"),
@@ -955,9 +991,22 @@ class McpBrowserAdapter(BaseAdapter):
                                     {"index": int(index), "part": part},
                                 )
                                 if detail.ok:
-                                    entry[key] = _redact_header_text(
-                                        unwrap_tool_text(detail.text), secret_values
-                                    )[:32_000]
+                                    raw_parts[key] = unwrap_tool_text(
+                                        detail.text
+                                    )
+                            # A response can rotate a cookie during the observation.
+                            # Its value is a credential too, and must be scrubbed from
+                            # the page text that was already captured.
+                            for cookie_value in _set_cookie_values(
+                                raw_parts.get("response_headers", "")
+                            ):
+                                if cookie_value not in secret_values:
+                                    secret_values.append(cookie_value)
+                                    rotated_cookie_values.append(cookie_value)
+                            for key, raw_text in raw_parts.items():
+                                entry[key] = _redact_header_text(
+                                    raw_text, tuple(secret_values)
+                                )[:32_000]
                             # Request bodies are deliberately not read: they can carry
                             # credentials, and a recon capture has no need for them.
                             traffic.append(entry)
@@ -965,8 +1014,33 @@ class McpBrowserAdapter(BaseAdapter):
                 messages = client.call_tool("browser_console_messages", {})
                 if messages.ok:
                     console = _redact_header_text(
-                        messages.text, secret_values
+                        messages.text, tuple(secret_values)
                     )[:50_000]
+            # A cookie rotated by a response was discovered after the page text was
+            # captured; scrub everything once more with the completed set.
+            final_secrets = tuple(secret_values)
+            title = _redact_header_text(title, final_secrets)
+            text = _redact_header_text(text, final_secrets)
+            final_url = _redact_header_text(final_url, final_secrets)
+            network = _redact_header_text(network, final_secrets)
+            console = _redact_header_text(console, final_secrets)
+            for page in rendered_pages:
+                for key_name in ("url", "title", "text", "error"):
+                    if key_name in page:
+                        page[key_name] = _redact_header_text(
+                            str(page.get(key_name) or ""), final_secrets
+                        )
+            for entry in traffic:
+                for key_name in (
+                    "url",
+                    "request_headers",
+                    "response_headers",
+                    "response_body",
+                ):
+                    if key_name in entry:
+                        entry[key_name] = _redact_header_text(
+                            str(entry.get(key_name) or ""), final_secrets
+                        )
         return AdapterResult(
             adapter_id=self.adapter_id,
             status="SESSION_PAGE",
@@ -978,6 +1052,8 @@ class McpBrowserAdapter(BaseAdapter):
                 "network": network,
                 "traffic": traffic,
                 "console": console,
+                "parse_error": parse_error,
+                "rotated_cookie_values": rotated_cookie_values,
                 "characters": len(text),
                 "server": self.server_name,
                 "external_effect": True,

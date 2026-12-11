@@ -101,6 +101,24 @@ class UnwrapToolTextTests(unittest.TestCase):
         decoded, _end = json.JSONDecoder().raw_decode(unwrapped)
         self.assertEqual(decoded["pages"], [{"title": "One"}])
 
+    def test_a_structured_json_result_keeps_its_escapes(self) -> None:
+        """JSON escapes belong to JSON; decoding them here corrupts page text.
+
+        A crawl result whose rendered text contains newlines arrived as valid JSON with
+        `\\n` escapes. The old unconditional decode turned them into raw control
+        characters, the object stopped parsing, and the crawl's pages were lost.
+        """
+        payload = (
+            "### Result\n"
+            '{"pages":[{"text":"line1\\nline2"}]}\n'
+            "### Ran Playwright code\n"
+            "```js\ncode\n```"
+        )
+        unwrapped = unwrap_tool_text(payload)
+        self.assertIn(r"\n", unwrapped)
+        decoded, _end = json.JSONDecoder().raw_decode(unwrapped)
+        self.assertEqual(decoded["pages"][0]["text"], "line1\nline2")
+
     def test_framing_headings_are_dropped_content_kept(self) -> None:
         """`### Page` / `### Snapshot` are structure; what follows them is content.
 

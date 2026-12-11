@@ -279,6 +279,10 @@ class LiveReconEngine:
         self.request_headers = tuple(request_headers)
         self.auth_hosts = tuple(host.strip().lower() for host in auth_hosts if host.strip())
         self.auth_label = str(auth_label or "").strip()
+        # The concrete credential values, never a header name alone. They are scrubbed
+        # from every Evidence payload so a target that echoes the session back cannot
+        # turn a read-only observation into stored credential material.
+        self.session_secret_values = self._collect_session_secret_values()
         if self.request_headers and not self.auth_hosts:
             raise ValueError(
                 "Session headers require at least one auth host; a credential must "
@@ -314,6 +318,77 @@ class LiveReconEngine:
             if separator and name.strip():
                 cookies.append({"name": name.strip(), "value": value.strip()})
         return cookies
+
+    def _secret_variants(self, value: object) -> tuple[str, ...]:
+        """The value plus its decoded and percent-encoded forms."""
+        from urllib.parse import quote, unquote
+
+        text = str(value or "").strip().strip("\"'")
+        if not text:
+            return ()
+        return tuple(
+            dict.fromkeys(
+                variant
+                for variant in (text, unquote(text), quote(text, safe=""))
+                if len(variant) >= 4
+            )
+        )
+
+    def _collect_session_secret_values(self) -> tuple[str, ...]:
+        """Concrete credential values to scrub from any Evidence payload."""
+        values: list[str] = []
+
+        def add(candidate: object) -> None:
+            values.extend(self._secret_variants(candidate))
+
+        for name, value in self.request_headers:
+            header = str(name).strip().lower()
+            if header == "cookie":
+                for part in str(value).split(";"):
+                    cookie_name, separator, item = part.strip().partition("=")
+                    if not separator:
+                        continue
+                    cookie_name = cookie_name.strip().lower()
+                    item = item.strip().strip("\"'")
+                    sensitive = any(
+                        marker in cookie_name
+                        for marker in (
+                            "session",
+                            "sess",
+                            "auth",
+                            "token",
+                            "jwt",
+                            "csrf",
+                            "sid",
+                        )
+                    )
+                    # A long value is credential-shaped; a short one is scrubbed only
+                    # when its name says it is a session. Otherwise `theme=dark` would
+                    # redact every occurrence of "dark" in the evidence.
+                    if len(item) >= 16 or (sensitive and len(item) >= 4):
+                        add(item)
+            elif header in {
+                "authorization",
+                "proxy-authorization",
+                "x-api-key",
+                "x-auth-token",
+            }:
+                item = str(value).strip()
+                token = item
+                for prefix in ("bearer ", "basic ", "token "):
+                    if item.lower().startswith(prefix):
+                        token = item[len(prefix):].strip()
+                        break
+                add(token)
+                if item != token:
+                    add(item)
+        return tuple(dict.fromkeys(values))
+
+    def _scrub_session_secrets(self, text: object) -> str:
+        value = str(text or "")
+        for secret in self.session_secret_values:
+            value = value.replace(secret, "[redacted]")
+        return value
 
     def _browser_observe(
         self,
@@ -364,27 +439,43 @@ class LiveReconEngine:
         data = getattr(result, "data", None)
         if not isinstance(data, dict):
             return None
+        browser_secrets = list(self.session_secret_values)
+        for cookie in cookies:
+            browser_secrets.extend(self._secret_variants(cookie.get("value")))
+        for rotated in data.get("rotated_cookie_values") or []:
+            browser_secrets.extend(self._secret_variants(rotated))
+        browser_secrets = tuple(dict.fromkeys(browser_secrets))
+
+        def scrub(value: object) -> str:
+            text = str(value or "")
+            for secret in browser_secrets:
+                text = text.replace(secret, "[redacted]")
+            return text
+
         self._usage["traffic_requests"] += len(data.get("traffic") or [])
         observed_pages = data.get("pages") or []
         self._usage["browser_pages"] += len(observed_pages) if observed_pages else 1
         if not (data.get("snapshot") or data.get("text")):
             return None
-        raw = json.dumps(
-            {
-                "source": "live-recon-browser",
-                "origin": origin,
-                "url": data.get("url", origin + "/"),
-                "title": data.get("title", ""),
-                "snapshot": data.get("snapshot", ""),
-                "text": data.get("text", ""),
-                "network": data.get("network", ""),
-                "traffic": data.get("traffic") or [],
-                "pages": data.get("pages") or [],
-                "console": data.get("console", ""),
-                "navigation": data.get("navigation", ""),
-                "authenticated": bool(cookies),
-            },
-            sort_keys=True,
+        raw = scrub(
+            json.dumps(
+                {
+                    "source": "live-recon-browser",
+                    "origin": origin,
+                    "url": scrub(data.get("url", origin + "/")),
+                    "title": scrub(data.get("title", "")),
+                    "snapshot": scrub(data.get("snapshot", "")),
+                    "text": scrub(data.get("text", "")),
+                    "network": scrub(data.get("network", "")),
+                    "traffic": data.get("traffic") or [],
+                    "pages": data.get("pages") or [],
+                    "console": scrub(data.get("console", "")),
+                    "navigation": scrub(data.get("navigation", "")),
+                    "parse_error": scrub(data.get("parse_error", "")),
+                    "authenticated": bool(cookies),
+                },
+                sort_keys=True,
+            )
         ).encode("utf-8")
         evidence_id, _sha = self.evidence_store.save(
             engagement_id=engagement_id,
@@ -1821,6 +1912,13 @@ class LiveReconEngine:
         status = int(response.get("status") or 0)
         final_url = str(response.get("final_url") or url)
         requested_url = str(response.get("requested_url") or url)
+        body = self._scrub_session_secrets(body)
+        headers = {
+            str(key): self._scrub_session_secrets(value)
+            for key, value in headers.items()
+        } if isinstance(headers, dict) else {}
+        final_url = self._scrub_session_secrets(final_url)
+        requested_url = self._scrub_session_secrets(requested_url)
         payload = {
             "source": "live-recon",
             "origin": origin,
@@ -1853,7 +1951,9 @@ class LiveReconEngine:
             ],
         }
         payload.update(extra)
-        raw = json.dumps(payload, sort_keys=True).encode("utf-8")
+        raw = self._scrub_session_secrets(
+            json.dumps(payload, sort_keys=True)
+        ).encode("utf-8")
         evidence_id, _sha256 = self.evidence_store.save(
             engagement_id=engagement_id,
             evidence_type="LIVE_RECON_OBSERVATION",

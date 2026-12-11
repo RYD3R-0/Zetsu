@@ -287,3 +287,22 @@ request where it should not.
 
 The gate is strong. The gate is not omniscience, and no amount of code review
 makes it so.
+
+## 8. Researcher decision recorded 2026-12-11
+
+The researcher approved the recommended defaults in section 4:
+
+1. live capability is built unauthenticated first;
+2. the first live run targets a domain the researcher owns;
+3. the first live request requires the human `approvals` row in addition to the
+   permit;
+4. the rollback story is the existing kill switch and no-replay recovery.
+
+This authorizes the design, not a blanket live run. The first self-owned target has
+not yet been supplied, and class-runtime activation additionally requires the
+orchestrator to be given the live stack plus per-class read-only probe plans and
+evidence contracts. The mock runtime remains the default until those exist.
+Authenticated live testing still waits on a credential-custody design (section 4.1);
+the authenticated recon validation used a researcher-supplied session bound to
+exact hosts, stored no credential in state or Evidence, and removed the file
+afterwards.
