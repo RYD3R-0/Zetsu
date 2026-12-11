@@ -548,7 +548,15 @@ def _first_json_value(text: object) -> object:
                     return nested
                 remainder = stripped[_end:].lstrip()
                 if remainder:
-                    return _first_json_value(remainder)
+                    candidate = _first_json_value(remainder)
+                    # Only a framed page envelope may replace the quoted value. A
+                    # trailing unrelated object must not erase the text that preceded it.
+                    if isinstance(candidate, list):
+                        return candidate
+                    if isinstance(candidate, dict) and any(
+                        key in candidate for key in ("pages", "title", "text", "url")
+                    ):
+                        return candidate
                 return value
             return value
     for index, character in enumerate(text):
@@ -836,8 +844,10 @@ class McpBrowserAdapter(BaseAdapter):
                 "     if (sideEffect) continue;"
                 "     const action = [...parsed.searchParams.entries()].some(([key, value]) => {"
                 "      const name = key.toLowerCase(); const verb = value.toLowerCase();"
+                "      const dangerous = risky.includes(verb) || risky.some(word =>"
+                "       verb.startsWith(word + '-') || verb.startsWith(word + '_'));"
                 "      return ['action','op','do','cmd','operation','event'].includes(name)"
-                "       && risky.includes(verb);"
+                "       && dangerous;"
                 "     });"
                 "     if (action) continue;"
                 "     seen.add(parsed.href); queue.push(parsed.href);"
@@ -900,6 +910,8 @@ class McpBrowserAdapter(BaseAdapter):
                         title = str(decoded.get("title") or "")
                         final_url = str(decoded.get("url") or url)
                         text = str(decoded.get("text") or "")
+                        if not text and not title:
+                            text = raw
                 else:
                     text = raw
             except Exception:

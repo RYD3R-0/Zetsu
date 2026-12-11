@@ -82,6 +82,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 <a href="/logout">logout</a><a href="#section">fragment</a>
 <a href="/logout.php">logoutphp</a><a href="/delete.php?id=1">delete</a>
 <a href="/index.php?action=logout">action</a>
+<a href="/index.php?action=delete-account">action2</a>
 <script>document.body.dataset.ready = "yes";</script></body></html>"""
         elif self.path == "/crawl2":
             body = b"""<html><head><title>Crawl Two</title></head><body>second</body></html>"""
@@ -207,6 +208,13 @@ class BrowserTests(unittest.TestCase):
         decoded = _first_json_value(raw)
         self.assertIsInstance(decoded, dict)
         self.assertEqual(decoded["pages"], [{"url": "/a"}])
+
+    def test_quoted_prose_survives_an_unrelated_trailing_object(self) -> None:
+        """A trailing object that is not a page envelope must not erase the prose."""
+        raw = '"Page content unavailable" {"error":"timeout"}'
+        self.assertEqual(
+            _first_json_value(raw), "Page content unavailable"
+        )
 
     def test_session_cookies_authenticate_a_client_rendered_page(self) -> None:
         """The SPA evaluates the session in JavaScript; the cookie is installed first."""
