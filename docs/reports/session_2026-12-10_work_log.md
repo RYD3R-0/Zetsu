@@ -409,3 +409,54 @@ kill-switch/no-replay rollback), recorded in
 `docs/architecture/live-capability-design-and-review.md` section 8. Live class-runtime
 implementation still needs the self-owned target and the orchestrator/probe-contract
 wiring; the mock runtime remains the default.
+
+## 2026-12-11 — First live hunting loop and five wave-1 classes
+
+Final code commit: `fca9024`. Full suite: **2,198 tests, OK (1 skipped), 0 failures** in
+7,795 s. Registry: 353 entries, valid.
+
+### What now works end to end
+
+- A live-class hypothesis is generated for live HTML document endpoints, then a
+  hypothesis/attempt-bound service loads the scope, feature, plan, application, and
+  asset from stored records; the scope is never a caller argument.
+- The service executes only GET/HEAD for the enabled subclass, through the policy
+  gateway, scope validation, permit, and transport. The endpoint must be recorded on
+  the feature's own Evidence; the application/origin come from the feature.
+- The registered class verifier decides the verdict. Five classes are live-capable:
+  MIS-04 security headers, MIS-02 debug exposure, MIS-05 backup exposure, BRW-02 CORS,
+  BRW-04 open redirect.
+- A vulnerable exchange produces `SUPPORTED`, two Evidence records, a real finding
+  (registry-derived class and impact, no "Simulated"), an independent verification, and
+  a `CONFIRMED` hypothesis.
+- `run_live_class_sweep` executes the live-class hypotheses the standard one-per-feature
+  pipeline leaves unattempted, bounded per feature and per run; it refuses a mock engine.
+- Live-class Evidence is a projection, not a raw exchange: safe header allowlists,
+  marker-only debug bodies, and hash/size-only backup bodies. MIS-05 stores
+  `[backup body omitted: N bytes, sha256 …]`; a plaintext `DB_PASSWORD` never appears.
+- The local lab carries isolated secure/insecure variants; the end-to-end test proves
+  five real findings from one live run on it.
+
+### Review record
+
+The live path was reviewed in multiple narrow rounds. Final approvals covered the
+exact live-class identity and hypothesis/attempt binding, registry-derived finding
+metadata, terminal hypothesis promotion, projected evidence, and the wave-1 probe
+mechanism. Blocking findings resolved included caller-controlled scope/application/
+origin, raw browser frames, credential-bearing headers/bodies, and the one-hypothesis-
+per-feature gap (the sweep).
+
+### Remaining (not marked done)
+
+- **P3 sessions/auth/IDOR**: persistent live session custody, two identities/tenants,
+  AUTH-01/05, AZ-01/02/04/06, MIS-06.
+- **P4 inert payload classes**: INJ-05/07/09, BRW-06/07/08, SRF-03; generic path/parameter
+  discovery to replace the lab path seeds.
+- **P5 state-changing classes**: AUTH-03/04/06/07, AZ-03/05, BL-01..06, BRW-01; approval
+  executor, rollback/reset verification, kill-switch behavior.
+- **P6 live finding/report path**: report draft and authorized-target validation; the
+  finding path is proven on the lab, not yet on Linktree.
+- **P7 hardening**: soak, fuzz, CLI live-hunt entry point, external adapters only with
+  review.
+- **Security incident**: the three pre-fix evidence records still contain session
+  values; the supplied session must be revoked/rotated. No new leaks were observed.

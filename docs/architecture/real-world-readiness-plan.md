@@ -9,6 +9,15 @@ This document replaces the readiness claims in older phase reports where they co
 with the code. It states what works, what does not, and the shortest defensible path to
 running real, authorized bug hunting.
 
+## 0. Progress at 2026-12-11
+
+Code commit `fca9024`; full suite **2,198 tests, OK (1 skipped), 0 failures**.
+P0 is complete except the session rotation and the evidence-record decision. P1 and the
+P2 wave-1 set are complete: live class runtime, hypothesis/attempt-bound service, five
+live-capable classes (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04), projected Evidence, and
+the bounded live-class sweep. The next work is P3 (sessions/auth/IDOR), the CLI live-hunt
+entry point, then P4/P5 and the reporting ladder.
+
 ## 1. Executive summary
 
 Zetsu can already onboard a Bugcrowd program, discover its live surface, crawl it with a
