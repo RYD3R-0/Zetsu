@@ -1,0 +1,131 @@
+"""A small, seeded HTTP lab for live-class conformance tests.
+
+This is not a product target and it contains no real data. It exists so a live
+runtime can be exercised end to end without pointing tests at a third party: the
+secure and insecure variants of each behaviour are explicit, deterministic, and
+local.
+
+The lab is deliberately boring: GET/HEAD only, no authentication backend, no
+external calls. Endpoints are added as a class is implemented; the first is
+`MIS-04` security headers.
+"""
+from __future__ import annotations
+
+import http.server
+import socketserver
+from dataclasses import dataclass, field
+from urllib.parse import parse_qs, urlsplit
+
+_SECURE_HEADERS: tuple[tuple[str, str], ...] = (
+    ("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Strict-Transport-Security", "max-age=31536000"),
+)
+
+_DOCUMENT = (
+    "<html><head><title>Zetsu Lab</title></head>"
+    "<body><h1>Deterministic lab page</h1></body></html>"
+)
+
+
+@dataclass
+class LabState:
+    requests: list[dict[str, object]] = field(default_factory=list)
+
+
+class LabHandler(http.server.BaseHTTPRequestHandler):
+    server_version = "ZetsuLab/1.0"
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+        parts = urlsplit(self.path)
+        path = parts.path
+        state: LabState = self.server.lab_state  # type: ignore[attr-defined]
+        state.requests.append({"method": "GET", "path": self.path})
+
+        status = 200
+        body = _DOCUMENT
+        headers = list(_SECURE_HEADERS)
+        content_type = "text/html; charset=utf-8"
+
+        if path == "/insecure":
+            headers = []
+        elif path == "/login":
+            status = 200
+            body = "<html><title>Sign in</title><body>Sign in</body></html>"
+        elif path == "/private":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                body = "<html><title>Private A</title><body>owner-a</body></html>"
+            else:
+                status = 401
+                body = "<html><title>Sign in</title><body>authentication required</body></html>"
+        elif path.startswith("/users/"):
+            user = path.rsplit("/", 1)[-1]
+            session = self.headers.get("Cookie", "")
+            if user == "1" and "session=lab-user-a" in session:
+                body = '{"id":1,"owner":"account-a"}'
+                content_type = "application/json"
+            elif user == "2" and "session=lab-user-b" in session:
+                body = '{"id":2,"owner":"account-b"}'
+                content_type = "application/json"
+            else:
+                status = 403
+                body = '{"error":"forbidden"}'
+                content_type = "application/json"
+        elif path == "/redirect":
+            target = parse_qs(parts.query).get("next", [""])[0]
+            status = 302
+            headers = [("Location", target or "/")]
+            body = ""
+        elif path == "/debug":
+            status = 500
+            body = "<html><body>Traceback: File '/srv/app.py', line 42</body></html>"
+        elif path == "/backup.zip":
+            body = "PK\u0003\u0004 not a real archive"
+            content_type = "application/zip"
+        elif path == "/api":
+            body = '{"version":1,"ok":true}'
+            content_type = "application/json"
+
+        raw = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(raw)))
+        for name, value in headers:
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *args: object) -> None:
+        return
+
+
+class LabServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, address, handler=LabHandler):
+        super().__init__(address, handler)
+        self.lab_state = LabState()
+
+
+def build_lab_server(host: str = "127.0.0.1", port: int = 0) -> LabServer:
+    return LabServer((host, port))
+
+
+def main() -> int:
+    server = build_lab_server()
+    host, port = server.server_address
+    print(f"lab listening on http://{host}:{port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

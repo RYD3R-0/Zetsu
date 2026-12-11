@@ -48,12 +48,12 @@ from __future__ import annotations
 from typing import Callable
 
 from research_core.dispatch import current_operation_id, require_dispatch_grant
-from research_core.domain import OperationIntent
+from research_core.domain import OperationClass, OperationIntent
 from research_core.egress import EgressPermit
 from research_core.execution import ExecutionRuntime, RuntimeExchange
 from research_core.live_transport import RefusalReason, TransportResult
 
-__all__ = ["LiveHttpRuntime", "LiveRuntimeRefused"]
+__all__ = ["LiveClassRuntime", "LiveHttpRuntime", "LiveRuntimeRefused"]
 
 # Redactors receive one string and return one string. They are applied to the
 # response body and to every header value.
@@ -210,6 +210,45 @@ class LiveHttpRuntime(ExecutionRuntime):
                 "unredacted_target_output": not redacted,
             },
         )
+
+
+class LiveClassRuntime:
+    """Read-only class runtime that preserves the claim's execution context.
+
+    The transport exchange is real; this wrapper adds the account, variation, and
+    tenant fields that ``map_attempt_evidence`` uses to assign baseline, alternate,
+    and control roles. Without them a live exchange is valid Evidence but cannot
+    satisfy a class claim. It adds no authority and cannot change an operation's
+    class: a state-changing intent is refused before the transport sees it.
+    """
+
+    is_mock = False
+
+    def __init__(self, live: object, *, tenant_resolver: object | None = None):
+        if not callable(getattr(live, "execute", None)):
+            raise TypeError("LiveClassRuntime requires an executable live runtime")
+        if tenant_resolver is not None and not callable(tenant_resolver):
+            raise TypeError("tenant_resolver must be callable or None")
+        self.live = live
+        self.tenant_resolver = tenant_resolver
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        require_dispatch_grant()
+        if intent.operation_class is not OperationClass.READ_ONLY:
+            raise LiveRuntimeRefused(
+                "live class runtimes execute read-only operations only; a "
+                "state-changing claim requires an approved operation outside this path"
+            )
+        exchange = self.live.execute(intent)
+        request = dict(exchange.request)
+        request["account_context"] = intent.account_context
+        request["variation"] = intent.variation
+        request["runtime_kind"] = "live-class"
+        if self.tenant_resolver is not None:
+            tenant = self.tenant_resolver(intent)
+            if tenant:
+                request["tenant"] = str(tenant)
+        return RuntimeExchange(request=request, response=dict(exchange.response))
 
 
 def _decode_body(raw: bytes) -> tuple[str, bool]:

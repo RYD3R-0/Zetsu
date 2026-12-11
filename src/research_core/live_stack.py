@@ -241,6 +241,31 @@ def build_live_execution_engine(
     )
 
 
+def build_live_class_engine(
+    store: Store,
+    *,
+    stack: LiveStack,
+    evidence_store: object,
+    tenant_resolver: object | None = None,
+) -> object:
+    """An ExecutionEngine whose default runtime adds claim context.
+
+    The transport, permits, policy, and Evidence path are unchanged. The wrapper
+    adds ``account_context``, ``variation``, and (optionally) ``tenant`` to the
+    exchange request so the class evidence mapper can assign roles. The
+    orchestrator can register the same runtime under its class runtime keys.
+    """
+    from research_core.live_runtime import LiveClassRuntime
+
+    engine = build_live_execution_engine(
+        store, stack=stack, evidence_store=evidence_store
+    )
+    engine.runtime = LiveClassRuntime(
+        engine.runtime, tenant_resolver=tenant_resolver
+    )
+    return engine
+
+
 def build_live_stack(
     store: Store,
     *,

@@ -203,17 +203,22 @@ Tasks:
    non-read-only intents, delegates to `LiveHttpRuntime`, marks `is_mock=False`.
 2. Add `enrich_exchange`: copy `account_context`, `variation`, and resolved tenant into
    `exchange.request` so `map_attempt_evidence` assigns roles.
-3. Add `build_live_orchestrator` (or extend `build_live_execution_engine`) that:
-   - builds the live stack for an ACTIVE, policy-approved engagement;
-   - registers the live runtime under every class runtime key the orchestrator uses;
-   - keeps the mock engine for non-live engagements.
-4. Add a CLI path (`campaign --live` or `live hunt`) that requires the live flag, an
+3. Add `build_live_class_engine`: a live engine whose default runtime is the class
+   wrapper. Keep the mock engine for non-live engagements.
+4. Add a **live class attempt service** that executes a probe plan through the engine,
+   maps the evidence, and asks the class verifier for the verdict directly. The mock
+   path's `conclusion_conditions` are fixture-shaped; a live class must not be forced to
+   match them. The service is the seam the orchestrator will call.
+5. Add per-subclass scope/hypothesis generation for live features, starting with the
+   five wave-1 classes. The current live lifecycle generates only
+   `BROKEN_ACCESS_CONTROL` hypotheses with mock conditions and cannot express `MIS-04`.
+6. Add a CLI path (`campaign --live` or `live probe`) that requires the live flag, an
    explicit allowlist, and the human approval flag.
-5. Make the finding path branch on runtime kind: a live finding gets the real subclass,
+7. Make the finding path branch on runtime kind: a live finding gets the real subclass,
    impact, and evidence; mock wording is unreachable for live assets.
-6. Implement the first real probe, `MIS-04` security headers, end to end on the lab:
+8. Implement the first real probe, `MIS-04` security headers, end to end on the lab:
    vulnerable endpoint → `VULNERABLE`; secure endpoint → `NOT_VULNERABLE`.
-7. Tests: live engine refuses mock; live runtime refuses a direct call without a grant;
+9. Tests: live engine refuses mock; live runtime refuses a direct call without a grant;
    a read-only lab request completes and its evidence maps to a baseline role.
 
 Exit gate:
@@ -335,14 +340,14 @@ Exit gate:
 - The lab's vulnerable workflow is demonstrated and the secure control is not.
 - Credential scan is clean; full suite + registry green.
 
-### P6 — Live finding, report, and Linktree validation (7–10 days)
+### P6 — Live finding, report, and authorized-target validation (7–10 days)
 
 Tasks:
 1. Live finding record: subclass, endpoint, accounts, evidence, reproduction steps,
    impact, severity rationale.
 2. Report draft: Bugcrowd/VRT-aware title, summary, steps, impact, remediation; human
    review required.
-3. Linktree ladder:
+3. Authorized-target ladder (Linktree is one test target, not the design):
    - unauthenticated recon (already works);
    - authenticated recon (already works);
    - read-only class attempts on the top assets;
@@ -458,6 +463,10 @@ dashboard to report the 16 deferred classes as not covered.
 
 ## 12. Assumptions and non-goals
 
+- **Target independence.** No probe, host, path, selector, report template, or
+  scheduling rule is designed around Linktree. Linktree is one authorized smoke target;
+  the lab defines correctness and every capability must work against an arbitrary
+  program.
 - The researcher supplies and rotates sessions; Zetsu stores no credential.
 - No auto-submission. Reports are drafts for human review.
 - No destructive testing without an explicit, per-operation approval and rollback plan.
