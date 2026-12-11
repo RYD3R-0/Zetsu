@@ -304,3 +304,58 @@ Defects fixed after the first phase pass:
   and the summary reports `unplanned_features` (40 on the final pass).
 - **The stop reason said "mock-only" after a live pass.** It now reflects the live read-only
   transport and the execution boundary.
+
+## 2026-12-11 — Rendered crawl, traffic hygiene, and RA02 scope classification
+
+Final code commit: `780b35a`. Full suite on that tree: **2,173 tests, OK (1 skipped),
+0 failures** in 4,585 s. Architecture registry `--check`: **353 entries, valid**
+(COMPLETE 20, PARTIAL 332, MISSING 1; runtime BLOCKED 1, DISABLED 14, LOCAL_REAL 207,
+SYNTHETIC_OR_MOCK 131).
+
+### Closed
+
+- **RE07 — browser-driven crawl.** A configured browser adapter now crawls a bounded
+  number of same-origin links found in the rendered DOM (Quick 1, Standard 4, Deep 8),
+  breadth first. It strips fragments, excludes static payloads (images, fonts, media,
+  archives, JSON/XML/text data, manifests, WASM), and skips obvious side-effect routes
+  (`logout`, `signout`, `delete`, `revoke`, ...) including extension and query-action
+  variants (`/delete.php`, `/index.php?action=logout`). Proven against real Playwright.
+- **RE08 — observable traffic.** For a bounded number of requests, method, URL, status,
+  request headers, response headers, and a capped response body are captured. Request
+  bodies are never read. Redaction is content-based rather than frame-dependent: line
+  headers (case-insensitive), obs-fold continuations, JSON header objects, JSON
+  credential keys, query-string credentials, and the concrete cookie values the caller
+  holds. It is applied to headers, bodies, URLs, the network listing, and console
+  messages before Evidence. Browser page and traffic budgets are enforced run-wide.
+- **RA02 — scope after discovery.** `classify_scope_status` is the single classifier for
+  both the Policy Engine and live recon. Recon distinguishes `IN_SCOPE`,
+  `OUT_OF_SCOPE`, and `SCOPE_UNRESOLVED`, cites the rule that decided the outcome, and
+  records unresolved redirect targets in `scope_unresolved` without fetching them.
+  Unresolved assets are not counted as out-of-scope origins.
+- **Parser regression.** A quoted Playwright result followed by framed code is decoded
+  whole (the failure that lost a crawl's `pages` array). Empty `pages` lists no longer
+  hide top-level text; a quoted scalar followed by framed JSON no longer loses the JSON.
+- **RW10** remains the advisory depth recommendation recorded with its reason.
+
+### Review record
+
+Two independent patch reviews were run and their findings resolved before commit:
+quoted-frame parsing, parsing outside the exception guard, caller-payload mutation,
+format-dependent redaction, unscrubbed bodies/URLs, per-origin budgets, empty-`pages`
+fallback, side-effect filter gaps, and provenance citing an inclusion rule for an
+exclusion outcome. The fixes were re-verified with targeted tests and the full suite.
+
+### Remaining boundaries (not marked done)
+
+- **EE02 live class runtimes.** The runtime categories and shared control interface
+  exist, and `LiveHttpRuntime` sits behind the deny-by-default transport gate. Activating
+  live class execution is an external-effect capability: `AGENTS.md` requires a separate
+  safety review, explicit design, and enforcement tests before implementation. It was
+  not activated, and attempts on live surface remain `INCONCLUSIVE` by design.
+- **RA01 third-party enumeration.** Five local discovery sources are implemented (fixed
+  surface paths, sitemap and sitemap indexes, same-origin crawl, DNS labels, SPA
+  bundles). No third-party discovery service was added; that needs an approved egress
+  service. RA01's "multiple appropriate approaches" is met without one.
+- **Authenticated Linktree validation** was not re-run: the researcher-supplied session
+  expired and was deleted. The engagement remains `AWAITING_RESEARCHER`; no credential
+  was stored in state or Evidence.
