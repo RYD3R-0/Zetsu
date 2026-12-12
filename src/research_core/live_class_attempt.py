@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from research_core.claim_integrity import (
     LIVE_CLASS_MARKERS,
@@ -144,6 +144,10 @@ class LiveClassAttemptService:
             return self._inconclusive(
                 subclass_id, "the live probe requires one concrete endpoint path"
             )
+        if not path_template.startswith("/") or path_template.startswith("//"):
+            return self._inconclusive(
+                subclass_id, "the live probe path must be root-relative"
+            )
         if not isinstance(methods, list) or len(methods) != 1:
             return self._inconclusive(
                 subclass_id, "the live probe requires exactly one HTTP method"
@@ -184,16 +188,16 @@ class LiveClassAttemptService:
             return self._inconclusive(
                 subclass_id, "the application has no asset origin"
             )
-        if subclass_id == "BRW-07" and not is_loopback_origin(origin):
+        url = origin.rstrip("/") + path_template
+        if subclass_id == "BRW-07" and not is_loopback_origin(url):
             return self._inconclusive(
                 subclass_id,
                 "cache poisoning is authorized for the loopback lab only in this "
                 "release",
             )
-        url = origin.rstrip("/") + path_template
 
         evidence_ids: list[str] = []
-        for probe in self._probes_for(subclass_id, path_template):
+        for probe in self._probes_for(subclass_id, path_template, attempt_id):
             suffix = f"?{probe.query}" if probe.query else ""
             with evidence_projection(subclass_id), evidence_marker(
                 LIVE_CLASS_MARKERS.get(subclass_id, "")
@@ -240,7 +244,9 @@ class LiveClassAttemptService:
         }
 
     @staticmethod
-    def _probes_for(subclass_id: str, path: str) -> tuple[LiveProbe, ...]:
+    def _probes_for(
+        subclass_id: str, path: str, cache_buster: str = ""
+    ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
         if subclass_id == "BRW-02":
@@ -268,7 +274,7 @@ class LiveClassAttemptService:
                 query=urlencode(
                     {
                         "q": LIVE_CLASS_MARKERS["BRW-07"],
-                        "zetsu_cb": "cache-probe",
+                        "zetsu_cb": cache_buster or "cache-probe",
                     }
                 ),
             )

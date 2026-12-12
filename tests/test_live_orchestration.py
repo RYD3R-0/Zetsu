@@ -51,9 +51,12 @@ _PORT = {"value": 0}
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
+    request_log: list[str] = []
+
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
         from urllib.parse import parse_qs, urlsplit
 
+        type(self).request_log.append(self.path)
         parts = urlsplit(self.path)
         path = parts.path
         headers: list[tuple[str, str]] = []
@@ -239,6 +242,7 @@ class _Base(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self) -> None:
+        _Handler.request_log.clear()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -845,6 +849,10 @@ class LiveClassOrchestratorTests(_Base):
         )
         self.assertEqual(account_sweep["status"], "COMPLETED")
         self.assertEqual(safe_sweep["status"], "COMPLETED")
+        for sweep_result in (account_sweep, safe_sweep):
+            for item in sweep_result["findings"]:
+                recorded = self.store.get_finding(str(item["finding_id"]))
+                self.assertIn("/account", str(recorded["title"]))
         findings = self.store.list_findings(self.engagement_id)
         titles = [str(item.get("title")) for item in findings]
         cache = [
@@ -965,6 +973,7 @@ class LiveClassOrchestratorTests(_Base):
 
     def test_the_live_run_confirms_cache_poisoning(self) -> None:
         orchestrator = self._live_orchestrator()
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
         orchestrator.run_mock_engagement(self.engagement_id)
 
         findings = self.store.list_findings(self.engagement_id)
@@ -1018,6 +1027,12 @@ class LiveClassOrchestratorTests(_Base):
                 for payload in payloads
             )
         )
+        self.assertFalse(
+            any(
+                "lab-user-a" in json.dumps(payload)
+                for payload in payloads
+            )
+        )
 
         safe_hypothesis, _safe_feature = self._live_hypothesis(
             "/cache/safe", "BRW-07"
@@ -1068,6 +1083,7 @@ class LiveClassOrchestratorTests(_Base):
         service = LiveClassAttemptService(
             self.store, self.system["evidence"], orchestrator.execution_engine
         )
+        before = len(_Handler.request_log)
         with patch.object(
             LiveClassAttemptService,
             "_origin",
@@ -1082,6 +1098,7 @@ class LiveClassOrchestratorTests(_Base):
         self.assertEqual(outcome["verdict"]["verdict"], "INCONCLUSIVE")
         self.assertEqual(outcome["evidence_ids"], [])
         self.assertIn("loopback", outcome["verdict"]["reason"])
+        self.assertEqual(len(_Handler.request_log), before)
 
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
         orchestrator = self._live_orchestrator()

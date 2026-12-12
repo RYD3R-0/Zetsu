@@ -156,6 +156,15 @@ class LiveClassRuntimeTests(unittest.TestCase):
             self._get("/insecure")["request"]["authenticated"]
         )
         self.assertFalse(
+            self._get("/insecure")["request"]["authorization"]
+        )
+        self.assertTrue(
+            self._get(
+                "/insecure",
+                headers=(("Authorization", "Bearer token-value"),),
+            )["request"]["authorization"]
+        )
+        self.assertFalse(
             self._get(
                 "/insecure",
                 headers=(("Origin", "https://a.test"),),
@@ -730,14 +739,20 @@ class CredentialScrubTests(unittest.TestCase):
             reflected["headers"]["cache-control"], "public, max-age=60"
         )
 
-    def test_the_brw07_probe_carries_the_marker_and_a_cache_buster(self) -> None:
-        probes = LiveClassAttemptService._probes_for("BRW-07", "/cache")
-        self.assertEqual(len(probes), 2)
-        self.assertEqual(probes[0].variation, "baseline")
-        self.assertEqual(probes[0].query, "")
-        self.assertEqual(probes[1].variation, "alternate-account")
-        self.assertIn("q=zetsu-cache-probe", probes[1].query)
-        self.assertIn("zetsu_cb=", probes[1].query)
+    def test_the_brw07_probe_carries_the_marker_and_a_unique_cache_buster(self) -> None:
+        first = LiveClassAttemptService._probes_for(
+            "BRW-07", "/cache", "attempt-1"
+        )
+        second = LiveClassAttemptService._probes_for(
+            "BRW-07", "/cache", "attempt-2"
+        )
+        self.assertEqual(len(first), 2)
+        self.assertEqual(first[0].variation, "baseline")
+        self.assertEqual(first[0].query, "")
+        self.assertEqual(first[1].variation, "alternate-account")
+        self.assertIn("q=zetsu-cache-probe", first[1].query)
+        self.assertIn("zetsu_cb=attempt-1", first[1].query)
+        self.assertNotEqual(first[1].query, second[1].query)
 
     def test_cache_poisoning_refuses_a_non_loopback_origin(self) -> None:
         from research_core.origin_policy import is_loopback_origin
@@ -752,6 +767,8 @@ class CredentialScrubTests(unittest.TestCase):
         for origin in (
             "https://example.test",
             "http://192.0.2.10",
+            "ftp://127.0.0.1",
+            "//127.0.0.1",
             "not a url",
             "",
         ):

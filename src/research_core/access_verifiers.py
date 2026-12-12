@@ -113,6 +113,19 @@ def _request_header(payload: dict | None, name: str) -> str:
     return ""
 
 
+def _request_authorization(payload: dict | None) -> bool:
+    """Whether the request carried an Authorization credential.
+
+    The live request record carries a non-secret presence flag; mock Evidence
+    carries the header. A shared cache may not store such a response unless the
+    response explicitly permits it, so the poisoning verifier stays conservative.
+    """
+    request = _request(payload) or {}
+    if request.get("authorization") is True:
+        return True
+    return bool(_request_header(payload, "authorization"))
+
+
 def _request_body(payload: dict | None) -> str:
     request = _request(payload)
     if not request:
@@ -670,7 +683,20 @@ def verify_cache_poisoning(scope: dict, mapping: dict) -> ClassVerdict:
         body = _body(response)
         if not marker or marker not in body:
             continue
+        if _request_authorization(payload):
+            # RFC 9111 does not let a shared cache reuse a response to a request
+            # carrying Authorization without an explicit shared-cache directive.
+            continue
         headers = _headers(response)
+        vary_names = {
+            part.strip().lower()
+            for part in headers.get("vary", "").split(",")
+            if part.strip()
+        }
+        if "*" in vary_names or {"cookie", "authorization"} & vary_names:
+            # `Vary: *` is not storable at all; a cookie/authorization key means
+            # the same entry is not served to a different context.
+            continue
         cache_control = headers.get("cache-control", "")
         if _shared_storable(cache_control):
             return _verdict(

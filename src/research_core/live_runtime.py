@@ -237,6 +237,26 @@ _AUTH_HEADER_NAMES = frozenset(
 )
 
 
+def _authorization_request(headers: object) -> bool:
+    """Whether the request carried an Authorization credential.
+
+    Only the presence is recorded, never the value. A shared cache must not store
+    a response to such a request unless the response explicitly allows it.
+    """
+    if not isinstance(headers, (list, tuple)):
+        return False
+    for item in headers:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            continue
+        name, value = item
+        if (
+            str(name).strip().lower() == "authorization"
+            and str(value).strip()
+        ):
+            return True
+    return False
+
+
 def _authenticated_request(
     headers: object,
 ) -> bool:
@@ -296,6 +316,9 @@ class LiveClassRuntime:
         # recorded; this is true only for a known session/auth header, not for an
         # arbitrary probe header such as Origin or X-Forwarded-Host.
         request["authenticated"] = _authenticated_request(intent.request_headers)
+        request["authorization"] = _authorization_request(
+            intent.request_headers
+        )
         if self.tenant_resolver is not None:
             tenant = self.tenant_resolver(intent)
             if tenant:

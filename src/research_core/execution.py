@@ -626,6 +626,7 @@ _SAFE_RESPONSE_HEADERS = frozenset(
         "location",
         "server",
         "strict-transport-security",
+        "vary",
         "x-content-type-options",
         "x-frame-options",
     }

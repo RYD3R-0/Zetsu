@@ -19,7 +19,10 @@ def is_loopback_origin(origin: str) -> bool:
     closed rather than treat an unparsable value as local.
     """
     try:
-        host = urlsplit(str(origin or "")).hostname or ""
+        parsed = urlsplit(str(origin or ""))
+        if parsed.scheme not in {"http", "https"}:
+            return False
+        host = parsed.hostname or ""
     except ValueError:
         return False
     if host == "localhost":
