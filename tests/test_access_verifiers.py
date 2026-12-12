@@ -669,6 +669,29 @@ class CacheTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_folded_directives_are_not_shared_storable_in_either_order(self) -> None:
+        for header in (
+            "max-age=60, private",
+            "private, max-age=60",
+            "public, max-age=60, s-maxage=0",
+            "s-maxage=0, public, max-age=60",
+        ):
+            with self.subTest(header=header):
+                verdict = verify(
+                    "BRW-07",
+                    scope(synthetic_payload="zetsu-canary"),
+                    mapping(
+                        baseline=[
+                            record(
+                                "https://a.test/?q=zetsu-canary",
+                                body="<html>zetsu-canary</html>",
+                                headers={"cache-control": header},
+                            )
+                        ]
+                    ),
+                )
+                self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
     def test_vary_star_is_not_shared_storable(self) -> None:
         verdict = verify(
             "BRW-07",

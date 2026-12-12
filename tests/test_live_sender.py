@@ -225,6 +225,8 @@ class FramingTests(unittest.TestCase):
             b"X-Nextjs-Prerender: 1\r\n"
             b"Vary: Accept\r\n"
             b"Vary: Accept-Encoding\r\n"
+            b"Cache-Control: max-age=60\r\n"
+            b"Cache-Control: private\r\n"
             b"Content-Length: 2\r\n\r\nok"
         )
         with _Server(response) as server:
@@ -234,6 +236,7 @@ class FramingTests(unittest.TestCase):
         self.assertIn("set-cookie", headers)
         self.assertNotIn("b=2", headers["set-cookie"])
         self.assertEqual(headers["vary"], "Accept, Accept-Encoding")
+        self.assertEqual(headers["cache-control"], "max-age=60, private")
 
 
 class ContentLengthTests(unittest.TestCase):

@@ -1084,10 +1084,15 @@ class LiveClassOrchestratorTests(_Base):
             self.store, self.system["evidence"], orchestrator.execution_engine
         )
         before = len(_Handler.request_log)
-        with patch.object(
-            LiveClassAttemptService,
-            "_origin",
-            staticmethod(lambda application: "https://example.test"),
+        with (
+            patch.object(
+                LiveClassAttemptService,
+                "_origin",
+                staticmethod(lambda application: "https://example.test"),
+            ),
+            patch.object(
+                orchestrator.execution_engine, "execute"
+            ) as execute_spy,
         ):
             outcome = service.execute(
                 self.engagement_id,
@@ -1098,6 +1103,7 @@ class LiveClassOrchestratorTests(_Base):
         self.assertEqual(outcome["verdict"]["verdict"], "INCONCLUSIVE")
         self.assertEqual(outcome["evidence_ids"], [])
         self.assertIn("loopback", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
         self.assertEqual(len(_Handler.request_log), before)
 
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
