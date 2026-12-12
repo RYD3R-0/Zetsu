@@ -73,6 +73,12 @@ discovery reached it through both a sitemap and a link crawl.
   non-HTML response, so a benign HTML page containing a generic marker cannot
   become a false finding; a private key projects only its `BEGIN ... PRIVATE KEY`
   header. The secure `/file/safe` variant returns 404 and produces no finding.
+  The probe now sends the same traversal through six common file-parameter names.
+- Added **INJ-07** server-side template injection (`q={{7*7}}`). The verifier
+  requires `49` without the expression being echoed; a baseline that already
+  contains `49` makes the alternate non-attributable. The `/ssti` lab endpoint
+  evaluates to 49; `/ssti/safe` escapes the echo and produces no INJ-07/INJ-09
+  finding.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign
@@ -107,8 +113,8 @@ discovery reached it through both a sitemap and a link crawl.
 
 ## Validation observed
 
-- P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, the 90-test
-  live/verifier batch, and the live-orchestration suite.
+- P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, 23 SSTI/live tests,
+  the 90-test live/verifier batch, and the live-orchestration suite.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.
@@ -117,7 +123,9 @@ discovery reached it through both a sitemap and a link crawl.
   5,670.962 s.
 - Full suite on `42cad2b`: **2,239 tests, OK (1 skipped), 0 failures** in
   6,277.127 s.
-- The SRF-03 code commit is `42cad2b`; the documentation commit follows it.
+- Full suite on `a19f933`: **2,241 tests, OK (1 skipped), 0 failures** in
+  5,237.763 s.
+- The INJ-07 code commit is `a19f933`; the documentation commit follows it.
 
 ## Security state
 
