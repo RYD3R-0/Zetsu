@@ -33,17 +33,22 @@ researcher's approval.
 
 ## 0.2 Progress at 2026-12-12 (P4)
 
-Code commit `06368fd`. The live class set is now **eleven read-only classes**:
+Code commit `fabca2a`. The live class set is now **twelve read-only classes**:
 the wave-1 five (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04) plus **BRW-06**
 host-header injection, **INJ-09** HTML injection, **INJ-07** SSTI, **INJ-05**
-NoSQL injection, **SRF-03** path traversal, and **BRW-08** cache deception.
-Markers and signatures are bound; SRF-03 stores only the matched file signature;
-INJ-05 only a numeric response length; BRW-08 only a size/SHA-256 marker with a
-non-secret authentication boolean. The sweep interleaves classes so the enabled
-set is reachable, with defaults 12 per feature and 100 hypotheses. Remaining P4:
-BRW-07. P5–P7 are unchanged.
+NoSQL injection, **SRF-03** path traversal, **BRW-07** cache poisoning, and
+**BRW-08** cache deception. Markers and signatures are bound; SRF-03 stores only
+the matched file signature; INJ-05 only a numeric response length; BRW-08 keeps
+the scrubbed `Cache-Control` and stores a size/SHA-256 body marker with a
+non-secret authentication boolean; BRW-07 stores only the reflected marker. The
+sweep interleaves classes so the enabled set is reachable, with defaults 12 per
+feature and 100 hypotheses, and accepts an optional feature filter. BRW-07 is
+generated only for loopback origins and refused by the attempt service
+elsewhere: a cache-poisoning probe writes an unkeyed value into a shared cache,
+which is an external effect that needs a separate safety review before a real
+target. **P4 is complete.** P5–P7 are unchanged.
 
-Full suite on `06368fd`: **2,256 tests, OK (1 skipped), 0 failures** (5,513 s).
+Full suite on `fabca2a`: pending.
 
 Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** (5,671 s).
 

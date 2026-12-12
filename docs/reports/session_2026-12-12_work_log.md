@@ -95,6 +95,19 @@ discovery reached it through both a sitemap and a link crawl.
 - The sweep now interleaves candidates by class, so every class is offered
   before any class repeats; defaults are 12 per feature and 100 hypotheses.
   This closes the class starvation caused by a global priority order.
+- Added **BRW-07** cache poisoning. The probe appends an inert marker and a
+  cache-buster to the endpoint query; the verifier requires the marker in a
+  response a shared cache may serve without revalidation. `Cache-Control` is
+  parsed rather than substring-matched: private/no-store/no-cache, zero
+  freshness, and a bare `public` are not findings. Evidence stores only
+  `[reflected marker: ...]`. Writing an unkeyed value into a shared cache is an
+  external effect, so the class is generated only for a loopback origin and the
+  attempt service refuses a non-loopback scope before sending a probe. `/cache`
+  reflects with `Cache-Control: public, max-age=60`; `/cache/safe` is
+  private/no-store.
+- The live sweep accepts an optional feature filter (`--feature-id`) so a
+  researcher can sweep one feature's remaining classes without spending the
+  global budget on unrelated features. The BRW-08 end-to-end test uses it.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign
@@ -130,8 +143,8 @@ discovery reached it through both a sitemap and a link crawl.
 ## Validation observed
 
 - P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, 23 SSTI/live tests,
-  7 NoSQL/e2e tests, 33 cache/sweep/projection tests, and the live-orchestration
-  suite.
+  7 NoSQL/e2e tests, 33 BRW-08 cache/sweep/projection tests, 40 BRW-07/cache and
+  live-class regression tests, and the live-orchestration suite.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.
@@ -146,7 +159,8 @@ discovery reached it through both a sitemap and a link crawl.
   5,395.481 s.
 - Full suite on `06368fd`: **2,256 tests, OK (1 skipped), 0 failures** in
   5,513.670 s.
-- The BRW-08 code commit is `06368fd`; the documentation commit follows it.
+- Full suite on `fabca2a`: pending.
+- The BRW-07 code commit is `fabca2a`; the documentation commit follows it.
 
 ## Security state
 
