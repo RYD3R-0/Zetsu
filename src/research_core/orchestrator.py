@@ -1441,6 +1441,7 @@ class MockOrchestrator:
         self,
         engagement_id: str,
         *,
+        feature_id: str | None = None,
         max_per_feature: int = 12,
         max_hypotheses: int = 100,
     ) -> dict[str, object]:
@@ -1504,11 +1505,16 @@ class MockOrchestrator:
             "SRF-03": 7,
             "INJ-07": 8,
             "INJ-05": 9,
-            "BRW-08": 10,
+            "BRW-07": 10,
+            "BRW-08": 11,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():
             if str(hypothesis["hypothesis_id"]) in attempted:
+                continue
+            if feature_id is not None and str(
+                hypothesis["feature_id"]
+            ) != str(feature_id):
                 continue
             try:
                 scope = _json.loads(str(hypothesis.get("claim_scope_json") or "{}"))

@@ -19,6 +19,7 @@ from research_core.claim_integrity import (
     synthetic_class_claim_scope,
 )
 from research_core.domain import EngagementState
+from research_core.origin_policy import is_loopback_origin
 from research_core.playbooks import playbook_plan_instructions
 from research_core.entities import (
     FeatureState,
@@ -233,7 +234,10 @@ _LIVE_TRAVERSAL_PATH = re.compile(
 
 
 def _live_class_rules(
-    path: str, is_document: bool
+    path: str,
+    is_document: bool,
+    *,
+    allow_cache_poisoning: bool = False,
 ) -> tuple[tuple[str, str, str, str, str], ...]:
     """The live class candidates an endpoint is eligible for.
 
@@ -292,6 +296,20 @@ def _live_class_rules(
                 "should not change document-store query semantics from untrusted input.",
             )
         )
+        # A cache-poisoning probe writes an unkeyed value into a shared cache.
+        # It is generated only for a loopback origin; the attempt service refuses
+        # any non-loopback scope as a second line of defence.
+        if allow_cache_poisoning:
+            rules.append(
+                (
+                    "BRW-07",
+                    "CACHE_POISONING",
+                    "generated-live-cache-poisoning",
+                    "Cache poisoning",
+                    "should not reflect untrusted input into a shared-cacheable "
+                    "response.",
+                )
+            )
         rules.append(
             (
                 "BRW-08",
@@ -555,6 +573,18 @@ class HypothesisEngine:
             scope["source"] = "generated-compound-feature-scope"
         return scope
 
+    def _feature_origin(self, feature: dict[str, object]) -> str:
+        """The origin recorded for a feature's application asset, or empty."""
+        application = self.store.get_application(
+            str(feature.get("application_id") or "")
+        )
+        if application is None:
+            return ""
+        asset = self.store.get_asset(str(application.get("asset_id") or ""))
+        if asset is None:
+            return ""
+        return str(asset.get("origin") or "")
+
     def _endpoint_specific_candidates(
         self,
         feature: dict[str, object],
@@ -575,6 +605,7 @@ class HypothesisEngine:
         owner = roles[0] if roles else "account-a"
         principal = roles[1] if len(roles) > 1 else "account-b"
         is_document = _is_html_document(evidence)
+        allow_cache_poisoning = is_loopback_origin(self._feature_origin(feature))
         candidates: list[dict[str, object]] = []
         for endpoint in evidence.get("endpoints", []):
             if not isinstance(endpoint, dict):
@@ -695,7 +726,11 @@ class HypothesisEngine:
                     source,
                     title_prefix,
                     claim_sentence,
-                ) in _live_class_rules(path, is_document):
+                ) in _live_class_rules(
+                    path,
+                    is_document,
+                    allow_cache_poisoning=allow_cache_poisoning,
+                ):
                     scope = live_class_claim_scope(
                         feature_name=str(feature["name"]),
                         path_template=path,

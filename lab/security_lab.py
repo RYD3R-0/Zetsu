@@ -40,7 +40,9 @@ _DOCUMENT = (
     "<a href=\"/nosql\">nosql variant</a>"
     "<a href=\"/nosql/safe\">safe nosql variant</a>"
     "<a href=\"/account\">account variant</a>"
-    "<a href=\"/account/safe\">safe account variant</a></body></html>"
+    "<a href=\"/account/safe\">safe account variant</a>"
+    "<a href=\"/cache\">cache variant</a>"
+    "<a href=\"/cache/safe\">safe cache variant</a></body></html>"
 )
 
 
@@ -177,6 +179,24 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
                 headers = list(_SECURE_HEADERS) + [
                     ("Cache-Control", "no-store")
                 ]
+        elif path == "/cache":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            body = (
+                "<html><body>You searched for: "
+                f"{html.escape(value)}</body></html>"
+            )
+            headers = list(_SECURE_HEADERS) + [
+                ("Cache-Control", "public, max-age=60")
+            ]
+        elif path == "/cache/safe":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            body = (
+                "<html><body>You searched for: "
+                f"{html.escape(value)}</body></html>"
+            )
+            headers = list(_SECURE_HEADERS) + [
+                ("Cache-Control", "private, no-store")
+            ]
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

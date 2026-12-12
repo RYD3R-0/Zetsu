@@ -31,6 +31,7 @@ from research_core.execution import (
     evidence_marker,
     evidence_projection,
 )
+from research_core.origin_policy import is_loopback_origin
 from research_core.store import EvidenceStore, Store
 
 
@@ -57,6 +58,7 @@ class LiveClassAttemptService:
             "BRW-02",
             "BRW-04",
             "BRW-06",
+            "BRW-07",
             "INJ-09",
             "INJ-07",
             "INJ-05",
@@ -182,6 +184,12 @@ class LiveClassAttemptService:
             return self._inconclusive(
                 subclass_id, "the application has no asset origin"
             )
+        if subclass_id == "BRW-07" and not is_loopback_origin(origin):
+            return self._inconclusive(
+                subclass_id,
+                "cache poisoning is authorized for the loopback lab only in this "
+                "release",
+            )
         url = origin.rstrip("/") + path_template
 
         evidence_ids: list[str] = []
@@ -250,6 +258,18 @@ class LiveClassAttemptService:
                 alternate,
                 headers=(
                     ("X-Forwarded-Host", LIVE_CLASS_MARKERS["BRW-06"]),
+                ),
+            )
+        elif subclass_id == "BRW-07":
+            # The cache-buster keeps the probe off a warm cache entry; the marker is
+            # the only value the verifier looks for in the reflected response.
+            alternate = replace(
+                alternate,
+                query=urlencode(
+                    {
+                        "q": LIVE_CLASS_MARKERS["BRW-07"],
+                        "zetsu_cb": "cache-probe",
+                    }
                 ),
             )
         elif subclass_id == "INJ-09":

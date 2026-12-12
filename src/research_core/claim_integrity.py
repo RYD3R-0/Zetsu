@@ -218,6 +218,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-nosql",
         "vulnerability_class": "INJECTION",
     },
+    "BRW-07": {
+        "source": "generated-live-cache-poisoning",
+        "vulnerability_class": "CACHE_POISONING",
+    },
     "BRW-08": {
         "source": "generated-live-cache-deception",
         "vulnerability_class": "BROWSER_SECURITY",
@@ -231,6 +235,7 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
 # Inert markers shared by the hypothesis scope and the live probe. The verifier reads
 # the marker from the scope and looks for exactly this value in the recorded exchange.
 LIVE_CLASS_MARKERS: dict[str, str] = {
+    "BRW-07": "zetsu-cache-probe",
     "BRW-06": "zetsu-host-probe.invalid",
     "INJ-09": "<b>zetsu-inj-probe</b>",
     "INJ-07": "{{7*7}}",

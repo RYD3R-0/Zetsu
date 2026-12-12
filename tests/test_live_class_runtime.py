@@ -690,6 +690,73 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertIn("https://a.test", serialized_request)
         self.assertTrue(cache_request["authenticated"])
 
+    def test_the_brw07_projection_keeps_only_the_reflection_fact(self) -> None:
+        from research_core.execution import _project_exchange, evidence_marker
+
+        with evidence_marker("zetsu-cache-probe"):
+            reflected = _project_exchange(
+                {
+                    "status": 200,
+                    "headers": {
+                        "content-type": "text/html",
+                        "cache-control": "public, max-age=60",
+                    },
+                    "body": (
+                        "<html><body>You searched for: zetsu-cache-probe"
+                        "</body></html>"
+                    ),
+                },
+                "BRW-07",
+                request=False,
+            )
+            missing = _project_exchange(
+                {
+                    "status": 200,
+                    "headers": {
+                        "content-type": "text/html",
+                        "cache-control": "private, no-store",
+                    },
+                    "body": "<html><body>no echo here</body></html>",
+                },
+                "BRW-07",
+                request=False,
+            )
+        self.assertEqual(
+            reflected["body"], "[reflected marker: zetsu-cache-probe]"
+        )
+        self.assertEqual(missing["body"], "[marker not reflected]")
+        self.assertNotIn("You searched for", reflected["body"])
+        self.assertEqual(
+            reflected["headers"]["cache-control"], "public, max-age=60"
+        )
+
+    def test_the_brw07_probe_carries_the_marker_and_a_cache_buster(self) -> None:
+        probes = LiveClassAttemptService._probes_for("BRW-07", "/cache")
+        self.assertEqual(len(probes), 2)
+        self.assertEqual(probes[0].variation, "baseline")
+        self.assertEqual(probes[0].query, "")
+        self.assertEqual(probes[1].variation, "alternate-account")
+        self.assertIn("q=zetsu-cache-probe", probes[1].query)
+        self.assertIn("zetsu_cb=", probes[1].query)
+
+    def test_cache_poisoning_refuses_a_non_loopback_origin(self) -> None:
+        from research_core.origin_policy import is_loopback_origin
+
+        for origin in (
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+            "http://127.9.9.9:8000",
+            "http://[::1]:8000",
+        ):
+            self.assertTrue(is_loopback_origin(origin), origin)
+        for origin in (
+            "https://example.test",
+            "http://192.0.2.10",
+            "not a url",
+            "",
+        ):
+            self.assertFalse(is_loopback_origin(origin), origin)
+
     def test_the_p4_projection_keeps_the_marker_and_scrubs_credentials(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker
 

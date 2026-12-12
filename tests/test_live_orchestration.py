@@ -76,6 +76,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/nosql/safe'>safe nosql</a>"
                 "<a href='/account'>account</a>"
                 "<a href='/account/safe'>safe account</a>"
+                "<a href='/cache'>cache</a>"
+                "<a href='/cache/safe'>safe cache</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -191,6 +193,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             else:
                 body = "<html><body>Sign in</body></html>"
                 headers = [("Cache-Control", "no-store")]
+        elif path == "/cache":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            status = 200
+            body = (
+                "<html><body>You searched for: "
+                f"{html.escape(value)}</body></html>"
+            )
+            headers = [("Cache-Control", "public, max-age=60")]
+        elif path == "/cache/safe":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            status = 200
+            body = (
+                "<html><body>You searched for: "
+                f"{html.escape(value)}</body></html>"
+            )
+            headers = [("Cache-Control", "private, no-store")]
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -811,10 +829,22 @@ class LiveClassOrchestratorTests(_Base):
         self.store.resume_engagement(
             self.engagement_id, reason="P4 cache deception sweep"
         )
-        result = orchestrator.run_live_class_sweep(
-            self.engagement_id, max_per_feature=12, max_hypotheses=80
+        account_feature = self._live_hypothesis("/account", "BRW-08")[1]
+        account_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(account_feature["feature_id"]),
+            max_per_feature=12,
+            max_hypotheses=80,
         )
-        self.assertEqual(result["status"], "COMPLETED")
+        safe_feature = self._live_hypothesis("/account/safe", "BRW-08")[1]
+        safe_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(safe_feature["feature_id"]),
+            max_per_feature=12,
+            max_hypotheses=80,
+        )
+        self.assertEqual(account_sweep["status"], "COMPLETED")
+        self.assertEqual(safe_sweep["status"], "COMPLETED")
         findings = self.store.list_findings(self.engagement_id)
         titles = [str(item.get("title")) for item in findings]
         cache = [
@@ -911,6 +941,147 @@ class LiveClassOrchestratorTests(_Base):
             titles,
         )
 
+    def _live_hypothesis(self, path: str, subclass: str):
+        """The stored live hypothesis for one concrete endpoint and class."""
+        for hypothesis in self.store.list_hypotheses(self.engagement_id):
+            scope = json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+            coverage = scope.get("coverage", {})
+            endpoints = (
+                coverage.get("endpoints", [])
+                if isinstance(coverage, dict)
+                else []
+            )
+            dimensions = scope.get("dimensions", {})
+            if not isinstance(dimensions, dict) or not endpoints:
+                continue
+            if (
+                str(endpoints[0].get("path_template")) == path
+                and dimensions.get("subclass_ids") == [subclass]
+            ):
+                feature = self.store.get_feature(str(hypothesis["feature_id"]))
+                self.assertIsNotNone(feature)
+                return hypothesis, feature
+        self.fail(f"no {subclass} hypothesis for {path}")
+
+    def test_the_live_run_confirms_cache_poisoning(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        cache = [
+            item for item in findings if str(item["title"]).startswith("BRW-07")
+        ]
+        self.assertEqual(len(cache), 1, titles)
+        finding = cache[0]
+        self.assertIn("/cache", str(finding["title"]))
+        self.assertEqual(finding["vulnerability_class"], "CACHE_POISONING")
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
+        self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
+        attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
+        self.assertEqual(attempt["result"], "SUPPORTED")
+        verifications = self.store.list_verifications(str(finding["finding_id"]))
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        evidence_ids = json.loads(str(attempt["evidence_ids_json"] or "[]"))
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id, accessor="test", purpose="BRW-07 evidence"
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                "public"
+                in str(
+                    payload.get("response", {})
+                    .get("headers", {})
+                    .get("cache-control", "")
+                ).lower()
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                payload.get("response", {}).get("body")
+                == "[reflected marker: zetsu-cache-probe]"
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any(
+                "You searched for"
+                in str(payload.get("response", {}).get("body"))
+                for payload in payloads
+            )
+        )
+
+        safe_hypothesis, _safe_feature = self._live_hypothesis(
+            "/cache/safe", "BRW-07"
+        )
+        safe_attempts = [
+            item
+            for item in self.store.list_test_attempts(self.engagement_id)
+            if str(item.get("hypothesis_id"))
+            == str(safe_hypothesis["hypothesis_id"])
+        ]
+        self.assertTrue(safe_attempts)
+        self.assertTrue(
+            all(
+                str(item.get("result")) == "NOT_SUPPORTED"
+                for item in safe_attempts
+            ),
+            safe_attempts,
+        )
+        self.assertFalse(
+            any(
+                str(item["title"]).startswith("BRW-07")
+                and "/cache/safe" in str(item["title"])
+                for item in findings
+            )
+        )
+
+    def test_cache_poisoning_is_refused_off_loopback(self) -> None:
+        from unittest.mock import patch
+
+        from research_core.live_class_attempt import LiveClassAttemptService
+
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P4 cache poisoning interlock"
+        )
+        hypothesis, _feature = self._live_hypothesis("/cache/safe", "BRW-07")
+        plan = orchestrator.hypothesis_engine.create_test_plan(
+            self.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="loopback interlock",
+        )
+        service = LiveClassAttemptService(
+            self.store, self.system["evidence"], orchestrator.execution_engine
+        )
+        with patch.object(
+            LiveClassAttemptService,
+            "_origin",
+            staticmethod(lambda application: "https://example.test"),
+        ):
+            outcome = service.execute(
+                self.engagement_id,
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                attempt_id=str(attempt["test_attempt_id"]),
+            )
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome["verdict"]["verdict"], "INCONCLUSIVE")
+        self.assertEqual(outcome["evidence_ids"], [])
+        self.assertIn("loopback", outcome["verdict"]["reason"])
 
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
         orchestrator = self._live_orchestrator()
@@ -1177,6 +1348,7 @@ class SweepOrderingTests(unittest.TestCase):
             "BRW-02",
             "BRW-04",
             "BRW-06",
+            "BRW-07",
             "INJ-09",
             "INJ-07",
             "INJ-05",
@@ -1213,6 +1385,7 @@ class SweepOrderingTests(unittest.TestCase):
             "BRW-02",
             "BRW-04",
             "BRW-06",
+            "BRW-07",
             "INJ-09",
             "INJ-07",
             "INJ-05",

@@ -601,6 +601,74 @@ class CacheTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_a_zero_freshness_response_is_not_shared_storable(self) -> None:
+        for header in ("max-age=0", "s-maxage=0", "public, max-age=0"):
+            with self.subTest(header=header):
+                verdict = verify(
+                    "BRW-07",
+                    scope(synthetic_payload="zetsu-canary"),
+                    mapping(
+                        baseline=[
+                            record(
+                                "https://a.test/?q=zetsu-canary",
+                                body="<html>zetsu-canary</html>",
+                                headers={"cache-control": header},
+                            )
+                        ]
+                    ),
+                )
+                self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_private_or_no_cache_is_not_shared_storable(self) -> None:
+        for header in ("private, max-age=60", "no-cache, max-age=60"):
+            with self.subTest(header=header):
+                verdict = verify(
+                    "BRW-07",
+                    scope(synthetic_payload="zetsu-canary"),
+                    mapping(
+                        baseline=[
+                            record(
+                                "https://a.test/?q=zetsu-canary",
+                                body="<html>zetsu-canary</html>",
+                                headers={"cache-control": header},
+                            )
+                        ]
+                    ),
+                )
+                self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_bare_positive_freshness_is_shared_storable(self) -> None:
+        verdict = verify(
+            "BRW-07",
+            scope(synthetic_payload="zetsu-canary"),
+            mapping(
+                baseline=[
+                    record(
+                        "https://a.test/?q=zetsu-canary",
+                        body="<html>zetsu-canary</html>",
+                        headers={"cache-control": "max-age=60"},
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_public_without_freshness_is_not_shared_storable(self) -> None:
+        verdict = verify(
+            "BRW-07",
+            scope(synthetic_payload="zetsu-canary"),
+            mapping(
+                baseline=[
+                    record(
+                        "https://a.test/?q=zetsu-canary",
+                        body="<html>zetsu-canary</html>",
+                        headers={"cache-control": "public"},
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
     def test_authenticated_content_with_a_public_directive_is_vulnerable(self) -> None:
         verdict = verify(
             "BRW-08",

@@ -785,6 +785,15 @@ def _project_exchange(
         # length, never the body: the verifier does not need the documents.
         record["body"] = ""
         record["body_length"] = len(text)
+    elif projection == "BRW-07":
+        # The verifier needs proof that the injected marker was reflected, not the
+        # page around it. Keep that one fact and nothing else from the body.
+        marker = _EVIDENCE_MARKER.get()
+        record["body"] = (
+            f"[reflected marker: {marker}]"
+            if marker and marker in text
+            else "[marker not reflected]"
+        )
     elif projection == "BRW-08":
         # The verifier needs a successful body and the cache directive, not the
         # protected content. Store a size/hash marker; authentication is carried by

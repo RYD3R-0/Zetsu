@@ -645,7 +645,6 @@ def verify_csrf(scope: dict, mapping: dict) -> ClassVerdict:
 
 
 # -- BRW-07 / BRW-08 cache ----------------------------------------------
-_CACHEABLE = re.compile(r"(?i)(?:public|max-age|s-maxage|stale-while-revalidate)")
 _SHARED_CACHE_HEADER = re.compile(
     r"(?i)(?:cf-cache-status|age|x-cache|x-served-by|x-proxy-cache|"
     r"x-cache-status|cache-status)"
@@ -656,8 +655,9 @@ def verify_cache_poisoning(scope: dict, mapping: dict) -> ClassVerdict:
     """Injected input present in a response the cache is allowed to store.
 
     Both halves are required. A response that reflects a header is normal; a response that
-    reflects it *and* carries a caching directive that permits shared storage is the
-    finding. The header alone, with `Cache-Control: no-store`, is not.
+    reflects it *and* carries a caching directive that permits a shared store to serve it
+    without revalidation is the finding. A reflection with `Cache-Control: no-store`,
+    `private`, `no-cache`, or zero freshness is not.
     """
     marker = _marker(scope)
     payloads = _all_payloads(mapping)
@@ -672,7 +672,7 @@ def verify_cache_poisoning(scope: dict, mapping: dict) -> ClassVerdict:
             continue
         headers = _headers(response)
         cache_control = headers.get("cache-control", "")
-        if _CACHEABLE.search(cache_control) and "no-store" not in cache_control.lower():
+        if _shared_storable(cache_control):
             return _verdict(
                 "BRW-07",
                 VULNERABLE,
@@ -718,6 +718,27 @@ def _shared_cacheable(value: str) -> bool:
             return int(directives["s-maxage"]) > 0
         except (TypeError, ValueError):
             return False
+    return False
+
+
+def _shared_storable(value: str) -> bool:
+    """Whether a shared cache may store and serve a response without revalidating.
+
+    Explicit freshness is required. `private`, `no-store` and `no-cache` forbid the
+    poisoned serve this class reports, and `max-age=0`/`s-maxage=0` force a
+    revalidation first. A bare `public` with no freshness is not enough.
+    """
+    directives = _cache_control_directives(value)
+    if "private" in directives or "no-store" in directives:
+        return False
+    if "no-cache" in directives:
+        return False
+    for name in ("s-maxage", "max-age"):
+        if name in directives:
+            try:
+                return int(directives[name]) > 0
+            except (TypeError, ValueError):
+                return False
     return False
 
 
