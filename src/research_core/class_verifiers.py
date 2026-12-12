@@ -619,7 +619,38 @@ def verify_html_injection(scope: dict, mapping: dict) -> ClassVerdict:
 
 # -- NoSQL injection ------------------------------------------------------
 _NOSQL_TRUE = ('{"$ne": null}', '[$ne]=1', '{"$gt": ""}', '[$gt]=')
-_NOSQL_FALSE = ('{"$eq": "__nope__"}', '[$eq]=__nope__')
+_NOSQL_FALSE = (
+    '{"$eq": "__nope__"}',
+    '[$eq]=__nope__',
+    '{"$eq": 1}',
+    '[$eq]=1',
+)
+
+
+def _response_length(payload: dict | None) -> int | None:
+    """The response size the NoSQL differential compares, or None.
+
+    A projected live exchange carries only ``body_length``; mock Evidence carries
+    the body. Both use the same comparison without ever requiring the live body.
+    A missing or non-2xx response is not a length: treating it as zero made a
+    failed probe look like a small response and could confirm the class.
+    """
+    response = _response(payload) or {}
+    status = response.get("status")
+    if status is not None:
+        try:
+            code = int(status)
+        except (TypeError, ValueError):
+            return None
+        if not (200 <= code < 300):
+            return None
+    value = response.get("body_length")
+    if type(value) is int:
+        return value
+    body = _body(response)
+    if not body and status is None:
+        return None
+    return len(body)
 
 
 def verify_nosqli(scope: dict, mapping: dict) -> ClassVerdict:
@@ -632,38 +663,49 @@ def verify_nosqli(scope: dict, mapping: dict) -> ClassVerdict:
     payloads = _all_payloads(mapping)
     if not payloads:
         return _verdict("INJ-05", INCONCLUSIVE, "no recorded exchange to evaluate")
-    true_bodies: list[str] = []
-    false_bodies: list[str] = []
+    true_lengths: list[int] = []
+    false_lengths: list[int] = []
     for payload in payloads:
         surface = _url(payload) + " " + json.dumps(_request(payload) or {})
-        body = _body(_response(payload))
-        if any(token in surface for token in _NOSQL_TRUE):
-            true_bodies.append(body)
-        elif any(token in surface for token in _NOSQL_FALSE):
-            false_bodies.append(body)
-    if not true_bodies or not false_bodies:
+        is_true = any(token in surface for token in _NOSQL_TRUE)
+        is_false = any(token in surface for token in _NOSQL_FALSE)
+        if not is_true and not is_false:
+            continue
+        length = _response_length(payload)
+        if length is None:
+            return _verdict(
+                "INJ-05",
+                INCONCLUSIVE,
+                "a true/false response is missing or not successful, so the "
+                "differential is not attributable",
+            )
+        if is_true:
+            true_lengths.append(length)
+        else:
+            false_lengths.append(length)
+    if not true_lengths or not false_lengths:
         return _verdict(
             "INJ-05",
             INCONCLUSIVE,
             "the differential needs both a true and a false operator in the recorded "
             "requests; at least one was not present",
         )
-    differing = any(
-        len(true_body) != len(false_body)
-        for true_body in true_bodies
-        for false_body in false_bodies
+    true_larger = any(
+        true_length > false_length
+        for true_length in true_lengths
+        for false_length in false_lengths
     )
-    if differing:
+    if true_larger:
         return _verdict(
             "INJ-05",
             VULNERABLE,
-            "a true operator returned a materially different response than a false one",
+            "a true operator returned a larger response than a false one",
         )
     return _verdict(
         "INJ-05",
         NOT_VULNERABLE,
-        "true and false operators produced the same response size, so the operator was "
-        "not evaluated",
+        "the true operator did not return a larger response than the false one, so "
+        "the operator was not evaluated",
     )
 
 

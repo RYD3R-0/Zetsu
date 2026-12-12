@@ -505,6 +505,17 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertIn("q=", ssti[1].query)
         self.assertIn("%7B%7B", ssti[1].query)
 
+        nosql = LiveClassAttemptService._probes_for("INJ-05", "/nosql")
+        self.assertEqual(len(nosql), 3)
+        self.assertEqual(nosql[0].variation, "baseline")
+        self.assertEqual(nosql[0].query, "q=test")
+        self.assertEqual(nosql[1].variation, "alternate-account")
+        self.assertIn("[$ne]=1", nosql[1].query)
+        self.assertEqual(nosql[2].variation, "secure-control")
+        self.assertIn("[$eq]=1", nosql[2].query)
+        self.assertEqual(nosql[1].account_context, nosql[2].account_context)
+        self.assertEqual(nosql[1].headers, nosql[2].headers)
+
     def test_the_srf03_projection_keeps_only_the_file_signature(self) -> None:
         from research_core.execution import _project_exchange
 
@@ -585,6 +596,18 @@ class CredentialScrubTests(unittest.TestCase):
             request=False,
         )
         self.assertIn("{{7*7}}", echoed["body"])
+
+        nosql = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "text/html"},
+                "body": "A" * 120,
+            },
+            "INJ-05",
+            request=False,
+        )
+        self.assertEqual(nosql["body"], "")
+        self.assertEqual(nosql["body_length"], 120)
 
     def test_the_p4_projection_keeps_the_marker_and_scrubs_credentials(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker

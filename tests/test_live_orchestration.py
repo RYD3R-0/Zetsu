@@ -72,6 +72,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/file/safe'>safe file</a>"
                 "<a href='/ssti'>ssti</a>"
                 "<a href='/ssti/safe'>safe ssti</a>"
+                "<a href='/nosql'>nosql</a>"
+                "<a href='/nosql/safe'>safe nosql</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -160,6 +162,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             value = parse_qs(parts.query).get("q", [""])[0]
             status = 200
             body = f"<html><body>Result: {html.escape(value)}</body></html>"
+        elif path == "/nosql":
+            values = parse_qs(parts.query)
+            is_true = any("$ne" in key for key in values)
+            pad = 120 if is_true else 20
+            status = 200
+            body = "<html><body>" + ("A" * pad) + "</body></html>"
+        elif path == "/nosql/safe":
+            status = 200
+            body = "<html><body>" + ("A" * 20) + "</body></html>"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -675,6 +686,99 @@ class LiveClassOrchestratorTests(_Base):
             any(
                 ("INJ-07" in title or "INJ-09" in title)
                 and "/ssti/safe" in title
+                for title in titles
+            ),
+            titles,
+        )
+
+    def test_the_live_sweep_confirms_nosql(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P4 nosql sweep"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=5, max_hypotheses=80
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        nosql = [
+            item for item in findings if "INJ-05" in str(item.get("title"))
+        ]
+        self.assertEqual(len(nosql), 1, titles)
+        finding = nosql[0]
+        self.assertTrue(str(finding.get("title")).startswith("INJ-05"))
+        self.assertEqual(finding.get("vulnerability_class"), "INJECTION")
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        verifications = self.store.list_verifications(
+            str(finding["finding_id"])
+        )
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        attempt = self.store.get_test_attempt(
+            str(finding.get("test_attempt_id") or "")
+        ) or {}
+        evidence_ids = json.loads(
+            str(attempt.get("evidence_ids_json") or "[]")
+        )
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id,
+                    accessor="test",
+                    purpose="INJ-05 evidence",
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        lengths = [
+            payload.get("response", {}).get("body_length")
+            for payload in payloads
+        ]
+        self.assertTrue(any(int(length or 0) > 100 for length in lengths))
+        self.assertTrue(any(int(length or 0) < 100 for length in lengths))
+        self.assertTrue(
+            all(
+                str(payload.get("response", {}).get("body") or "") == ""
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                "q[$ne]=1" in str(payload.get("request", {}).get("url"))
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                "q[$eq]=1" in str(payload.get("request", {}).get("url"))
+                for payload in payloads
+            )
+        )
+        safe_hypotheses = {
+            str(hypothesis["hypothesis_id"]): hypothesis
+            for hypothesis in self.store.list_hypotheses(self.engagement_id)
+            if "NoSQL injection" in str(hypothesis.get("title") or "")
+            and "/nosql/safe" in str(hypothesis.get("title") or "")
+        }
+        self.assertTrue(safe_hypotheses)
+        safe_attempts = [
+            attempt
+            for attempt in self.store.list_test_attempts(self.engagement_id)
+            if str(attempt.get("hypothesis_id")) in safe_hypotheses
+        ]
+        self.assertTrue(safe_attempts)
+        self.assertTrue(
+            all(
+                str(attempt.get("result")) == "NOT_SUPPORTED"
+                for attempt in safe_attempts
+            ),
+            safe_attempts,
+        )
+        self.assertFalse(
+            any(
+                "INJ-05" in title and "/nosql/safe" in title
                 for title in titles
             ),
             titles,

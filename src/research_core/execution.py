@@ -779,6 +779,11 @@ def _project_exchange(
         record["body"] = (
             f"[traversal signature: {signature_text}]" if signature_text else ""
         )
+    elif projection == "INJ-05":
+        # The NoSQL differential is a response-size comparison. Keep the numeric
+        # length, never the body: the verifier does not need the documents.
+        record["body"] = ""
+        record["body_length"] = len(text)
     else:
         record["body"] = ""
     return record

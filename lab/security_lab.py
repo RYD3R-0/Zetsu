@@ -36,7 +36,9 @@ _DOCUMENT = (
     "<a href=\"/file\">file variant</a>"
     "<a href=\"/file/safe\">safe file variant</a>"
     "<a href=\"/ssti\">ssti variant</a>"
-    "<a href=\"/ssti/safe\">safe ssti variant</a></body></html>"
+    "<a href=\"/ssti/safe\">safe ssti variant</a>"
+    "<a href=\"/nosql\">nosql variant</a>"
+    "<a href=\"/nosql/safe\">safe nosql variant</a></body></html>"
 )
 
 
@@ -142,6 +144,13 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/ssti/safe":
             value = parse_qs(parts.query).get("q", [""])[0]
             body = f"<html><body>Result: {html.escape(value)}</body></html>"
+        elif path == "/nosql":
+            values = parse_qs(parts.query)
+            is_true = any("$ne" in key for key in values)
+            pad = 120 if is_true else 20
+            body = "<html><body>" + ("A" * pad) + "</body></html>"
+        elif path == "/nosql/safe":
+            body = "<html><body>" + ("A" * 20) + "</body></html>"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

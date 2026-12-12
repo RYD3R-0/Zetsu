@@ -59,6 +59,7 @@ class LiveClassAttemptService:
             "BRW-06",
             "INJ-09",
             "INJ-07",
+            "INJ-05",
             "SRF-03",
         }
     )
@@ -260,6 +261,17 @@ class LiveClassAttemptService:
                 alternate,
                 query=urlencode({"q": LIVE_CLASS_MARKERS["INJ-07"]}),
             )
+        elif subclass_id == "INJ-05":
+            # Same operand, opposite operator; both probes use the same base context
+            # (account, headers, method, path), so only the operator differs.
+            # `secure-control` is the existing variation that maps to the control
+            # role; it is not the /nosql/safe endpoint.
+            baseline = replace(baseline, query="q=test")
+            true_probe = replace(alternate, query="q[$ne]=1")
+            false_probe = replace(
+                alternate, variation="secure-control", query="q[$eq]=1"
+            )
+            return (baseline, true_probe, false_probe)
         elif subclass_id == "SRF-03":
             traversal = "../../../../etc/passwd"
             alternate = replace(

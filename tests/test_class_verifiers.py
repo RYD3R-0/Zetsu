@@ -440,6 +440,52 @@ class NosqlTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_projected_body_lengths_drive_the_differential(self) -> None:
+        true_record = _record("https://a.test/?q[$ne]=1", body="")
+        true_record["_payload"]["response"]["body_length"] = 120
+        false_record = _record("https://a.test/?q[$eq]=__nope__", body="")
+        false_record["_payload"]["response"]["body_length"] = 40
+        verdict = verify(
+            "INJ-05",
+            {"dimensions": {}},
+            _mapping(baseline=[true_record], alternate=[false_record]),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_projected_equal_body_lengths_are_not_vulnerable(self) -> None:
+        true_record = _record("https://a.test/?q[$ne]=1", body="")
+        true_record["_payload"]["response"]["body_length"] = 40
+        false_record = _record("https://a.test/?q[$eq]=__nope__", body="")
+        false_record["_payload"]["response"]["body_length"] = 40
+        verdict = verify(
+            "INJ-05",
+            {"dimensions": {}},
+            _mapping(baseline=[true_record], alternate=[false_record]),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_a_smaller_true_response_is_not_vulnerable(self) -> None:
+        true_record = _record("https://a.test/?q[$ne]=1", body="")
+        true_record["_payload"]["response"]["body_length"] = 40
+        false_record = _record("https://a.test/?q[$eq]=1", body="")
+        false_record["_payload"]["response"]["body_length"] = 120
+        verdict = verify(
+            "INJ-05",
+            {"dimensions": {}},
+            _mapping(baseline=[true_record], alternate=[false_record]),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_a_failed_operator_response_is_inconclusive(self) -> None:
+        true_record = _record("https://a.test/?q[$ne]=1", body="", status=500)
+        false_record = _record("https://a.test/?q[$eq]=1", body="small")
+        verdict = verify(
+            "INJ-05",
+            {"dimensions": {}},
+            _mapping(baseline=[true_record], alternate=[false_record]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
 
 class SsrfTests(unittest.TestCase):
     def test_a_recorded_callback_is_vulnerable(self) -> None:

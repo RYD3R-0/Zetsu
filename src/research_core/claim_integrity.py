@@ -214,6 +214,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-ssti",
         "vulnerability_class": "INJECTION",
     },
+    "INJ-05": {
+        "source": "generated-live-nosql",
+        "vulnerability_class": "INJECTION",
+    },
     "SRF-03": {
         "source": "generated-live-path-traversal",
         "vulnerability_class": "PATH_TRAVERSAL",

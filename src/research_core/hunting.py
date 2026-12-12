@@ -280,6 +280,18 @@ def _live_class_rules(
                 "should not evaluate untrusted template expressions.",
             )
         )
+        # Document-scoped in this increment; JSON/API NoSQL surfaces are a P4
+        # follow-up. The rule is here rather than in the API branches so the lab
+        # proves the probe/verifier path without claiming API coverage yet.
+        rules.append(
+            (
+                "INJ-05",
+                "INJECTION",
+                "generated-live-nosql",
+                "NoSQL injection",
+                "should not change document-store query semantics from untrusted input.",
+            )
+        )
     if _LIVE_DEBUG_PATH.search(lower):
         rules.append(
             (
