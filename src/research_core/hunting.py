@@ -226,6 +226,10 @@ _LIVE_BACKUP_PATH = re.compile(
     r"(?i)\.(?:bak|backup|old|orig|save|swp|sql|sql\.gz|tar|tar\.gz|tgz|zip|"
     r"7z|env|ini|cfg|conf|log|dump)(?:\?|$)"
 )
+_LIVE_TRAVERSAL_PATH = re.compile(
+    r"(?i)(?:^|/)(?:file|files|download|downloads|export|attachment|"
+    r"document|documents|read|view)(?:/|\.|$)"
+)
 
 
 def _live_class_rules(
@@ -285,6 +289,16 @@ def _live_class_rules(
                 "generated-live-backup-exposure",
                 "Backup exposure",
                 "should not expose a backup or sensitive file.",
+            )
+        )
+    if _LIVE_TRAVERSAL_PATH.search(lower):
+        rules.append(
+            (
+                "SRF-03",
+                "PATH_TRAVERSAL",
+                "generated-live-path-traversal",
+                "Path traversal",
+                "should not serve files outside the intended directory.",
             )
         )
     if "cors" in lower:
@@ -631,6 +645,8 @@ class HypothesisEngine:
                         }
                     )
                 continue
+            # FILE_HANDLING is intentionally included: SRF-03 targets file/download
+            # endpoints, and the document-only rules remain gated by is_document.
             if (
                 live
                 and path
@@ -641,7 +657,6 @@ class HypothesisEngine:
                     "GRAPHQL",
                     "CLASS_FIXTURE",
                     "BUSINESS_LOGIC",
-                    "FILE_HANDLING",
                 }
             ):
                 for (

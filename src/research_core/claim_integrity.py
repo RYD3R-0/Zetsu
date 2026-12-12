@@ -210,6 +210,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-html-injection",
         "vulnerability_class": "INJECTION",
     },
+    "SRF-03": {
+        "source": "generated-live-path-traversal",
+        "vulnerability_class": "PATH_TRAVERSAL",
+    },
 }
 
 # Inert markers shared by the hypothesis scope and the live probe. The verifier reads

@@ -58,6 +58,7 @@ class LiveClassAttemptService:
             "BRW-04",
             "BRW-06",
             "INJ-09",
+            "SRF-03",
         }
     )
 
@@ -252,6 +253,11 @@ class LiveClassAttemptService:
             alternate = replace(
                 alternate,
                 query=urlencode({"q": LIVE_CLASS_MARKERS["INJ-09"]}),
+            )
+        elif subclass_id == "SRF-03":
+            alternate = replace(
+                alternate,
+                query=urlencode({"file": "../../../../etc/passwd"}),
             )
         return (baseline, alternate)
 

@@ -494,6 +494,70 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertIn("q=", injection[1].query)
         self.assertIn("%3Cb%3E", injection[1].query)
 
+        traversal = LiveClassAttemptService._probes_for("SRF-03", "/file")
+        self.assertEqual(traversal[0].query, "")
+        self.assertIn("file=", traversal[1].query)
+        self.assertIn("..%2F", traversal[1].query)
+
+    def test_the_srf03_projection_keeps_only_the_file_signature(self) -> None:
+        from research_core.execution import _project_exchange
+
+        projected = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "text/plain"},
+                "body": (
+                    "root:x:0:0:root:/root:/bin/bash\n"
+                    "daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n"
+                ),
+            },
+            "SRF-03",
+            request=False,
+        )
+        self.assertIn("[traversal signature: root:x:0:0:]", projected["body"])
+        self.assertNotIn("daemon", projected["body"])
+
+        clean = _project_exchange(
+            {"status": 404, "headers": {}, "body": "root:x:0:0:"},
+            "SRF-03",
+            request=False,
+        )
+        self.assertEqual(clean["body"], "")
+
+        html_page = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "text/html"},
+                "body": "<html><body>[extensions] debug page</body></html>",
+            },
+            "SRF-03",
+            request=False,
+        )
+        self.assertEqual(html_page["body"], "")
+
+        redirect = _project_exchange(
+            {"status": 302, "headers": {}, "body": "root:x:0:0:"},
+            "SRF-03",
+            request=False,
+        )
+        self.assertEqual(redirect["body"], "")
+
+        private_key = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "text/plain"},
+                "body": (
+                    "-----BEGIN PRIVATE KEY-----\n"
+                    "SUPER-SECRET-KEY-MATERIAL\n"
+                    "-----END PRIVATE KEY-----\n"
+                ),
+            },
+            "SRF-03",
+            request=False,
+        )
+        self.assertIn("BEGIN PRIVATE KEY", private_key["body"])
+        self.assertNotIn("SUPER-SECRET", private_key["body"])
+
     def test_the_p4_projection_keeps_the_marker_and_scrubs_credentials(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker
 

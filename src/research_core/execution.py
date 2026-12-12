@@ -759,6 +759,26 @@ def _project_exchange(
         else:
             excerpt = text[:4096]
         record["body"] = _scrub_body(excerpt)
+    elif projection == "SRF-03":
+        # A traversal verifier needs the file signature, not the file. Keep only the
+        # matched signature line (bounded) so a successful traversal is provable
+        # without storing /etc/passwd, a private key, or a configuration file.
+        # A rendered HTML page is a catch-all/error page, not a served file; refusing
+        # to extract from it is what keeps a generic `[extensions]` string in a debug
+        # page from becoming a false traversal finding.
+        from research_core.class_verifiers import _FILE_SIGNATURES
+
+        status = int(record.get("status") or 0)
+        signature_text = ""
+        if 200 <= status < 300 and "html" not in content_type:
+            for signature in _FILE_SIGNATURES:
+                match = signature.search(text)
+                if match:
+                    signature_text = match.group(0)[:160]
+                    break
+        record["body"] = (
+            f"[traversal signature: {signature_text}]" if signature_text else ""
+        )
     else:
         record["body"] = ""
     return record

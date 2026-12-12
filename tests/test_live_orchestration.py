@@ -67,6 +67,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/redirect'>redirect</a>"
                 "<a href='/host-header'>host header</a>"
                 "<a href='/reflect'>reflect</a>"
+                "<a href='/file'>file</a>"
+                "<a href='/file/safe'>safe file</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -123,6 +125,26 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             value = parse_qs(parts.query).get("q", [""])[0]
             status = 200
             body = f"<html><body>You searched for: {value}</body></html>"
+        elif path == "/file":
+            value = parse_qs(parts.query).get("file", [""])[0]
+            if ".." in value:
+                status = 200
+                content_type = "text/plain; charset=utf-8"
+                body = (
+                    "root:x:0:0:root:/root:/bin/bash\n"
+                    "daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n"
+                )
+            else:
+                status = 200
+                body = "<html><body>file viewer</body></html>"
+        elif path == "/file/safe":
+            value = parse_qs(parts.query).get("file", [""])[0]
+            if ".." in value:
+                status, body = 404, "not found"
+                content_type = "text/plain; charset=utf-8"
+            else:
+                status = 200
+                body = "<html><body>safe file viewer</body></html>"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -499,6 +521,80 @@ class LiveClassOrchestratorTests(_Base):
                         for payload in payloads
                     )
                 )
+
+    def test_the_live_sweep_confirms_path_traversal(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P4 traversal sweep"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=5, max_hypotheses=80
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        srf_findings = [
+            item for item in findings if "SRF-03" in str(item.get("title"))
+        ]
+        self.assertEqual(len(srf_findings), 1, titles)
+        finding = srf_findings[0]
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        verifications = self.store.list_verifications(
+            str(finding["finding_id"])
+        )
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        attempt = self.store.get_test_attempt(
+            str(finding.get("test_attempt_id") or "")
+        ) or {}
+        evidence_ids = json.loads(
+            str(attempt.get("evidence_ids_json") or "[]")
+        )
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id,
+                    accessor="test",
+                    purpose="SRF-03 evidence",
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                "[traversal signature: root:x:0:0:]"
+                in str(payload.get("response", {}).get("body"))
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any(
+                "daemon" in str(payload.get("response", {}).get("body"))
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                "..%2F" in str(payload.get("request", {}).get("url"))
+                or "..%2f" in str(payload.get("request", {}).get("url"))
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any(
+                "/file/safe" in str(payload.get("request", {}).get("url"))
+                for payload in payloads
+            ),
+            payloads,
+        )
+        self.assertFalse(
+            any(
+                "SRF-03" in title and "/file/safe" in title
+                for title in titles
+            ),
+            titles,
+        )
 
 
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:

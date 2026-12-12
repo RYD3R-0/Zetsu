@@ -31,7 +31,9 @@ _DOCUMENT = (
     "<a href=\"/debug\">debug variant</a>"
     "<a href=\"/redirect\">redirect variant</a>"
     "<a href=\"/host-header\">host header variant</a>"
-    "<a href=\"/reflect\">reflect variant</a></body></html>"
+    "<a href=\"/reflect\">reflect variant</a>"
+    "<a href=\"/file\">file variant</a>"
+    "<a href=\"/file/safe\">safe file variant</a></body></html>"
 )
 
 
@@ -109,6 +111,24 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/reflect":
             value = parse_qs(parts.query).get("q", [""])[0]
             body = f"<html><body>You searched for: {value}</body></html>"
+        elif path == "/file":
+            value = parse_qs(parts.query).get("file", [""])[0]
+            if ".." in value:
+                body = (
+                    "root:x:0:0:root:/root:/bin/bash\n"
+                    "daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n"
+                )
+                content_type = "text/plain; charset=utf-8"
+            else:
+                body = "<html><body>file viewer</body></html>"
+        elif path == "/file/safe":
+            value = parse_qs(parts.query).get("file", [""])[0]
+            if ".." in value:
+                status = 404
+                body = "not found"
+                content_type = "text/plain; charset=utf-8"
+            else:
+                body = "<html><body>safe file viewer</body></html>"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"
