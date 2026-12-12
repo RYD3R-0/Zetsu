@@ -33,16 +33,16 @@ researcher's approval.
 
 ## 0.2 Progress at 2026-12-12 (P4)
 
-Code commit `a19f933`. The live class set is now **nine read-only classes**: the
+Code commit `988a330`. The live class set is now **ten read-only classes**: the
 wave-1 five (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04) plus **BRW-06** host-header
-injection, **INJ-09** HTML injection, **INJ-07** SSTI, and **SRF-03** path
-traversal. BRW-06/INJ-09/INJ-07 carry canonical, bound markers; SRF-03 stores only
-the matched file signature. Projected bodies are bounded and credential-scrubbed,
-and response headers are scrubbed. The bounded sweep verifies and promotes its
-findings, and its per-feature bound counts only live-class attempts. Remaining P4:
-INJ-05, BRW-07, BRW-08. P5–P7 are unchanged.
+injection, **INJ-09** HTML injection, **INJ-07** SSTI, **INJ-05** NoSQL
+injection, and **SRF-03** path traversal. BRW-06/INJ-09/INJ-07 carry canonical,
+bound markers; SRF-03 stores only the matched file signature; INJ-05 stores only
+a numeric response length. The bounded sweep verifies and promotes its findings,
+and its per-feature bound counts only live-class attempts. Remaining P4: BRW-07,
+BRW-08. P5–P7 are unchanged.
 
-Full suite on `a19f933`: **2,241 tests, OK (1 skipped), 0 failures** (5,238 s).
+Full suite on `988a330`: **2,246 tests, OK (1 skipped), 0 failures** (5,395 s).
 
 Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** (5,671 s).
 

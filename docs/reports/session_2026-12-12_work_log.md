@@ -79,6 +79,11 @@ discovery reached it through both a sitemap and a link crawl.
   contains `49` makes the alternate non-attributable. The `/ssti` lab endpoint
   evaluates to 49; `/ssti/safe` escapes the echo and produces no INJ-07/INJ-09
   finding.
+- Added **INJ-05** NoSQL injection. Three probes: baseline `q=test`, true
+  `q[$ne]=1`, false `q[$eq]=1`; true and false share the operand and context.
+  Evidence stores only a numeric `body_length`; the verifier requires true >
+  false and treats a missing/non-2xx response as INCONCLUSIVE. `/nosql`
+  differentiates; `/nosql/safe` does not.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign
@@ -114,7 +119,8 @@ discovery reached it through both a sitemap and a link crawl.
 ## Validation observed
 
 - P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, 23 SSTI/live tests,
-  the 90-test live/verifier batch, and the live-orchestration suite.
+  7 NoSQL/e2e tests, the 95-test live/verifier batch, and the live-orchestration
+  suite.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.
@@ -125,7 +131,9 @@ discovery reached it through both a sitemap and a link crawl.
   6,277.127 s.
 - Full suite on `a19f933`: **2,241 tests, OK (1 skipped), 0 failures** in
   5,237.763 s.
-- The INJ-07 code commit is `a19f933`; the documentation commit follows it.
+- Full suite on `988a330`: **2,246 tests, OK (1 skipped), 0 failures** in
+  5,395.481 s.
+- The INJ-05 code commit is `988a330`; the documentation commit follows it.
 
 ## Security state
 
