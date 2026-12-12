@@ -84,6 +84,17 @@ discovery reached it through both a sitemap and a link crawl.
   Evidence stores only a numeric `body_length`; the verifier requires true >
   false and treats a missing/non-2xx response as INCONCLUSIVE. `/nosql`
   differentiates; `/nosql/safe` does not.
+- Added **BRW-08** cache deception. The live request record carries a non-secret
+  `authenticated` boolean for a known session/auth header; Cookie,
+  Authorization, and X-Api-Key values are dropped from the projection. The
+  response keeps the scrubbed `Cache-Control` and only a size/SHA-256 body
+  marker. The verifier parses directives: public/positive s-maxage is
+  shared-cacheable; private/no-store/no-cache/s-maxage=0 is not. `/account`
+  returns private content with `Cache-Control: public` under the session;
+  `/account/safe` is private/no-store.
+- The sweep now interleaves candidates by class, so every class is offered
+  before any class repeats; defaults are 12 per feature and 100 hypotheses.
+  This closes the class starvation caused by a global priority order.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign
@@ -119,7 +130,7 @@ discovery reached it through both a sitemap and a link crawl.
 ## Validation observed
 
 - P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, 23 SSTI/live tests,
-  7 NoSQL/e2e tests, the 95-test live/verifier batch, and the live-orchestration
+  7 NoSQL/e2e tests, 33 cache/sweep/projection tests, and the live-orchestration
   suite.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
@@ -133,7 +144,9 @@ discovery reached it through both a sitemap and a link crawl.
   5,237.763 s.
 - Full suite on `988a330`: **2,246 tests, OK (1 skipped), 0 failures** in
   5,395.481 s.
-- The INJ-05 code commit is `988a330`; the documentation commit follows it.
+- Full suite on `06368fd`: **2,256 tests, OK (1 skipped), 0 failures** in
+  5,513.670 s.
+- The BRW-08 code commit is `06368fd`; the documentation commit follows it.
 
 ## Security state
 
