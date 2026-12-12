@@ -67,6 +67,12 @@ discovery reached it through both a sitemap and a link crawl.
 - Added **BRW-06** host-header injection (`X-Forwarded-Host:
   zetsu-host-probe.invalid`) and **INJ-09** HTML injection (`q=<b>zetsu-inj-probe</b>`),
   both read-only and inert.
+- Added **SRF-03** path traversal. The alternate probe sends
+  `file=../../../../etc/passwd`; Evidence stores only the matched file signature
+  (`[traversal signature: ...]`), never the file. Extraction requires a 2xx,
+  non-HTML response, so a benign HTML page containing a generic marker cannot
+  become a false finding; a private key projects only its `BEGIN ... PRIVATE KEY`
+  header. The secure `/file/safe` variant returns 404 and produces no finding.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign
@@ -101,14 +107,17 @@ discovery reached it through both a sitemap and a link crawl.
 
 ## Validation observed
 
-- P4: 61 unit/verifier/P4 tests and the 21-test live-orchestration suite.
+- P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, the 90-test
+  live/verifier batch, and the live-orchestration suite.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.
 - Full suite on `93c3359`: **2,233 tests, OK (1 skipped), 0 failures** in 6,749 s.
 - Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** in
   5,670.962 s.
-- The P4 code commit is `af30645`; the documentation commit follows it.
+- Full suite on `42cad2b`: **2,239 tests, OK (1 skipped), 0 failures** in
+  6,277.127 s.
+- The SRF-03 code commit is `42cad2b`; the documentation commit follows it.
 
 ## Security state
 
