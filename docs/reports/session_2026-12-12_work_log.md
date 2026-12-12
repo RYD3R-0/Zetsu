@@ -62,6 +62,30 @@ discovery reached it through both a sitemap and a link crawl.
   for the 36 pre-fix findings still says "mock Evidence"; the report substitutes
   the live wording and records that the stored text predates the fix.
 
+## P4 read-only increment — commit `af30645`
+
+- Added **BRW-06** host-header injection (`X-Forwarded-Host:
+  zetsu-host-probe.invalid`) and **INJ-09** HTML injection (`q=<b>zetsu-inj-probe</b>`),
+  both read-only and inert.
+- The scope marker is canonical: construction auto-sets the registered marker and
+  rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
+  whose marker is not the registered one. A widened marker cannot make a benign
+  baseline verify.
+- INJ-09/BRW-06 Evidence keeps a bounded, credential-scrubbed body excerpt centred
+  on the injected marker, so a reflection beyond the first 4 KB is still proven.
+  Safe response headers are scrubbed too, so a token in `Location` never reaches
+  Evidence.
+- The bounded sweep now **verifies and promotes** the findings it creates. Before
+  this, a finding the class verifier had confirmed still read as `CANDIDATE`.
+- The sweep's per-feature bound now counts only live-class attempts. A generic
+  pipeline attempt no longer consumes a live-class slot, so a second class on the
+  same feature can run.
+- The lab gained `/host-header` (302 `Location` reflection) and `/reflect`
+  (unescaped HTML reflection); the end-to-end test asserts both findings are
+  `CONFIRMED`/`VERIFIED` with the marker visible in projected Evidence.
+- Validation: 61 unit/verifier/P4 tests and the 21-test live-orchestration suite.
+  The full suite on `af30645` is recorded below.
+
 ## Review record
 
 - `R-18d00e9` found four blocking issues: raw-body HTML detection, silent
@@ -77,13 +101,14 @@ discovery reached it through both a sitemap and a link crawl.
 
 ## Validation observed
 
-- 100 helper/recon/projection/verifier/live tests.
-- 44 focused live tests, including the live class end-to-end and the
-  session-threading assertion.
-- 20-test live-orchestration suite.
-- Full suite on `93c3359`: **2,233 tests, OK (1 skipped), 0 failures** in
-  6,749 s.
-- The code commit is `93c3359`; the documentation commit follows it.
+- P4: 61 unit/verifier/P4 tests and the 21-test live-orchestration suite.
+- Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
+  live tests, including the live class end-to-end and the session-threading
+  assertion.
+- Full suite on `93c3359`: **2,233 tests, OK (1 skipped), 0 failures** in 6,749 s.
+- Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** in
+  5,670.962 s.
+- The P4 code commit is `af30645`; the documentation commit follows it.
 
 ## Security state
 
@@ -102,5 +127,7 @@ records were deleted with the old engagement.
 - **Authenticated admin SPA:** the `/admin` browser seed navigated but returned
   no rendered text in the 1.5 s capture window. Add a bounded render wait (and
   perhaps a second snapshot) and retest with a fresh session.
-- **P4 inert payloads, P5 state-changing classes, P6 report path, P7 soak/fuzz**
-  remain as described in `docs/architecture/real-world-readiness-plan.md`.
+- **P4 remaining:** SRF-03 path traversal with signature-only evidence, INJ-05
+  NoSQLi, INJ-07 SSTI, BRW-07 cache poisoning, BRW-08 cache deception.
+- **P5** state-changing classes, **P6** report path, **P7** soak/fuzz.
+  See `docs/architecture/real-world-readiness-plan.md`.

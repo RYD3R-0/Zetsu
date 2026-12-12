@@ -31,6 +31,19 @@ and session headers reaching class probes. P3 (auth/IDOR) is the next increment;
 needs a second identity/session. The old contaminated engagement was deleted with the
 researcher's approval.
 
+## 0.2 Progress at 2026-12-12 (P4)
+
+Code commit `af30645`. The live class set is now **seven read-only classes**: the
+wave-1 five (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04) plus **BRW-06** host-header
+injection and **INJ-09** HTML injection. Both new classes carry canonical, bound
+markers; projected bodies are bounded and centred on the marker, and response
+headers are credential-scrubbed. The bounded sweep now verifies and promotes its
+findings (previously they stayed `CANDIDATE`), and its per-feature bound counts
+only live-class attempts. Remaining P4: SRF-03 with signature-only evidence,
+INJ-05, INJ-07, BRW-07, BRW-08. P5–P7 are unchanged.
+
+Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** (5,671 s).
+
 ## 1. Executive summary
 
 **Status update (2026-12-12):** the live class path now executes five read-only classes
