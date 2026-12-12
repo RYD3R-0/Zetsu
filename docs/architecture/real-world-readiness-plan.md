@@ -18,7 +18,24 @@ live-capable classes (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04), projected Evidenc
 the bounded live-class sweep. The next work is P3 (sessions/auth/IDOR), the CLI live-hunt
 entry point, then P4/P5 and the reporting ladder.
 
+## 0.1 Progress at 2026-12-12
+
+Code commit `93c3359`; full suite **2,233 tests, OK (1 skipped), 0 failures** (6,749 s).
+The first real-target run produced **36 verifier-confirmed `MIS-04` header-hardening
+observations** on the Linktree test target; no higher-impact class was confirmed. The
+findings are exported to `~/Desktop/Zetsu-Engagement/findings` and labelled
+informational, not submittable. The live path was hardened after independent review:
+explicit `--resume`, scope-narrowed allowlists, credential-safe errors and hand-back,
+media-type-only `body_is_html`, allowlisted browser seeds for client-rendered pages,
+and session headers reaching class probes. P3 (auth/IDOR) is the next increment; it
+needs a second identity/session. The old contaminated engagement was deleted with the
+researcher's approval.
+
 ## 1. Executive summary
+
+**Status update (2026-12-12):** the live class path now executes five read-only classes
+through the policy gateway and produces verifier-confirmed findings. The paragraphs
+below describe the pre-P2 baseline and are retained for history.
 
 Zetsu can already onboard a Bugcrowd program, discover its live surface, crawl it with a
 real browser, attach a researcher-supplied session to exact hosts, build an application
