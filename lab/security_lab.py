@@ -29,7 +29,9 @@ _DOCUMENT = (
     "<a href=\"/insecure\">insecure variant</a>"
     "<a href=\"/cors\">cors variant</a>"
     "<a href=\"/debug\">debug variant</a>"
-    "<a href=\"/redirect\">redirect variant</a></body></html>"
+    "<a href=\"/redirect\">redirect variant</a>"
+    "<a href=\"/host-header\">host header variant</a>"
+    "<a href=\"/reflect\">reflect variant</a></body></html>"
 )
 
 
@@ -96,6 +98,17 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
                 body = ""
             else:
                 body = "<html><body><a href=\"/\">home</a></body></html>"
+        elif path == "/host-header":
+            forwarded = self.headers.get("X-Forwarded-Host", "")
+            if forwarded:
+                status = 302
+                headers = [("Location", f"https://{forwarded}/reset")]
+                body = ""
+            else:
+                body = "<html><body><a href=\"/\">home</a></body></html>"
+        elif path == "/reflect":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            body = f"<html><body>You searched for: {value}</body></html>"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

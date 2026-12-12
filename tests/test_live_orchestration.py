@@ -65,6 +65,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/debug'>debug</a>"
                 "<a href='/debug/multi'>debug multi</a>"
                 "<a href='/redirect'>redirect</a>"
+                "<a href='/host-header'>host header</a>"
+                "<a href='/reflect'>reflect</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -110,6 +112,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             else:
                 status, body = 200, '{"redirect":true}'
                 content_type = "application/json"
+        elif path == "/host-header":
+            forwarded = self.headers.get("X-Forwarded-Host", "")
+            if forwarded:
+                status, body = 302, ""
+                headers = [("Location", f"https://{forwarded}/reset")]
+            else:
+                status, body = 200, "<html><body><a href='/'>home</a></body></html>"
+        elif path == "/reflect":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            status = 200
+            body = f"<html><body>You searched for: {value}</body></html>"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -336,6 +349,12 @@ class LiveClassOrchestratorTests(_Base):
     def test_a_live_class_run_creates_real_findings(self) -> None:
         orchestrator = self._live_orchestrator()
         summary = orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="live class sweep"
+        )
+        orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=5, max_hypotheses=80
+        )
 
         findings = self.store.list_findings(self.engagement_id)
         self.assertGreaterEqual(summary.findings, 5)
@@ -412,6 +431,75 @@ class LiveClassOrchestratorTests(_Base):
             self.assertIn("[backup body omitted:", body)
             self.assertIn("sha256", body)
 
+    def test_the_live_sweep_confirms_host_header_and_html_injection(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P4 read-only class sweep"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=5, max_hypotheses=80
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        for subclass in ("BRW-06", "INJ-09"):
+            self.assertTrue(
+                any(subclass in title for title in titles), titles
+            )
+            finding = next(
+                item for item in findings if subclass in str(item.get("title"))
+            )
+            self.assertEqual(finding["qualification"], "CONFIRMED")
+            verifications = self.store.list_verifications(
+                str(finding["finding_id"])
+            )
+            self.assertTrue(verifications)
+            self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+            attempt = self.store.get_test_attempt(
+                str(finding.get("test_attempt_id") or "")
+            ) or {}
+            evidence_ids = json.loads(
+                str(attempt.get("evidence_ids_json") or "[]")
+            )
+            payloads = [
+                json.loads(
+                    self.system["evidence"].read_verified(
+                        evidence_id,
+                        accessor="test",
+                        purpose="P4 class evidence",
+                    )
+                )
+                for evidence_id in evidence_ids
+            ]
+            if subclass == "BRW-06":
+                self.assertTrue(
+                    any(
+                        "zetsu-host-probe.invalid"
+                        in str(payload.get("request", {}).get("headers"))
+                        for payload in payloads
+                    )
+                )
+                self.assertTrue(
+                    any(
+                        "zetsu-host-probe.invalid"
+                        in str(
+                            payload.get("response", {})
+                            .get("headers", {})
+                            .get("location", "")
+                        )
+                        for payload in payloads
+                    )
+                )
+            else:
+                self.assertTrue(
+                    any(
+                        "<b>zetsu-inj-probe</b>"
+                        in str(payload.get("response", {}).get("body"))
+                        for payload in payloads
+                    )
+                )
+
 
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
         orchestrator = self._live_orchestrator()
@@ -419,7 +507,9 @@ class LiveClassOrchestratorTests(_Base):
         self.store.resume_engagement(
             self.engagement_id, reason="live class sweep"
         )
-        result = orchestrator.run_live_class_sweep(self.engagement_id)
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_hypotheses=80
+        )
         self.assertEqual(result["status"], "COMPLETED")
         self.assertGreaterEqual(int(result["selected"]), 1)
         titles = [

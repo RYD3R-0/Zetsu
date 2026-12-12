@@ -202,6 +202,21 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-open-redirect",
         "vulnerability_class": "OPEN_REDIRECT",
     },
+    "BRW-06": {
+        "source": "generated-live-host-header",
+        "vulnerability_class": "BROWSER_SECURITY",
+    },
+    "INJ-09": {
+        "source": "generated-live-html-injection",
+        "vulnerability_class": "INJECTION",
+    },
+}
+
+# Inert markers shared by the hypothesis scope and the live probe. The verifier reads
+# the marker from the scope and looks for exactly this value in the recorded exchange.
+LIVE_CLASS_MARKERS: dict[str, str] = {
+    "BRW-06": "zetsu-host-probe.invalid",
+    "INJ-09": "<b>zetsu-inj-probe</b>",
 }
 
 
@@ -237,6 +252,9 @@ def live_class_identity(scope: dict | None) -> str | None:
         != rule["vulnerability_class"]
     ):
         return None
+    expected_marker = LIVE_CLASS_MARKERS.get(subclass, "")
+    if expected_marker and str(dimensions.get("marker", "")).strip() != expected_marker:
+        return None
     return subclass
 
 
@@ -248,6 +266,7 @@ def live_class_claim_scope(
     subclass_id: str,
     vulnerability_class: str,
     source: str = "generated-live-class",
+    marker: str = "",
 ) -> dict[str, object]:
     """A precise live-class scope whose verdict belongs to the class verifier.
 
@@ -257,16 +276,24 @@ def live_class_claim_scope(
     for `validate_claim_scope` without pretending a fixture was observed.
     """
     identifier = str(subclass_id).strip().upper()
+    canonical_marker = LIVE_CLASS_MARKERS.get(identifier, "")
+    if marker and marker != canonical_marker:
+        raise ValueError("live class marker does not match the registered marker")
+    if canonical_marker:
+        marker = canonical_marker
+    dimensions: dict[str, object] = {
+        "feature": feature_name,
+        "endpoint": {"path_template": path_template, "methods": [method.upper()]},
+        "operation": "READ_ONLY",
+        "subclass_ids": [identifier],
+        "verifier": "class_verifier",
+    }
+    if marker:
+        dimensions["marker"] = str(marker)
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
         "vulnerability_class": str(vulnerability_class).strip().upper(),
-        "dimensions": {
-            "feature": feature_name,
-            "endpoint": {"path_template": path_template, "methods": [method.upper()]},
-            "operation": "READ_ONLY",
-            "subclass_ids": [identifier],
-            "verifier": "class_verifier",
-        },
+        "dimensions": dimensions,
         "required_dimensions": ["feature", "endpoint", "operation", "subclass_ids"],
         "coverage": {
             "endpoints": [

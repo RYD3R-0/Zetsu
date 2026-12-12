@@ -592,6 +592,13 @@ _SECRET_BODY_HEADER = re.compile(
     r"(?im)^(\s*(?:authorization|cookie|set-cookie|x-api-key|x-auth-token)"
     r"\s*:\s*).*$"
 )
+# Form and query parameters carry the same values as headers and JSON, but without
+# quotes. A live page can echo `session=...`; the excerpt must not keep it.
+_SECRET_BODY_PARAM = re.compile(
+    r"(?i)\b(session|sessionid|token|access_token|refresh_token|csrf|csrf_token|"
+    r"password|passwd|secret|api_key|apikey|cookie|authorization)="
+    r"([^&;\s\"'<>]+)"
+)
 
 # Live class probes store a projection, not raw target bodies. Debug and backup
 # endpoints exist to disclose internals; a regex denylist cannot make their output
@@ -604,6 +611,7 @@ _SAFE_REQUEST_HEADERS = frozenset(
         "origin",
         "referer",
         "user-agent",
+        "x-forwarded-host",
         "x-requested-with",
     }
 )
@@ -633,6 +641,9 @@ _DEBUG_BODY_MARKERS = (
 _EVIDENCE_PROJECTION: ContextVar[str] = ContextVar(
     "zetsu_evidence_projection", default=""
 )
+_EVIDENCE_MARKER: ContextVar[str] = ContextVar(
+    "zetsu_evidence_marker", default=""
+)
 
 
 @contextmanager
@@ -643,6 +654,16 @@ def evidence_projection(name: str):
         yield
     finally:
         _EVIDENCE_PROJECTION.reset(token)
+
+
+@contextmanager
+def evidence_marker(marker: str):
+    """Tell the projection which inert marker the class probe injected."""
+    token = _EVIDENCE_MARKER.set(str(marker or ""))
+    try:
+        yield
+    finally:
+        _EVIDENCE_MARKER.reset(token)
 
 
 def _project_exchange(
@@ -670,6 +691,16 @@ def _project_exchange(
         ]
     else:
         record["headers"] = {}
+    if not request and isinstance(record.get("headers"), dict):
+        record["headers"] = {
+            key: _scrub_body(str(value))
+            for key, value in record["headers"].items()
+        }
+    elif not request and isinstance(record.get("headers"), list):
+        record["headers"] = [
+            [key, _scrub_body(str(value))]
+            for key, value in record["headers"]
+        ]
     body = record.get("body")
     raw = body.encode("utf-8", errors="replace") if isinstance(body, str) else b""
     text = body if isinstance(body, str) else ""
@@ -715,6 +746,19 @@ def _project_exchange(
             f"[backup body omitted: {len(raw)} bytes, "
             f"sha256 {hashlib.sha256(raw).hexdigest()}]"
         )
+    elif projection in {"INJ-09", "BRW-06"}:
+        # The verifier must see the marker in context. Centre the bounded excerpt on
+        # the marker when the probe injected one; a reflection far down a long page
+        # must not be lost to a leading 4 KB window. A bounded, credential-scrubbed
+        # excerpt is enough without storing an entire live page.
+        marker = _EVIDENCE_MARKER.get()
+        if marker and marker in text:
+            found = text.find(marker)
+            start = max(0, found - 2048)
+            excerpt = text[start : start + 4096]
+        else:
+            excerpt = text[:4096]
+        record["body"] = _scrub_body(excerpt)
     else:
         record["body"] = ""
     return record
@@ -732,6 +776,7 @@ def _scrub_body(body: str) -> str:
     value = _SECRET_BODY_KEYS.sub(r"\1[redacted]\3", value)
     value = _SECRET_BODY_ASSIGNMENT.sub(r"\1[redacted]", value)
     value = _SECRET_BODY_HEADER.sub(r"\1[redacted]", value)
+    value = _SECRET_BODY_PARAM.sub(r"\1=[redacted]", value)
     return value
 
 

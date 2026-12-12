@@ -10,6 +10,7 @@ import json
 import re
 
 from research_core.claim_integrity import (
+    LIVE_CLASS_MARKERS,
     access_control_claim_scope,
     build_claim_scope,
     graphql_claim_scope,
@@ -246,6 +247,24 @@ def _live_class_rules(
                 "generated-live-security-headers",
                 "Browser security headers",
                 "should return the browser security headers expected for an HTML document.",
+            )
+        )
+        rules.append(
+            (
+                "BRW-06",
+                "BROWSER_SECURITY",
+                "generated-live-host-header",
+                "Host header injection",
+                "should not trust a forwarded host value in a redirect or generated link.",
+            )
+        )
+        rules.append(
+            (
+                "INJ-09",
+                "INJECTION",
+                "generated-live-html-injection",
+                "HTML injection",
+                "should not render untrusted markup unescaped.",
             )
         )
     if _LIVE_DEBUG_PATH.search(lower):
@@ -639,6 +658,7 @@ class HypothesisEngine:
                         subclass_id=subclass_id,
                         vulnerability_class=vulnerability_class,
                         source=source,
+                        marker=LIVE_CLASS_MARKERS.get(subclass_id, ""),
                     )
                     candidates.append(
                         {

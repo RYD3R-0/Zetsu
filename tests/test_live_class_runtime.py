@@ -477,3 +477,97 @@ class CredentialScrubTests(unittest.TestCase):
             ),
             "VULNERABLE",
         )
+
+    def test_the_p4_probes_are_inert_and_marked(self) -> None:
+        from research_core.claim_integrity import LIVE_CLASS_MARKERS
+        from research_core.live_class_attempt import LiveClassAttemptService
+
+        host = LiveClassAttemptService._probes_for("BRW-06", "/host")
+        self.assertEqual(host[0].headers, ())
+        self.assertEqual(
+            host[1].headers,
+            (("X-Forwarded-Host", LIVE_CLASS_MARKERS["BRW-06"]),),
+        )
+
+        injection = LiveClassAttemptService._probes_for("INJ-09", "/reflect")
+        self.assertEqual(injection[0].query, "")
+        self.assertIn("q=", injection[1].query)
+        self.assertIn("%3Cb%3E", injection[1].query)
+
+    def test_the_p4_projection_keeps_the_marker_and_scrubs_credentials(self) -> None:
+        from research_core.execution import _project_exchange, evidence_marker
+
+        request = _project_exchange(
+            {
+                "headers": {"X-Forwarded-Host": "zetsu-host-probe.invalid"},
+                "body": "",
+            },
+            "BRW-06",
+            request=True,
+        )
+        self.assertTrue(
+            any(
+                str(key).lower() == "x-forwarded-host"
+                for key in request["headers"]
+            )
+        )
+
+        html = _project_exchange(
+            {
+                "headers": {},
+                "body": "<b>zetsu-inj-probe</b> session=super-secret",
+            },
+            "INJ-09",
+            request=False,
+        )
+        self.assertIn("<b>zetsu-inj-probe</b>", html["body"])
+        self.assertNotIn("super-secret", html["body"])
+
+        location = _project_exchange(
+            {
+                "headers": {"location": "https://a.test/reset?token=super-secret"},
+                "body": "",
+            },
+            "BRW-06",
+            request=False,
+        )
+        self.assertNotIn("super-secret", location["headers"]["location"])
+        self.assertIn("token=[redacted]", location["headers"]["location"])
+
+        long_body = ("x" * 5000) + "<b>zetsu-inj-probe</b>"
+        with evidence_marker("<b>zetsu-inj-probe</b>"):
+            far = _project_exchange(
+                {"headers": {}, "body": long_body},
+                "INJ-09",
+                request=False,
+            )
+        self.assertIn("<b>zetsu-inj-probe</b>", far["body"])
+
+    def test_a_live_scope_marker_is_bound_to_the_registered_marker(self) -> None:
+        from research_core.claim_integrity import (
+            live_class_claim_scope,
+            live_class_identity,
+        )
+
+        arguments = dict(
+            feature_name="Reflect",
+            path_template="/reflect",
+            method="GET",
+            subclass_id="INJ-09",
+            vulnerability_class="INJECTION",
+            source="generated-live-html-injection",
+        )
+        scope = live_class_claim_scope(**arguments)
+        self.assertEqual(
+            scope["dimensions"]["marker"], "<b>zetsu-inj-probe</b>"
+        )
+        self.assertEqual(live_class_identity(scope), "INJ-09")
+
+        with self.assertRaises(ValueError):
+            live_class_claim_scope(**arguments, marker="home")
+
+        import json
+
+        forged = json.loads(json.dumps(scope))
+        forged["dimensions"]["marker"] = "home"
+        self.assertIsNone(live_class_identity(forged))

@@ -615,50 +615,20 @@ class MockOrchestrator:
             if not execution.get("finding_id"):
                 return {"verified": False}
             finding = self.store.get_finding(str(execution["finding_id"]))
-            scope = json.loads(
-                str(
-                    self.store.get_hypothesis(
-                        str(finding["hypothesis_id"])
-                    )["claim_scope_json"]
-                )
-            )
+            if finding is None or not finding["hypothesis_id"]:
+                return {"verified": False}
+            hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
+            if hypothesis is None:
+                return {"verified": False}
+            scope = json.loads(str(hypothesis["claim_scope_json"]))
             from research_core.claim_integrity import live_class_identity
 
-            live_class = live_class_identity(scope) is not None
-            verification = self.verification_engine.verify_claim_evidence(
+            verification = self._verify_finding(
                 str(execution["finding_id"]),
-                scope=scope,
-                evidence_ids=[str(item) for item in execution["evidence_ids"]],
-                rationale=(
-                    "Independent deterministic review of the registered class "
-                    "verifier's live baseline and alternate exchanges."
-                    if live_class
-                    else "Independent deterministic review of class-specific baseline "
-                    "and alternate mock Evidence."
-                ),
+                [str(item) for item in execution["evidence_ids"]],
+                scope,
+                live_class=live_class_identity(scope) is not None,
             )
-            if verification["outcome"] == "VERIFIED":
-                finding = self.store.get_finding(str(execution["finding_id"]))
-                if finding is not None and finding["hypothesis_id"]:
-                    conditions = (
-                        scope.get("conclusion_conditions", {})
-                        if isinstance(scope, dict)
-                        else {}
-                    )
-                    ConclusionVerificationService(
-                        self.store, self.evidence_store
-                    ).verify(str(finding["hypothesis_id"]))
-                    self.hypothesis_engine.evaluate_conclusion(
-                        str(finding["hypothesis_id"]),
-                        rationale=(
-                            "Live class verifier Evidence and independent verification "
-                            "were evaluated for the tested scope."
-                            if live_class
-                            else "Claim-specific Evidence and independent verification "
-                            "were evaluated for the tested scope."
-                        ),
-                    )
-                    self._record_coverage_outcome(str(finding["hypothesis_id"]))
             return {
                 "verified": verification["outcome"] == "VERIFIED",
                 "checks": verification["checks"],
@@ -1480,14 +1450,25 @@ class MockOrchestrator:
         existing_per_feature: Counter[str] = Counter()
         for attempt in attempts:
             hypothesis = hypotheses.get(str(attempt["hypothesis_id"]))
-            if hypothesis is not None:
-                existing_per_feature[str(hypothesis["feature_id"])] += 1
+            if hypothesis is None:
+                continue
+            try:
+                attempt_scope = _json.loads(
+                    str(hypothesis.get("claim_scope_json") or "{}")
+                )
+            except _json.JSONDecodeError:
+                continue
+            if live_class_identity(attempt_scope) is None:
+                continue
+            existing_per_feature[str(hypothesis["feature_id"])] += 1
         priority = {
             "MIS-04": 0,
             "MIS-02": 1,
             "MIS-05": 2,
             "BRW-02": 3,
             "BRW-04": 4,
+            "BRW-06": 5,
+            "INJ-09": 6,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():
@@ -1558,9 +1539,33 @@ class MockOrchestrator:
                 engagement_id, feature, attempt, scope
             )
             if outcome and outcome.get("finding_id"):
+                finding_id = str(outcome["finding_id"])
+                try:
+                    verification = self._verify_finding(
+                        finding_id,
+                        [str(item) for item in outcome.get("evidence_ids", [])],
+                        scope,
+                        live_class=True,
+                    )
+                except Exception as exc:  # noqa: BLE001 - a failed verification is reported
+                    skipped.append(
+                        {
+                            "finding_id": finding_id,
+                            "reason": type(exc).__name__,
+                        }
+                    )
+                    continue
+                if verification.get("outcome") != "VERIFIED":
+                    skipped.append(
+                        {
+                            "finding_id": finding_id,
+                            "reason": "NOT_VERIFIED",
+                        }
+                    )
+                    continue
                 findings.append(
                     {
-                        "finding_id": str(outcome["finding_id"]),
+                        "finding_id": finding_id,
                         "hypothesis_id": str(hypothesis["hypothesis_id"]),
                     }
                 )
@@ -1664,6 +1669,52 @@ class MockOrchestrator:
             rationale=reason or "The live class verifier could not decide the claim.",
         )
         return None
+
+    def _verify_finding(
+        self,
+        finding_id: str,
+        evidence_ids: list[str],
+        scope: dict,
+        *,
+        live_class: bool,
+    ) -> dict[str, object]:
+        """Verify one finding and promote its hypothesis when the checks pass.
+
+        The standard pipeline and the bounded live-class sweep both use this method.
+        The sweep previously created findings without verification, so a finding the
+        class verifier had confirmed still read as CANDIDATE.
+        """
+        rationale = (
+            "Independent deterministic review of the registered class verifier's "
+            "live baseline and alternate exchanges."
+            if live_class
+            else "Independent deterministic review of class-specific baseline and "
+            "alternate mock Evidence."
+        )
+        verification = self.verification_engine.verify_claim_evidence(
+            finding_id,
+            scope=scope,
+            evidence_ids=evidence_ids,
+            rationale=rationale,
+        )
+        if verification["outcome"] == "VERIFIED":
+            finding = self.store.get_finding(finding_id)
+            if finding is not None and finding["hypothesis_id"]:
+                ConclusionVerificationService(self.store, self.evidence_store).verify(
+                    str(finding["hypothesis_id"])
+                )
+                self.hypothesis_engine.evaluate_conclusion(
+                    str(finding["hypothesis_id"]),
+                    rationale=(
+                        "Live class verifier Evidence and independent verification "
+                        "were evaluated for the tested scope."
+                        if live_class
+                        else "Claim-specific Evidence and independent verification "
+                        "were evaluated for the tested scope."
+                    ),
+                )
+                self._record_coverage_outcome(str(finding["hypothesis_id"]))
+        return verification
 
     def _execute_claim_probe(
         self,

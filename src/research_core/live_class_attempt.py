@@ -18,11 +18,19 @@ import json
 from dataclasses import dataclass, replace
 from urllib.parse import urlencode
 
-from research_core.claim_integrity import live_class_identity, map_attempt_evidence
+from research_core.claim_integrity import (
+    LIVE_CLASS_MARKERS,
+    live_class_identity,
+    map_attempt_evidence,
+)
 from research_core.class_verifiers import verify as verify_class
 from research_core.domain import OperationClass, OperationIntent
 from research_core.entities import AgentRole
-from research_core.execution import ExecutionEngine, evidence_projection
+from research_core.execution import (
+    ExecutionEngine,
+    evidence_marker,
+    evidence_projection,
+)
 from research_core.store import EvidenceStore, Store
 
 
@@ -42,7 +50,15 @@ class LiveClassAttemptService:
     """Execute only the live classes that have been explicitly enabled."""
 
     DEFAULT_ENABLED_SUBCLASSES = frozenset(
-        {"MIS-04", "MIS-02", "MIS-05", "BRW-02", "BRW-04"}
+        {
+            "MIS-04",
+            "MIS-02",
+            "MIS-05",
+            "BRW-02",
+            "BRW-04",
+            "BRW-06",
+            "INJ-09",
+        }
     )
 
     def __init__(
@@ -167,7 +183,9 @@ class LiveClassAttemptService:
         evidence_ids: list[str] = []
         for probe in self._probes_for(subclass_id, path_template):
             suffix = f"?{probe.query}" if probe.query else ""
-            with evidence_projection(subclass_id):
+            with evidence_projection(subclass_id), evidence_marker(
+                LIVE_CLASS_MARKERS.get(subclass_id, "")
+            ):
                 result = self.execution_engine.execute(
                     OperationIntent(
                         engagement_id,
@@ -222,6 +240,18 @@ class LiveClassAttemptService:
             alternate = replace(
                 alternate,
                 query=urlencode({"next": "https://zetsu.invalid/"}),
+            )
+        elif subclass_id == "BRW-06":
+            alternate = replace(
+                alternate,
+                headers=(
+                    ("X-Forwarded-Host", LIVE_CLASS_MARKERS["BRW-06"]),
+                ),
+            )
+        elif subclass_id == "INJ-09":
+            alternate = replace(
+                alternate,
+                query=urlencode({"q": LIVE_CLASS_MARKERS["INJ-09"]}),
             )
         return (baseline, alternate)
 
