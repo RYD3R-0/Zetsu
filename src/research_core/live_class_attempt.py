@@ -60,6 +60,7 @@ class LiveClassAttemptService:
             "INJ-09",
             "INJ-07",
             "INJ-05",
+            "BRW-08",
             "SRF-03",
         }
     )

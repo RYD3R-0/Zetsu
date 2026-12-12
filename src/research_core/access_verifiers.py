@@ -687,6 +687,40 @@ def verify_cache_poisoning(scope: dict, mapping: dict) -> ClassVerdict:
     return _verdict("BRW-07", INCONCLUSIVE, "no injection marker was supplied")
 
 
+def _cache_control_directives(value: str) -> dict[str, str]:
+    """Parse Cache-Control directives without substring guessing.
+
+    `s-maxage=0` does not allow shared storage, and `no-cache` forces
+    revalidation; neither is the deception this class reports.
+    """
+    directives: dict[str, str] = {}
+    for part in str(value or "").split(","):
+        text = part.strip()
+        if not text:
+            continue
+        name, separator, argument = text.partition("=")
+        directives[name.strip().lower()] = (
+            argument.strip().strip('"') if separator else ""
+        )
+    return directives
+
+
+def _shared_cacheable(value: str) -> bool:
+    directives = _cache_control_directives(value)
+    if "private" in directives or "no-store" in directives:
+        return False
+    if "no-cache" in directives:
+        return False
+    if "public" in directives:
+        return True
+    if "s-maxage" in directives:
+        try:
+            return int(directives["s-maxage"]) > 0
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
 def verify_cache_deception(scope: dict, mapping: dict) -> ClassVerdict:
     """Authenticated content stored by a shared cache as public.
 
@@ -695,11 +729,20 @@ def verify_cache_deception(scope: dict, mapping: dict) -> ClassVerdict:
     the same body -- which is the finding.
     """
     payloads = _all_payloads(mapping)
-    authenticated = [
-        payload
-        for payload in payloads
-        if _request_header(payload, "cookie") or _request_header(payload, "authorization")
-    ]
+
+    def _authenticated(payload: dict) -> bool:
+        # Live Evidence carries a non-secret authentication provenance flag; mock
+        # Evidence carries the cookie/authorization header. Neither stores the
+        # credential itself.
+        request = _request(payload) or {}
+        if request.get("authenticated") is True:
+            return True
+        return bool(
+            _request_header(payload, "cookie")
+            or _request_header(payload, "authorization")
+        )
+
+    authenticated = [payload for payload in payloads if _authenticated(payload)]
     if not authenticated:
         return _verdict("BRW-08", INCONCLUSIVE, "no authenticated exchange is recorded")
     for payload in authenticated:
@@ -708,8 +751,7 @@ def verify_cache_deception(scope: dict, mapping: dict) -> ClassVerdict:
             continue
         headers = _headers(response)
         cache_control = headers.get("cache-control", "").lower()
-        shared = "public" in cache_control or "s-maxage" in cache_control
-        if shared and "no-store" not in cache_control and "private" not in cache_control:
+        if _shared_cacheable(cache_control):
             return _verdict(
                 "BRW-08",
                 VULNERABLE,

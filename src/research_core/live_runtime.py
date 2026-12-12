@@ -216,6 +216,49 @@ class LiveHttpRuntime(ExecutionRuntime):
         )
 
 
+_AUTH_HEADER_NAMES = frozenset(
+    {
+        "authorization",
+        "cookie",
+        "proxy-authorization",
+        "x-api-key",
+        "x-api-token",
+        "x-access-token",
+        "x-auth",
+        "x-auth-token",
+        "x-authorization",
+        "x-id-token",
+        "x-jwt",
+        "x-session-id",
+        "x-session-token",
+        "x-amz-security-token",
+        "x-goog-api-key",
+    }
+)
+
+
+def _authenticated_request(
+    headers: object,
+) -> bool:
+    """Whether a known session/auth header with a non-empty value was sent.
+
+    CSRF tokens are deliberately excluded: they are sent on anonymous login
+    forms and are not authentication. The header *value* is never recorded.
+    """
+    if not isinstance(headers, (list, tuple)):
+        return False
+    for item in headers:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            continue
+        name, value = item
+        if (
+            str(name).strip().lower() in _AUTH_HEADER_NAMES
+            and str(value).strip()
+        ):
+            return True
+    return False
+
+
 class LiveClassRuntime:
     """Read-only class runtime that preserves the claim's execution context.
 
@@ -248,6 +291,11 @@ class LiveClassRuntime:
         request["account_context"] = intent.account_context
         request["variation"] = intent.variation
         request["runtime_kind"] = "live-class"
+        # A non-secret authentication signal for verifiers that need to know the
+        # request carried a researcher session. The credential itself is never
+        # recorded; this is true only for a known session/auth header, not for an
+        # arbitrary probe header such as Origin or X-Forwarded-Host.
+        request["authenticated"] = _authenticated_request(intent.request_headers)
         if self.tenant_resolver is not None:
             tenant = self.tenant_resolver(intent)
             if tenant:

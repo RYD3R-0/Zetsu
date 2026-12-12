@@ -101,7 +101,13 @@ class LiveClassRuntimeTests(unittest.TestCase):
     def _restore_flag(self) -> None:
         live_transport_module.LIVE_TRANSPORT_ENABLED = self.previous_flag
 
-    def _get(self, path: str, *, variation: str = "baseline") -> dict:
+    def _get(
+        self,
+        path: str,
+        *,
+        variation: str = "baseline",
+        headers: tuple[tuple[str, str], ...] = (),
+    ) -> dict:
         result = self.engine.execute(
             OperationIntent(
                 self.engagement_id,
@@ -112,6 +118,7 @@ class LiveClassRuntimeTests(unittest.TestCase):
                 account_context="account-a",
                 variation=variation,
                 agent_role="EXECUTION",
+                request_headers=tuple(headers),
             )
         )
         self.assertIn("COMPLETED", str(result.status))
@@ -143,6 +150,41 @@ class LiveClassRuntimeTests(unittest.TestCase):
         self.assertEqual(request["account_context"], "account-a")
         self.assertEqual(request["variation"], "alternate-account")
         self.assertEqual(request["runtime_kind"], "live-class")
+
+    def test_only_session_headers_set_the_authenticated_flag(self) -> None:
+        self.assertFalse(
+            self._get("/insecure")["request"]["authenticated"]
+        )
+        self.assertFalse(
+            self._get(
+                "/insecure",
+                headers=(("Origin", "https://a.test"),),
+            )["request"]["authenticated"]
+        )
+        self.assertFalse(
+            self._get(
+                "/insecure",
+                headers=(("X-CSRF-Token", "csrf-value"),),
+            )["request"]["authenticated"]
+        )
+        self.assertFalse(
+            self._get(
+                "/insecure",
+                headers=(("Cookie", ""),),
+            )["request"]["authenticated"]
+        )
+        self.assertTrue(
+            self._get(
+                "/insecure",
+                headers=(("Cookie", "session=lab-user-a"),),
+            )["request"]["authenticated"]
+        )
+        self.assertTrue(
+            self._get(
+                "/insecure",
+                headers=(("X-Auth-Token", "token-value"),),
+            )["request"]["authenticated"]
+        )
 
     def test_a_state_changing_intent_is_refused_before_the_transport(self) -> None:
         intent = OperationIntent(
@@ -608,6 +650,45 @@ class CredentialScrubTests(unittest.TestCase):
         )
         self.assertEqual(nosql["body"], "")
         self.assertEqual(nosql["body_length"], 120)
+
+        cache = _project_exchange(
+            {
+                "status": 200,
+                "headers": {
+                    "content-type": "text/html",
+                    "cache-control": "public, max-age=60",
+                },
+                "body": "<html><body>Private account</body></html>",
+            },
+            "BRW-08",
+            request=False,
+        )
+        self.assertIn("[response:", cache["body"])
+        self.assertNotIn("Private account", cache["body"])
+        self.assertEqual(
+            cache["headers"]["cache-control"], "public, max-age=60"
+        )
+
+        cache_request = _project_exchange(
+            {
+                "headers": {
+                    "Cookie": "session=lab-user-a",
+                    "Authorization": "Bearer secret-token",
+                    "X-Api-Key": "api-secret-value",
+                    "Origin": "https://a.test",
+                },
+                "body": "",
+                "authenticated": True,
+            },
+            "BRW-08",
+            request=True,
+        )
+        serialized_request = json.dumps(cache_request)
+        self.assertNotIn("lab-user-a", serialized_request)
+        self.assertNotIn("secret-token", serialized_request)
+        self.assertNotIn("api-secret-value", serialized_request)
+        self.assertIn("https://a.test", serialized_request)
+        self.assertTrue(cache_request["authenticated"])
 
     def test_the_p4_projection_keeps_the_marker_and_scrubs_credentials(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker

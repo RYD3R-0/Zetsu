@@ -74,6 +74,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/ssti/safe'>safe ssti</a>"
                 "<a href='/nosql'>nosql</a>"
                 "<a href='/nosql/safe'>safe nosql</a>"
+                "<a href='/account'>account</a>"
+                "<a href='/account/safe'>safe account</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -171,6 +173,24 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/nosql/safe":
             status = 200
             body = "<html><body>" + ("A" * 20) + "</body></html>"
+        elif path == "/account":
+            session = self.headers.get("Cookie", "")
+            status = 200
+            if "session=lab-user-a" in session:
+                body = "<html><body>Private account</body></html>"
+                headers = [("Cache-Control", "public, max-age=60")]
+            else:
+                body = "<html><body>Sign in</body></html>"
+                headers = [("Cache-Control", "no-store")]
+        elif path == "/account/safe":
+            session = self.headers.get("Cookie", "")
+            status = 200
+            if "session=lab-user-a" in session:
+                body = "<html><body>Private account</body></html>"
+                headers = [("Cache-Control", "private, no-store")]
+            else:
+                body = "<html><body>Sign in</body></html>"
+                headers = [("Cache-Control", "no-store")]
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -784,6 +804,113 @@ class LiveClassOrchestratorTests(_Base):
             titles,
         )
 
+    def test_the_live_sweep_confirms_cache_deception(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P4 cache deception sweep"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=12, max_hypotheses=80
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        cache = [
+            item for item in findings if "BRW-08" in str(item.get("title"))
+        ]
+        self.assertEqual(len(cache), 1, titles)
+        finding = cache[0]
+        self.assertTrue(str(finding.get("title")).startswith("BRW-08"))
+        self.assertEqual(finding.get("vulnerability_class"), "BROWSER_SECURITY")
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        verifications = self.store.list_verifications(
+            str(finding["finding_id"])
+        )
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        attempt = self.store.get_test_attempt(
+            str(finding.get("test_attempt_id") or "")
+        ) or {}
+        evidence_ids = json.loads(
+            str(attempt.get("evidence_ids_json") or "[]")
+        )
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id,
+                    accessor="test",
+                    purpose="BRW-08 evidence",
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                "public"
+                in str(
+                    payload.get("response", {})
+                    .get("headers", {})
+                    .get("cache-control", "")
+                ).lower()
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                payload.get("request", {}).get("authenticated") is True
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                "[response:"
+                in str(payload.get("response", {}).get("body"))
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any(
+                "session=lab-user-a" in json.dumps(payload)
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any(
+                "Private account"
+                in str(payload.get("response", {}).get("body"))
+                for payload in payloads
+            )
+        )
+        safe_hypotheses = {
+            str(hypothesis["hypothesis_id"]): hypothesis
+            for hypothesis in self.store.list_hypotheses(self.engagement_id)
+            if "Cache deception" in str(hypothesis.get("title") or "")
+            and "/account/safe" in str(hypothesis.get("title") or "")
+        }
+        self.assertTrue(safe_hypotheses)
+        safe_attempts = [
+            attempt
+            for attempt in self.store.list_test_attempts(self.engagement_id)
+            if str(attempt.get("hypothesis_id")) in safe_hypotheses
+        ]
+        self.assertTrue(safe_attempts)
+        self.assertTrue(
+            all(
+                str(attempt.get("result")) == "NOT_SUPPORTED"
+                for attempt in safe_attempts
+            ),
+            safe_attempts,
+        )
+        self.assertFalse(
+            any(
+                "BRW-08" in title and "/account/safe" in title
+                for title in titles
+            ),
+            titles,
+        )
+
 
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
         orchestrator = self._live_orchestrator()
@@ -1035,3 +1162,78 @@ class LiveProbeSessionTests(unittest.TestCase):
         self.assertEqual(
             kwargs["request_headers"], (("Cookie", "session=abc"),)
         )
+
+
+class SweepOrderingTests(unittest.TestCase):
+    """The bounded sweep must offer every class before repeating one."""
+
+    def test_each_class_is_offered_before_any_class_repeats(self) -> None:
+        from research_core.orchestrator import _interleave_candidates
+
+        subclasses = [
+            "MIS-04",
+            "MIS-02",
+            "MIS-05",
+            "BRW-02",
+            "BRW-04",
+            "BRW-06",
+            "INJ-09",
+            "INJ-07",
+            "INJ-05",
+            "SRF-03",
+            "BRW-08",
+        ]
+        candidates = [
+            (
+                index,
+                "t",
+                {
+                    "hypothesis_id": f"{subclass}-{feature}",
+                    "feature_id": feature,
+                },
+                subclass,
+            )
+            for index, subclass in enumerate(subclasses)
+            for feature in ("f1", "f2")
+        ]
+        ordered = _interleave_candidates(candidates, {})
+        first_round = [
+            candidate[3] for candidate in ordered[: len(subclasses)]
+        ]
+        self.assertEqual(set(first_round), set(subclasses))
+        self.assertEqual(len(first_round), len(set(first_round)))
+
+    def test_one_feature_offers_every_class_before_repeating(self) -> None:
+        from research_core.orchestrator import _interleave_candidates
+
+        subclasses = [
+            "MIS-04",
+            "MIS-02",
+            "MIS-05",
+            "BRW-02",
+            "BRW-04",
+            "BRW-06",
+            "INJ-09",
+            "INJ-07",
+            "INJ-05",
+            "SRF-03",
+            "BRW-08",
+        ]
+        candidates = [
+            (
+                index,
+                "t",
+                {
+                    "hypothesis_id": f"{subclass}-one",
+                    "feature_id": "one",
+                },
+                subclass,
+            )
+            for index, subclass in enumerate(subclasses)
+        ]
+        ordered = _interleave_candidates(candidates, {})
+        first_round = [
+            candidate[3] for candidate in ordered[: len(subclasses)]
+        ]
+        self.assertEqual(set(first_round), set(subclasses))
+        self.assertEqual(len(first_round), len(set(first_round)))

@@ -619,6 +619,7 @@ _SAFE_RESPONSE_HEADERS = frozenset(
     {
         "access-control-allow-credentials",
         "access-control-allow-origin",
+        "cache-control",
         "content-length",
         "content-security-policy",
         "content-type",
@@ -784,6 +785,16 @@ def _project_exchange(
         # length, never the body: the verifier does not need the documents.
         record["body"] = ""
         record["body_length"] = len(text)
+    elif projection == "BRW-08":
+        # The verifier needs a successful body and the cache directive, not the
+        # protected content. Store a size/hash marker; authentication is carried by
+        # the request's non-secret boolean, not by this label.
+        import hashlib
+
+        record["body"] = (
+            f"[response: {len(raw)} bytes, "
+            f"sha256 {hashlib.sha256(raw).hexdigest()}]"
+        )
     else:
         record["body"] = ""
     return record

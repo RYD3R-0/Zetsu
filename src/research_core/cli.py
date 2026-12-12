@@ -887,14 +887,17 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
-        default=3,
-        help="maximum live classes attempted per feature (default 3)",
+        default=12,
+        help=(
+            "maximum live classes attempted per feature (default 12; at least "
+            "the enabled class count so one feature can exercise the full set)"
+        ),
     )
     live_hunt.add_argument(
         "--max-hypotheses",
         type=int,
-        default=25,
-        help="maximum hypotheses in the live-class sweep (default 25)",
+        default=100,
+        help="maximum hypotheses in the live-class sweep (default 100)",
     )
     _add_data_dir(live_hunt)
     live_browser = live_commands.add_parser(

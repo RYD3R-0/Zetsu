@@ -635,6 +635,71 @@ class CacheTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_a_live_authentication_flag_with_a_public_directive_is_vulnerable(self) -> None:
+        item = record(
+            "https://a.test/account",
+            body="[authenticated response: 100 bytes]",
+            headers={"cache-control": "public, max-age=300"},
+        )
+        item["_payload"]["request"]["authenticated"] = True
+        verdict = verify("BRW-08", scope(), mapping(baseline=[item]))
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_live_authentication_flag_with_a_private_directive_is_not_vulnerable(self) -> None:
+        item = record(
+            "https://a.test/account",
+            body="[response: 100 bytes]",
+            headers={"cache-control": "private, no-store"},
+        )
+        item["_payload"]["request"]["authenticated"] = True
+        verdict = verify("BRW-08", scope(), mapping(baseline=[item]))
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_s_maxage_zero_is_not_shared_cacheable(self) -> None:
+        item = record(
+            "https://a.test/account",
+            body="[response: 100 bytes]",
+            headers={"cache-control": "s-maxage=0"},
+            request_headers={"Cookie": "sid=abc"},
+        )
+        verdict = verify("BRW-08", scope(), mapping(baseline=[item]))
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_no_cache_with_public_is_not_shared_cacheable(self) -> None:
+        item = record(
+            "https://a.test/account",
+            body="[response: 100 bytes]",
+            headers={"cache-control": "public, no-cache"},
+            request_headers={"Cookie": "sid=abc"},
+        )
+        verdict = verify("BRW-08", scope(), mapping(baseline=[item]))
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_positive_s_maxage_is_shared_cacheable(self) -> None:
+        item = record(
+            "https://a.test/account",
+            body="[response: 100 bytes]",
+            headers={"cache-control": "s-maxage=60"},
+            request_headers={"Cookie": "sid=abc"},
+        )
+        verdict = verify("BRW-08", scope(), mapping(baseline=[item]))
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_cache_control_directive_parsing_is_tolerant(self) -> None:
+        for header in (
+            "PUBLIC, max-age=60",
+            "public , max-age=60",
+            's-maxage="60"',
+        ):
+            item = record(
+                "https://a.test/account",
+                body="[response: 100 bytes]",
+                headers={"cache-control": header},
+                request_headers={"Cookie": "sid=abc"},
+            )
+            verdict = verify("BRW-08", scope(), mapping(baseline=[item]))
+            self.assertEqual(verdict.verdict, VULNERABLE, header)
+
 
 class OriginTests(unittest.TestCase):
     def test_a_state_change_from_a_foreign_origin_is_vulnerable(self) -> None:

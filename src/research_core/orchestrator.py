@@ -43,6 +43,38 @@ class OrchestrationSummary:
     notes: tuple[str, ...] = field(default_factory=tuple)
 
 
+def _interleave_candidates(
+    candidates: list[tuple[int, str, dict[str, object], str]],
+    priority: dict[str, int],
+) -> list[tuple[int, str, dict[str, object], str]]:
+    """Offer one candidate per class before any class gets a second turn.
+
+    A global priority sort fills the bounded sweep with the first classes and
+    leaves the tail of the enabled set unprobed. Interleaving by class keeps the
+    per-feature bound intact while ensuring every class that has a candidate is
+    reached before repeats.
+    """
+    by_subclass: dict[
+        str, list[tuple[int, str, dict[str, object], str]]
+    ] = {}
+    for candidate in candidates:
+        by_subclass.setdefault(candidate[3], []).append(candidate)
+    class_order = sorted(
+        by_subclass, key=lambda subclass: priority.get(subclass, 99)
+    )
+    ordered: list[tuple[int, str, dict[str, object], str]] = []
+    while True:
+        progressed = False
+        for subclass in class_order:
+            queue = by_subclass[subclass]
+            if queue:
+                ordered.append(queue.pop(0))
+                progressed = True
+        if not progressed:
+            break
+    return ordered
+
+
 class MockOrchestrator:
     def __init__(
         self,
@@ -1409,8 +1441,8 @@ class MockOrchestrator:
         self,
         engagement_id: str,
         *,
-        max_per_feature: int = 3,
-        max_hypotheses: int = 25,
+        max_per_feature: int = 12,
+        max_hypotheses: int = 100,
     ) -> dict[str, object]:
         """Execute the live-class hypotheses the normal pipeline left unattempted.
 
@@ -1472,6 +1504,7 @@ class MockOrchestrator:
             "SRF-03": 7,
             "INJ-07": 8,
             "INJ-05": 9,
+            "BRW-08": 10,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():
@@ -1493,6 +1526,7 @@ class MockOrchestrator:
                 )
             )
         candidates.sort(key=lambda item: (item[0], item[1], item[2]["hypothesis_id"]))
+        candidates = _interleave_candidates(candidates, priority)
         selected: list[dict[str, object]] = []
         per_feature: Counter[str] = Counter()
         for _priority, _created, hypothesis, _subclass in candidates:

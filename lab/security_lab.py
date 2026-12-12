@@ -38,7 +38,9 @@ _DOCUMENT = (
     "<a href=\"/ssti\">ssti variant</a>"
     "<a href=\"/ssti/safe\">safe ssti variant</a>"
     "<a href=\"/nosql\">nosql variant</a>"
-    "<a href=\"/nosql/safe\">safe nosql variant</a></body></html>"
+    "<a href=\"/nosql/safe\">safe nosql variant</a>"
+    "<a href=\"/account\">account variant</a>"
+    "<a href=\"/account/safe\">safe account variant</a></body></html>"
 )
 
 
@@ -151,6 +153,30 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
             body = "<html><body>" + ("A" * pad) + "</body></html>"
         elif path == "/nosql/safe":
             body = "<html><body>" + ("A" * 20) + "</body></html>"
+        elif path == "/account":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                body = "<html><body>Private account</body></html>"
+                headers = list(_SECURE_HEADERS) + [
+                    ("Cache-Control", "public, max-age=60")
+                ]
+            else:
+                body = "<html><body>Sign in</body></html>"
+                headers = list(_SECURE_HEADERS) + [
+                    ("Cache-Control", "no-store")
+                ]
+        elif path == "/account/safe":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                body = "<html><body>Private account</body></html>"
+                headers = list(_SECURE_HEADERS) + [
+                    ("Cache-Control", "private, no-store")
+                ]
+            else:
+                body = "<html><body>Sign in</body></html>"
+                headers = list(_SECURE_HEADERS) + [
+                    ("Cache-Control", "no-store")
+                ]
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

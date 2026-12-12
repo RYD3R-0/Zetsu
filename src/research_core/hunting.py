@@ -292,6 +292,15 @@ def _live_class_rules(
                 "should not change document-store query semantics from untrusted input.",
             )
         )
+        rules.append(
+            (
+                "BRW-08",
+                "BROWSER_SECURITY",
+                "generated-live-cache-deception",
+                "Cache deception",
+                "should not cache authenticated content as public.",
+            )
+        )
     if _LIVE_DEBUG_PATH.search(lower):
         rules.append(
             (
