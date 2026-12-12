@@ -14,6 +14,7 @@ Two things are verified here, and the second is the important one:
 """
 from __future__ import annotations
 
+import html
 import http.server
 import json
 import socketserver
@@ -69,6 +70,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/reflect'>reflect</a>"
                 "<a href='/file'>file</a>"
                 "<a href='/file/safe'>safe file</a>"
+                "<a href='/ssti'>ssti</a>"
+                "<a href='/ssti/safe'>safe ssti</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -145,6 +148,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             else:
                 status = 200
                 body = "<html><body>safe file viewer</body></html>"
+        elif path == "/ssti":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            status = 200
+            body = (
+                "<html><body>Result: 49</body></html>"
+                if "{{7*7}}" in value
+                else "<html><body>ssti viewer</body></html>"
+            )
+        elif path == "/ssti/safe":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            status = 200
+            body = f"<html><body>Result: {html.escape(value)}</body></html>"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -591,6 +606,75 @@ class LiveClassOrchestratorTests(_Base):
         self.assertFalse(
             any(
                 "SRF-03" in title and "/file/safe" in title
+                for title in titles
+            ),
+            titles,
+        )
+
+    def test_the_live_sweep_confirms_ssti(self) -> None:
+        orchestrator = self._live_orchestrator()
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P4 ssti sweep"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id, max_per_feature=5, max_hypotheses=80
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        inj = [
+            item for item in findings if "INJ-07" in str(item.get("title"))
+        ]
+        self.assertEqual(len(inj), 1, titles)
+        finding = inj[0]
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        verifications = self.store.list_verifications(
+            str(finding["finding_id"])
+        )
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        attempt = self.store.get_test_attempt(
+            str(finding.get("test_attempt_id") or "")
+        ) or {}
+        evidence_ids = json.loads(
+            str(attempt.get("evidence_ids_json") or "[]")
+        )
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id,
+                    accessor="test",
+                    purpose="INJ-07 evidence",
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                "49" in str(payload.get("response", {}).get("body"))
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                "%7B%7B" in str(payload.get("request", {}).get("url"))
+                or "{{7*7}}" in str(payload.get("request", {}).get("url"))
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any(
+                "/ssti/safe"
+                in str(payload.get("request", {}).get("url"))
+                for payload in payloads
+            ),
+            payloads,
+        )
+        self.assertFalse(
+            any(
+                ("INJ-07" in title or "INJ-09" in title)
+                and "/ssti/safe" in title
                 for title in titles
             ),
             titles,

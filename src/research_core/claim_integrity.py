@@ -210,6 +210,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-html-injection",
         "vulnerability_class": "INJECTION",
     },
+    "INJ-07": {
+        "source": "generated-live-ssti",
+        "vulnerability_class": "INJECTION",
+    },
     "SRF-03": {
         "source": "generated-live-path-traversal",
         "vulnerability_class": "PATH_TRAVERSAL",
@@ -221,6 +225,7 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
 LIVE_CLASS_MARKERS: dict[str, str] = {
     "BRW-06": "zetsu-host-probe.invalid",
     "INJ-09": "<b>zetsu-inj-probe</b>",
+    "INJ-07": "{{7*7}}",
 }
 
 

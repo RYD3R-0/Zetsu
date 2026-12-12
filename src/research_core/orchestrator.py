@@ -1470,6 +1470,7 @@ class MockOrchestrator:
             "BRW-06": 5,
             "INJ-09": 6,
             "SRF-03": 7,
+            "INJ-07": 8,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():

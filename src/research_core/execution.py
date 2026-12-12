@@ -746,7 +746,7 @@ def _project_exchange(
             f"[backup body omitted: {len(raw)} bytes, "
             f"sha256 {hashlib.sha256(raw).hexdigest()}]"
         )
-    elif projection in {"INJ-09", "BRW-06"}:
+    elif projection in {"INJ-09", "BRW-06", "INJ-07"}:
         # The verifier must see the marker in context. Centre the bounded excerpt on
         # the marker when the probe injected one; a reflection far down a long page
         # must not be lost to a leading 4 KB window. A bounded, credential-scrubbed

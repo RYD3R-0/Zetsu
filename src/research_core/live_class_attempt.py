@@ -58,6 +58,7 @@ class LiveClassAttemptService:
             "BRW-04",
             "BRW-06",
             "INJ-09",
+            "INJ-07",
             "SRF-03",
         }
     )
@@ -254,10 +255,25 @@ class LiveClassAttemptService:
                 alternate,
                 query=urlencode({"q": LIVE_CLASS_MARKERS["INJ-09"]}),
             )
-        elif subclass_id == "SRF-03":
+        elif subclass_id == "INJ-07":
             alternate = replace(
                 alternate,
-                query=urlencode({"file": "../../../../etc/passwd"}),
+                query=urlencode({"q": LIVE_CLASS_MARKERS["INJ-07"]}),
+            )
+        elif subclass_id == "SRF-03":
+            traversal = "../../../../etc/passwd"
+            alternate = replace(
+                alternate,
+                query=urlencode(
+                    {
+                        "file": traversal,
+                        "path": traversal,
+                        "name": traversal,
+                        "filename": traversal,
+                        "download": traversal,
+                        "doc": traversal,
+                    }
+                ),
             )
         return (baseline, alternate)
 

@@ -497,7 +497,13 @@ class CredentialScrubTests(unittest.TestCase):
         traversal = LiveClassAttemptService._probes_for("SRF-03", "/file")
         self.assertEqual(traversal[0].query, "")
         self.assertIn("file=", traversal[1].query)
+        self.assertIn("path=", traversal[1].query)
         self.assertIn("..%2F", traversal[1].query)
+
+        ssti = LiveClassAttemptService._probes_for("INJ-07", "/ssti")
+        self.assertEqual(ssti[0].query, "")
+        self.assertIn("q=", ssti[1].query)
+        self.assertIn("%7B%7B", ssti[1].query)
 
     def test_the_srf03_projection_keeps_only_the_file_signature(self) -> None:
         from research_core.execution import _project_exchange
@@ -557,6 +563,28 @@ class CredentialScrubTests(unittest.TestCase):
         )
         self.assertIn("BEGIN PRIVATE KEY", private_key["body"])
         self.assertNotIn("SUPER-SECRET", private_key["body"])
+
+        ssti = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "text/html"},
+                "body": "<html><body>Result: 49</body></html>",
+            },
+            "INJ-07",
+            request=False,
+        )
+        self.assertIn("49", ssti["body"])
+
+        echoed = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "text/html"},
+                "body": "<html><body>Result: {{7*7}}</body></html>",
+            },
+            "INJ-07",
+            request=False,
+        )
+        self.assertIn("{{7*7}}", echoed["body"])
 
     def test_the_p4_projection_keeps_the_marker_and_scrubs_credentials(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker

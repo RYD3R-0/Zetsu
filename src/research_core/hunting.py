@@ -271,6 +271,15 @@ def _live_class_rules(
                 "should not render untrusted markup unescaped.",
             )
         )
+        rules.append(
+            (
+                "INJ-07",
+                "INJECTION",
+                "generated-live-ssti",
+                "Server-side template injection",
+                "should not evaluate untrusted template expressions.",
+            )
+        )
     if _LIVE_DEBUG_PATH.search(lower):
         rules.append(
             (

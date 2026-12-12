@@ -11,6 +11,7 @@ external calls. Endpoints are added as a class is implemented; the first is
 """
 from __future__ import annotations
 
+import html
 import http.server
 import socketserver
 from dataclasses import dataclass, field
@@ -33,7 +34,9 @@ _DOCUMENT = (
     "<a href=\"/host-header\">host header variant</a>"
     "<a href=\"/reflect\">reflect variant</a>"
     "<a href=\"/file\">file variant</a>"
-    "<a href=\"/file/safe\">safe file variant</a></body></html>"
+    "<a href=\"/file/safe\">safe file variant</a>"
+    "<a href=\"/ssti\">ssti variant</a>"
+    "<a href=\"/ssti/safe\">safe ssti variant</a></body></html>"
 )
 
 
@@ -129,6 +132,16 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
                 content_type = "text/plain; charset=utf-8"
             else:
                 body = "<html><body>safe file viewer</body></html>"
+        elif path == "/ssti":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            body = (
+                "<html><body>Result: 49</body></html>"
+                if "{{7*7}}" in value
+                else "<html><body>ssti viewer</body></html>"
+            )
+        elif path == "/ssti/safe":
+            value = parse_qs(parts.query).get("q", [""])[0]
+            body = f"<html><body>Result: {html.escape(value)}</body></html>"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

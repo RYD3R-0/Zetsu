@@ -125,6 +125,22 @@ class SstiTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
+    def test_a_baseline_49_makes_the_evaluation_unattributable(self) -> None:
+        verdict = verify(
+            "INJ-07",
+            self._scope(),
+            _mapping(
+                baseline=[
+                    _record("https://a.test/?q=x", body="<p>49 results</p>"),
+                    _record(
+                        "https://a.test/?q=%7B%7B7*7%7D%7D",
+                        body="<p>49</p>",
+                    ),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
     def test_a_claim_without_an_expression_is_inconclusive(self) -> None:
         verdict = verify("INJ-07", {"dimensions": {}}, _mapping(baseline=[_record("https://a.test/")]))
         self.assertEqual(verdict.verdict, INCONCLUSIVE)

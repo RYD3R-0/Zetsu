@@ -218,6 +218,16 @@ def verify_ssti(scope: dict, mapping: dict) -> ClassVerdict:
             INCONCLUSIVE,
             "the claim records no template expression, so evaluation cannot be attributed",
         )
+    from urllib.parse import unquote
+
+    baseline_without_expression = [
+        _body(_response(_payload(record)))
+        for record in _records(mapping, "baseline")
+        if expression not in unquote(_url(_payload(record)))
+    ]
+    baseline_has_expected = any(
+        _SSTI_EXPECTED in body for body in baseline_without_expression
+    )
     evaluated: list[str] = []
     echoed: list[str] = []
     for payload in payloads:
@@ -244,6 +254,13 @@ def verify_ssti(scope: dict, mapping: dict) -> ClassVerdict:
                 continue
             evaluated.append(body)
     if evaluated and not echoed:
+        if baseline_has_expected:
+            return _verdict(
+                "INJ-07",
+                INCONCLUSIVE,
+                "the expected value appears in a baseline request without the "
+                "expression, so the evaluation is not attributable",
+            )
         return _verdict(
             "INJ-07",
             VULNERABLE,
