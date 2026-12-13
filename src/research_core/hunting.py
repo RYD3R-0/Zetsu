@@ -242,6 +242,7 @@ def _live_class_rules(
     is_document: bool,
     *,
     allow_cache_poisoning: bool = False,
+    allow_object_authorization: bool = False,
 ) -> tuple[tuple[str, str, str, str, str], ...]:
     """The live class candidates an endpoint is eligible for.
 
@@ -323,9 +324,9 @@ def _live_class_rules(
                 "should not cache authenticated content as public.",
             )
         )
-    # An object-shaped path can be tested with the two researcher identities. The
-    # rule is outside the document block because the object is usually JSON.
-    if _LIVE_OBJECT_PATH.search(lower):
+    # An object-shaped JSON path can be tested with the two researcher identities.
+    # Requiring a JSON response avoids probing every numeric HTML URL.
+    if allow_object_authorization and _LIVE_OBJECT_PATH.search(lower):
         rules.append(
             (
                 "AZ-01",
@@ -410,6 +411,22 @@ def _is_html_document(evidence: dict[str, object]) -> bool:
     else:
         text = str(body or "")
     return "html" in content_type or "<html" in text[:500].lower()
+
+
+def _is_json_response(evidence: dict[str, object]) -> bool:
+    """Whether a feature's recorded response is JSON, including +json media types."""
+    response = evidence.get("response") if isinstance(evidence, dict) else None
+    if not isinstance(response, dict):
+        return False
+    headers = response.get("headers")
+    content_type = ""
+    if isinstance(headers, dict):
+        for key, value in headers.items():
+            if str(key).lower() == "content-type":
+                content_type = str(value).lower()
+                break
+    media = content_type.split(";", 1)[0].strip()
+    return media == "application/json" or media.endswith("+json")
 
 
 class HypothesisEngine:
@@ -621,6 +638,7 @@ class HypothesisEngine:
         owner = roles[0] if roles else "account-a"
         principal = roles[1] if len(roles) > 1 else "account-b"
         is_document = _is_html_document(evidence)
+        is_json = _is_json_response(evidence)
         allow_cache_poisoning = is_loopback_origin(self._feature_origin(feature))
         candidates: list[dict[str, object]] = []
         for endpoint in evidence.get("endpoints", []):
@@ -746,6 +764,7 @@ class HypothesisEngine:
                     path,
                     is_document,
                     allow_cache_poisoning=allow_cache_poisoning,
+                    allow_object_authorization=is_json,
                 ):
                     scope = live_class_claim_scope(
                         feature_name=str(feature["name"]),
