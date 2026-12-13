@@ -146,6 +146,13 @@ discovery reached it through both a sitemap and a link crawl.
   `AUTH-01` candidates: the crawl reached no JSON object endpoint and no nested
   auth-shaped endpoint. The sessions are owner-only outside Git; a plaintext
   scan found no token in Evidence.
+- SPA bundle discovery now follows every crawled and sitemap-discovered shell,
+  resolves relative scripts against the declaring page, and deduplicates paths
+  per run. Budgets are global: Standard 6 bundle scripts / 25 declared paths /
+  10 probes, Deep 10/40/20. A multi-page test proves the bundle cap is global.
+  On Linktree the in-scope `tr.ee`/`linktr.ee` chunks declared no literal
+  `/api` path; the admin app's assets are out of scope, so the target API was
+  not observed and no route was invented.
 - The two session labels are researcher assertions. A read-only probe cannot
   prove that two different cookies are different server-side accounts; the
   system proves the credentials differ, the object is protected from anonymous
