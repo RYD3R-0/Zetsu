@@ -211,7 +211,8 @@ discovery reached it through both a sitemap and a link crawl.
   6,742.693 s.
 - Full suite on `54e618b`: **2,282 tests, OK (1 skipped), 0 failures** in
   5,743.810 s.
-- Full suite on `c56f1eb`: pending.
+- Full suite on `c56f1eb`: **2,292 tests, OK (1 skipped), 0 failures** in
+  7,914.874 s.
 - The P3-a code commits are `a468835`, `4f54281`, `3fa1f21`, `ab7ad7a`,
   `1bd0bc1`, and `54e618b`; the AUTH-01 attempt/revert/redesign commits are
   `20a937e`, `ed10eb1`, and `c56f1eb`; the documentation commit follows them.

@@ -69,7 +69,8 @@ with defaults 14 per feature and 100 hypotheses, and accepts an optional
 feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-05, AZ-02,
 AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
 
-Full suite on `c56f1eb`: pending.
+Full suite on `c56f1eb`: **2,292 tests, OK (1 skipped), 0 failures**
+(7,914.874 s).
 
 Full suite on `54e618b`: **2,282 tests, OK (1 skipped), 0 failures**
 (5,743.810 s).
