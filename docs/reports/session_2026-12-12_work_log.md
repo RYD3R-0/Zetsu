@@ -128,6 +128,24 @@ discovery reached it through both a sitemap and a link crawl.
   only the object ids; the request record keeps the non-secret account label and
   authentication booleans. The lab's `/orders/5512` returns the object to both
   identities but 401 anonymously; `/orders/5512/safe` refuses B.
+- Added **AUTH-01** authentication bypass as the fourteenth live class. It is
+  generated only for a nested auth-shaped path with an auth-shaped parent;
+  public suffixes are excluded. The probes are baseline A, an anonymous
+  candidate, and an anonymous parent control. The verifier requires the parent
+  to be refused 401/403, the baseline to return the object, and the anonymous
+  candidate to return the same numeric/UUID id. A baseline session is required
+  before dispatch; B is ignored so its host binding cannot block the class. The
+  lab's `/private` is the protected reference, `/private/broken` the broken
+  child, and `/private/open` the excluded decoy.
+- The parent control proves an authentication boundary exists, not that the
+  child is protected: a public child of a protected parent without a public
+  suffix can still look like AUTH-01. The suffix list is heuristic in both
+  directions (a protected `/private/status` is excluded, a public
+  `/private/preview` is not).
+- The two-identity Linktree run produced 54 `MIS-04` findings and no `AZ-01` or
+  `AUTH-01` candidates: the crawl reached no JSON object endpoint and no nested
+  auth-shaped endpoint. The sessions are owner-only outside Git; a plaintext
+  scan found no token in Evidence.
 - The two session labels are researcher assertions. A read-only probe cannot
   prove that two different cookies are different server-side accounts; the
   system proves the credentials differ, the object is protected from anonymous
@@ -173,6 +191,8 @@ discovery reached it through both a sitemap and a link crawl.
   live-class regression tests, and the live-orchestration suite.
 - P3-a: 44 focused verifier/projection/guard/e2e tests, 34 live-class
   regression tests, and 12 verifier/IDOR re-runs; all OK.
+- AUTH-01: 30 focused verifier/projection/rule/e2e tests and 41 live-class
+  regression tests; all OK.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.
@@ -191,8 +211,10 @@ discovery reached it through both a sitemap and a link crawl.
   6,742.693 s.
 - Full suite on `54e618b`: **2,282 tests, OK (1 skipped), 0 failures** in
   5,743.810 s.
+- Full suite on `c56f1eb`: pending.
 - The P3-a code commits are `a468835`, `4f54281`, `3fa1f21`, `ab7ad7a`,
-  `1bd0bc1`, and `54e618b`; the documentation commit follows them.
+  `1bd0bc1`, and `54e618b`; the AUTH-01 attempt/revert/redesign commits are
+  `20a937e`, `ed10eb1`, and `c56f1eb`; the documentation commit follows them.
 
 ## Security state
 

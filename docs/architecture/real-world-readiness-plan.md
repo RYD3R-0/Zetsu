@@ -33,11 +33,12 @@ researcher's approval.
 
 ## 0.2 Progress at 2026-12-13 (P3)
 
-Code commit `54e618b`. The live class set is now **thirteen read-only classes**:
+Code commit `c56f1eb`. The live class set is now **fourteen read-only classes**:
 the wave-1 five (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04) plus **BRW-06**
 host-header injection, **INJ-09** HTML injection, **INJ-07** SSTI, **INJ-05**
 NoSQL injection, **SRF-03** path traversal, **BRW-07** cache poisoning,
-**BRW-08** cache deception, and **AZ-01** object authorization. P4 is complete.
+**BRW-08** cache deception, **AZ-01** object authorization, and **AUTH-01**
+authentication bypass. P4 is complete.
 P3 has started with two-identity session custody: the live hunt accepts a second
 owner-only session file with its own host bindings and label, and the class
 service selects credentials per probe identity. AZ-01 sends baseline A,
@@ -54,10 +55,21 @@ different server-side accounts; the system proves the credentials differ, the
 object is protected, and the second session can read it. The baseline identity's
 successful read is the class's ownership assumption, so a protected object
 legitimately shared by both identities can look like IDOR without an owner/ACL
-oracle. The sweep interleaves classes so the enabled set is
-reachable, with defaults 13 per feature and 100 hypotheses, and accepts an
-optional feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-01,
-AUTH-05, AZ-02, AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
+oracle. AUTH-01 is generated only for a nested auth-shaped path whose immediate
+parent is auth-shaped. It sends baseline A, an anonymous candidate, and an
+anonymous parent control; the verifier requires the parent to be refused with
+401/403, the baseline to return a protected object, and the anonymous candidate
+to return the same numeric/UUID object id. Public suffixes are excluded, a
+baseline session is required, and B is ignored for this class. The parent
+control proves an authentication boundary exists, not that the child is
+protected: a public child of a protected parent without a public suffix can
+still look like AUTH-01. The control evidence carries the non-secret parent
+path and status. The sweep interleaves classes so the enabled set is reachable,
+with defaults 14 per feature and 100 hypotheses, and accepts an optional
+feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-05, AZ-02,
+AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
+
+Full suite on `c56f1eb`: pending.
 
 Full suite on `54e618b`: **2,282 tests, OK (1 skipped), 0 failures**
 (5,743.810 s).
