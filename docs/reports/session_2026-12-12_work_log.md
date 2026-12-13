@@ -102,9 +102,14 @@ discovery reached it through both a sitemap and a link crawl.
   freshness, and a bare `public` are not findings. Evidence stores only
   `[reflected marker: ...]`. Writing an unkeyed value into a shared cache is an
   external effect, so the class is generated only for a loopback origin and the
-  attempt service refuses a non-loopback scope before sending a probe. `/cache`
-  reflects with `Cache-Control: public, max-age=60`; `/cache/safe` is
-  private/no-store.
+  attempt service refuses a non-loopback scope before sending a probe. The guard
+  validates the final URL (root-relative path, HTTP(S) scheme, loopback host)
+  and runs before `_probes_for`; an interlock test patches the execution engine
+  and asserts it was never called. The verifier also refuses `Vary: *`,
+  cookie/authorization-keyed responses, and Authorization-bearing requests; the
+  sender folds repeated `Cache-Control`/`Vary` fields before verification.
+  `/cache` reflects with `Cache-Control: public, max-age=60`; `/cache/safe` is
+  private/no-store. The cache-buster is the attempt id, not a constant.
 - The live sweep accepts an optional feature filter (`--feature-id`) so a
   researcher can sweep one feature's remaining classes without spending the
   global budget on unrelated features. The BRW-08 end-to-end test uses it.
@@ -159,8 +164,10 @@ discovery reached it through both a sitemap and a link crawl.
   5,395.481 s.
 - Full suite on `06368fd`: **2,256 tests, OK (1 skipped), 0 failures** in
   5,513.670 s.
-- Full suite on `fabca2a`: pending.
-- The BRW-07 code commit is `fabca2a`; the documentation commit follows it.
+- Full suite on `31ae2bf`: **2,270 tests, OK (1 skipped), 0 failures** in
+  6,742.693 s.
+- The BRW-07 code commits are `fabca2a`, `9b72caa`, `334e4e2`, and `31ae2bf`;
+  the documentation commit follows them.
 
 ## Security state
 
