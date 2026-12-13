@@ -1235,7 +1235,7 @@ class LiveClassOrchestratorTests(_Base):
             any(
                 str(item["title"]).startswith("AZ-01")
                 and "/orders/5512/safe" in str(item["title"])
-                for item in findings
+                for item in self.store.list_findings(self.engagement_id)
             )
         )
 

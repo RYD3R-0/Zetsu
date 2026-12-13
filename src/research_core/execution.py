@@ -799,6 +799,10 @@ def _project_exchange(
         object_ids: list[str] = []
         for match in pattern.finditer(text):
             value = match.group(1)
+            if _scrub_body(value) != value:
+                # An id-shaped field that carries a credential is not an object id;
+                # retaining it would put the secret in Evidence.
+                continue
             if value not in object_ids:
                 object_ids.append(value)
         record["object_ids"] = object_ids[:20]
