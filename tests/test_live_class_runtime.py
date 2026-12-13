@@ -699,6 +699,36 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertIn("https://a.test", serialized_request)
         self.assertTrue(cache_request["authenticated"])
 
+    def test_the_auth01_projection_keeps_only_object_ids(self) -> None:
+        from research_core.execution import _project_exchange
+
+        auth = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "application/json"},
+                "body": '{"id":1,"owner":"account-a"}',
+            },
+            "AUTH-01",
+            request=False,
+        )
+        self.assertEqual(auth["object_ids"], ["1"])
+        self.assertEqual(auth["body"], "[object ids: 1]")
+
+    def test_the_auth01_probe_pairs_a_session_with_a_parent_control(self) -> None:
+        probes = LiveClassAttemptService._probes_for(
+            "AUTH-01", "/private/broken", "", "/private"
+        )
+        self.assertEqual(len(probes), 3)
+        self.assertEqual(probes[0].variation, "baseline")
+        self.assertTrue(probes[0].use_session)
+        self.assertEqual(probes[0].path, "/private/broken")
+        self.assertEqual(probes[1].variation, "alternate-account")
+        self.assertFalse(probes[1].use_session)
+        self.assertEqual(probes[1].path, "/private/broken")
+        self.assertEqual(probes[2].variation, "secure-control")
+        self.assertFalse(probes[2].use_session)
+        self.assertEqual(probes[2].path, "/private")
+
     def test_the_az01_projection_keeps_only_object_ids(self) -> None:
         from research_core.execution import _project_exchange
 

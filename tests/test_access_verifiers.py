@@ -173,6 +173,74 @@ class AuthenticationTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
+    def _live_auth_pair(self, control_status: int, *, with_control: bool = True):
+        owner = record("https://a.test/private/broken", body="[object ids: 1]")
+        owner["_payload"]["request"]["account_context"] = "account-a"
+        owner["_payload"]["request"]["authenticated"] = True
+        owner["_payload"]["response"]["object_ids"] = ["1"]
+        anonymous = record("https://a.test/private/broken", body="[object ids: 1]")
+        anonymous["_payload"]["request"]["account_context"] = "account-b"
+        anonymous["_payload"]["request"]["authenticated"] = False
+        anonymous["_payload"]["response"]["object_ids"] = ["1"]
+        roles = {"baseline": [owner], "alternate": [anonymous]}
+        if with_control:
+            control = record(
+                "https://a.test/private",
+                status=control_status,
+                body=(
+                    "[object ids: 1]" if control_status < 300 else ""
+                ),
+            )
+            control["_payload"]["request"]["account_context"] = "anonymous"
+            control["_payload"]["request"]["authenticated"] = False
+            control["_payload"]["response"]["object_ids"] = (
+                ["1"] if control_status < 300 else []
+            )
+            roles["control"] = [control]
+        return verify("AUTH-01", scope(), mapping(**roles))
+
+    def test_live_protected_reference_plus_shared_object_is_vulnerable(self) -> None:
+        verdict = self._live_auth_pair(401)
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_public_reference_is_inconclusive(self) -> None:
+        verdict = self._live_auth_pair(200)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_a_broken_reference_is_inconclusive(self) -> None:
+        verdict = self._live_auth_pair(500)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_evidence_without_a_reference_is_inconclusive(self) -> None:
+        verdict = self._live_auth_pair(401, with_control=False)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_anonymous_refusal_is_not_vulnerable(self) -> None:
+        owner = record("https://a.test/private/broken", body="[object ids: 1]")
+        owner["_payload"]["request"]["account_context"] = "account-a"
+        owner["_payload"]["request"]["authenticated"] = True
+        owner["_payload"]["response"]["object_ids"] = ["1"]
+        anonymous = record(
+            "https://a.test/private/broken",
+            status=401,
+            body="[object ids: none]",
+        )
+        anonymous["_payload"]["request"]["account_context"] = "account-b"
+        anonymous["_payload"]["request"]["authenticated"] = False
+        anonymous["_payload"]["response"]["object_ids"] = []
+        control = record("https://a.test/private", status=401, body="")
+        control["_payload"]["request"]["authenticated"] = False
+        verdict = verify(
+            "AUTH-01",
+            scope(),
+            mapping(
+                baseline=[owner],
+                alternate=[anonymous],
+                control=[control],
+            ),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
 
 class MfaTests(unittest.TestCase):
     def test_protected_content_without_the_factor_is_vulnerable(self) -> None:

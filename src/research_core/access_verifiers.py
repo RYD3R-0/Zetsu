@@ -234,6 +234,27 @@ def verify_auth_bypass(scope: dict, mapping: dict) -> ClassVerdict:
         return _verdict("AUTH-01", INCONCLUSIVE, "the two exchanges address different resources")
     if _identity(authenticated) == _identity(anonymous):
         return _verdict("AUTH-01", INCONCLUSIVE, "the two exchanges used the same identity; there is no bypass to observe")
+    controls = _records(mapping, "control")
+    if controls:
+        control_response = _response(_payload(controls[0]))
+        if _status(control_response) not in {401, 403}:
+            return _verdict(
+                "AUTH-01",
+                INCONCLUSIVE,
+                "the protected reference was not refused anonymously, so the "
+                "resource is not shown to require authentication",
+            )
+    else:
+        live = any(
+            "object_ids" in (_response(_payload(record)) or {})
+            for record in _records(mapping, "baseline", "alternate")
+        )
+        if live:
+            return _verdict(
+                "AUTH-01",
+                INCONCLUSIVE,
+                "the protected reference is required for live evidence",
+            )
     if not _succeeded(_response(authenticated)):
         return _verdict("AUTH-01", INCONCLUSIVE, "the authenticated request did not return protected content")
     if not _succeeded(_response(anonymous)):

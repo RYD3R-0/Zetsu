@@ -218,6 +218,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-nosql",
         "vulnerability_class": "INJECTION",
     },
+    "AUTH-01": {
+        "source": "generated-live-auth-bypass",
+        "vulnerability_class": "AUTHENTICATION",
+    },
     "AZ-01": {
         "source": "generated-live-idor",
         "vulnerability_class": "BROKEN_ACCESS_CONTROL",
@@ -293,6 +297,7 @@ def live_class_claim_scope(
     vulnerability_class: str,
     source: str = "generated-live-class",
     marker: str = "",
+    control_path: str = "",
 ) -> dict[str, object]:
     """A precise live-class scope whose verdict belongs to the class verifier.
 
@@ -316,6 +321,8 @@ def live_class_claim_scope(
     }
     if marker:
         dimensions["marker"] = str(marker)
+    if control_path:
+        dimensions["control_path"] = str(control_path)
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
         "vulnerability_class": str(vulnerability_class).strip().upper(),
@@ -1808,7 +1815,14 @@ def map_attempt_evidence(
         url = str(request.get("url", ""))
         actual_path = urlparse(url).path or "/"
         method = str(request.get("method", "")).upper()
-        if not _path_matches(path_template, actual_path):
+        variation = str(request.get("variation", ""))
+        control_path = str(dimensions.get("control_path", "")).strip()
+        expected_path = (
+            control_path
+            if variation == "secure-control" and control_path
+            else path_template
+        )
+        if not _path_matches(expected_path, actual_path):
             item["reasons"].append("Evidence endpoint does not match the claim endpoint")
         if methods and method not in methods:
             item["reasons"].append("Evidence method does not match the claim method")
@@ -1842,7 +1856,6 @@ def map_attempt_evidence(
                 )
         owner = str(dimensions.get("owner_context", {}))
         principal = str(dimensions.get("principal_context", {}))
-        variation = str(request.get("variation", ""))
         account_context = str(request.get("account_context", ""))
         role = None
         if variation == "baseline" and account_context == owner:

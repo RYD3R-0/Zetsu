@@ -231,11 +231,40 @@ _LIVE_TRAVERSAL_PATH = re.compile(
     r"(?i)(?:^|/)(?:file|files|download|downloads|export|attachment|"
     r"document|documents|read|view)(?:/|\.|$)"
 )
+_LIVE_AUTH_PATH = re.compile(
+    r"(?i)/(?:private|account|admin|dashboard|settings|profile|me|user)(?:/|$)"
+)
+_LIVE_PUBLIC_SUFFIX = re.compile(
+    r"(?i)/(?:open|public|login|signin|signup|health|status|docs|help|about|"
+    r"privacy|terms)(?:/|$)"
+)
 _LIVE_OBJECT_PATH = re.compile(
     r"(?i)(?:^|/)(?!(?:19|20)\d{2}(?:/|$))"
     r"(?:\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
     r"[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)"
 )
+
+
+def _live_auth_control_path(path: str) -> str:
+    """The protected parent that a nested auth-shaped path is tested against.
+
+    AUTH-01 needs a reference that is refused anonymously; without one a public
+    page and a broken authentication check are indistinguishable. Only an
+    immediate auth-shaped parent is accepted, and a public suffix is never a
+    candidate.
+    """
+    if not path or not path.startswith("/") or path.startswith("//"):
+        return ""
+    lower = path.lower()
+    if _LIVE_PUBLIC_SUFFIX.search(lower):
+        return ""
+    trimmed = path.rstrip("/")
+    parent = trimmed.rsplit("/", 1)[0] or "/"
+    if parent in {"", "/"} or parent == trimmed:
+        return ""
+    if not _LIVE_AUTH_PATH.search(parent.lower()):
+        return ""
+    return parent
 
 
 def _live_class_rules(
@@ -323,6 +352,18 @@ def _live_class_rules(
                 "generated-live-cache-deception",
                 "Cache deception",
                 "should not cache authenticated content as public.",
+            )
+        )
+    # A nested auth-shaped path is tested with the researcher session, an
+    # anonymous candidate, and an anonymous parent control that must be refused.
+    if _live_auth_control_path(path):
+        rules.append(
+            (
+                "AUTH-01",
+                "AUTHENTICATION",
+                "generated-live-auth-bypass",
+                "Authentication bypass",
+                "should not return protected content to an unauthenticated request.",
             )
         )
     # An object-shaped JSON path can be tested with the two researcher identities.
@@ -775,6 +816,11 @@ class HypothesisEngine:
                         vulnerability_class=vulnerability_class,
                         source=source,
                         marker=LIVE_CLASS_MARKERS.get(subclass_id, ""),
+                        control_path=(
+                            _live_auth_control_path(path)
+                            if subclass_id == "AUTH-01"
+                            else ""
+                        ),
                     )
                     candidates.append(
                         {

@@ -65,6 +65,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             status = 200
             body = (
                 "<html><title>Acme</title><body>"
+                "<a href='/private/broken'>broken private</a>"
                 "<a href='/cors'>cors</a>"
                 "<a href='/debug'>debug</a>"
                 "<a href='/debug/multi'>debug multi</a>"
@@ -234,6 +235,23 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             else:
                 status = 401
                 body = '{"error":"authentication required"}'
+            content_type = "application/json"
+        elif path == "/private":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                status = 200
+                body = '{"id":1,"owner":"account-a"}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
+            content_type = "application/json"
+        elif path == "/private/open":
+            status = 200
+            body = '{"id":1,"owner":"account-a"}'
+            content_type = "application/json"
+        elif path == "/private/broken":
+            status = 200
+            body = '{"id":1,"owner":"account-a"}'
             content_type = "application/json"
         else:
             status, body = 404, "not found"
@@ -1253,6 +1271,135 @@ class LiveClassOrchestratorTests(_Base):
             )
         )
 
+    def test_the_live_run_confirms_auth_bypass_with_a_protected_parent(self) -> None:
+        from urllib.parse import urlsplit
+
+        orchestrator = self._live_orchestrator()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_auth_hosts = (host,)
+        # B is configured but bound elsewhere; AUTH-01 needs only A and must not
+        # be blocked by B's host binding.
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_alternate_auth_hosts = ("example.test",)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P3 auth bypass sweep"
+        )
+        feature = self._live_hypothesis("/private/broken", "AUTH-01")[1]
+        sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=14,
+            max_hypotheses=80,
+        )
+        self.assertEqual(sweep["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        bypass = [
+            item
+            for item in findings
+            if str(item["title"]).startswith("AUTH-01")
+        ]
+        self.assertEqual(len(bypass), 1, titles)
+        finding = bypass[0]
+        self.assertIn("/private/broken", str(finding["title"]))
+        self.assertEqual(finding["vulnerability_class"], "AUTHENTICATION")
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
+        self.assertEqual(attempt["result"], "SUPPORTED")
+        verifications = self.store.list_verifications(str(finding["finding_id"]))
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        evidence_ids = json.loads(str(attempt["evidence_ids_json"] or "[]"))
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id, accessor="test", purpose="AUTH-01 evidence"
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                str(payload.get("request", {}).get("url", "")).endswith(
+                    "/private"
+                )
+                and int(payload.get("response", {}).get("status") or 0) == 401
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                payload.get("response", {}).get("object_ids") == ["1"]
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                payload.get("request", {}).get("authenticated") is False
+                for payload in payloads
+            )
+        )
+        self.assertFalse(
+            any("lab-user-a" in json.dumps(payload) for payload in payloads)
+        )
+        self.assertFalse(
+            any(
+                str(item["title"]).startswith("AUTH-01")
+                and "/private/open" in str(item["title"])
+                for item in findings
+            )
+        )
+
+    def test_auth_bypass_requires_a_baseline_session(self) -> None:
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+
+        from research_core.live_class_attempt import LiveClassAttemptService
+
+        orchestrator = self._live_orchestrator()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        hypothesis, _feature = self._live_hypothesis(
+            "/private/broken", "AUTH-01"
+        )
+        hypothesis_id = str(hypothesis["hypothesis_id"])
+        plans = [
+            plan
+            for plan in self.store.list_test_plans(self.engagement_id)
+            if str(plan["hypothesis_id"]) == hypothesis_id
+        ]
+        self.assertTrue(plans)
+        attempt = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(plans[-1]["test_plan_id"]),
+            hypothesis_id=hypothesis_id,
+            account_context="account-a",
+            notes="no baseline session",
+        )
+        service = LiveClassAttemptService(
+            self.store, self.system["evidence"], orchestrator.execution_engine
+        )
+        with patch.object(
+            orchestrator.execution_engine, "execute"
+        ) as execute_spy:
+            outcome = service.execute(
+                self.engagement_id,
+                hypothesis_id=hypothesis_id,
+                attempt_id=str(attempt["test_attempt_id"]),
+                request_headers=(),
+                auth_hosts=(host,),
+            )
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome["verdict"]["verdict"], "INCONCLUSIVE")
+        self.assertIn("baseline session", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
     def test_idor_requires_distinct_bound_identities(self) -> None:
         from unittest.mock import patch
         from urllib.parse import urlsplit
@@ -1628,6 +1775,18 @@ class LiveClassRuleTests(unittest.TestCase):
         )
         self.assertFalse(any(rule[0] == "AZ-01" for rule in not_json))
 
+    def test_auth01_needs_a_nested_auth_path_and_excludes_public_suffixes(self) -> None:
+        from research_core.hunting import _live_class_rules
+
+        nested = _live_class_rules("/private/broken", False)
+        self.assertTrue(any(rule[0] == "AUTH-01" for rule in nested))
+
+        public = _live_class_rules("/private/open", False)
+        self.assertFalse(any(rule[0] == "AUTH-01" for rule in public))
+
+        root = _live_class_rules("/private", False)
+        self.assertFalse(any(rule[0] == "AUTH-01" for rule in root))
+
 
 class SweepOrderingTests(unittest.TestCase):
     """The bounded sweep must offer every class before repeating one."""
@@ -1649,6 +1808,7 @@ class SweepOrderingTests(unittest.TestCase):
             "SRF-03",
             "BRW-08",
             "AZ-01",
+            "AUTH-01",
         ]
         candidates = [
             (
@@ -1687,6 +1847,7 @@ class SweepOrderingTests(unittest.TestCase):
             "SRF-03",
             "BRW-08",
             "AZ-01",
+            "AUTH-01",
         ]
         candidates = [
             (

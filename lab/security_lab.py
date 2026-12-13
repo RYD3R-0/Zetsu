@@ -28,6 +28,7 @@ _DOCUMENT = (
     "<html><head><title>Zetsu Lab</title></head>"
     "<body><h1>Deterministic lab page</h1>"
     "<a href=\"/insecure\">insecure variant</a>"
+    "<a href=\"/private/broken\">broken private variant</a>"
     "<a href=\"/cors\">cors variant</a>"
     "<a href=\"/debug\">debug variant</a>"
     "<a href=\"/redirect\">redirect variant</a>"
@@ -75,10 +76,17 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/private":
             session = self.headers.get("Cookie", "")
             if "session=lab-user-a" in session:
-                body = "<html><title>Private A</title><body>owner-a</body></html>"
+                body = '{"id":1,"owner":"account-a"}'
             else:
                 status = 401
-                body = "<html><title>Sign in</title><body>authentication required</body></html>"
+                body = '{"error":"authentication required"}'
+            content_type = "application/json"
+        elif path == "/private/open":
+            body = '{"id":1,"owner":"account-a"}'
+            content_type = "application/json"
+        elif path == "/private/broken":
+            body = '{"id":1,"owner":"account-a"}'
+            content_type = "application/json"
         elif path.startswith("/users/"):
             user = path.rsplit("/", 1)[-1]
             session = self.headers.get("Cookie", "")

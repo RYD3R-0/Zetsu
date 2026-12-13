@@ -113,6 +113,7 @@ class LiveClassAttemptService:
             "MIS-04",
             "MIS-02",
             "MIS-05",
+            "AUTH-01",
             "AZ-01",
             "BRW-02",
             "BRW-04",
@@ -258,6 +259,39 @@ class LiveClassAttemptService:
                 "release",
             )
 
+        control_path = ""
+        if subclass_id == "AUTH-01":
+            dimensions = (
+                scope.get("dimensions", {})
+                if isinstance(scope, dict)
+                else {}
+            )
+            control_path = str(
+                dimensions.get("control_path", "")
+                if isinstance(dimensions, dict)
+                else ""
+            ).strip()
+            expected_control = (
+                path_template.rstrip("/").rsplit("/", 1)[0] or "/"
+            )
+            if (
+                not control_path
+                or control_path != expected_control
+                or not control_path.startswith("/")
+                or control_path.startswith("//")
+            ):
+                return self._inconclusive(
+                    subclass_id,
+                    "the authentication control is not the candidate's parent",
+                )
+            if not request_headers or not _session_credentials(
+                tuple(request_headers)
+            ):
+                return self._inconclusive(
+                    subclass_id,
+                    "an authenticated baseline session is required",
+                )
+
         boundary = subclass_id in {"AZ-01", "AZ-04", "AZ-06"}
         use_alternate = bool(alternate_request_headers)
         sessions = {
@@ -300,7 +334,12 @@ class LiveClassAttemptService:
                     "both boundary identities must be host-bound",
                 )
         probe_host = (urlsplit(url).hostname or "").lower()
-        for session in sessions.values():
+        session_values = (
+            [sessions["account-a"]]
+            if subclass_id == "AUTH-01"
+            else list(sessions.values())
+        )
+        for session in session_values:
             if not session.headers:
                 continue
             if session.hosts:
@@ -321,8 +360,11 @@ class LiveClassAttemptService:
                 )
 
         evidence_ids: list[str] = []
-        for probe in self._probes_for(subclass_id, path_template, attempt_id):
+        for probe in self._probes_for(
+            subclass_id, path_template, attempt_id, control_path
+        ):
             suffix = f"?{probe.query}" if probe.query else ""
+            probe_url = origin.rstrip("/") + probe.path
             session = sessions.get(
                 probe.account_context, sessions["account-a"]
             )
@@ -336,7 +378,7 @@ class LiveClassAttemptService:
                     OperationIntent(
                         engagement_id,
                         probe.method,
-                        url + suffix,
+                        probe_url + suffix,
                         OperationClass.READ_ONLY,
                         f"live {subclass_id} class probe ({probe.variation})",
                         account_context=probe.account_context,
@@ -375,10 +417,27 @@ class LiveClassAttemptService:
 
     @staticmethod
     def _probes_for(
-        subclass_id: str, path: str, cache_buster: str = ""
+        subclass_id: str,
+        path: str,
+        cache_buster: str = "",
+        control_path: str = "",
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id == "AUTH-01":
+            # The candidate is public only if its auth-shaped parent refuses an
+            # anonymous request; that reference is the control.
+            return (
+                baseline,
+                replace(alternate, use_session=False),
+                LiveProbe(
+                    "secure-control",
+                    "anonymous",
+                    "GET",
+                    control_path,
+                    use_session=False,
+                ),
+            )
         if subclass_id in {"AZ-01", "AZ-04", "AZ-06"}:
             # The anonymous control proves the object is protected. Without it, a
             # public JSON object read by both identities would look like IDOR.

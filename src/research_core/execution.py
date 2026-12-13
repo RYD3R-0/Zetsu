@@ -786,7 +786,7 @@ def _project_exchange(
         # length, never the body: the verifier does not need the documents.
         record["body"] = ""
         record["body_length"] = len(text)
-    elif projection in {"AZ-01", "AZ-04", "AZ-06"}:
+    elif projection in {"AZ-01", "AZ-04", "AZ-06", "AUTH-01"}:
         # The cross-identity verifier needs the object identifier both responses
         # returned, not the record itself. Keep a bounded set of id-shaped values
         # and a non-secret marker; never the owner, tenant, or other fields.
