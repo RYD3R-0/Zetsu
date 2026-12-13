@@ -103,9 +103,9 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "crawl_pages": 20,
         "crawl_paths": 60,
         "enumerate": 0,
-        "bundles": 2,
-        "api_paths": 15,
-        "api_probes": 5,
+        "bundles": 6,
+        "api_paths": 25,
+        "api_probes": 10,
         "traffic_requests": 5,
         "browser_pages": 4,
     },
@@ -114,9 +114,9 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "crawl_pages": 100,
         "crawl_paths": 250,
         "enumerate": 1,
-        "bundles": 3,
-        "api_paths": 25,
-        "api_probes": 10,
+        "bundles": 10,
+        "api_paths": 40,
+        "api_probes": 20,
         "traffic_requests": 10,
         "browser_pages": 8,
     },
@@ -336,6 +336,9 @@ class LiveReconEngine:
             "traffic_requests": 0,
             "browser_pages": 0,
         }
+        # Paths already declared by any bundle in this run. Without this, two shells
+        # that import the same chunk create duplicate leads and probes.
+        self._api_paths: set[str] = set()
 
     def _session_cookies(self) -> list[dict[str, str]]:
         """The Cookie header as browser cookies, without interpreting or logging it."""
@@ -621,6 +624,7 @@ class LiveReconEngine:
             "traffic_requests": 0,
             "browser_pages": 0,
         }
+        self._api_paths = set()
         baseline = self._count(engagement_id)
         requests_made = 0
         refused: list[str] = []
@@ -1217,6 +1221,15 @@ class LiveReconEngine:
                     features += 1
                     endpoints += 1
                     discovered_paths.append(path)
+                bundle_requests, _bundle_paths = self._discover_bundles(
+                    engagement_id,
+                    run_id,
+                    origin=origin,
+                    application_id=application_id,
+                    root=response,
+                    budget=budget,
+                )
+                requests_made += bundle_requests
 
         # Follow the application's own links. This is the one discovery mechanism that
         # finds a surface nobody enumerated in advance, and it is why DEEP depth exists.
@@ -1234,6 +1247,7 @@ class LiveReconEngine:
             root_response=root,
             max_pages=crawl_remaining,
             max_paths=paths_remaining,
+            budget=budget,
         )
         requests_made += crawled_requests
         features += crawled_features
@@ -1272,9 +1286,10 @@ class LiveReconEngine:
             body = body.decode("utf-8", errors="replace")
         if not isinstance(body, str):
             return 0, []
+        base_url = str(root.get("final_url") or origin + "/")
         urls: list[str] = []
         for src in self._SCRIPT_SRC.findall(body):
-            absolute = urljoin(origin + "/", src.strip())
+            absolute = urljoin(base_url, src.strip())
             if not absolute.lower().startswith(("http://", "https://")):
                 continue
             if not self._url_is_in_scope(engagement_id, absolute):
@@ -1310,8 +1325,10 @@ class LiveReconEngine:
                     # A templated route needs a concrete resource id; inventing one is not
                     # reconnaissance.
                     continue
-                if path not in paths:
-                    paths.append(path)
+                if path in self._api_paths:
+                    continue
+                self._api_paths.add(path)
+                paths.append(path)
                 if len(paths) >= path_budget:
                     break
             summary = json.dumps(
@@ -1503,6 +1520,7 @@ class LiveReconEngine:
         root_response: dict,
         max_pages: int,
         max_paths: int,
+        budget: dict,
     ) -> tuple[int, int, int, list[str]]:
         """Follow same-origin links a bounded distance, breadth first.
 
@@ -1555,6 +1573,17 @@ class LiveReconEngine:
             ):
                 features += 1
                 endpoints += 1
+            # A page can be an SPA shell; its scripts declare the API routes the
+            # seed root does not. Budgets are global, so the first shells win.
+            bundle_requests, _bundle_paths = self._discover_bundles(
+                engagement_id,
+                run_id,
+                origin=origin,
+                application_id=application_id,
+                root=response,
+                budget=budget,
+            )
+            requests_made += bundle_requests
             for child in self._same_origin_links(
                 str(response.get("body") or ""), origin=origin, base_path=path
             ):

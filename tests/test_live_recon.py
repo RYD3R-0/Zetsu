@@ -41,8 +41,51 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             "/": (
                 200,
                 "<html><head><title>Acme Portal</title>"
-                "<meta name='generator' content='Django 5.1'></head><body/></html>",
+                "<meta name='generator' content='Django 5.1'></head>"
+                "<body><a href='/app'>app</a>"
+                "<a href='/deep/app/'>deep app</a>"
+                "<a href='/budget-one'>budget one</a>"
+                "<a href='/budget-two'>budget two</a></body></html>",
             ),
+            "/app": (
+                200,
+                "<html><head><script src='/static/app.js'></script></head>"
+                "<body>app shell</body></html>",
+            ),
+            "/static/app.js": (
+                200,
+                'const a="/api/admin/links"; const b="/api/links/1";',
+            ),
+            "/api/admin/links": (200, '{"links": []}'),
+            "/api/links/1": (200, '{"id": 1, "owner": "account-a"}'),
+            "/deep/app/": (
+                200,
+                "<html><head><script src='static/app.js'></script></head>"
+                "<body>deep app shell</body></html>",
+            ),
+            "/deep/app/static/app.js": (
+                200,
+                'const a="/api/deep/1";',
+            ),
+            "/api/deep/1": (200, '{"id": 1, "owner": "account-a"}'),
+            "/budget-one": (
+                200,
+                "<html><head>"
+                "<script src='/static/budget1a.js'></script>"
+                "<script src='/static/budget1b.js'></script>"
+                "</head><body>budget one</body></html>",
+            ),
+            "/static/budget1a.js": (200, 'const a="/api/budget/1";'),
+            "/static/budget1b.js": (200, 'const a="/api/budget/2";'),
+            "/api/budget/1": (200, '{"id": 1}'),
+            "/api/budget/2": (200, '{"id": 2}'),
+            "/budget-two": (
+                200,
+                "<html><head><script src='/static/budget2.js'></script>"
+                "</head><body>budget two</body></html>",
+            ),
+            "/static/budget2.js": (200, 'const a="/api/budget/3";'),
+            "/api/budget/3": (200, '{"id": 3}'),
             "/robots.txt": (200, "User-agent: *\nDisallow: /admin\n"),
             "/sitemap.xml": (
                 200,
@@ -240,7 +283,12 @@ class DiscoveryTests(_Base):
         leads = self.store.list_leads(self.engagement_id)
         self.assertTrue(leads)
         for lead in leads:
-            self.assertEqual(str(lead.get("category")), "FEATURE_DISCOVERY")
+            # A shell's declared routes are ENDPOINT leads; both are discovery
+            # records, not findings.
+            self.assertIn(
+                str(lead.get("category")),
+                {"FEATURE_DISCOVERY", "ENDPOINT"},
+            )
 
 
 class SitemapTests(_Base):
@@ -467,6 +515,7 @@ class CrawlTests(_Base):
             root_response={"body": self.INDEX.decode()},
             max_pages=0,
             max_paths=0,
+            budget={"bundles": 0, "api_paths": 0, "api_probes": 0},
         )
         self.assertEqual(quick, (0, 0, 0, []))
         standard = recon._crawl(
@@ -477,6 +526,7 @@ class CrawlTests(_Base):
             root_response={"body": self.INDEX.decode()},
             max_pages=10,
             max_paths=30,
+            budget={"bundles": 0, "api_paths": 0, "api_probes": 0},
         )
         self.assertGreater(standard[0], 0)
         self.assertLessEqual(standard[0], 10)
@@ -1564,6 +1614,54 @@ class BundleExtractionTests(unittest.TestCase):
         self.assertIn("/api/links/1", found)
         # The method skips braces; the extraction itself keeps them so the lead is honest.
         self.assertNotEqual("/api/links/{id}", "/api/links/1")
+
+
+class PerPageBundleTests(_Base):
+    """A crawled SPA shell declares API routes the seed root does not."""
+
+    def test_a_crawled_shell_declares_api_routes(self) -> None:
+        self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        names = {
+            str(feature["name"])
+            for feature in self.store.list_features(self.engagement_id)
+        }
+        self.assertIn("API endpoint /api/links/1", names)
+        self.assertIn("API endpoint /api/deep/1", names)
+        leads = {
+            str(lead["title"])
+            for lead in self.store.list_leads(self.engagement_id)
+        }
+        self.assertIn("API path declared in bundle: /api/links/1", leads)
+        self.assertIn("API path declared in bundle: /api/deep/1", leads)
+
+
+class BundleBudgetTests(_Base):
+    """The bundle and probe budgets are global across pages, not per page."""
+
+    def test_bundle_budget_is_global_across_crawled_shells(self) -> None:
+        from research_core.live_recon import _DEPTH_BUDGETS
+
+        with mock.patch.dict(
+            _DEPTH_BUDGETS[ReconDepth.STANDARD], {"bundles": 2}
+        ):
+            self.recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        names = {
+            str(feature["name"])
+            for feature in self.store.list_features(self.engagement_id)
+        }
+        # /app and /deep/app/ consume the two bundle slots; the later budget
+        # shells are never fetched, so their routes must not appear.
+        self.assertIn("API endpoint /api/links/1", names)
+        self.assertIn("API endpoint /api/deep/1", names)
+        self.assertNotIn("API endpoint /api/budget/1", names)
+        self.assertNotIn("API endpoint /api/budget/2", names)
+        self.assertNotIn("API endpoint /api/budget/3", names)
+        summaries = [
+            row
+            for row in self.store.list_evidence(self.engagement_id)
+            if str(row.get("evidence_type")) == "LIVE_RECON_BUNDLE_SUMMARY"
+        ]
+        self.assertEqual(len(summaries), 2)
 
 
 class SitemapIndexTests(unittest.TestCase):
