@@ -911,9 +911,9 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
-        default=13,
+        default=14,
         help=(
-            "maximum live classes attempted per feature (default 13; at least "
+            "maximum live classes attempted per feature (default 14; at least "
             "the enabled class count so one feature can exercise the full set)"
         ),
     )

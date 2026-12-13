@@ -231,6 +231,9 @@ _LIVE_TRAVERSAL_PATH = re.compile(
     r"(?i)(?:^|/)(?:file|files|download|downloads|export|attachment|"
     r"document|documents|read|view)(?:/|\.|$)"
 )
+_LIVE_AUTH_PATH = re.compile(
+    r"(?i)/(?:private|account|admin|dashboard|settings|profile|me|user)(?:/|$)"
+)
 _LIVE_OBJECT_PATH = re.compile(
     r"(?i)(?:^|/)(?!(?:19|20)\d{2}(?:/|$))"
     r"(?:\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
@@ -323,6 +326,18 @@ def _live_class_rules(
                 "generated-live-cache-deception",
                 "Cache deception",
                 "should not cache authenticated content as public.",
+            )
+        )
+    # An authentication-shaped path is tested with the researcher session and an
+    # anonymous control; the verifier requires the same protected object in both.
+    if _LIVE_AUTH_PATH.search(lower):
+        rules.append(
+            (
+                "AUTH-01",
+                "AUTHENTICATION",
+                "generated-live-auth-bypass",
+                "Authentication bypass",
+                "should not return protected content to an unauthenticated request.",
             )
         )
     # An object-shaped JSON path can be tested with the two researcher identities.

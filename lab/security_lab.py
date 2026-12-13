@@ -44,7 +44,9 @@ _DOCUMENT = (
     "<a href=\"/cache\">cache variant</a>"
     "<a href=\"/cache/safe\">safe cache variant</a>"
     "<a href=\"/orders/5512\">order variant</a>"
-    "<a href=\"/orders/5512/safe\">safe order variant</a></body></html>"
+    "<a href=\"/orders/5512/safe\">safe order variant</a>"
+    "<a href=\"/private\">private variant</a>"
+    "<a href=\"/private/open\">open private variant</a></body></html>"
 )
 
 
@@ -75,10 +77,14 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/private":
             session = self.headers.get("Cookie", "")
             if "session=lab-user-a" in session:
-                body = "<html><title>Private A</title><body>owner-a</body></html>"
+                body = '{"id":1,"owner":"account-a"}'
             else:
                 status = 401
-                body = "<html><title>Sign in</title><body>authentication required</body></html>"
+                body = '{"error":"authentication required"}'
+            content_type = "application/json"
+        elif path == "/private/open":
+            body = '{"id":1,"owner":"account-a"}'
+            content_type = "application/json"
         elif path.startswith("/users/"):
             user = path.rsplit("/", 1)[-1]
             session = self.headers.get("Cookie", "")
