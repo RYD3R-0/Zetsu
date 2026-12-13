@@ -124,13 +124,16 @@ discovery reached it through both a sitemap and a link crawl.
   baseline A, alternate B, and an anonymous control. The verifier requires
   distinct authenticated identities, 2xx responses from both on the same path, a
   shared numeric/UUID object id, and a 401/403 control; a public object is not an
-  IDOR and a 5xx control is inconclusive. Evidence stores only the object ids.
-  The lab's `/orders/5512` returns the object to both identities but 401
-  anonymously; `/orders/5512/safe` refuses B.
+  IDOR and a 5xx control is inconclusive. The AZ-01 response projection stores
+  only the object ids; the request record keeps the non-secret account label and
+  authentication booleans. The lab's `/orders/5512` returns the object to both
+  identities but 401 anonymously; `/orders/5512/safe` refuses B.
 - The two session labels are researcher assertions. A read-only probe cannot
   prove that two different cookies are different server-side accounts; the
   system proves the credentials differ, the object is protected from anonymous
-  access, and the second session can read it.
+  access, and the second session can read it. The baseline identity's successful
+  read is the ownership assumption, so a protected object legitimately shared by
+  both identities can look like IDOR without an owner/ACL oracle.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign

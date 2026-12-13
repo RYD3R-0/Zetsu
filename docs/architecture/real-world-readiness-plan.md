@@ -46,11 +46,15 @@ authenticated identities, 2xx responses from both on the same path, a shared
 numeric/UUID object id, and a 401/403 control (a public object is not an IDOR).
 Boundary identities must each use exactly one recognized credential mechanism,
 must not share canonical token values, and must both be host-bound; the
-loopback exception and B-host fallback do not apply. Evidence keeps only the
-object ids. The two session labels are researcher assertions: a read-only probe
-cannot prove that two different cookies are different server-side accounts; the
-system proves the credentials differ, the object is protected, and the second
-session can read it. The sweep interleaves classes so the enabled set is
+loopback exception and B-host fallback do not apply. The AZ-01 response
+projection keeps only the object ids; the request record retains the non-secret
+account label and authentication booleans. The two session labels are researcher
+assertions: a read-only probe cannot prove that two different cookies are
+different server-side accounts; the system proves the credentials differ, the
+object is protected, and the second session can read it. The baseline identity's
+successful read is the class's ownership assumption, so a protected object
+legitimately shared by both identities can look like IDOR without an owner/ACL
+oracle. The sweep interleaves classes so the enabled set is
 reachable, with defaults 13 per feature and 100 hypotheses, and accepts an
 optional feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-01,
 AUTH-05, AZ-02, AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
