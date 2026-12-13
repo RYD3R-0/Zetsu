@@ -186,9 +186,10 @@ discovery reached it through both a sitemap and a link crawl.
   5,513.670 s.
 - Full suite on `31ae2bf`: **2,270 tests, OK (1 skipped), 0 failures** in
   6,742.693 s.
-- Full suite on `1bd0bc1`: pending.
-- The P3-a code commits are `a468835`, `4f54281`, `3fa1f21`, `ab7ad7a`, and
-  `1bd0bc1`; the documentation commit follows them.
+- Full suite on `54e618b`: **2,282 tests, OK (1 skipped), 0 failures** in
+  5,743.810 s.
+- The P3-a code commits are `a468835`, `4f54281`, `3fa1f21`, `ab7ad7a`,
+  `1bd0bc1`, and `54e618b`; the documentation commit follows them.
 
 ## Security state
 
