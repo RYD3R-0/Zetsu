@@ -1577,6 +1577,9 @@ class LiveProbeSessionTests(unittest.TestCase):
         orchestrator.execution_engine = MagicMock()
         orchestrator.hypothesis_engine = MagicMock()
         orchestrator.live_request_headers = (("Cookie", "session=abc"),)
+        orchestrator.live_alternate_request_headers = ()
+        orchestrator.live_auth_hosts = ()
+        orchestrator.live_alternate_auth_hosts = ()
 
         with patch(
             "research_core.live_class_attempt.LiveClassAttemptService"
@@ -1594,6 +1597,9 @@ class LiveProbeSessionTests(unittest.TestCase):
         self.assertEqual(
             kwargs["request_headers"], (("Cookie", "session=abc"),)
         )
+        self.assertEqual(kwargs["alternate_request_headers"], ())
+        self.assertEqual(kwargs["auth_hosts"], ())
+        self.assertEqual(kwargs["alternate_auth_hosts"], ())
 
 
 class LiveClassRuleTests(unittest.TestCase):
