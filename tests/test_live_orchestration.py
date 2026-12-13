@@ -739,10 +739,26 @@ class LiveClassOrchestratorTests(_Base):
         self.store.resume_engagement(
             self.engagement_id, reason="P4 nosql sweep"
         )
-        result = orchestrator.run_live_class_sweep(
-            self.engagement_id, max_per_feature=5, max_hypotheses=80
+        nosql_feature = self._live_hypothesis("/nosql", "INJ-05")[1]
+        nosql_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(nosql_feature["feature_id"]),
+            max_per_feature=12,
+            max_hypotheses=80,
         )
-        self.assertEqual(result["status"], "COMPLETED")
+        safe_feature = self._live_hypothesis("/nosql/safe", "INJ-05")[1]
+        safe_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(safe_feature["feature_id"]),
+            max_per_feature=12,
+            max_hypotheses=80,
+        )
+        self.assertEqual(nosql_sweep["status"], "COMPLETED")
+        self.assertEqual(safe_sweep["status"], "COMPLETED")
+        for sweep_result in (nosql_sweep, safe_sweep):
+            for item in sweep_result["findings"]:
+                recorded = self.store.get_finding(str(item["finding_id"]))
+                self.assertIn("/nosql", str(recorded["title"]))
         findings = self.store.list_findings(self.engagement_id)
         titles = [str(item.get("title")) for item in findings]
         nosql = [
