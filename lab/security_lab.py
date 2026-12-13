@@ -200,15 +200,23 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
                 ("Cache-Control", "private, no-store")
             ]
         elif path == "/orders/5512":
-            body = '{"id":"5512","owner":"account-a","total":40}'
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session or "session=lab-user-b" in session:
+                body = '{"id":"5512","owner":"account-a","total":40}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         elif path == "/orders/5512/safe":
             session = self.headers.get("Cookie", "")
             if "session=lab-user-a" in session:
                 body = '{"id":"5512","owner":"account-a","total":40}'
-            else:
+            elif "session=lab-user-b" in session:
                 status = 403
                 body = '{"error":"forbidden"}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"

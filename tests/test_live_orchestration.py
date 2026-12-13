@@ -215,17 +215,25 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             )
             headers = [("Cache-Control", "private, no-store")]
         elif path == "/orders/5512":
-            status = 200
-            body = '{"id":"5512","owner":"account-a","total":40}'
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session or "session=lab-user-b" in session:
+                status = 200
+                body = '{"id":"5512","owner":"account-a","total":40}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         elif path == "/orders/5512/safe":
             session = self.headers.get("Cookie", "")
             if "session=lab-user-a" in session:
                 status = 200
                 body = '{"id":"5512","owner":"account-a","total":40}'
-            else:
+            elif "session=lab-user-b" in session:
                 status = 403
                 body = '{"error":"forbidden"}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         else:
             status, body = 404, "not found"
@@ -1196,6 +1204,12 @@ class LiveClassOrchestratorTests(_Base):
                 for payload in payloads
             )
         )
+        self.assertTrue(
+            any(
+                int(payload.get("response", {}).get("status") or 0) == 401
+                for payload in payloads
+            )
+        )
         self.assertEqual(
             {
                 str(payload.get("request", {}).get("account_context"))
@@ -1293,7 +1307,34 @@ class LiveClassOrchestratorTests(_Base):
             return outcome, execute_spy
 
         outcome, execute_spy = run(first, (host,), (host,))
-        self.assertIn("same session", outcome["verdict"]["reason"])
+        self.assertIn("same credential value", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
+        outcome, execute_spy = run(second, (), ())
+        self.assertIn("host-bound", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
+        outcome, execute_spy = run(
+            (("X-Custom-Auth", "value"),), (host,), (host,)
+        )
+        self.assertIn("recognized auth header", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
+        outcome, execute_spy = run(
+            (
+                ("Cookie", "session=lab-user-a"),
+                ("Authorization", "Bearer extra"),
+            ),
+            (host,),
+            (host,),
+        )
+        self.assertIn("exactly one", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
+        outcome, execute_spy = run(
+            (("Authorization", "Bearer lab-user-a"),), (host,), (host,)
+        )
+        self.assertIn("same credential value", outcome["verdict"]["reason"])
         execute_spy.assert_not_called()
 
         outcome, execute_spy = run(second, ("example.test",), ("example.test",))
@@ -1553,6 +1594,33 @@ class LiveProbeSessionTests(unittest.TestCase):
         self.assertEqual(
             kwargs["request_headers"], (("Cookie", "session=abc"),)
         )
+
+
+class LiveClassRuleTests(unittest.TestCase):
+    def test_az01_is_generated_only_for_json_resource_paths(self) -> None:
+        from research_core.hunting import _live_class_rules
+
+        numeric = _live_class_rules(
+            "/orders/5512", False, allow_object_authorization=True
+        )
+        self.assertTrue(any(rule[0] == "AZ-01" for rule in numeric))
+
+        uuid = _live_class_rules(
+            "/orders/123e4567-e89b-12d3-a456-426614174000",
+            False,
+            allow_object_authorization=True,
+        )
+        self.assertTrue(any(rule[0] == "AZ-01" for rule in uuid))
+
+        year = _live_class_rules(
+            "/api/2024/status", False, allow_object_authorization=True
+        )
+        self.assertFalse(any(rule[0] == "AZ-01" for rule in year))
+
+        not_json = _live_class_rules(
+            "/orders/5512", False, allow_object_authorization=False
+        )
+        self.assertFalse(any(rule[0] == "AZ-01" for rule in not_json))
 
 
 class SweepOrderingTests(unittest.TestCase):

@@ -146,7 +146,7 @@ def _identity(payload: dict | None) -> str:
     request = _request(payload) or {}
     account_context = (
         str(request.get("account_context") or "")
-        if request.get("authenticated") is not False
+        if request.get("authenticated") is True
         else ""
     )
     return (
@@ -451,6 +451,16 @@ def _object_authorization(
         )
     if _identity(owner) == _identity(other):
         return _verdict(subclass, INCONCLUSIVE, "the two exchanges used the same identity")
+    controls = _records(mapping, "control")
+    if controls:
+        control_payload = _payload(controls[0])
+        if _succeeded(_response(control_payload)):
+            return _verdict(
+                subclass,
+                NOT_VULNERABLE,
+                "the same resource is returned without a session, so no identity "
+                "boundary was crossed",
+            )
     if not _succeeded(_response(owner)):
         return _verdict(subclass, INCONCLUSIVE, "the owner's request did not return the object")
     if not _succeeded(_response(other)):

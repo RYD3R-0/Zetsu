@@ -361,8 +361,78 @@ class ObjectAuthorizationTests(unittest.TestCase):
                 self.assertEqual(verdict.verdict, VULNERABLE)
 
     def _live_cross_identity(
-        self, subclass: str, other_ids: list[str], other_status: int = 200
+        self,
+        subclass: str,
+        other_ids: list[str],
+        other_status: int = 200,
+        control_status: int = 401,
     ):
+        owner = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        owner["_payload"]["request"]["account_context"] = "account-a"
+        owner["_payload"]["request"]["authenticated"] = True
+        owner["_payload"]["response"]["object_ids"] = ["5512"]
+        other = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        other["_payload"]["request"]["account_context"] = "account-b"
+        other["_payload"]["request"]["authenticated"] = True
+        other["_payload"]["response"]["object_ids"] = other_ids
+        other["_payload"]["response"]["status"] = other_status
+        control = record(
+            "https://a.test/api/orders/5512",
+            status=control_status,
+            body=(
+                "[object ids: 5512]" if control_status < 300 else ""
+            ),
+        )
+        control["_payload"]["response"]["object_ids"] = (
+            ["5512"] if control_status < 300 else []
+        )
+        return verify(
+            subclass,
+            scope(),
+            mapping(
+                baseline=[owner],
+                alternate=[other],
+                control=[control],
+            ),
+        )
+
+    def test_live_account_contexts_and_object_ids_are_enough(self) -> None:
+        verdict = self._live_cross_identity("AZ-01", ["5512"])
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_public_object_is_not_vulnerable(self) -> None:
+        """The anonymous control returning the object means there is no boundary."""
+        verdict = self._live_cross_identity(
+            "AZ-01", ["5512"], control_status=200
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_live_same_account_context_is_inconclusive(self) -> None:
+        owner = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        owner["_payload"]["request"]["account_context"] = "account-a"
+        owner["_payload"]["request"]["authenticated"] = True
+        owner["_payload"]["response"]["object_ids"] = ["5512"]
+        other = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        other["_payload"]["request"]["account_context"] = "account-a"
+        other["_payload"]["request"]["authenticated"] = True
+        other["_payload"]["response"]["object_ids"] = ["5512"]
+        verdict = verify(
+            "AZ-01",
+            scope(),
+            mapping(baseline=[owner], alternate=[other]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_a_missing_authenticated_flag_is_inconclusive(self) -> None:
+        """Account context alone is not proof that the request was authenticated."""
         owner = record(
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
         )
@@ -372,28 +442,6 @@ class ObjectAuthorizationTests(unittest.TestCase):
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
         )
         other["_payload"]["request"]["account_context"] = "account-b"
-        other["_payload"]["response"]["object_ids"] = other_ids
-        other["_payload"]["response"]["status"] = other_status
-        return verify(
-            subclass,
-            scope(),
-            mapping(baseline=[owner], alternate=[other]),
-        )
-
-    def test_live_account_contexts_and_object_ids_are_enough(self) -> None:
-        verdict = self._live_cross_identity("AZ-01", ["5512"])
-        self.assertEqual(verdict.verdict, VULNERABLE)
-
-    def test_live_same_account_context_is_inconclusive(self) -> None:
-        owner = record(
-            "https://a.test/api/orders/5512", body="[object ids: 5512]"
-        )
-        owner["_payload"]["request"]["account_context"] = "account-a"
-        owner["_payload"]["response"]["object_ids"] = ["5512"]
-        other = record(
-            "https://a.test/api/orders/5512", body="[object ids: 5512]"
-        )
-        other["_payload"]["request"]["account_context"] = "account-a"
         other["_payload"]["response"]["object_ids"] = ["5512"]
         verdict = verify(
             "AZ-01",

@@ -3372,6 +3372,21 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     )
     if alternate_headers is None:
         return 2
+    if alternate_headers:
+        label_a = str(getattr(args, "session_label", "") or "").strip()
+        label_b = str(getattr(args, "session_label_b", "") or "").strip()
+        if (
+            not label_a
+            or not label_b
+            or label_a.casefold() == label_b.casefold()
+        ):
+            print(
+                "error: two identities require distinct --session-label and "
+                "--session-label-b",
+                file=sys.stderr,
+            )
+            _print_json({"error": "distinct identity labels required"})
+            return 2
     for host in auth_hosts + alternate_hosts:
         if not _host_covered(host, allowlist):
             print(

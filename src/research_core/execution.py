@@ -794,7 +794,8 @@ def _project_exchange(
 
         pattern = _re.compile(
             r'(?i)"(?:id|uid|uuid|guid|order_id|object_id|resource_id)"'
-            r"\s*:\s*\"?([\w.-]{3,64})"
+            r"\s*:\s*\"?(\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-"
+            r"[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
         )
         object_ids: list[str] = []
         for match in pattern.finditer(text):

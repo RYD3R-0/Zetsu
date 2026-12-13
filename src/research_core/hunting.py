@@ -232,7 +232,8 @@ _LIVE_TRAVERSAL_PATH = re.compile(
     r"document|documents|read|view)(?:/|\.|$)"
 )
 _LIVE_OBJECT_PATH = re.compile(
-    r"(?i)(?:^|/)(?:\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"(?i)(?:^|/)(?!(?:19|20)\d{2}(?:/|$))"
+    r"(?:\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
     r"[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)"
 )
 

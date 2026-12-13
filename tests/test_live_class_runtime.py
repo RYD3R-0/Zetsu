@@ -719,14 +719,28 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertNotIn("account-a", projected["body"])
         self.assertNotIn("person@example.test", projected["body"])
 
-    def test_the_az01_probe_uses_two_account_contexts(self) -> None:
+        secret = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "application/json"},
+                "body": '{"id":"secret-token-abc","owner":"account-a"}',
+            },
+            "AZ-01",
+            request=False,
+        )
+        self.assertEqual(secret["object_ids"], [])
+        self.assertEqual(secret["body"], "[object ids: none]")
+
+    def test_the_az01_probe_uses_two_accounts_and_an_anonymous_control(self) -> None:
         probes = LiveClassAttemptService._probes_for("AZ-01", "/orders/5512")
         self.assertEqual(
-            [probe.account_context for probe in probes],
+            [probe.account_context for probe in probes[:2]],
             ["account-a", "account-b"],
         )
         self.assertEqual(probes[0].variation, "baseline")
         self.assertEqual(probes[1].variation, "alternate-account")
+        self.assertEqual(probes[2].variation, "secure-control")
+        self.assertFalse(probes[2].use_session)
 
     def test_the_brw07_projection_keeps_only_the_reflection_fact(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker

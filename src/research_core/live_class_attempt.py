@@ -46,6 +46,7 @@ class LiveProbe:
     path: str
     query: str = ""
     headers: tuple[tuple[str, str], ...] = ()
+    use_session: bool = True
 
 
 @dataclass(frozen=True)
@@ -62,14 +63,10 @@ class LiveSession:
 
 
 
-def _session_fingerprint(
+def _session_credentials(
     headers: tuple[tuple[str, str], ...],
-) -> tuple[tuple[str, str], ...]:
-    """The credential-bearing headers, in a stable order, for equality only.
-
-    The fingerprint is compared in memory to refuse "two identities" that are the
-    same credential under different labels. It is never recorded.
-    """
+) -> list[tuple[str, str]]:
+    """The non-empty recognized credential headers of one identity."""
     pairs: list[tuple[str, str]] = []
     for item in headers:
         if not isinstance(item, (list, tuple)) or len(item) != 2:
@@ -79,7 +76,33 @@ def _session_fingerprint(
         text = str(value).strip()
         if key in AUTH_HEADER_NAMES and text:
             pairs.append((key, text))
-    return tuple(sorted(pairs))
+    return pairs
+
+
+def _credential_values(pairs: list[tuple[str, str]]) -> set[str]:
+    """The canonical token values of a session, for equality only.
+
+    A cookie's values and the token behind a Bearer/Basic scheme are compared
+    without their header names, so the same token supplied under a different
+    mechanism is still recognized as one identity. Values are lowercased so a
+    case-only difference cannot pass as two identities. Nothing is recorded.
+    """
+    values: set[str] = set()
+    for name, value in pairs:
+        text = value.strip()
+        lowered = text.lower()
+        if lowered.startswith("bearer "):
+            text = text[7:]
+        elif lowered.startswith("basic "):
+            text = text[6:]
+        if name == "cookie":
+            for part in text.split(";"):
+                _key, separator, item = part.partition("=")
+                if separator and item.strip():
+                    values.add(item.strip().lower())
+        else:
+            values.add(text.strip().lower())
+    return values
 
 
 class LiveClassAttemptService:
@@ -235,6 +258,8 @@ class LiveClassAttemptService:
                 "release",
             )
 
+        boundary = subclass_id in {"AZ-01", "AZ-04", "AZ-06"}
+        use_alternate = bool(alternate_request_headers)
         sessions = {
             "account-a": LiveSession(
                 headers=tuple(request_headers),
@@ -244,22 +269,35 @@ class LiveClassAttemptService:
                 headers=tuple(alternate_request_headers or request_headers),
                 hosts=frozenset(
                     str(item).lower()
-                    for item in (alternate_auth_hosts or auth_hosts)
+                    for item in (
+                        alternate_auth_hosts if use_alternate else auth_hosts
+                    )
                 ),
             ),
         }
-        if subclass_id in {"AZ-01", "AZ-04", "AZ-06"}:
-            if not request_headers or not alternate_request_headers:
+        if boundary:
+            first = _session_credentials(tuple(request_headers))
+            second = _session_credentials(tuple(alternate_request_headers))
+            if not first or not second:
                 return self._inconclusive(
                     subclass_id,
-                    "two authenticated identities are required for a boundary test",
+                    "two authenticated identities with a recognized auth header "
+                    "are required for a boundary test",
                 )
-            if _session_fingerprint(request_headers) == _session_fingerprint(
-                alternate_request_headers
-            ):
+            if len(first) != 1 or len(second) != 1:
                 return self._inconclusive(
                     subclass_id,
-                    "the two identities supplied the same session credential",
+                    "each identity must use exactly one authentication mechanism",
+                )
+            if _credential_values(first) & _credential_values(second):
+                return self._inconclusive(
+                    subclass_id,
+                    "the two identities supplied the same credential value",
+                )
+            if not auth_hosts or not alternate_auth_hosts:
+                return self._inconclusive(
+                    subclass_id,
+                    "both boundary identities must be host-bound",
                 )
         probe_host = (urlsplit(url).hostname or "").lower()
         for session in sessions.values():
@@ -271,6 +309,11 @@ class LiveClassAttemptService:
                         subclass_id,
                         "the session is not bound to the probe host",
                     )
+            elif boundary:
+                return self._inconclusive(
+                    subclass_id,
+                    "boundary identities must be host-bound",
+                )
             elif not is_loopback_origin(url):
                 return self._inconclusive(
                     subclass_id,
@@ -283,6 +326,9 @@ class LiveClassAttemptService:
             session = sessions.get(
                 probe.account_context, sessions["account-a"]
             )
+            probe_headers = (
+                tuple(session.headers) if probe.use_session else ()
+            ) + probe.headers
             with evidence_projection(subclass_id), evidence_marker(
                 LIVE_CLASS_MARKERS.get(subclass_id, "")
             ):
@@ -296,7 +342,7 @@ class LiveClassAttemptService:
                         account_context=probe.account_context,
                         variation=probe.variation,
                         agent_role=AgentRole.EXECUTION.value,
-                        request_headers=tuple(session.headers) + probe.headers,
+                        request_headers=probe_headers,
                     )
                 )
             if "COMPLETED" not in str(result.status) or not result.evidence_id:
@@ -333,6 +379,20 @@ class LiveClassAttemptService:
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id in {"AZ-01", "AZ-04", "AZ-06"}:
+            # The anonymous control proves the object is protected. Without it, a
+            # public JSON object read by both identities would look like IDOR.
+            return (
+                baseline,
+                alternate,
+                LiveProbe(
+                    "secure-control",
+                    "account-a",
+                    "GET",
+                    path,
+                    use_session=False,
+                ),
+            )
         if subclass_id == "BRW-02":
             alternate = replace(
                 alternate,
