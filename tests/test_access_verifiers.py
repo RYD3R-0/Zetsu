@@ -360,6 +360,58 @@ class ObjectAuthorizationTests(unittest.TestCase):
                 )
                 self.assertEqual(verdict.verdict, VULNERABLE)
 
+    def _live_cross_identity(
+        self, subclass: str, other_ids: list[str], other_status: int = 200
+    ):
+        owner = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        owner["_payload"]["request"]["account_context"] = "account-a"
+        owner["_payload"]["response"]["object_ids"] = ["5512"]
+        other = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        other["_payload"]["request"]["account_context"] = "account-b"
+        other["_payload"]["response"]["object_ids"] = other_ids
+        other["_payload"]["response"]["status"] = other_status
+        return verify(
+            subclass,
+            scope(),
+            mapping(baseline=[owner], alternate=[other]),
+        )
+
+    def test_live_account_contexts_and_object_ids_are_enough(self) -> None:
+        verdict = self._live_cross_identity("AZ-01", ["5512"])
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_live_same_account_context_is_inconclusive(self) -> None:
+        owner = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        owner["_payload"]["request"]["account_context"] = "account-a"
+        owner["_payload"]["response"]["object_ids"] = ["5512"]
+        other = record(
+            "https://a.test/api/orders/5512", body="[object ids: 5512]"
+        )
+        other["_payload"]["request"]["account_context"] = "account-a"
+        other["_payload"]["response"]["object_ids"] = ["5512"]
+        verdict = verify(
+            "AZ-01",
+            scope(),
+            mapping(baseline=[owner], alternate=[other]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_refusal_is_not_vulnerable(self) -> None:
+        verdict = self._live_cross_identity(
+            "AZ-01", [], other_status=403
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_live_different_object_ids_are_inconclusive(self) -> None:
+        verdict = self._live_cross_identity("AZ-01", ["9001"])
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
 
 class FunctionAuthorizationTests(unittest.TestCase):
     def test_a_function_reached_without_the_role_is_vulnerable(self) -> None:

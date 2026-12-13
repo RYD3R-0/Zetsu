@@ -699,6 +699,35 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertIn("https://a.test", serialized_request)
         self.assertTrue(cache_request["authenticated"])
 
+    def test_the_az01_projection_keeps_only_object_ids(self) -> None:
+        from research_core.execution import _project_exchange
+
+        projected = _project_exchange(
+            {
+                "status": 200,
+                "headers": {"content-type": "application/json"},
+                "body": (
+                    '{"id":"5512","owner":"account-a","total":40,'
+                    '"email":"person@example.test"}'
+                ),
+            },
+            "AZ-01",
+            request=False,
+        )
+        self.assertEqual(projected["object_ids"], ["5512"])
+        self.assertEqual(projected["body"], "[object ids: 5512]")
+        self.assertNotIn("account-a", projected["body"])
+        self.assertNotIn("person@example.test", projected["body"])
+
+    def test_the_az01_probe_uses_two_account_contexts(self) -> None:
+        probes = LiveClassAttemptService._probes_for("AZ-01", "/orders/5512")
+        self.assertEqual(
+            [probe.account_context for probe in probes],
+            ["account-a", "account-b"],
+        )
+        self.assertEqual(probes[0].variation, "baseline")
+        self.assertEqual(probes[1].variation, "alternate-account")
+
     def test_the_brw07_projection_keeps_only_the_reflection_fact(self) -> None:
         from research_core.execution import _project_exchange, evidence_marker
 

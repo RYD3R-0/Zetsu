@@ -786,6 +786,25 @@ def _project_exchange(
         # length, never the body: the verifier does not need the documents.
         record["body"] = ""
         record["body_length"] = len(text)
+    elif projection in {"AZ-01", "AZ-04", "AZ-06"}:
+        # The cross-identity verifier needs the object identifier both responses
+        # returned, not the record itself. Keep a bounded set of id-shaped values
+        # and a non-secret marker; never the owner, tenant, or other fields.
+        import re as _re
+
+        pattern = _re.compile(
+            r'(?i)"(?:id|uid|uuid|guid|order_id|object_id|resource_id)"'
+            r"\s*:\s*\"?([\w.-]{3,64})"
+        )
+        object_ids: list[str] = []
+        for match in pattern.finditer(text):
+            value = match.group(1)
+            if value not in object_ids:
+                object_ids.append(value)
+        record["object_ids"] = object_ids[:20]
+        record["body"] = (
+            "[object ids: " + (", ".join(object_ids[:20]) or "none") + "]"
+        )
     elif projection == "BRW-07":
         # The verifier needs proof that the injected marker was reflected, not the
         # page around it. Keep that one fact and nothing else from the body.

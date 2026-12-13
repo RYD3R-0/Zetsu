@@ -42,7 +42,9 @@ _DOCUMENT = (
     "<a href=\"/account\">account variant</a>"
     "<a href=\"/account/safe\">safe account variant</a>"
     "<a href=\"/cache\">cache variant</a>"
-    "<a href=\"/cache/safe\">safe cache variant</a></body></html>"
+    "<a href=\"/cache/safe\">safe cache variant</a>"
+    "<a href=\"/orders/5512\">order variant</a>"
+    "<a href=\"/orders/5512/safe\">safe order variant</a></body></html>"
 )
 
 
@@ -197,6 +199,17 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
             headers = list(_SECURE_HEADERS) + [
                 ("Cache-Control", "private, no-store")
             ]
+        elif path == "/orders/5512":
+            body = '{"id":"5512","owner":"account-a","total":40}'
+            content_type = "application/json"
+        elif path == "/orders/5512/safe":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                body = '{"id":"5512","owner":"account-a","total":40}'
+            else:
+                status = 403
+                body = '{"error":"forbidden"}'
+            content_type = "application/json"
         elif path == "/backup.zip":
             body = "PK\u0003\u0004 not a real archive"
             content_type = "application/zip"

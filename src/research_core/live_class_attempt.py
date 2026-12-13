@@ -31,6 +31,7 @@ from research_core.execution import (
     evidence_marker,
     evidence_projection,
 )
+from research_core.live_runtime import AUTH_HEADER_NAMES
 from research_core.origin_policy import is_loopback_origin
 from research_core.store import EvidenceStore, Store
 
@@ -47,6 +48,40 @@ class LiveProbe:
     headers: tuple[tuple[str, str], ...] = ()
 
 
+@dataclass(frozen=True)
+class LiveSession:
+    """A researcher session bound to the hosts it may be sent to.
+
+    The headers are held in memory for the run; they are never written to Evidence.
+    An empty host set is only accepted for a loopback origin, which keeps the
+    programmatic/test path safe without weakening the CLI's host binding.
+    """
+
+    headers: tuple[tuple[str, str], ...] = ()
+    hosts: frozenset[str] = frozenset()
+
+
+
+def _session_fingerprint(
+    headers: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    """The credential-bearing headers, in a stable order, for equality only.
+
+    The fingerprint is compared in memory to refuse "two identities" that are the
+    same credential under different labels. It is never recorded.
+    """
+    pairs: list[tuple[str, str]] = []
+    for item in headers:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            continue
+        name, value = item
+        key = str(name).strip().lower()
+        text = str(value).strip()
+        if key in AUTH_HEADER_NAMES and text:
+            pairs.append((key, text))
+    return tuple(sorted(pairs))
+
+
 class LiveClassAttemptService:
     """Execute only the live classes that have been explicitly enabled."""
 
@@ -55,6 +90,7 @@ class LiveClassAttemptService:
             "MIS-04",
             "MIS-02",
             "MIS-05",
+            "AZ-01",
             "BRW-02",
             "BRW-04",
             "BRW-06",
@@ -89,6 +125,9 @@ class LiveClassAttemptService:
         hypothesis_id: str,
         attempt_id: str,
         request_headers: tuple[tuple[str, str], ...] = (),
+        alternate_request_headers: tuple[tuple[str, str], ...] = (),
+        auth_hosts: tuple[str, ...] = (),
+        alternate_auth_hosts: tuple[str, ...] = (),
     ) -> dict[str, object] | None:
         """Run the probes for a stored live-class hypothesis.
 
@@ -196,9 +235,54 @@ class LiveClassAttemptService:
                 "release",
             )
 
+        sessions = {
+            "account-a": LiveSession(
+                headers=tuple(request_headers),
+                hosts=frozenset(str(item).lower() for item in auth_hosts),
+            ),
+            "account-b": LiveSession(
+                headers=tuple(alternate_request_headers or request_headers),
+                hosts=frozenset(
+                    str(item).lower()
+                    for item in (alternate_auth_hosts or auth_hosts)
+                ),
+            ),
+        }
+        if subclass_id in {"AZ-01", "AZ-04", "AZ-06"}:
+            if not request_headers or not alternate_request_headers:
+                return self._inconclusive(
+                    subclass_id,
+                    "two authenticated identities are required for a boundary test",
+                )
+            if _session_fingerprint(request_headers) == _session_fingerprint(
+                alternate_request_headers
+            ):
+                return self._inconclusive(
+                    subclass_id,
+                    "the two identities supplied the same session credential",
+                )
+        probe_host = (urlsplit(url).hostname or "").lower()
+        for session in sessions.values():
+            if not session.headers:
+                continue
+            if session.hosts:
+                if probe_host not in session.hosts:
+                    return self._inconclusive(
+                        subclass_id,
+                        "the session is not bound to the probe host",
+                    )
+            elif not is_loopback_origin(url):
+                return self._inconclusive(
+                    subclass_id,
+                    "session headers without a host binding are lab-only",
+                )
+
         evidence_ids: list[str] = []
         for probe in self._probes_for(subclass_id, path_template, attempt_id):
             suffix = f"?{probe.query}" if probe.query else ""
+            session = sessions.get(
+                probe.account_context, sessions["account-a"]
+            )
             with evidence_projection(subclass_id), evidence_marker(
                 LIVE_CLASS_MARKERS.get(subclass_id, "")
             ):
@@ -212,7 +296,7 @@ class LiveClassAttemptService:
                         account_context=probe.account_context,
                         variation=probe.variation,
                         agent_role=AgentRole.EXECUTION.value,
-                        request_headers=tuple(request_headers) + probe.headers,
+                        request_headers=tuple(session.headers) + probe.headers,
                     )
                 )
             if "COMPLETED" not in str(result.status) or not result.evidence_id:

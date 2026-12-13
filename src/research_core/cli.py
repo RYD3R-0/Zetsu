@@ -877,6 +877,25 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument("--session-host", action="append", default=[])
     live_hunt.add_argument("--session-label", default="")
     live_hunt.add_argument(
+        "--session-file-b",
+        default="",
+        help=(
+            "second identity's owner-only session headers; boundary classes need "
+            "two distinct identities"
+        ),
+    )
+    live_hunt.add_argument(
+        "--session-host-b",
+        action="append",
+        default=[],
+        help="host the second identity's session belongs to; repeatable",
+    )
+    live_hunt.add_argument(
+        "--session-label-b",
+        default="",
+        help="researcher-facing label for the second identity",
+    )
+    live_hunt.add_argument(
         "--resume",
         action="store_true",
         help=(
@@ -892,9 +911,9 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
-        default=12,
+        default=13,
         help=(
-            "maximum live classes attempted per feature (default 12; at least "
+            "maximum live classes attempted per feature (default 13; at least "
             "the enabled class count so one feature can exercise the full set)"
         ),
     )
@@ -2844,23 +2863,25 @@ def _read_session_headers(path: Path) -> tuple[tuple[str, str], ...]:
 
 
 def _session_arguments(
-    args: argparse.Namespace,
+    args: argparse.Namespace, *, suffix: str = ""
 ) -> tuple[tuple[tuple[str, str], ...] | None, tuple[str, ...]]:
-    """Validate the session options and return (headers, hosts).
+    """Validate one identity's session options and return (headers, hosts).
 
     `(None, ())` means the command must stop; the reason has already been printed.
     """
-    path = str(getattr(args, "session_file", "") or "").strip()
+    path = str(getattr(args, f"session_file{suffix}", "") or "").strip()
     hosts = tuple(
         str(host).strip().lower()
-        for host in (getattr(args, "session_host", []) or [])
+        for host in (getattr(args, f"session_host{suffix}", []) or [])
         if str(host).strip()
     )
+    file_flag = f"--session-file{suffix.replace('_', '-')}"
+    host_flag = f"--session-host{suffix.replace('_', '-')}"
     if not path and not hosts:
         return (), ()
     if not path or not hosts:
         print(
-            "error: --session-file and at least one --session-host must be supplied "
+            f"error: {file_flag} and at least one {host_flag} must be supplied "
             "together; a credential is never sent to an unnamed host",
             file=sys.stderr,
         )
@@ -3346,7 +3367,12 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     session_headers, auth_hosts = _session_arguments(args)
     if session_headers is None:
         return 2
-    for host in auth_hosts:
+    alternate_headers, alternate_hosts = _session_arguments(
+        args, suffix="_b"
+    )
+    if alternate_headers is None:
+        return 2
+    for host in auth_hosts + alternate_hosts:
         if not _host_covered(host, allowlist):
             print(
                 f"error: session host {host!r} is not covered by the destination "
@@ -3470,8 +3496,17 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     orchestrator.recon_engine = _DepthRecon(recon, ReconDepth(str(args.depth)))
     orchestrator.execution_engine = engine
     orchestrator.live_request_headers = tuple(session_headers or ())
+    orchestrator.live_alternate_request_headers = tuple(
+        alternate_headers or ()
+    )
+    orchestrator.live_auth_hosts = tuple(auth_hosts)
+    orchestrator.live_alternate_auth_hosts = tuple(alternate_hosts)
     if session_headers and args.session_label:
         _record_research_session(store, engagement_id, str(args.session_label))
+    if alternate_headers and args.session_label_b:
+        _record_research_session(
+            store, engagement_id, str(args.session_label_b)
+        )
     summary = orchestrator.run_mock_engagement(engagement_id)
     if not bool(args.resume):
         sweep: dict[str, object] = {

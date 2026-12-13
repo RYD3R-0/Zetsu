@@ -137,11 +137,23 @@ def _request_body(payload: dict | None) -> str:
 
 
 def _identity(payload: dict | None) -> str:
-    """Which identity made this request, from whatever the recording provides."""
+    """Which identity made this request, from whatever the recording provides.
+
+    Mock Evidence carries a credential header. A live exchange cannot store that
+    header, so the runtime records the non-secret account context instead; the
+    live probe service only sets it after proving the two sessions differ.
+    """
+    request = _request(payload) or {}
+    account_context = (
+        str(request.get("account_context") or "")
+        if request.get("authenticated") is not False
+        else ""
+    )
     return (
         _request_header(payload, "authorization")
         or _request_header(payload, "cookie")
         or _request_header(payload, "x-api-key")
+        or account_context
         or _dimension({}, "")
     )
 
@@ -176,6 +188,24 @@ def _same_resource(payload_a: dict | None, payload_b: dict | None) -> bool:
     return left == right
 
 
+def _object_ids(payload: dict | None) -> set[str]:
+    """Identifiers a response proves it returned.
+
+    Live Evidence carries a bounded ``object_ids`` projection rather than the body,
+    so the same comparison works without retaining target content. Mock Evidence
+    carries the body and is matched with the shared identifier pattern.
+    """
+    response = _response(payload) or {}
+    projected = response.get("object_ids")
+    if isinstance(projected, list):
+        return {
+            str(item).strip()
+            for item in projected
+            if str(item).strip()
+        }
+    return {match.group(1) for match in _ID.finditer(_body(response))}
+
+
 def _shares_object(payload_a: dict | None, payload_b: dict | None) -> bool:
     """Whether B's response contains an identifier that A's response also contains.
 
@@ -183,8 +213,8 @@ def _shares_object(payload_a: dict | None, payload_b: dict | None) -> bool:
     second identity read a page that happens to exist". Without a shared identifier the
     evidence does not say which object was returned.
     """
-    ids_a = {match.group(1) for match in _ID.finditer(_body(_response(payload_a)))}
-    ids_b = {match.group(1) for match in _ID.finditer(_body(_response(payload_b)))}
+    ids_a = _object_ids(payload_a)
+    ids_b = _object_ids(payload_b)
     return bool(ids_a and ids_b and ids_a & ids_b)
 
 

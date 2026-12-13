@@ -218,6 +218,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-nosql",
         "vulnerability_class": "INJECTION",
     },
+    "AZ-01": {
+        "source": "generated-live-idor",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
     "BRW-07": {
         "source": "generated-live-cache-poisoning",
         "vulnerability_class": "CACHE_POISONING",

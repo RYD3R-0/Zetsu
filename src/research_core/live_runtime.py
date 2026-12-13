@@ -216,7 +216,7 @@ class LiveHttpRuntime(ExecutionRuntime):
         )
 
 
-_AUTH_HEADER_NAMES = frozenset(
+AUTH_HEADER_NAMES = frozenset(
     {
         "authorization",
         "cookie",
@@ -272,7 +272,7 @@ def _authenticated_request(
             continue
         name, value = item
         if (
-            str(name).strip().lower() in _AUTH_HEADER_NAMES
+            str(name).strip().lower() in AUTH_HEADER_NAMES
             and str(value).strip()
         ):
             return True

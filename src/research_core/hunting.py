@@ -231,6 +231,10 @@ _LIVE_TRAVERSAL_PATH = re.compile(
     r"(?i)(?:^|/)(?:file|files|download|downloads|export|attachment|"
     r"document|documents|read|view)(?:/|\.|$)"
 )
+_LIVE_OBJECT_PATH = re.compile(
+    r"(?i)(?:^|/)(?:\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)"
+)
 
 
 def _live_class_rules(
@@ -317,6 +321,18 @@ def _live_class_rules(
                 "generated-live-cache-deception",
                 "Cache deception",
                 "should not cache authenticated content as public.",
+            )
+        )
+    # An object-shaped path can be tested with the two researcher identities. The
+    # rule is outside the document block because the object is usually JSON.
+    if _LIVE_OBJECT_PATH.search(lower):
+        rules.append(
+            (
+                "AZ-01",
+                "BROKEN_ACCESS_CONTROL",
+                "generated-live-idor",
+                "Object authorization",
+                "should not return an object to a different identity.",
             )
         )
     if _LIVE_DEBUG_PATH.search(lower):

@@ -81,6 +81,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/account/safe'>safe account</a>"
                 "<a href='/cache'>cache</a>"
                 "<a href='/cache/safe'>safe cache</a>"
+                "<a href='/orders/5512'>order</a>"
+                "<a href='/orders/5512/safe'>safe order</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -212,6 +214,19 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 f"{html.escape(value)}</body></html>"
             )
             headers = [("Cache-Control", "private, no-store")]
+        elif path == "/orders/5512":
+            status = 200
+            body = '{"id":"5512","owner":"account-a","total":40}'
+            content_type = "application/json"
+        elif path == "/orders/5512/safe":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                status = 200
+                body = '{"id":"5512","owner":"account-a","total":40}'
+            else:
+                status = 403
+                body = '{"error":"forbidden"}'
+            content_type = "application/json"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -1122,6 +1137,169 @@ class LiveClassOrchestratorTests(_Base):
         execute_spy.assert_not_called()
         self.assertEqual(len(_Handler.request_log), before)
 
+    def test_the_live_run_confirms_idor_with_two_identities(self) -> None:
+        from urllib.parse import urlsplit
+
+        orchestrator = self._live_orchestrator()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P3 idor sweep"
+        )
+        feature = self._live_hypothesis("/orders/5512", "AZ-01")[1]
+        sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=13,
+            max_hypotheses=80,
+        )
+        self.assertEqual(sweep["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        idor = [
+            item
+            for item in findings
+            if str(item["title"]).startswith("AZ-01")
+        ]
+        self.assertEqual(len(idor), 1, titles)
+        finding = idor[0]
+        self.assertIn("/orders/5512", str(finding["title"]))
+        self.assertEqual(
+            finding["vulnerability_class"], "BROKEN_ACCESS_CONTROL"
+        )
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
+        self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
+        attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
+        self.assertEqual(attempt["result"], "SUPPORTED")
+        verifications = self.store.list_verifications(str(finding["finding_id"]))
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        evidence_ids = json.loads(str(attempt["evidence_ids_json"] or "[]"))
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id, accessor="test", purpose="AZ-01 evidence"
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                payload.get("response", {}).get("object_ids") == ["5512"]
+                for payload in payloads
+            )
+        )
+        self.assertEqual(
+            {
+                str(payload.get("request", {}).get("account_context"))
+                for payload in payloads
+            },
+            {"account-a", "account-b"},
+        )
+        serialized = json.dumps(payloads)
+        self.assertNotIn("lab-user-a", serialized)
+        self.assertNotIn("lab-user-b", serialized)
+
+        safe_hypothesis, safe_feature = self._live_hypothesis(
+            "/orders/5512/safe", "AZ-01"
+        )
+        safe_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(safe_feature["feature_id"]),
+            max_per_feature=13,
+            max_hypotheses=80,
+        )
+        self.assertEqual(safe_sweep["status"], "COMPLETED")
+        safe_attempts = [
+            item
+            for item in self.store.list_test_attempts(self.engagement_id)
+            if str(item.get("hypothesis_id"))
+            == str(safe_hypothesis["hypothesis_id"])
+        ]
+        self.assertTrue(safe_attempts)
+        self.assertTrue(
+            all(
+                str(item.get("result")) == "NOT_SUPPORTED"
+                for item in safe_attempts
+            ),
+            safe_attempts,
+        )
+        self.assertFalse(
+            any(
+                str(item["title"]).startswith("AZ-01")
+                and "/orders/5512/safe" in str(item["title"])
+                for item in findings
+            )
+        )
+
+    def test_idor_requires_distinct_bound_identities(self) -> None:
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+
+        from research_core.live_class_attempt import LiveClassAttemptService
+
+        orchestrator = self._live_orchestrator()
+        host = urlsplit(self.origin).hostname or ""
+        first = (("Cookie", "session=lab-user-a"),)
+        second = (("Cookie", "session=lab-user-b"),)
+        orchestrator.live_request_headers = first
+        orchestrator.live_alternate_request_headers = second
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P3 idor guards"
+        )
+        hypothesis, _feature = self._live_hypothesis("/orders/5512", "AZ-01")
+        hypothesis_id = str(hypothesis["hypothesis_id"])
+        plans = [
+            plan
+            for plan in self.store.list_test_plans(self.engagement_id)
+            if str(plan["hypothesis_id"]) == hypothesis_id
+        ]
+        self.assertTrue(plans)
+        plan_id = str(plans[-1]["test_plan_id"])
+        service = LiveClassAttemptService(
+            self.store, self.system["evidence"], orchestrator.execution_engine
+        )
+
+        def run(alternate, hosts, alternate_hosts):
+            attempt = self.store.create_test_attempt(
+                self.engagement_id,
+                test_plan_id=plan_id,
+                hypothesis_id=hypothesis_id,
+                account_context="account-a",
+                notes="identity guard",
+            )
+            with patch.object(
+                orchestrator.execution_engine, "execute"
+            ) as execute_spy:
+                outcome = service.execute(
+                    self.engagement_id,
+                    hypothesis_id=hypothesis_id,
+                    attempt_id=str(attempt["test_attempt_id"]),
+                    request_headers=first,
+                    alternate_request_headers=alternate,
+                    auth_hosts=hosts,
+                    alternate_auth_hosts=alternate_hosts,
+                )
+            return outcome, execute_spy
+
+        outcome, execute_spy = run(first, (host,), (host,))
+        self.assertIn("same session", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
+        outcome, execute_spy = run(second, ("example.test",), ("example.test",))
+        self.assertIn("bound", outcome["verdict"]["reason"])
+        execute_spy.assert_not_called()
+
     def test_the_live_class_sweep_tests_a_second_class_on_the_same_feature(self) -> None:
         orchestrator = self._live_orchestrator()
         orchestrator.run_mock_engagement(self.engagement_id)
@@ -1153,8 +1331,11 @@ class LiveClassOrchestratorTests(_Base):
         self.store.resume_engagement(
             self.engagement_id, reason="live class sweep"
         )
+        feature = self._live_hypothesis("/cache", "BRW-07")[1]
         result = orchestrator.run_live_class_sweep(
-            self.engagement_id, max_per_feature=1
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=1,
         )
         self.assertEqual(result["selected"], 0)
 
@@ -1393,6 +1574,7 @@ class SweepOrderingTests(unittest.TestCase):
             "INJ-05",
             "SRF-03",
             "BRW-08",
+            "AZ-01",
         ]
         candidates = [
             (
@@ -1430,6 +1612,7 @@ class SweepOrderingTests(unittest.TestCase):
             "INJ-05",
             "SRF-03",
             "BRW-08",
+            "AZ-01",
         ]
         candidates = [
             (

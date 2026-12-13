@@ -137,6 +137,9 @@ class MockOrchestrator:
         # the owner-only session file; the services load scope/endpoint/application
         # from stored records, so the headers are the only caller-supplied input.
         self.live_request_headers: tuple[tuple[str, str], ...] = ()
+        self.live_alternate_request_headers: tuple[tuple[str, str], ...] = ()
+        self.live_auth_hosts: tuple[str, ...] = ()
+        self.live_alternate_auth_hosts: tuple[str, ...] = ()
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -1442,7 +1445,7 @@ class MockOrchestrator:
         engagement_id: str,
         *,
         feature_id: str | None = None,
-        max_per_feature: int = 12,
+        max_per_feature: int = 13,
         max_hypotheses: int = 100,
     ) -> dict[str, object]:
         """Execute the live-class hypotheses the normal pipeline left unattempted.
@@ -1507,6 +1510,7 @@ class MockOrchestrator:
             "INJ-05": 9,
             "BRW-07": 10,
             "BRW-08": 11,
+            "AZ-01": 12,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():
@@ -1639,6 +1643,11 @@ class MockOrchestrator:
             hypothesis_id=str(attempt.get("hypothesis_id") or ""),
             attempt_id=str(attempt["test_attempt_id"]),
             request_headers=tuple(self.live_request_headers),
+            alternate_request_headers=tuple(
+                self.live_alternate_request_headers
+            ),
+            auth_hosts=tuple(self.live_auth_hosts),
+            alternate_auth_hosts=tuple(self.live_alternate_auth_hosts),
         )
         attempt_id = str(attempt["test_attempt_id"])
         if outcome is None:
