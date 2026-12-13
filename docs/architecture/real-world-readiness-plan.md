@@ -31,28 +31,31 @@ and session headers reaching class probes. P3 (auth/IDOR) is the next increment;
 needs a second identity/session. The old contaminated engagement was deleted with the
 researcher's approval.
 
-## 0.2 Progress at 2026-12-12 (P4)
+## 0.2 Progress at 2026-12-13 (P3)
 
-Code commit `31ae2bf`. The live class set is now **twelve read-only classes**:
+Code commit `1bd0bc1`. The live class set is now **thirteen read-only classes**:
 the wave-1 five (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04) plus **BRW-06**
 host-header injection, **INJ-09** HTML injection, **INJ-07** SSTI, **INJ-05**
-NoSQL injection, **SRF-03** path traversal, **BRW-07** cache poisoning, and
-**BRW-08** cache deception. Markers and signatures are bound; SRF-03 stores only
-the matched file signature; INJ-05 only a numeric response length; BRW-08 keeps
-the scrubbed `Cache-Control` and stores a size/SHA-256 body marker with a
-non-secret authentication boolean; BRW-07 stores only the reflected marker. The
-sweep interleaves classes so the enabled set is reachable, with defaults 12 per
-feature and 100 hypotheses, and accepts an optional feature filter. BRW-07 is
-generated only for loopback origins and refused by the attempt service
-elsewhere; the service validates the final probe URL (root-relative path,
-HTTP(S) scheme, loopback host) before a send, and a cache-poisoning probe writes
-an unkeyed value into a shared cache, which is an external effect that needs a
-separate safety review before a real target. The poisoning verifier also
-refuses `Vary: *`/cookie/authorization responses and Authorization-bearing
-requests. **P4 is complete.** P5–P7 are unchanged.
+NoSQL injection, **SRF-03** path traversal, **BRW-07** cache poisoning,
+**BRW-08** cache deception, and **AZ-01** object authorization. P4 is complete.
+P3 has started with two-identity session custody: the live hunt accepts a second
+owner-only session file with its own host bindings and label, and the class
+service selects credentials per probe identity. AZ-01 sends baseline A,
+alternate B, and an anonymous control; the verifier requires distinct
+authenticated identities, 2xx responses from both on the same path, a shared
+numeric/UUID object id, and a 401/403 control (a public object is not an IDOR).
+Boundary identities must each use exactly one recognized credential mechanism,
+must not share canonical token values, and must both be host-bound; the
+loopback exception and B-host fallback do not apply. Evidence keeps only the
+object ids. The two session labels are researcher assertions: a read-only probe
+cannot prove that two different cookies are different server-side accounts; the
+system proves the credentials differ, the object is protected, and the second
+session can read it. The sweep interleaves classes so the enabled set is
+reachable, with defaults 13 per feature and 100 hypotheses, and accepts an
+optional feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-01,
+AUTH-05, AZ-02, AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
 
-Full suite on `31ae2bf`: **2,270 tests, OK (1 skipped), 0 failures**
-(6,742.693 s).
+Full suite on `1bd0bc1`: pending.
 
 Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** (5,671 s).
 

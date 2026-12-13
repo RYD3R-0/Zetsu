@@ -113,6 +113,24 @@ discovery reached it through both a sitemap and a link crawl.
 - The live sweep accepts an optional feature filter (`--feature-id`) so a
   researcher can sweep one feature's remaining classes without spending the
   global budget on unrelated features. The BRW-08 end-to-end test uses it.
+- Started **P3** with two-identity session custody. `live hunt` accepts a second
+  owner-only session file (`--session-file-b`) with its own host bindings and
+  label; the class service selects credentials per probe identity. Boundary
+  identities must each use exactly one recognized credential mechanism, must not
+  share canonical token values (cookie values, Bearer/Basic tokens, lowercased),
+  and must both be host-bound. The loopback exception and the B-host fallback do
+  not apply to boundary classes.
+- Added **AZ-01** object authorization as the thirteenth live class. The probe is
+  baseline A, alternate B, and an anonymous control. The verifier requires
+  distinct authenticated identities, 2xx responses from both on the same path, a
+  shared numeric/UUID object id, and a 401/403 control; a public object is not an
+  IDOR and a 5xx control is inconclusive. Evidence stores only the object ids.
+  The lab's `/orders/5512` returns the object to both identities but 401
+  anonymously; `/orders/5512/safe` refuses B.
+- The two session labels are researcher assertions. A read-only probe cannot
+  prove that two different cookies are different server-side accounts; the
+  system proves the credentials differ, the object is protected from anonymous
+  access, and the second session can read it.
 - The scope marker is canonical: construction auto-sets the registered marker and
   rejects a caller-supplied mismatch; `live_class_identity` rejects a stored scope
   whose marker is not the registered one. A widened marker cannot make a benign
@@ -150,6 +168,8 @@ discovery reached it through both a sitemap and a link crawl.
 - P4: 61 unit/verifier/P4 tests, 18 SRF-03 unit/live tests, 23 SSTI/live tests,
   7 NoSQL/e2e tests, 33 BRW-08 cache/sweep/projection tests, 40 BRW-07/cache and
   live-class regression tests, and the live-orchestration suite.
+- P3-a: 44 focused verifier/projection/guard/e2e tests, 34 live-class
+  regression tests, and 12 verifier/IDOR re-runs; all OK.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.
@@ -166,8 +186,9 @@ discovery reached it through both a sitemap and a link crawl.
   5,513.670 s.
 - Full suite on `31ae2bf`: **2,270 tests, OK (1 skipped), 0 failures** in
   6,742.693 s.
-- The BRW-07 code commits are `fabca2a`, `9b72caa`, `334e4e2`, and `31ae2bf`;
-  the documentation commit follows them.
+- Full suite on `1bd0bc1`: pending.
+- The P3-a code commits are `a468835`, `4f54281`, `3fa1f21`, `ab7ad7a`, and
+  `1bd0bc1`; the documentation commit follows them.
 
 ## Security state
 
