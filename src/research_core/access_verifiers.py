@@ -454,12 +454,19 @@ def _object_authorization(
     controls = _records(mapping, "control")
     if controls:
         control_payload = _payload(controls[0])
-        if _succeeded(_response(control_payload)):
+        control_response = _response(control_payload)
+        if _succeeded(control_response):
             return _verdict(
                 subclass,
                 NOT_VULNERABLE,
                 "the same resource is returned without a session, so no identity "
                 "boundary was crossed",
+            )
+        if _status(control_response) not in {401, 403}:
+            return _verdict(
+                subclass,
+                INCONCLUSIVE,
+                "the anonymous control did not prove the resource requires a session",
             )
     if not _succeeded(_response(owner)):
         return _verdict(subclass, INCONCLUSIVE, "the owner's request did not return the object")

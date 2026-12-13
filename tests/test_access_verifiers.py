@@ -411,6 +411,13 @@ class ObjectAuthorizationTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, NOT_VULNERABLE)
 
+    def test_a_broken_anonymous_control_is_inconclusive(self) -> None:
+        """A 500 is not an authorization refusal, so protection is unproven."""
+        verdict = self._live_cross_identity(
+            "AZ-01", ["5512"], control_status=500
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
     def test_live_same_account_context_is_inconclusive(self) -> None:
         owner = record(
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
