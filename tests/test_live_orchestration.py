@@ -83,8 +83,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/cache/safe'>safe cache</a>"
                 "<a href='/orders/5512'>order</a>"
                 "<a href='/orders/5512/safe'>safe order</a>"
-                "<a href='/private'>private</a>"
-                "<a href='/private/open'>open private</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -236,19 +234,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             else:
                 status = 401
                 body = '{"error":"authentication required"}'
-            content_type = "application/json"
-        elif path == "/private":
-            session = self.headers.get("Cookie", "")
-            if "session=lab-user-a" in session:
-                status = 200
-                body = '{"id":1,"owner":"account-a"}'
-            else:
-                status = 401
-                body = '{"error":"authentication required"}'
-            content_type = "application/json"
-        elif path == "/private/open":
-            status = 200
-            body = '{"id":1,"owner":"account-a"}'
             content_type = "application/json"
         else:
             status, body = 404, "not found"
@@ -1268,102 +1253,6 @@ class LiveClassOrchestratorTests(_Base):
             )
         )
 
-    def test_the_live_run_confirms_auth_bypass(self) -> None:
-        from urllib.parse import urlsplit
-
-        orchestrator = self._live_orchestrator()
-        host = urlsplit(self.origin).hostname or ""
-        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
-        orchestrator.live_auth_hosts = (host,)
-        orchestrator.live_alternate_request_headers = ()
-        orchestrator.live_alternate_auth_hosts = ()
-        orchestrator.run_mock_engagement(self.engagement_id)
-        self.store.resume_engagement(
-            self.engagement_id, reason="P3 auth bypass sweep"
-        )
-        feature = self._live_hypothesis("/private/open", "AUTH-01")[1]
-        sweep = orchestrator.run_live_class_sweep(
-            self.engagement_id,
-            feature_id=str(feature["feature_id"]),
-            max_per_feature=14,
-            max_hypotheses=80,
-        )
-        self.assertEqual(sweep["status"], "COMPLETED")
-        findings = self.store.list_findings(self.engagement_id)
-        titles = [str(item.get("title")) for item in findings]
-        bypass = [
-            item
-            for item in findings
-            if str(item["title"]).startswith("AUTH-01")
-        ]
-        self.assertEqual(len(bypass), 1, titles)
-        finding = bypass[0]
-        self.assertIn("/private/open", str(finding["title"]))
-        self.assertEqual(finding["vulnerability_class"], "AUTHENTICATION")
-        self.assertEqual(finding["qualification"], "CONFIRMED")
-        attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
-        self.assertEqual(attempt["result"], "SUPPORTED")
-        verifications = self.store.list_verifications(str(finding["finding_id"]))
-        self.assertTrue(verifications)
-        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
-        evidence_ids = json.loads(str(attempt["evidence_ids_json"] or "[]"))
-        payloads = [
-            json.loads(
-                self.system["evidence"].read_verified(
-                    evidence_id, accessor="test", purpose="AUTH-01 evidence"
-                )
-            )
-            for evidence_id in evidence_ids
-        ]
-        self.assertTrue(
-            any(
-                payload.get("response", {}).get("object_ids") == ["1"]
-                for payload in payloads
-            )
-        )
-        self.assertTrue(
-            any(
-                payload.get("request", {}).get("authenticated") is False
-                for payload in payloads
-            )
-        )
-        self.assertFalse(
-            any("lab-user-a" in json.dumps(payload) for payload in payloads)
-        )
-
-        safe_hypothesis, safe_feature = self._live_hypothesis(
-            "/private", "AUTH-01"
-        )
-        safe_sweep = orchestrator.run_live_class_sweep(
-            self.engagement_id,
-            feature_id=str(safe_feature["feature_id"]),
-            max_per_feature=14,
-            max_hypotheses=80,
-        )
-        self.assertEqual(safe_sweep["status"], "COMPLETED")
-        safe_attempts = [
-            item
-            for item in self.store.list_test_attempts(self.engagement_id)
-            if str(item.get("hypothesis_id"))
-            == str(safe_hypothesis["hypothesis_id"])
-        ]
-        self.assertTrue(safe_attempts)
-        self.assertTrue(
-            all(
-                str(item.get("result")) == "NOT_SUPPORTED"
-                for item in safe_attempts
-            ),
-            safe_attempts,
-        )
-        self.assertFalse(
-            any(
-                str(item["title"]).startswith("AUTH-01")
-                and "/private" in str(item["title"])
-                and "/private/open" not in str(item["title"])
-                for item in self.store.list_findings(self.engagement_id)
-            )
-        )
-
     def test_idor_requires_distinct_bound_identities(self) -> None:
         from unittest.mock import patch
         from urllib.parse import urlsplit
@@ -1760,7 +1649,6 @@ class SweepOrderingTests(unittest.TestCase):
             "SRF-03",
             "BRW-08",
             "AZ-01",
-            "AUTH-01",
         ]
         candidates = [
             (
@@ -1799,7 +1687,6 @@ class SweepOrderingTests(unittest.TestCase):
             "SRF-03",
             "BRW-08",
             "AZ-01",
-            "AUTH-01",
         ]
         candidates = [
             (

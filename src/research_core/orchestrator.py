@@ -455,7 +455,6 @@ class MockOrchestrator:
                 "MISCONFIGURATION",
                 "OPEN_REDIRECT",
                 "CSRF",
-                "AUTHENTICATION",
             }
             scored = []
             for candidate_id in hypothesis_ids:
@@ -1446,7 +1445,7 @@ class MockOrchestrator:
         engagement_id: str,
         *,
         feature_id: str | None = None,
-        max_per_feature: int = 14,
+        max_per_feature: int = 13,
         max_hypotheses: int = 100,
     ) -> dict[str, object]:
         """Execute the live-class hypotheses the normal pipeline left unattempted.
@@ -1512,7 +1511,6 @@ class MockOrchestrator:
             "BRW-07": 10,
             "BRW-08": 11,
             "AZ-01": 12,
-            "AUTH-01": 13,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():

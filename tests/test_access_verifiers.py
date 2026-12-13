@@ -173,56 +173,6 @@ class AuthenticationTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
-    def test_live_account_context_and_object_ids_are_enough(self) -> None:
-        owner = record("https://a.test/api/me", body="[object ids: 1]")
-        owner["_payload"]["request"]["account_context"] = "account-a"
-        owner["_payload"]["request"]["authenticated"] = True
-        owner["_payload"]["response"]["object_ids"] = ["1"]
-        anonymous = record("https://a.test/api/me", body="[object ids: 1]")
-        anonymous["_payload"]["request"]["account_context"] = "account-b"
-        anonymous["_payload"]["request"]["authenticated"] = False
-        anonymous["_payload"]["response"]["object_ids"] = ["1"]
-        verdict = verify(
-            "AUTH-01",
-            scope(),
-            mapping(baseline=[owner], alternate=[anonymous]),
-        )
-        self.assertEqual(verdict.verdict, VULNERABLE)
-
-    def test_live_anonymous_refusal_is_not_vulnerable(self) -> None:
-        owner = record("https://a.test/api/me", body="[object ids: 1]")
-        owner["_payload"]["request"]["account_context"] = "account-a"
-        owner["_payload"]["request"]["authenticated"] = True
-        owner["_payload"]["response"]["object_ids"] = ["1"]
-        anonymous = record(
-            "https://a.test/api/me",
-            status=401,
-            body="[object ids: none]",
-        )
-        anonymous["_payload"]["request"]["account_context"] = "account-b"
-        anonymous["_payload"]["request"]["authenticated"] = False
-        anonymous["_payload"]["response"]["object_ids"] = []
-        verdict = verify(
-            "AUTH-01",
-            scope(),
-            mapping(baseline=[owner], alternate=[anonymous]),
-        )
-        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
-
-    def test_live_missing_authenticated_flag_is_inconclusive(self) -> None:
-        owner = record("https://a.test/api/me", body="[object ids: 1]")
-        owner["_payload"]["request"]["account_context"] = "account-a"
-        owner["_payload"]["response"]["object_ids"] = ["1"]
-        anonymous = record("https://a.test/api/me", body="[object ids: 1]")
-        anonymous["_payload"]["request"]["account_context"] = "account-b"
-        anonymous["_payload"]["response"]["object_ids"] = ["1"]
-        verdict = verify(
-            "AUTH-01",
-            scope(),
-            mapping(baseline=[owner], alternate=[anonymous]),
-        )
-        self.assertEqual(verdict.verdict, INCONCLUSIVE)
-
 
 class MfaTests(unittest.TestCase):
     def test_protected_content_without_the_factor_is_vulnerable(self) -> None:

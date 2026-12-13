@@ -731,26 +731,6 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertEqual(secret["object_ids"], [])
         self.assertEqual(secret["body"], "[object ids: none]")
 
-        auth = _project_exchange(
-            {
-                "status": 200,
-                "headers": {"content-type": "application/json"},
-                "body": '{"id":1,"owner":"account-a"}',
-            },
-            "AUTH-01",
-            request=False,
-        )
-        self.assertEqual(auth["object_ids"], ["1"])
-        self.assertEqual(auth["body"], "[object ids: 1]")
-
-    def test_the_auth01_probe_pairs_a_session_with_an_anonymous_control(self) -> None:
-        probes = LiveClassAttemptService._probes_for("AUTH-01", "/private/open")
-        self.assertEqual(len(probes), 2)
-        self.assertEqual(probes[0].variation, "baseline")
-        self.assertTrue(probes[0].use_session)
-        self.assertEqual(probes[1].variation, "alternate-account")
-        self.assertFalse(probes[1].use_session)
-
     def test_the_az01_probe_uses_two_accounts_and_an_anonymous_control(self) -> None:
         probes = LiveClassAttemptService._probes_for("AZ-01", "/orders/5512")
         self.assertEqual(

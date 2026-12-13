@@ -113,7 +113,6 @@ class LiveClassAttemptService:
             "MIS-04",
             "MIS-02",
             "MIS-05",
-            "AUTH-01",
             "AZ-01",
             "BRW-02",
             "BRW-04",
@@ -380,13 +379,6 @@ class LiveClassAttemptService:
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
-        if subclass_id == "AUTH-01":
-            # The anonymous probe is the alternate; the authenticated baseline is
-            # the session-bound probe. No second identity is needed.
-            return (
-                baseline,
-                replace(alternate, use_session=False),
-            )
         if subclass_id in {"AZ-01", "AZ-04", "AZ-06"}:
             # The anonymous control proves the object is protected. Without it, a
             # public JSON object read by both identities would look like IDOR.
