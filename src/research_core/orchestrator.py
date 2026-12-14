@@ -75,6 +75,56 @@ def _interleave_candidates(
     return ordered
 
 
+_LIVE_CLASS_IMPACTS: dict[str, str] = {
+    "MIS-04": (
+        "A document response was observed without the browser-security headers "
+        "the policy expects."
+    ),
+    "MIS-02": "A debug response was observed disclosing internal detail.",
+    "MIS-05": (
+        "A backup-shaped response was observed exposing a sensitive file signature."
+    ),
+    "BRW-02": (
+        "A cross-origin response was observed reflecting an arbitrary Origin with "
+        "credentials."
+    ),
+    "BRW-04": (
+        "A redirect was observed sending a request parameter to a different origin."
+    ),
+    "BRW-06": (
+        "A redirect or generated link was observed using a forwarded host value."
+    ),
+    "INJ-09": (
+        "The injected markup was observed reflected unescaped in the response."
+    ),
+    "INJ-07": (
+        "The injected template expression was observed evaluated in the response."
+    ),
+    "INJ-05": (
+        "The NoSQL true and false probes were observed returning different "
+        "response lengths."
+    ),
+    "SRF-03": (
+        "A response was observed returning a file signature from outside the "
+        "intended directory."
+    ),
+    "BRW-07": (
+        "The injected marker was observed reflected in a shared-cacheable response."
+    ),
+    "BRW-08": (
+        "An authenticated response was observed carrying a shared-cache directive."
+    ),
+    "AZ-01": (
+        "An object returned to the owning identity was observed returned to a "
+        "second identity."
+    ),
+    "AUTH-01": (
+        "Protected content returned for the baseline session was observed returned "
+        "anonymously."
+    ),
+}
+
+
 class MockOrchestrator:
     def __init__(
         self,
@@ -1446,6 +1496,7 @@ class MockOrchestrator:
         engagement_id: str,
         *,
         feature_id: str | None = None,
+        draft_reports: bool = False,
         max_per_feature: int = 14,
         max_hypotheses: int = 100,
     ) -> dict[str, object]:
@@ -1553,6 +1604,7 @@ class MockOrchestrator:
             selected.append(hypothesis)
             per_feature[feature_id] += 1
         findings: list[dict[str, object]] = []
+        reports: list[dict[str, object]] = []
         skipped: list[dict[str, object]] = []
         for hypothesis in selected:
             feature = self.store.get_feature(str(hypothesis["feature_id"]))
@@ -1618,13 +1670,112 @@ class MockOrchestrator:
                         "hypothesis_id": str(hypothesis["hypothesis_id"]),
                     }
                 )
+                if draft_reports:
+                    report_id = self._draft_live_report(
+                        engagement_id,
+                        finding_id,
+                        [str(item) for item in outcome.get("evidence_ids", [])],
+                        feature,
+                    )
+                    if report_id:
+                        reports.append(
+                            {
+                                "finding_id": finding_id,
+                                "report_id": report_id,
+                            }
+                        )
+                    else:
+                        skipped.append(
+                            {
+                                "finding_id": finding_id,
+                                "reason": "REPORT_NOT_READY",
+                            }
+                        )
         return {
             "status": "COMPLETED",
             "selected": len(selected),
             "executed": len(selected) - len(skipped),
             "findings": findings,
+            "reports": reports,
             "skipped": skipped,
         }
+
+    def _draft_live_report(
+        self,
+        engagement_id: str,
+        finding_id: str,
+        evidence_ids: list[str],
+        feature: dict[str, object],
+    ) -> str | None:
+        """Draft a live report only after the critic clears the finding.
+
+        The report is a draft for researcher review, never a submission. The
+        renderer uses live wording and the asset origin as the target label. A
+        failed readiness check leaves the finding CONFIRMED and records a skip.
+        """
+        if self.report_writer is None or self.critic_engine is None:
+            return None
+        if not evidence_ids:
+            return None
+        report_id = None
+        try:
+            derived = derive_critic_review(
+                self.store, self.evidence_store, finding_id, evidence_ids
+            )
+            critic = self.critic_engine.review(
+                finding_id,
+                evidence_ids=evidence_ids,
+                material_objection=derived["material_objection"],
+                objection=derived["objection"],
+            )
+            if str(critic.get("outcome")) != "NO_OBJECTION":
+                return None
+            from research_core.review_panel import ReviewPanel
+
+            panel = ReviewPanel(self.store).record(finding_id)
+            if any(
+                str(review.get("outcome")) != "PASS"
+                for review in panel.get("reviews", [])
+            ):
+                return None
+            application = self.store.get_application(
+                str(feature.get("application_id") or "")
+            )
+            asset = (
+                self.store.get_asset(str(application.get("asset_id") or ""))
+                if application is not None
+                else None
+            )
+            target_label = str((asset or {}).get("origin") or "")
+            report = self.report_writer.draft(
+                finding_id,
+                live=True,
+                target_label=target_label,
+            )
+            report_id = str(report["report_id"])
+            self.store.set_report_lifecycle(report_id, "READY")
+            # Promote only after the draft exists and is READY. A failure before
+            # this point leaves the finding CONFIRMED; a failure at promotion
+            # leaves the report as a DRAFT rather than a ready report.
+            self.store.set_finding_qualification(finding_id, "REPORTABLE")
+        except Exception:  # noqa: BLE001 - optional output
+            # A report is optional output; a failed draft must not turn a
+            # verified finding into a failed sweep or leave it REPORTABLE
+            # without a ready report.
+            if report_id:
+                try:
+                    self.store.set_report_lifecycle(report_id, "DRAFT")
+                except Exception:  # noqa: BLE001 - report the failed draft
+                    pass
+            return None
+        self.store.publish_event(
+            engagement_id,
+            event_type="FINDING_REPORT_DRAFTED",
+            aggregate_type="finding",
+            aggregate_id=finding_id,
+            payload={"report_id": report_id, "live": True},
+        )
+        return report_id
 
     def _execute_live_class_probe(
         self,
@@ -1686,7 +1837,12 @@ class MockOrchestrator:
                 evidence_ids=evidence_ids,
                 rationale=reason or "The live class verifier confirmed the claim.",
             )
-            impact = reason or "The live class verifier reported a vulnerability."
+            base_impact = _LIVE_CLASS_IMPACTS.get(
+                subclass,
+                "The live class verifier observed the claimed behavior in the "
+                "recorded exchanges.",
+            )
+            impact = f"{base_impact} {reason}".strip()
             missing = verdict.get("missing")
             if isinstance(missing, list) and missing:
                 impact += " Missing: " + ", ".join(str(item) for item in missing)

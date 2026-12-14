@@ -894,6 +894,7 @@ class LiveClassOrchestratorTests(_Base):
         account_sweep = orchestrator.run_live_class_sweep(
             self.engagement_id,
             feature_id=str(account_feature["feature_id"]),
+            draft_reports=True,
             max_per_feature=12,
             max_hypotheses=80,
         )
@@ -919,7 +920,11 @@ class LiveClassOrchestratorTests(_Base):
         finding = cache[0]
         self.assertTrue(str(finding.get("title")).startswith("BRW-08"))
         self.assertEqual(finding.get("vulnerability_class"), "BROWSER_SECURITY")
-        self.assertEqual(finding["qualification"], "CONFIRMED")
+        # Drafting a report promotes the finding to REPORTABLE after the critic
+        # gate; without a draft it stays CONFIRMED.
+        self.assertIn(
+            finding["qualification"], {"CONFIRMED", "REPORTABLE"}
+        )
         verifications = self.store.list_verifications(
             str(finding["finding_id"])
         )
@@ -977,6 +982,21 @@ class LiveClassOrchestratorTests(_Base):
                 in str(payload.get("response", {}).get("body"))
                 for payload in payloads
             )
+        )
+        self.assertTrue(account_sweep["reports"], account_sweep)
+        report_id = str(account_sweep["reports"][0]["report_id"])
+        report = self.store.get_report(report_id)
+        self.assertIsNotNone(report)
+        self.assertEqual(str(report.get("lifecycle")), "READY")
+        body = str(report.get("body_markdown") or "")
+        self.assertIn("authorized target", body)
+        self.assertNotIn("mock target", str(report.get("title")).lower())
+        self.assertNotIn("synthetic fixture", body)
+        self.assertNotIn("must not be submitted as a live finding", body)
+        self.assertNotIn("lab-user-a", body)
+        self.assertEqual(
+            self.store.get_finding(str(finding["finding_id"]))["qualification"],
+            "REPORTABLE",
         )
         safe_hypotheses = {
             str(hypothesis["hypothesis_id"]): hypothesis
@@ -1239,6 +1259,25 @@ class LiveClassOrchestratorTests(_Base):
         self.assertNotIn("lab-user-a", serialized)
         self.assertNotIn("lab-user-b", serialized)
 
+        from unittest.mock import patch
+
+        with patch.object(
+            orchestrator.report_writer,
+            "draft",
+            side_effect=RuntimeError("draft failed"),
+        ):
+            failed_report = orchestrator._draft_live_report(
+                self.engagement_id,
+                str(finding["finding_id"]),
+                [str(item) for item in evidence_ids],
+                feature,
+            )
+        self.assertIsNone(failed_report)
+        self.assertEqual(
+            self.store.get_finding(str(finding["finding_id"]))["qualification"],
+            "CONFIRMED",
+        )
+
         safe_hypothesis, safe_feature = self._live_hypothesis(
             "/orders/5512/safe", "AZ-01"
         )
@@ -1352,6 +1391,25 @@ class LiveClassOrchestratorTests(_Base):
                 and "/private/open" in str(item["title"])
                 for item in findings
             )
+        )
+        report_id = orchestrator._draft_live_report(
+            self.engagement_id,
+            str(finding["finding_id"]),
+            [str(item) for item in evidence_ids],
+            feature,
+        )
+        self.assertIsNotNone(report_id)
+        report = self.store.get_report(str(report_id))
+        self.assertIsNotNone(report)
+        self.assertEqual(str(report.get("lifecycle")), "READY")
+        body = str(report.get("body_markdown") or "")
+        self.assertIn("anonymous", body)
+        self.assertIn("parent control", body)
+        self.assertNotIn("second session is a distinct", body)
+        self.assertNotIn("lab-user-a", body)
+        self.assertEqual(
+            self.store.get_finding(str(finding["finding_id"]))["qualification"],
+            "REPORTABLE",
         )
 
     def test_auth_bypass_requires_a_baseline_session(self) -> None:
@@ -1747,6 +1805,23 @@ class LiveProbeSessionTests(unittest.TestCase):
         self.assertEqual(kwargs["alternate_request_headers"], ())
         self.assertEqual(kwargs["auth_hosts"], ())
         self.assertEqual(kwargs["alternate_auth_hosts"], ())
+
+
+class LiveReportLabelTests(unittest.TestCase):
+    def test_target_label_strips_userinfo_path_and_query(self) -> None:
+        from research_core.reporting import _safe_target_label
+
+        self.assertEqual(
+            _safe_target_label(
+                "https://user:pass@example.test:8443/path?token=secret"
+            ),
+            "https://example.test:8443",
+        )
+        self.assertEqual(
+            _safe_target_label("http://example.test/path"),
+            "http://example.test",
+        )
+        self.assertEqual(_safe_target_label("not a url"), "")
 
 
 class LiveClassRuleTests(unittest.TestCase):

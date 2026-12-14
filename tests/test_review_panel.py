@@ -140,6 +140,28 @@ class ReproduceCheckTests(PanelTestBase):
         self.assertIs(review.outcome, PanelOutcome.INSUFFICIENT)
 
 
+class CriterionCoverageTests(PanelTestBase):
+    def test_every_live_class_has_panel_criteria(self) -> None:
+        from research_core.claim_integrity import LIVE_CLASS_SOURCES
+
+        for subclass, rule in LIVE_CLASS_SOURCES.items():
+            self.assertIn(
+                str(rule["vulnerability_class"]),
+                CriterionCheck.CRITERIA,
+                subclass,
+            )
+
+
+class PanelSnapshotTests(PanelTestBase):
+    def test_qualification_is_not_panel_material_but_content_is(self) -> None:
+        finding_id = self._finding()
+        other = self._finding(title="A different finding title")
+        digest = self.panel.snapshot_digest(finding_id)
+        self.store.set_finding_qualification(finding_id, "CONFIRMED")
+        self.assertEqual(self.panel.snapshot_digest(finding_id), digest)
+        self.assertNotEqual(self.panel.snapshot_digest(other), digest)
+
+
 class NoveltyCheckTests(PanelTestBase):
     def test_a_first_finding_is_novel(self) -> None:
         review = NoveltyCheck(self.store).review(self._finding())

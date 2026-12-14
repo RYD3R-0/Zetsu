@@ -909,6 +909,14 @@ def main(argv: list[str] | None = None) -> int:
         help="sweep only this feature's remaining live classes",
     )
     live_hunt.add_argument(
+        "--draft-reports",
+        action="store_true",
+        help=(
+            "draft a report for each verified live finding; the critic and "
+            "readiness gates still apply and researcher review is required"
+        ),
+    )
+    live_hunt.add_argument(
         "--max-per-feature",
         type=int,
         default=14,
@@ -3543,6 +3551,7 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
             sweep = orchestrator.run_live_class_sweep(
                 engagement_id,
                 feature_id=getattr(args, "feature_id", None),
+                draft_reports=bool(getattr(args, "draft_reports", False)),
                 max_per_feature=max_per_feature,
                 max_hypotheses=max_hypotheses,
             )

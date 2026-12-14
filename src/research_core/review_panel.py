@@ -332,6 +332,7 @@ class CriterionCheck(_PanelCheck):
         "ACCESS_CONTROL": ("verification", "evidence", "impact"),
         "AUTHENTICATION": ("verification", "evidence", "impact"),
         "BROKEN_ACCESS_CONTROL": ("verification", "impact", "evidence"),
+        "BROWSER_SECURITY": ("verification", "evidence"),
         "BUSINESS_LOGIC": ("verification", "evidence", "impact"),
         "CACHE_POISONING": ("verification", "evidence"),
         "CSRF": ("verification", "evidence", "impact"),
@@ -540,7 +541,9 @@ class ReviewPanel:
                 "vulnerability_class": str(finding.get("vulnerability_class") or ""),
                 "impact": str(finding.get("impact") or ""),
                 "title": str(finding.get("title") or ""),
-                "qualification": str(finding.get("qualification") or ""),
+                # Qualification is lifecycle state, not judged content. Including
+                # it made promotion stale the panel that was just run: the report
+                # path had to promote first, so a failed panel left REPORTABLE.
             },
             sort_keys=True,
         ).encode("utf-8")

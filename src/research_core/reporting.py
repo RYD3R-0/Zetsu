@@ -12,6 +12,26 @@ from research_core.store import Store
 _NON_BLOCKING_CRITIC_OUTCOMES = frozenset({"NO_OBJECTION", "MINOR_CONCERN"})
 
 
+def _safe_target_label(value: object) -> str:
+    """A scheme://host[:port] label, never userinfo, path, or query."""
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(str(value or ""))
+    except ValueError:
+        return ""
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return ""
+    try:
+        port = parsed.port
+    except ValueError:
+        return ""
+    default_port = 443 if parsed.scheme == "https" else 80
+    if port and port != default_port:
+        return f"{parsed.scheme}://{parsed.hostname}:{port}"
+    return f"{parsed.scheme}://{parsed.hostname}"
+
+
 class ReportWriter:
     def __init__(
         self,
@@ -374,8 +394,14 @@ class ReportWriter:
         return {heading: "\n".join(lines).strip() for heading, lines in sections.items()}
 
     def draft(
-        self, finding_id: str, *, profile: str = "default"
+        self,
+        finding_id: str,
+        *,
+        profile: str = "default",
+        live: bool = False,
+        target_label: str = "",
     ) -> dict[str, object]:
+        target_label = _safe_target_label(target_label)
         finding = self.store.get_finding(finding_id)
         if finding is None:
             raise KeyError("Finding does not exist")
@@ -401,15 +427,30 @@ class ReportWriter:
             failed = [
                 name for name, passed in readiness["checks"].items() if not passed
             ]
-            raise PermissionError(
-                "Report readiness checks failed: " + ", ".join(failed)
+            # A live draft is promoted to REPORTABLE only after the report exists,
+            # so the qualification check is the one check that may still be false.
+            # Every substantive check (verification, critic, panel, evidence) must
+            # pass; `all_passed` is false only because qualification is false here.
+            tolerated = (
+                {"qualified_reportable", "all_passed"} if live else set()
             )
+            remaining = [name for name in failed if name not in tolerated]
+            if remaining:
+                raise PermissionError(
+                    "Report readiness checks failed: " + ", ".join(remaining)
+                )
 
         verifications = self.store.list_verifications(finding_id)
         evidence_ids = verifications[-1]["evidence_ids_json"]
         from research_core.report_profiles import validate_body
 
-        body = self._render(finding, verifications[-1], evidence_ids)
+        body = self._render(
+            finding,
+            verifications[-1],
+            evidence_ids,
+            live=live,
+            target_label=target_label,
+        )
         profile_check = validate_body(body, profile)
         if not profile_check["complete"]:
             raise PermissionError(
@@ -439,10 +480,13 @@ class ReportWriter:
                         f"{safe_lessons}"
                     )
                 body += "\n".join(lines) + "\n"
+        target = target_label.strip()
+        if not target:
+            target = "authorized target" if live else "mock target"
         return self.store.create_report(
             str(finding["engagement_id"]),
             finding_id=finding_id,
-            title=f"{finding['vulnerability_class']} in mock target",
+            title=f"{finding['vulnerability_class']} in {target}",
             body_markdown=body,
             profile=profile,
         )
@@ -523,7 +567,15 @@ class ReportWriter:
             "submission_enabled": False,
         }
 
-    def _render(self, finding: dict[str, object], verification: dict[str, object], evidence_ids: str) -> str:
+    def _render(
+        self,
+        finding: dict[str, object],
+        verification: dict[str, object],
+        evidence_ids: str,
+        *,
+        live: bool = False,
+        target_label: str = "",
+    ) -> str:
         hypothesis = (
             self.store.get_hypothesis(str(finding["hypothesis_id"]))
             if finding.get("hypothesis_id")
@@ -536,14 +588,65 @@ class ReportWriter:
             else {}
         )
         dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+        subclasses = (
+            [str(item).upper() for item in dimensions.get("subclass_ids", [])]
+            if isinstance(dimensions, dict)
+            else []
+        )
+        auth_bypass = "AUTH-01" in subclasses
+        boundary_note = (
+            "validate that the anonymous candidate and the baseline returned the "
+            "same protected object and that the parent control refused anonymous "
+            "access"
+            if auth_bypass
+            else "validate that the second session is a distinct server-side "
+            "account and that the object is owned by the baseline identity"
+        )
+        session_note = (
+            "The baseline session is researcher-supplied."
+            if auth_bypass
+            else "The sessions are researcher-supplied."
+        )
+        label = target_label.strip() or "the authorized target"
+        summary = (
+            f"I observed the security-relevant behavior on the authorized target "
+            f"{label} and tied it to the claim and Evidence below."
+            if live
+            else "I observed the security-relevant behavior in the synthetic fixture and "
+            "tied it\nto the claim and Evidence below."
+        )
+        baseline_context = (
+            "the authorized owning account"
+            if live
+            else "the owning mock account context"
+        )
+        alternate_context = (
+            "the second authorized identity or anonymous control"
+            if live
+            else "the second authorized mock context"
+        )
+        comparison = (
+            "the recorded live responses"
+            if live
+            else "the deterministic responses"
+        )
+        limitation = (
+            "This finding is limited to the authorized read-only test described by the "
+            f"claim scope. {session_note} {boundary_note}. No state-changing operation "
+            "was performed. The report requires researcher review before submission."
+            if live
+            else "This finding is limited to the deterministic local mock fixture described "
+            "by the claim scope. No external target was contacted and no real user data "
+            "was accessed. The report must not be submitted as a live finding."
+        )
+        evidence_label = "live Evidence" if live else "mock Evidence"
         return f"""# {finding['vulnerability_class']}
 
 ## Summary
 
 {claim}
 
-I observed the security-relevant behavior in the synthetic fixture and tied it
-to the claim and Evidence below.
+{summary}
 
 ## Business impact
 
@@ -552,9 +655,9 @@ to the claim and Evidence below.
 ## Reproduction
 
 1. Review the authorized Test Plan and Test Attempt associated with this finding.
-2. Reproduce the baseline operation under the owning mock account context.
-3. Reproduce the alternate comparison under the second authorized mock context.
-4. Compare the deterministic responses recorded as Evidence.
+2. Reproduce the baseline operation under {baseline_context}.
+3. Reproduce the alternate comparison under {alternate_context}.
+4. Compare {comparison} recorded as Evidence.
 5. Review the independent Verification and Critic records attached to this finding.
 
 ## Proof of concept
@@ -565,12 +668,10 @@ Verification rationale: {verification['rationale']}
 
 ## Impact and limitations
 
-This finding is limited to the deterministic local mock fixture described by the
-claim scope. No external target was contacted and no real user data was accessed.
-The report must not be submitted as a live finding.
+{limitation}
 
 ## Evidence and provenance
 
-All material claims in this draft refer to the persisted mock Evidence and
+All material claims in this draft refer to the persisted {evidence_label} and
 verification records listed above. Claim dimensions: {json.dumps(dimensions, sort_keys=True)}
 """
