@@ -112,11 +112,11 @@ mock mappings that carry no authentication flag keep their previous behaviour.
 
 A live class rule is no longer offered for a path or query that contains a
 state-changing word (`logout`, `signout`, `delete`, `reset`, `checkout`,
-`confirm`, `verify`, and similar), including compound names (`delete-user`),
-percent-encoded separators and action-style queries (`?action=delete`), because
-a GET on such a request can mutate state. The exclusion covers the class sweep;
-recon's own first fetch of a linked page predates it and remains a documented
-residual for the P7 crawl filter.
+`confirm`, `verify`, and similar), including hyphenated and camelCase compound
+names (`delete-user`, `deleteUser`), percent-encoded separators and action-style
+queries (`?action=delete`), because a GET on such a request can mutate state. The
+exclusion covers the class sweep; recon's own first fetch of a linked page
+predates it and remains a documented residual for the P7 crawl filter.
 
 Residuals: the two session labels and any role difference are researcher
 assertions; the system proves the credentials differ and that the anonymous
@@ -126,8 +126,9 @@ like BFLA, the same limit documented for AZ-01. An anonymous 404 or 302 hides
 the boundary instead of proving it. Only a leading `admin`/`manage`/`internal`
 segment (optionally `/api/`) is treated as privileged.
 
-Code commits `54a6dc4` (class) and `f3dedf7` (hardening). Full suite on
-`f3dedf7`: **2,312 tests, OK (1 skipped), 0 failures** (7,327.305 s).
+Code commits `54a6dc4` (class), `f3dedf7` (path filter and anonymous
+witness), and `0e77eb2` (compound paths and legacy witness). Full suite on
+`0e77eb2`: **2,315 tests, OK (1 skipped), 0 failures** (8,686.480 s).
 
 ## 1. Executive summary
 

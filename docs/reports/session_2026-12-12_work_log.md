@@ -263,10 +263,10 @@ discovery reached it through both a sitemap and a link crawl.
   anonymous` so a hand-built mapping is judged the same way.
 - Every live class rule now refuses a path or query that contains a
   state-changing word (`logout`, `signout`, `delete`, `reset`, `checkout`,
-  `confirm`, `verify`, and similar), including compound names, percent-encoded
-  separators and action-style queries, because a GET on such a request can
-  mutate state. This covers the class sweep; recon's first fetch of the same
-  link remains a P7 residual.
+  `confirm`, `verify`, and similar), including hyphenated and camelCase
+  compound names, percent-encoded separators and action-style queries, because a
+  GET on such a request can mutate state. This covers the class sweep; recon's
+  first fetch of the same link remains a P7 residual.
 - The anonymous probe is built fresh (no inherited headers), and the verifier
   treats the live scope source as authoritative, so a live mapping cannot lose
   the anonymous requirement when a per-record flag is absent.
@@ -277,9 +277,10 @@ discovery reached it through both a sitemap and a link crawl.
   tuple, the evidence projection, admin/state-changing rule generation, and the
   default sweep budget covering every enabled class.
 - Suite numbers are recorded in the readiness plan after the run.
-- The AZ-02 code commits are `54a6dc4` (class) and `f3dedf7` (path-filter and
-  anonymous-witness hardening). Full suite on `f3dedf7`: **2,312 tests, OK
-  (1 skipped), 0 failures** in 7,327.305 s.
+- The AZ-02 code commits are `54a6dc4` (class), `f3dedf7` (path filter and
+  anonymous witness), and `0e77eb2` (compound paths and legacy witness). Full
+  suite on `0e77eb2`: **2,315 tests, OK (1 skipped), 0 failures** in
+  8,686.480 s.
 
 ## Security state
 
