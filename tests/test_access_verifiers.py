@@ -594,6 +594,7 @@ class FunctionAuthorizationTests(unittest.TestCase):
         under_ids: tuple[str, ...] = ("1",),
         with_ids: tuple[str, ...] = ("1",),
         include_anonymous: bool = True,
+        scope_source: str = "",
     ):
         anonymous = record(
             "https://a.test/admin/users",
@@ -629,7 +630,7 @@ class FunctionAuthorizationTests(unittest.TestCase):
         )
         return verify(
             "AZ-02",
-            scope(),
+            {"source": scope_source, "dimensions": {}} if scope_source else scope(),
             mapping(
                 baseline=[anonymous] if include_anonymous else [],
                 control=[control],
@@ -669,6 +670,37 @@ class FunctionAuthorizationTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
         self.assertIn("anonymous", verdict.reason)
+
+    def test_a_live_scope_source_with_the_witness_is_vulnerable(self) -> None:
+        verdict = self._live_bfla(scope_source="generated-live-bfla")
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_live_scope_source_public_anonymous_response_is_inconclusive(self) -> None:
+        verdict = self._live_bfla(
+            scope_source="generated-live-bfla", anonymous_status=200
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_legacy_explicit_anonymous_evidence_is_still_checked(self) -> None:
+        control = record(
+            "https://a.test/admin/users", body='{"users": [{"id": "101"}]}'
+        )
+        under = record(
+            "https://a.test/admin/users", body='{"users": [{"id": "101"}]}'
+        )
+        anonymous = record(
+            "https://a.test/admin/users", body='{"users": [{"id": "101"}]}'
+        )
+        verdict = verify(
+            "AZ-02",
+            scope(),
+            mapping(
+                control=[control],
+                alternate=[under],
+                anonymous=[anonymous],
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
     def test_live_privileged_failure_is_inconclusive(self) -> None:
         verdict = self._live_bfla(with_status=500)

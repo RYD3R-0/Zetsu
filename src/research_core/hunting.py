@@ -290,15 +290,20 @@ def _live_class_rules(
     scope source, a title, and the sentence completing the claim. The verifier for
     the subclass decides the claim from the recorded exchange.
     """
-    raw = str(path or "").lower()
-    if _LIVE_STATE_CHANGING_PATH.search(unquote(raw)):
+    raw = str(path or "")
+    decoded = unquote(raw)
+    # CamelCase compounds keep the verb and the object in one token; insert a
+    # boundary before matching so `deleteUser` and `delete%41ccount` are treated
+    # like `delete-user`, while `deletion` and `purchases` stay ordinary words.
+    normalized = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", decoded).lower()
+    if _LIVE_STATE_CHANGING_PATH.search(normalized):
         # A link whose path or query names a state-changing verb may mutate when
         # fetched with GET (logout and confirmation links do). Percent-encoded
-        # separators and compound names (`delete-user`) are decoded and matched by
-        # word boundary, not only by an exact slash-delimited segment. No live class
-        # is read-only on such a path, so none is offered.
+        # separators and compound names (`delete-user`, `deleteUser`) are decoded
+        # and matched by word boundary, not only by an exact slash-delimited
+        # segment. No live class is read-only on such a path, so none is offered.
         return ()
-    lower = raw.split("?", 1)[0]
+    lower = decoded.lower().split("?", 1)[0]
     rules: list[tuple[str, str, str, str, str]] = []
     if is_document:
         rules.append(

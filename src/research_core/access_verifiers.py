@@ -545,11 +545,12 @@ def verify_bfla(scope: dict, mapping: dict) -> ClassVerdict:
     # A scope's source is authoritative: a live scope needs the anonymous witness
     # even if an exchange record happens to omit the authentication flag. The flag
     # is the fallback for hand-built evidence and for a caller with no scope source.
-    live = str(scope.get("source", "")).strip() == "generated-live-bfla" or any(
+    source = scope.get("source", "") if isinstance(scope, dict) else ""
+    live = str(source).strip() == "generated-live-bfla" or any(
         "authenticated" in (_request(_payload(record)) or {})
         for record in privileged + under
     )
-    anonymous = list(_records(mapping, "anonymous")) if live else []
+    anonymous = list(_records(mapping, "anonymous"))
     if live and not anonymous:
         for record in _records(mapping, "baseline", "control", "alternate"):
             request = _request(_payload(record)) or {}

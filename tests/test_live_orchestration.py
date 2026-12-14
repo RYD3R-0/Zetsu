@@ -1515,6 +1515,8 @@ class LiveClassOrchestratorTests(_Base):
         self.assertTrue(
             any(
                 payload.get("request", {}).get("authenticated") is False
+                and payload.get("request", {}).get("account_context")
+                == "anonymous"
                 and int(payload.get("response", {}).get("status") or 0) == 401
                 for payload in payloads
             )
@@ -2044,8 +2046,13 @@ class LiveClassRuleTests(unittest.TestCase):
             "/admin/revoke-token",
             "/admin/users/1/reset-password",
             "/admin/users?action=delete",
+            "/admin/users?action=deleteAccount",
             "/admin/delete%2Fuser",
             "/admin/delete%2fuser",
+            "/admin/delete%41ccount",
+            "/admin/deleteUser",
+            "/admin/users/1/disableMfa",
+            "/admin/users/1/resetPassword",
         ):
             with self.subTest(path=path):
                 self.assertEqual(_live_class_rules(path, False), ())

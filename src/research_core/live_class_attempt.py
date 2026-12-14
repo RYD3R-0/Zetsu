@@ -430,7 +430,13 @@ class LiveClassAttemptService:
             # under-privileged alternate B. The anonymous probe is built fresh so
             # no request header inherited from a baseline can authenticate it.
             return (
-                LiveProbe("baseline", "anonymous", "GET", path, use_session=False),
+                LiveProbe(
+                    variation="baseline",
+                    account_context="anonymous",
+                    method="GET",
+                    path=path,
+                    use_session=False,
+                ),
                 LiveProbe("secure-control", "account-a", "GET", path),
                 alternate,
             )
