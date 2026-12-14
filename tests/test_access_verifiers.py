@@ -654,6 +654,22 @@ class FunctionAuthorizationTests(unittest.TestCase):
         verdict = self._live_bfla(include_anonymous=False)
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
+    def test_a_live_scope_source_requires_the_anonymous_witness(self) -> None:
+        """The scope source, not a per-record flag, decides what is live."""
+        control = record(
+            "https://a.test/admin/users", body='{"users": [{"id": "101"}]}'
+        )
+        under = record(
+            "https://a.test/admin/users", body='{"users": [{"id": "101"}]}'
+        )
+        verdict = verify(
+            "AZ-02",
+            {"source": "generated-live-bfla", "dimensions": {}},
+            mapping(control=[control], alternate=[under]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+        self.assertIn("anonymous", verdict.reason)
+
     def test_live_privileged_failure_is_inconclusive(self) -> None:
         verdict = self._live_bfla(with_status=500)
         self.assertEqual(verdict.verdict, INCONCLUSIVE)

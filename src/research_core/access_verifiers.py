@@ -542,8 +542,15 @@ def verify_bfla(scope: dict, mapping: dict) -> ClassVerdict:
     control_records = _records(mapping, "control")
     privileged = control_records or _records(mapping, "baseline")
     under = _records(mapping, "alternate")
-    anonymous = _records(mapping, "anonymous")
-    if not anonymous:
+    # A scope's source is authoritative: a live scope needs the anonymous witness
+    # even if an exchange record happens to omit the authentication flag. The flag
+    # is the fallback for hand-built evidence and for a caller with no scope source.
+    live = str(scope.get("source", "")).strip() == "generated-live-bfla" or any(
+        "authenticated" in (_request(_payload(record)) or {})
+        for record in privileged + under
+    )
+    anonymous = list(_records(mapping, "anonymous")) if live else []
+    if live and not anonymous:
         for record in _records(mapping, "baseline", "control", "alternate"):
             request = _request(_payload(record)) or {}
             if (
@@ -553,10 +560,6 @@ def verify_bfla(scope: dict, mapping: dict) -> ClassVerdict:
                 anonymous.append(record)
     if not privileged or not under:
         return _verdict("AZ-02", INCONCLUSIVE, "a privileged and an under-privileged exchange are required")
-    live = any(
-        "authenticated" in (_request(_payload(record)) or {})
-        for record in privileged + under
-    )
     if live and not anonymous:
         return _verdict(
             "AZ-02",
@@ -564,10 +567,11 @@ def verify_bfla(scope: dict, mapping: dict) -> ClassVerdict:
             "an anonymous control exchange is required to prove the function "
             "requires authentication",
         )
-    if anonymous:
-        # A live probe includes an anonymous baseline. If the function answers it,
-        # the function is public; if it does not, the protected control is proven.
-        anonymous_response = _response(_payload(anonymous[0]))
+    for record in anonymous:
+        # Every anonymous exchange must be refused. A function that answers any of
+        # them is public; a response that is neither 200 nor 401/403 does not prove
+        # an authentication boundary.
+        anonymous_response = _response(_payload(record))
         if _succeeded(anonymous_response):
             return _verdict(
                 "AZ-02",

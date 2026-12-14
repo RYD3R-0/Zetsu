@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import unquote
 
 from research_core.claim_integrity import (
     LIVE_CLASS_MARKERS,
@@ -232,13 +233,13 @@ _LIVE_TRAVERSAL_PATH = re.compile(
     r"document|documents|read|view)(?:/|\.|$)"
 )
 _LIVE_ADMIN_PATH = re.compile(
-    r"(?i)^/(?:api/)?(?:admin|manage|internal)(?:/|$)"
+    r"(?i)^/(?:api(?:/v\d+)?/)?(?:admin|manage|internal)(?:/|$)"
 )
 _LIVE_STATE_CHANGING_PATH = re.compile(
-    r"(?i)(?:^|/)(?:logout|log-out|signout|sign-out|delete|remove|destroy|"
-    r"purge|erase|reset|revoke|disable|deactivate|suspend|close|cancel|"
-    r"close-account|delete-account|unsubscribe|transfer|withdraw|purchase|"
-    r"checkout|activate|confirm|verify)(?:/|$)"
+    r"(?i)(?<![a-z0-9])(?:logout|log-out|signout|sign-out|delete|remove|"
+    r"destroy|purge|erase|reset|revoke|disable|deactivate|suspend|close|"
+    r"cancel|close-account|delete-account|unsubscribe|transfer|withdraw|"
+    r"purchase|checkout|activate|confirm|verify)(?![a-z0-9])"
 )
 _LIVE_AUTH_PATH = re.compile(
     r"(?i)/(?:private|account|admin|dashboard|settings|profile|me|user)(?:/|$)"
@@ -289,13 +290,16 @@ def _live_class_rules(
     scope source, a title, and the sentence completing the claim. The verifier for
     the subclass decides the claim from the recorded exchange.
     """
-    lower = str(path or "").lower().split("?", 1)[0]
-    rules: list[tuple[str, str, str, str, str]] = []
-    if _LIVE_STATE_CHANGING_PATH.search(lower):
-        # A link whose path names a state-changing verb may mutate when fetched with
-        # GET (logout and confirmation links do). No live class is read-only on such a
-        # path, so none is offered.
+    raw = str(path or "").lower()
+    if _LIVE_STATE_CHANGING_PATH.search(unquote(raw)):
+        # A link whose path or query names a state-changing verb may mutate when
+        # fetched with GET (logout and confirmation links do). Percent-encoded
+        # separators and compound names (`delete-user`) are decoded and matched by
+        # word boundary, not only by an exact slash-delimited segment. No live class
+        # is read-only on such a path, so none is offered.
         return ()
+    lower = raw.split("?", 1)[0]
+    rules: list[tuple[str, str, str, str, str]] = []
     if is_document:
         rules.append(
             (

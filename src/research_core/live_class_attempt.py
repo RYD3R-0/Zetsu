@@ -427,13 +427,10 @@ class LiveClassAttemptService:
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
         if subclass_id == "AZ-02":
             # Anonymous baseline (public check), privileged control A, and
-            # under-privileged alternate B.
+            # under-privileged alternate B. The anonymous probe is built fresh so
+            # no request header inherited from a baseline can authenticate it.
             return (
-                replace(
-                    baseline,
-                    use_session=False,
-                    account_context="anonymous",
-                ),
+                LiveProbe("baseline", "anonymous", "GET", path, use_session=False),
                 LiveProbe("secure-control", "account-a", "GET", path),
                 alternate,
             )

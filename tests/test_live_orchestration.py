@@ -2016,6 +2016,9 @@ class LiveClassRuleTests(unittest.TestCase):
         api_admin = _live_class_rules("/api/admin/users", False)
         self.assertTrue(any(rule[0] == "AZ-02" for rule in api_admin))
 
+        versioned_admin = _live_class_rules("/api/v1/admin/users", False)
+        self.assertTrue(any(rule[0] == "AZ-02" for rule in versioned_admin))
+
         other = _live_class_rules("/private/broken", False)
         self.assertFalse(any(rule[0] == "AZ-02" for rule in other))
 
@@ -2036,12 +2039,21 @@ class LiveClassRuleTests(unittest.TestCase):
             "/billing/checkout",
             "/newsletter/unsubscribe",
             "/settings/close-account",
+            "/admin/delete-user",
+            "/admin/users/1/disable-mfa",
+            "/admin/revoke-token",
+            "/admin/users/1/reset-password",
+            "/admin/users?action=delete",
+            "/admin/delete%2Fuser",
+            "/admin/delete%2fuser",
         ):
             with self.subTest(path=path):
                 self.assertEqual(_live_class_rules(path, False), ())
 
         safe = _live_class_rules("/admin/users", False)
         self.assertTrue(safe)
+        deletion = _live_class_rules("/admin/deletion-report", False)
+        self.assertTrue(any(rule[0] == "AZ-02" for rule in deletion))
         query = _live_class_rules("/search?next=/admin", False)
         self.assertFalse(any(rule[0] == "AZ-02" for rule in query))
 

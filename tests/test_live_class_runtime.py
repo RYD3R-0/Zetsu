@@ -720,6 +720,7 @@ class CredentialScrubTests(unittest.TestCase):
         self.assertEqual(probes[0].variation, "baseline")
         self.assertFalse(probes[0].use_session)
         self.assertEqual(probes[0].account_context, "anonymous")
+        self.assertEqual(probes[0].headers, ())
         self.assertEqual(probes[1].variation, "secure-control")
         self.assertTrue(probes[1].use_session)
         self.assertEqual(probes[1].account_context, "account-a")
