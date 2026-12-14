@@ -146,6 +146,16 @@ discovery reached it through both a sitemap and a link crawl.
   `AUTH-01` candidates: the crawl reached no JSON object endpoint and no nested
   auth-shaped endpoint. The sessions are owner-only outside Git; a plaintext
   scan found no token in Evidence.
+- Started **P6** with an opt-in live report path. `live hunt --draft-reports`
+  drafts a report for a verified live finding only after the critic returns
+  NO_OBJECTION and all four review-panel roles pass. The report is created while
+  the finding is CONFIRMED and promoted to REPORTABLE only after it is READY; a
+  failed draft leaves the finding CONFIRMED, and a failed promotion leaves the
+  report DRAFT. The live renderer uses a sanitized scheme://host[:port] target
+  label, live wording, class-specific impact statements, and never writes a
+  session value. Qualification is no longer part of the panel snapshot, so
+  promotion does not stale the panel that just passed. `BROWSER_SECURITY` joins
+  the criteria with a coverage test.
 - SPA bundle discovery now follows every crawled and sitemap-discovered shell,
   resolves relative scripts against the declaring page, and deduplicates paths
   per run. Budgets are global: Standard 6 bundle scripts / 25 declared paths /
@@ -201,6 +211,10 @@ discovery reached it through both a sitemap and a link crawl.
   regression tests, and 12 verifier/IDOR re-runs; all OK.
 - AUTH-01: 30 focused verifier/projection/rule/e2e tests and 41 live-class
   regression tests; all OK.
+- P6: 27 review-panel tests and 70 panel/report/live tests, including the
+  failed-draft CONFIRMED state, AUTH-01 anonymous wording, BRW-08 REPORTABLE,
+  target-label sanitization, snapshot content/qualification split, and criteria
+  coverage; all OK before the full suite.
 - Prior increment: 100 helper/recon/projection/verifier/live tests and 44 focused
   live tests, including the live class end-to-end and the session-threading
   assertion.

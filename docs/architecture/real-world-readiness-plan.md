@@ -74,7 +74,13 @@ proves the cap is global; the default 6/10 values share the same enforcement
 path. The sweep interleaves classes so the enabled set is reachable,
 with defaults 14 per feature and 100 hypotheses, and accepts an optional
 feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-05, AZ-02,
-AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
+AZ-04, AZ-06, MIS-06. P6 has started: `--draft-reports` drafts a report for a
+verified live finding only after the critic returns NO_OBJECTION and all four
+review-panel roles pass. The report is created while the finding is CONFIRMED
+and promoted to REPORTABLE only after the report is READY; a failed draft leaves
+the finding CONFIRMED. The live renderer uses a sanitized scheme://host[:port]
+target label and live wording; live impacts are class-specific and qualification
+is not panel material. P5 and P7 are unchanged.
 
 Full suite on `9eb0abf`: **2,294 tests, OK (1 skipped), 0 failures**
 (9,023.682 s).
