@@ -33,7 +33,7 @@ researcher's approval.
 
 ## 0.2 Progress at 2026-12-13 (P3)
 
-Code commit `c56f1eb`. The live class set is now **fourteen read-only classes**:
+Code commit `9eb0abf`. The live class set is now **fourteen read-only classes**:
 the wave-1 five (MIS-04, MIS-02, MIS-05, BRW-02, BRW-04) plus **BRW-06**
 host-header injection, **INJ-09** HTML injection, **INJ-07** SSTI, **INJ-05**
 NoSQL injection, **SRF-03** path traversal, **BRW-07** cache poisoning,
@@ -73,6 +73,9 @@ API is unobserved rather than guessed. The sweep interleaves classes so the enab
 with defaults 14 per feature and 100 hypotheses, and accepts an optional
 feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-05, AZ-02,
 AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
+
+Full suite on `9eb0abf`: **2,294 tests, OK (1 skipped), 0 failures**
+(9,023.682 s).
 
 Full suite on `c56f1eb`: **2,292 tests, OK (1 skipped), 0 failures**
 (7,914.874 s).
