@@ -535,12 +535,53 @@ def verify_bfla(scope: dict, mapping: dict) -> ClassVerdict:
     Distinct from object access: the question is whether the *action* is authorized, not
     whether a particular record is. Evidence must show the function succeeds for the
     under-privileged identity, and a control must show it succeeding for the privileged
-    one -- otherwise a 200 might be a route that does nothing.
+    one -- otherwise a 200 might be a route that does nothing. A live exchange must also
+    include an anonymous control that is refused: a function that answers anyone is
+    public, not a privilege boundary.
     """
-    privileged = _records(mapping, "control") or _records(mapping, "baseline")
+    control_records = _records(mapping, "control")
+    privileged = control_records or _records(mapping, "baseline")
     under = _records(mapping, "alternate")
+    anonymous = _records(mapping, "anonymous")
+    if not anonymous:
+        for record in _records(mapping, "baseline", "control", "alternate"):
+            request = _request(_payload(record)) or {}
+            if (
+                request.get("authenticated") is False
+                or request.get("account_context") == "anonymous"
+            ):
+                anonymous.append(record)
     if not privileged or not under:
         return _verdict("AZ-02", INCONCLUSIVE, "a privileged and an under-privileged exchange are required")
+    live = any(
+        "authenticated" in (_request(_payload(record)) or {})
+        for record in privileged + under
+    )
+    if live and not anonymous:
+        return _verdict(
+            "AZ-02",
+            INCONCLUSIVE,
+            "an anonymous control exchange is required to prove the function "
+            "requires authentication",
+        )
+    if anonymous:
+        # A live probe includes an anonymous baseline. If the function answers it,
+        # the function is public; if it does not, the protected control is proven.
+        anonymous_response = _response(_payload(anonymous[0]))
+        if _succeeded(anonymous_response):
+            return _verdict(
+                "AZ-02",
+                INCONCLUSIVE,
+                "the function is also available anonymously, so the privilege "
+                "boundary is unproven",
+            )
+        if _status(anonymous_response) not in {401, 403}:
+            return _verdict(
+                "AZ-02",
+                INCONCLUSIVE,
+                "the anonymous control did not prove the function requires "
+                "authentication",
+            )
     with_role = _response(_payload(privileged[0]))
     without_role = _response(_payload(under[0]))
     if not _succeeded(with_role):
@@ -551,6 +592,13 @@ def verify_bfla(scope: dict, mapping: dict) -> ClassVerdict:
         )
     if not _succeeded(without_role):
         return _verdict("AZ-02", NOT_VULNERABLE, "the under-privileged identity was refused")
+    if not _shares_object(_payload(privileged[0]), _payload(under[0])):
+        return _verdict(
+            "AZ-02",
+            INCONCLUSIVE,
+            "both exchanges returned content but no shared result proves the "
+            "same function",
+        )
     return _verdict(
         "AZ-02",
         VULNERABLE,

@@ -545,14 +545,14 @@ class FunctionAuthorizationTests(unittest.TestCase):
                 control=[
                     record(
                         "https://a.test/admin/users",
-                        body='{"users": [{"id": "1"}]}',
+                        body='{"users": [{"id": "101"}]}',
                         request_headers={"Authorization": "Bearer admin"},
                     )
                 ],
                 alternate=[
                     record(
                         "https://a.test/admin/users",
-                        body='{"users": [{"id": "1"}]}',
+                        body='{"users": [{"id": "101"}]}',
                         request_headers={"Authorization": "Bearer user"},
                     )
                 ],
@@ -583,6 +583,91 @@ class FunctionAuthorizationTests(unittest.TestCase):
                 ],
             ),
         )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def _live_bfla(
+        self,
+        *,
+        anonymous_status: int = 401,
+        under_status: int = 200,
+        with_status: int = 200,
+        under_ids: tuple[str, ...] = ("1",),
+        with_ids: tuple[str, ...] = ("1",),
+        include_anonymous: bool = True,
+    ):
+        anonymous = record(
+            "https://a.test/admin/users",
+            status=anonymous_status,
+            body=(
+                "[object ids: 1]" if anonymous_status < 300 else ""
+            ),
+        )
+        anonymous["_payload"]["request"]["account_context"] = "anonymous"
+        anonymous["_payload"]["request"]["authenticated"] = False
+        anonymous["_payload"]["response"]["object_ids"] = (
+            ["1"] if anonymous_status < 300 else []
+        )
+        control = record(
+            "https://a.test/admin/users",
+            status=with_status,
+            body="[object ids: 1]" if with_status < 300 else "",
+        )
+        control["_payload"]["request"]["account_context"] = "account-a"
+        control["_payload"]["request"]["authenticated"] = True
+        control["_payload"]["response"]["object_ids"] = (
+            list(with_ids) if with_status < 300 else []
+        )
+        under = record(
+            "https://a.test/admin/users",
+            status=under_status,
+            body="[object ids: 1]" if under_status < 300 else "",
+        )
+        under["_payload"]["request"]["account_context"] = "account-b"
+        under["_payload"]["request"]["authenticated"] = True
+        under["_payload"]["response"]["object_ids"] = (
+            list(under_ids) if under_status < 300 else []
+        )
+        return verify(
+            "AZ-02",
+            scope(),
+            mapping(
+                baseline=[anonymous] if include_anonymous else [],
+                control=[control],
+                alternate=[under],
+            ),
+        )
+
+    def test_live_roles_and_anonymous_control_are_enough(self) -> None:
+        verdict = self._live_bfla()
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_live_public_function_is_inconclusive(self) -> None:
+        verdict = self._live_bfla(anonymous_status=200)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_unproven_authentication_is_inconclusive(self) -> None:
+        verdict = self._live_bfla(anonymous_status=404)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_missing_anonymous_control_is_inconclusive(self) -> None:
+        """A control-bearing live mapping cannot skip the anonymous witness."""
+        verdict = self._live_bfla(include_anonymous=False)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_privileged_failure_is_inconclusive(self) -> None:
+        verdict = self._live_bfla(with_status=500)
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_under_privileged_refusal_is_not_vulnerable(self) -> None:
+        verdict = self._live_bfla(under_status=403)
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_live_different_results_are_inconclusive(self) -> None:
+        verdict = self._live_bfla(under_ids=("2",))
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_live_no_object_id_is_inconclusive(self) -> None:
+        verdict = self._live_bfla(with_ids=(), under_ids=())
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
 

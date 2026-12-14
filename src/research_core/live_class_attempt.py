@@ -115,6 +115,7 @@ class LiveClassAttemptService:
             "MIS-05",
             "AUTH-01",
             "AZ-01",
+            "AZ-02",
             "BRW-02",
             "BRW-04",
             "BRW-06",
@@ -292,7 +293,7 @@ class LiveClassAttemptService:
                     "an authenticated baseline session is required",
                 )
 
-        boundary = subclass_id in {"AZ-01", "AZ-04", "AZ-06"}
+        boundary = subclass_id in {"AZ-01", "AZ-02", "AZ-04", "AZ-06"}
         use_alternate = bool(alternate_request_headers)
         sessions = {
             "account-a": LiveSession(
@@ -424,6 +425,18 @@ class LiveClassAttemptService:
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id == "AZ-02":
+            # Anonymous baseline (public check), privileged control A, and
+            # under-privileged alternate B.
+            return (
+                replace(
+                    baseline,
+                    use_session=False,
+                    account_context="anonymous",
+                ),
+                LiveProbe("secure-control", "account-a", "GET", path),
+                alternate,
+            )
         if subclass_id == "AUTH-01":
             # The candidate is public only if its auth-shaped parent refuses an
             # anonymous request; that reference is the control.

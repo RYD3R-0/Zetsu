@@ -231,6 +231,15 @@ _LIVE_TRAVERSAL_PATH = re.compile(
     r"(?i)(?:^|/)(?:file|files|download|downloads|export|attachment|"
     r"document|documents|read|view)(?:/|\.|$)"
 )
+_LIVE_ADMIN_PATH = re.compile(
+    r"(?i)^/(?:api/)?(?:admin|manage|internal)(?:/|$)"
+)
+_LIVE_STATE_CHANGING_PATH = re.compile(
+    r"(?i)(?:^|/)(?:logout|log-out|signout|sign-out|delete|remove|destroy|"
+    r"purge|erase|reset|revoke|disable|deactivate|suspend|close|cancel|"
+    r"close-account|delete-account|unsubscribe|transfer|withdraw|purchase|"
+    r"checkout|activate|confirm|verify)(?:/|$)"
+)
 _LIVE_AUTH_PATH = re.compile(
     r"(?i)/(?:private|account|admin|dashboard|settings|profile|me|user)(?:/|$)"
 )
@@ -280,8 +289,13 @@ def _live_class_rules(
     scope source, a title, and the sentence completing the claim. The verifier for
     the subclass decides the claim from the recorded exchange.
     """
-    lower = str(path or "").lower()
+    lower = str(path or "").lower().split("?", 1)[0]
     rules: list[tuple[str, str, str, str, str]] = []
+    if _LIVE_STATE_CHANGING_PATH.search(lower):
+        # A link whose path names a state-changing verb may mutate when fetched with
+        # GET (logout and confirmation links do). No live class is read-only on such a
+        # path, so none is offered.
+        return ()
     if is_document:
         rules.append(
             (
@@ -352,6 +366,19 @@ def _live_class_rules(
                 "generated-live-cache-deception",
                 "Cache deception",
                 "should not cache authenticated content as public.",
+            )
+        )
+    # A privileged-looking function is tested with a privileged session, a
+    # lower-privileged session, and an anonymous control that must be refused.
+    if not is_document and _LIVE_ADMIN_PATH.search(lower):
+        rules.append(
+            (
+                "AZ-02",
+                "BROKEN_ACCESS_CONTROL",
+                "generated-live-bfla",
+                "Function authorization",
+                "should not return a privileged function's result to an identity "
+                "without the required role.",
             )
         )
     # A nested auth-shaped path is tested with the researcher session, an

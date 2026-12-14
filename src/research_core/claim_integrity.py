@@ -226,6 +226,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-idor",
         "vulnerability_class": "BROKEN_ACCESS_CONTROL",
     },
+    "AZ-02": {
+        "source": "generated-live-bfla",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
     "BRW-07": {
         "source": "generated-live-cache-poisoning",
         "vulnerability_class": "CACHE_POISONING",
@@ -1886,6 +1890,10 @@ def map_attempt_evidence(
                 "Evidence tenant context does not match the claim tenant"
             )
         item["role"] = role
+        item["anonymous"] = (
+            request.get("authenticated") is False
+            or account_context == "anonymous"
+        )
         item["method"] = method
         item["path"] = actual_path
         item["account_context"] = account_context
@@ -1909,6 +1917,9 @@ def map_attempt_evidence(
         "baseline": baseline,
         "alternate": alternate,
         "control": control,
+        "anonymous": [
+            item for item in mapped if item.get("anonymous") and item["valid"]
+        ],
         "coverage_complete": bool(baseline) and bool(alternate),
         "invalid_count": sum(1 for item in mapped if not item["valid"]),
     }

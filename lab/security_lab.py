@@ -29,6 +29,8 @@ _DOCUMENT = (
     "<body><h1>Deterministic lab page</h1>"
     "<a href=\"/insecure\">insecure variant</a>"
     "<a href=\"/private/broken\">broken private variant</a>"
+    "<a href=\"/admin/users\">admin function variant</a>"
+    "<a href=\"/admin/users/safe\">safe admin function variant</a>"
     "<a href=\"/cors\">cors variant</a>"
     "<a href=\"/debug\">debug variant</a>"
     "<a href=\"/redirect\">redirect variant</a>"
@@ -86,6 +88,28 @@ class LabHandler(http.server.BaseHTTPRequestHandler):
             content_type = "application/json"
         elif path == "/private/broken":
             body = '{"id":1,"owner":"account-a"}'
+            content_type = "application/json"
+        elif path == "/admin/users":
+            session = self.headers.get("Cookie", "")
+            if (
+                "session=lab-admin" in session
+                or "session=lab-user-b" in session
+            ):
+                body = '{"users":[{"id":1}]}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
+            content_type = "application/json"
+        elif path == "/admin/users/safe":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-admin" in session:
+                body = '{"users":[{"id":1}]}'
+            elif "session=lab-user-b" in session:
+                status = 403
+                body = '{"error":"forbidden"}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         elif path.startswith("/users/"):
             user = path.rsplit("/", 1)[-1]

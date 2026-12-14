@@ -122,6 +122,10 @@ _LIVE_CLASS_IMPACTS: dict[str, str] = {
         "Protected content returned for the baseline session was observed returned "
         "anonymously."
     ),
+    "AZ-02": (
+        "A privileged function returned its result to an identity without the "
+        "required role."
+    ),
 }
 
 
@@ -1497,7 +1501,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 14,
+        max_per_feature: int = 15,
         max_hypotheses: int = 100,
     ) -> dict[str, object]:
         """Execute the live-class hypotheses the normal pipeline left unattempted.
@@ -1564,6 +1568,7 @@ class MockOrchestrator:
             "BRW-08": 11,
             "AZ-01": 12,
             "AUTH-01": 13,
+            "AZ-02": 14,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         for hypothesis in hypotheses.values():

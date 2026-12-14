@@ -50,6 +50,23 @@ from research_core.store import Store
 _PORT = {"value": 0}
 
 
+class _DeepRecon:
+    """Force one test's recon to Deep so a tail-of-page link is still discovered.
+
+    The bounded Standard crawl follows a fixed number of pages; a test fixture whose
+    root page is at that ceiling loses the last links. Only the tests that need the
+    tail widen their own run instead of changing the shared helper for every test.
+    """
+
+    def __init__(self, engine: object):
+        self.engine = engine
+
+    def run(self, engagement_id: str):
+        from research_core.entities import ReconDepth
+
+        return self.engine.run(engagement_id, depth=ReconDepth.DEEP)
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     request_log: list[str] = []
 
@@ -66,6 +83,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             body = (
                 "<html><title>Acme</title><body>"
                 "<a href='/private/broken'>broken private</a>"
+                "<a href='/admin/users'>admin function</a>"
+                "<a href='/admin/users/safe'>safe admin function</a>"
                 "<a href='/cors'>cors</a>"
                 "<a href='/debug'>debug</a>"
                 "<a href='/debug/multi'>debug multi</a>"
@@ -252,6 +271,30 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/private/broken":
             status = 200
             body = '{"id":1,"owner":"account-a"}'
+            content_type = "application/json"
+        elif path == "/admin/users":
+            session = self.headers.get("Cookie", "")
+            if (
+                "session=lab-admin" in session
+                or "session=lab-user-b" in session
+            ):
+                status = 200
+                body = '{"users":[{"id":1}]}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
+            content_type = "application/json"
+        elif path == "/admin/users/safe":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-admin" in session:
+                status = 200
+                body = '{"users":[{"id":1}]}'
+            elif "session=lab-user-b" in session:
+                status = 403
+                body = '{"error":"forbidden"}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         else:
             status, body = 404, "not found"
@@ -475,6 +518,11 @@ class LiveClassOrchestratorTests(_Base):
         orchestrator = self.system["orchestrator"]
         orchestrator.recon_engine = self.live_recon
         orchestrator.execution_engine = live_class_engine
+        return orchestrator
+
+    def _live_orchestrator_deep(self):
+        orchestrator = self._live_orchestrator()
+        orchestrator.recon_engine = _DeepRecon(self.live_recon)
         return orchestrator
 
     def test_a_live_class_run_creates_real_findings(self) -> None:
@@ -1186,7 +1234,7 @@ class LiveClassOrchestratorTests(_Base):
     def test_the_live_run_confirms_idor_with_two_identities(self) -> None:
         from urllib.parse import urlsplit
 
-        orchestrator = self._live_orchestrator()
+        orchestrator = self._live_orchestrator_deep()
         host = urlsplit(self.origin).hostname or ""
         orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
         orchestrator.live_alternate_request_headers = (
@@ -1410,6 +1458,115 @@ class LiveClassOrchestratorTests(_Base):
         self.assertEqual(
             self.store.get_finding(str(finding["finding_id"]))["qualification"],
             "REPORTABLE",
+        )
+
+    def test_the_live_run_confirms_bfla_with_roles(self) -> None:
+        from urllib.parse import urlsplit
+
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-admin"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="P3 BFLA sweep"
+        )
+        hypothesis, feature = self._live_hypothesis("/admin/users", "AZ-02")
+        sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=15,
+            max_hypotheses=80,
+        )
+        self.assertEqual(sweep["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        bfla = [
+            item
+            for item in findings
+            if str(item.get("hypothesis_id"))
+            == str(hypothesis["hypothesis_id"])
+        ]
+        self.assertEqual(len(bfla), 1, titles)
+        finding = bfla[0]
+        self.assertIn("/admin/users", str(finding["title"]))
+        self.assertEqual(
+            finding["vulnerability_class"], "BROKEN_ACCESS_CONTROL"
+        )
+        self.assertEqual(finding["qualification"], "CONFIRMED")
+        attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
+        self.assertEqual(attempt["result"], "SUPPORTED")
+        verifications = self.store.list_verifications(str(finding["finding_id"]))
+        self.assertTrue(verifications)
+        self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        evidence_ids = json.loads(str(attempt["evidence_ids_json"] or "[]"))
+        payloads = [
+            json.loads(
+                self.system["evidence"].read_verified(
+                    evidence_id, accessor="test", purpose="AZ-02 evidence"
+                )
+            )
+            for evidence_id in evidence_ids
+        ]
+        self.assertTrue(
+            any(
+                payload.get("request", {}).get("authenticated") is False
+                and int(payload.get("response", {}).get("status") or 0) == 401
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                payload.get("request", {}).get("account_context") == "account-a"
+                and payload.get("response", {}).get("object_ids") == ["1"]
+                for payload in payloads
+            )
+        )
+        self.assertTrue(
+            any(
+                payload.get("request", {}).get("account_context") == "account-b"
+                and payload.get("response", {}).get("object_ids") == ["1"]
+                for payload in payloads
+            )
+        )
+        serialized = json.dumps(payloads)
+        self.assertNotIn("lab-admin", serialized)
+        self.assertNotIn("lab-user-b", serialized)
+
+        safe_hypothesis, safe_feature = self._live_hypothesis(
+            "/admin/users/safe", "AZ-02"
+        )
+        safe_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(safe_feature["feature_id"]),
+            max_per_feature=15,
+            max_hypotheses=80,
+        )
+        self.assertEqual(safe_sweep["status"], "COMPLETED")
+        safe_attempts = [
+            item
+            for item in self.store.list_test_attempts(self.engagement_id)
+            if str(item.get("hypothesis_id"))
+            == str(safe_hypothesis["hypothesis_id"])
+        ]
+        self.assertTrue(safe_attempts)
+        self.assertTrue(
+            all(
+                str(item.get("result")) == "NOT_SUPPORTED"
+                for item in safe_attempts
+            ),
+            safe_attempts,
+        )
+        self.assertFalse(
+            any(
+                str(item.get("hypothesis_id"))
+                == str(safe_hypothesis["hypothesis_id"])
+                for item in self.store.list_findings(self.engagement_id)
+            )
         )
 
     def test_auth_bypass_requires_a_baseline_session(self) -> None:
@@ -1850,6 +2007,44 @@ class LiveClassRuleTests(unittest.TestCase):
         )
         self.assertFalse(any(rule[0] == "AZ-01" for rule in not_json))
 
+    def test_az02_is_generated_for_admin_paths(self) -> None:
+        from research_core.hunting import _live_class_rules
+
+        admin = _live_class_rules("/admin/users", False)
+        self.assertTrue(any(rule[0] == "AZ-02" for rule in admin))
+
+        api_admin = _live_class_rules("/api/admin/users", False)
+        self.assertTrue(any(rule[0] == "AZ-02" for rule in api_admin))
+
+        other = _live_class_rules("/private/broken", False)
+        self.assertFalse(any(rule[0] == "AZ-02" for rule in other))
+
+        document = _live_class_rules("/admin/users", True)
+        self.assertFalse(any(rule[0] == "AZ-02" for rule in document))
+
+        nested = _live_class_rules("/user/admin/settings", False)
+        self.assertFalse(any(rule[0] == "AZ-02" for rule in nested))
+
+    def test_state_changing_paths_offer_no_live_class(self) -> None:
+        from research_core.hunting import _live_class_rules
+
+        for path in (
+            "/admin/logout",
+            "/account/signout",
+            "/settings/delete",
+            "/users/1/reset",
+            "/billing/checkout",
+            "/newsletter/unsubscribe",
+            "/settings/close-account",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(_live_class_rules(path, False), ())
+
+        safe = _live_class_rules("/admin/users", False)
+        self.assertTrue(safe)
+        query = _live_class_rules("/search?next=/admin", False)
+        self.assertFalse(any(rule[0] == "AZ-02" for rule in query))
+
     def test_auth01_needs_a_nested_auth_path_and_excludes_public_suffixes(self) -> None:
         from research_core.hunting import _live_class_rules
 
@@ -1865,6 +2060,19 @@ class LiveClassRuleTests(unittest.TestCase):
 
 class SweepOrderingTests(unittest.TestCase):
     """The bounded sweep must offer every class before repeating one."""
+
+    def test_the_default_budget_covers_every_enabled_class(self) -> None:
+        import inspect
+
+        from research_core.live_class_attempt import LiveClassAttemptService
+        from research_core.orchestrator import MockOrchestrator
+
+        default = inspect.signature(
+            MockOrchestrator.run_live_class_sweep
+        ).parameters["max_per_feature"].default
+        self.assertEqual(
+            default, len(LiveClassAttemptService.DEFAULT_ENABLED_SUBCLASSES)
+        )
 
     def test_each_class_is_offered_before_any_class_repeats(self) -> None:
         from research_core.orchestrator import _interleave_candidates
@@ -1884,6 +2092,7 @@ class SweepOrderingTests(unittest.TestCase):
             "BRW-08",
             "AZ-01",
             "AUTH-01",
+            "AZ-02",
         ]
         candidates = [
             (
@@ -1923,6 +2132,7 @@ class SweepOrderingTests(unittest.TestCase):
             "BRW-08",
             "AZ-01",
             "AUTH-01",
+            "AZ-02",
         ]
         candidates = [
             (
