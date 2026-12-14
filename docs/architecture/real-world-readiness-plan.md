@@ -66,10 +66,12 @@ protected: a public child of a protected parent without a public suffix can
 still look like AUTH-01. The control evidence carries the non-secret parent
 path and status. SPA discovery reads bundles declared by every crawled and
 sitemap-discovered page, not only the seed root, with global budgets (Standard
-6 bundle scripts and 10 API probes; Deep 10/20). On Linktree the in-scope
-`tr.ee`/`linktr.ee` chunks declared no literal `/api` route, and the admin app's
-assets are on `assets.production.linktr.ee`, which is not in scope; the target
-API is unobserved rather than guessed. The sweep interleaves classes so the enabled set is reachable,
+6 bundle scripts and 10 API probes; Deep 10/20). On a live target run the
+in-scope bundle chunks declared no literal `/api` route, and the admin app's
+assets were on a host outside the registered scope; the target API is
+unobserved rather than guessed. A multi-page test with a patched budget of 2
+proves the cap is global; the default 6/10 values share the same enforcement
+path. The sweep interleaves classes so the enabled set is reachable,
 with defaults 14 per feature and 100 hypotheses, and accepts an optional
 feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-05, AZ-02,
 AZ-04, AZ-06, MIS-06. P5–P7 are unchanged.
