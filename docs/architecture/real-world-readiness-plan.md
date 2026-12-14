@@ -82,6 +82,9 @@ the finding CONFIRMED. The live renderer uses a sanitized scheme://host[:port]
 target label and live wording; live impacts are class-specific and qualification
 is not panel material. P5 and P7 are unchanged.
 
+Full suite on `03532ef`: **2,297 tests, OK (1 skipped), 0 failures**
+(6,261.533 s).
+
 Full suite on `9eb0abf`: **2,294 tests, OK (1 skipped), 0 failures**
 (9,023.682 s).
 

@@ -237,10 +237,13 @@ discovery reached it through both a sitemap and a link crawl.
   7,914.874 s.
 - Full suite on `9eb0abf`: **2,294 tests, OK (1 skipped), 0 failures** in
   9,023.682 s.
+- Full suite on `03532ef`: **2,297 tests, OK (1 skipped), 0 failures** in
+  6,261.533 s.
 - The P3-a code commits are `a468835`, `4f54281`, `3fa1f21`, `ab7ad7a`,
   `1bd0bc1`, and `54e618b`; the AUTH-01 attempt/revert/redesign commits are
   `20a937e`, `ed10eb1`, and `c56f1eb`; the bundle-discovery commit is `9eb0abf`;
-  the documentation commit follows them.
+  the P6 code commit is `9623962`; the critic call-site guard is `03532ef`; the
+  documentation commit follows them.
 
 ## Security state
 
