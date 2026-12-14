@@ -74,7 +74,7 @@ proves the cap is global; the default 6/10 values share the same enforcement
 path. The sweep interleaves classes so the enabled set is reachable,
 with defaults 14 per feature and 100 hypotheses, and accepts an optional
 feature filter. BRW-07 remains loopback-only. Remaining P3: AUTH-05, AZ-02,
-AZ-04, AZ-06, MIS-06. P6 has started: `--draft-reports` drafts a report for a
+AZ-04, AZ-06, MIS-06 (AZ-02 landed in §0.3). P6 has started: `--draft-reports` drafts a report for a
 verified live finding only after the critic returns NO_OBJECTION and all four
 review-panel roles pass. The report is created while the finding is CONFIRMED
 and promoted to REPORTABLE only after the report is READY; a failed draft leaves
@@ -95,6 +95,37 @@ Full suite on `54e618b`: **2,282 tests, OK (1 skipped), 0 failures**
 (5,743.810 s).
 
 Full suite on `af30645`: **2,237 tests, OK (1 skipped), 0 failures** (5,671 s).
+
+## 0.3 Progress at 2026-12-14 (P3 BFLA)
+
+AZ-02 function authorization (BFLA) is the fifteenth live read-only class and the
+second P3 class. It is generated for a non-document path whose first segment is
+`admin`, `manage` or `internal` (optionally under `/api/`). The probe is three
+exchanges: an anonymous baseline, a privileged control with the researcher
+session (account A), and an under-privileged alternate (account B). The verifier
+reports VULNERABLE only when both authenticated exchanges return the same
+non-empty object id and the anonymous baseline is refused with 401/403. A live
+mapping without the anonymous witness is INCONCLUSIVE; a 200 to the anonymous
+probe shows the function is public; a 404/302 does not prove an authentication
+boundary; and different object ids do not demonstrate the same function. Legacy
+mock mappings that carry no authentication flag keep their previous behaviour.
+
+A live class rule is no longer offered for a path whose segment names a
+state-changing verb (`logout`, `signout`, `delete`, `reset`, `checkout`,
+`confirm`, `verify`, and similar), because a GET on such a link can mutate state.
+The exclusion covers the class sweep; recon's own first fetch of a linked page
+predates it and remains a documented residual for the P7 crawl filter.
+
+Residuals: the two session labels and any role difference are researcher
+assertions; the system proves the credentials differ and that the anonymous
+request is refused, not the server-side role. A per-user resource under an
+admin-shaped path that returns a coincident id to each identity can still look
+like BFLA, the same limit documented for AZ-01. An anonymous 404 or 302 hides
+the boundary instead of proving it. Only a leading `admin`/`manage`/`internal`
+segment (optionally `/api/`) is treated as privileged.
+
+Code commit `54a6dc4`. Full suite on that tree: **2,311 tests, OK (1 skipped),
+0 failures** (9,205.411 s).
 
 ## 1. Executive summary
 

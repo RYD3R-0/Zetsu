@@ -245,6 +245,37 @@ discovery reached it through both a sitemap and a link crawl.
   the P6 code commit is `9623962`; the critic call-site guard is `03532ef`; the
   documentation commit follows them.
 
+### P3 BFLA increment — AZ-02
+
+- Added **AZ-02** function authorization as the fifteenth live read-only class.
+  It is generated only for a non-document path whose first segment is `admin`,
+  `manage` or `internal` (optionally under `/api/`). Three exchanges: an
+  anonymous baseline, a privileged control with account A, and an
+  under-privileged alternate with account B.
+- The verifier reports VULNERABLE only when the control and the alternate return
+  the same non-empty object id and the anonymous baseline is refused with
+  401/403. A live mapping without the anonymous witness is INCONCLUSIVE; an
+  anonymous 200 shows the function is public; a 404/302 does not prove an
+  authentication boundary; different ids do not demonstrate the same function.
+  Legacy mock mappings without an authentication flag keep their old behaviour.
+- The evidence mapper exposes an explicit `anonymous` bucket; the verifier also
+  derives the witness from `authenticated: false` / `account_context:
+  anonymous` so a hand-built mapping is judged the same way.
+- Every live class rule now refuses a path whose segment names a state-changing
+  verb (`logout`, `signout`, `delete`, `reset`, `checkout`, `confirm`,
+  `verify`, and similar), because a GET on such a link can mutate state. This
+  covers the class sweep; recon's first fetch of the same link remains a P7
+  residual.
+- Tests: the live BFLA end-to-end (anonymous 401, control A and alternate B
+  object ids, safe-path NOT_SUPPORTED, no credential value in evidence), the
+  verifier branches (public, 404, privileged failure, missing anonymous
+  witness, no object id, different ids, under-privileged refusal), the probe
+  tuple, the evidence projection, admin/state-changing rule generation, and the
+  default sweep budget covering every enabled class.
+- Suite numbers are recorded in the readiness plan after the run.
+- The AZ-02 code commit is `54a6dc4`. Full suite on that tree: **2,311 tests,
+  OK (1 skipped), 0 failures** in 9,205.411 s.
+
 ## Security state
 
 The supplied session's access token expired during the session. The refresh
@@ -256,9 +287,12 @@ records were deleted with the old engagement.
 
 ## Remaining work
 
-- **P3 auth/IDOR:** needs a second identity/session for cross-identity object
-  tests. The live classes are AUTH-01/05, AZ-01/02/04/06, and MIS-06; the first
-  read-only increment is AUTH-01 plus session custody.
+- **P3 auth/IDOR:** AUTH-01, AZ-01 and AZ-02 are live. AUTH-05 and MIS-06 need
+  login/session and default-credential flows (state changes). AZ-04 needs a
+  researcher-declared tenant per session, which the session format does not
+  carry yet. AZ-06 duplicates AZ-01's object boundary and is not enabled.
+  AUTH-05/AZ-04 remain the read-only-adjacent work, but both need a session
+  contract change; the next permitted block is P7 hardening.
 - **Authenticated admin SPA:** the `/admin` browser seed navigated but returned
   no rendered text in the 1.5 s capture window. Add a bounded render wait (and
   perhaps a second snapshot) and retest with a fresh session.
