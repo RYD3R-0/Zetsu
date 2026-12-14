@@ -110,11 +110,13 @@ probe shows the function is public; a 404/302 does not prove an authentication
 boundary; and different object ids do not demonstrate the same function. Legacy
 mock mappings that carry no authentication flag keep their previous behaviour.
 
-A live class rule is no longer offered for a path whose segment names a
-state-changing verb (`logout`, `signout`, `delete`, `reset`, `checkout`,
-`confirm`, `verify`, and similar), because a GET on such a link can mutate state.
-The exclusion covers the class sweep; recon's own first fetch of a linked page
-predates it and remains a documented residual for the P7 crawl filter.
+A live class rule is no longer offered for a path or query that contains a
+state-changing word (`logout`, `signout`, `delete`, `reset`, `checkout`,
+`confirm`, `verify`, and similar), including compound names (`delete-user`),
+percent-encoded separators and action-style queries (`?action=delete`), because
+a GET on such a request can mutate state. The exclusion covers the class sweep;
+recon's own first fetch of a linked page predates it and remains a documented
+residual for the P7 crawl filter.
 
 Residuals: the two session labels and any role difference are researcher
 assertions; the system proves the credentials differ and that the anonymous
@@ -124,8 +126,8 @@ like BFLA, the same limit documented for AZ-01. An anonymous 404 or 302 hides
 the boundary instead of proving it. Only a leading `admin`/`manage`/`internal`
 segment (optionally `/api/`) is treated as privileged.
 
-Code commit `54a6dc4`. Full suite on that tree: **2,311 tests, OK (1 skipped),
-0 failures** (9,205.411 s).
+Code commits `54a6dc4` (class) and `f3dedf7` (hardening). Full suite on
+`f3dedf7`: **2,312 tests, OK (1 skipped), 0 failures** (7,327.305 s).
 
 ## 1. Executive summary
 
