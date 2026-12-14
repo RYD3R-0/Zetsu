@@ -286,10 +286,11 @@ class EvidenceDerivedCriticTests(unittest.TestCase):
     def test_orchestrator_critic_call_sites_are_not_hardcoded(self) -> None:
         """Every critic call site must take its verdict from the derivation.
 
-        Counting occurrences is not enough: a future third call site could be
-        added with a hardcoded verdict while the count assertion still passed on
-        two correct ones, or one correct site could be replaced. This inspects
-        each ``critic_engine.review(...)`` call individually.
+        Counting occurrences is not enough: a future call site could be added
+        with a hardcoded verdict while the count assertion still passed on the
+        correct ones, or one correct site could be replaced. This inspects each
+        ``critic_engine.review(...)`` call individually. The three sites are the
+        campaign report path, the live report path, and the claim-probe path.
         """
         source = ORCHESTRATOR_PATH.read_text(encoding="utf-8")
         # Cheap textual guards first: they give a precise failure message without
@@ -305,8 +306,8 @@ class EvidenceDerivedCriticTests(unittest.TestCase):
         call_sites = _critic_review_call_sites(source)
         self.assertEqual(
             len(call_sites),
-            2,
-            f"expected exactly 2 critic call sites, found {len(call_sites)}",
+            3,
+            f"expected exactly 3 critic call sites, found {len(call_sites)}",
         )
         for index, call in enumerate(call_sites):
             with self.subTest(call_site=index):
