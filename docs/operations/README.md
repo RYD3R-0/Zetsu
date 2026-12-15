@@ -18,7 +18,8 @@ demonstration only.
 - Event inspection is Engagement-scoped and displays minimized audit metadata,
   not Raw Evidence.
 - Do not place real target data or credentials in fixtures.
-- No background worker, daemon, browser, network client, remote endpoint, or
-  real-target execution mode exists.
+- Live egress is implemented only as the read-only, policy-gated transport, and the
+  committed tree has `LIVE_TRANSPORT_ENABLED = False`. State-changing operations
+  remain refused; a live run requires the documented activation review.
 - Backups, encryption, retention, secure deletion, and recovery procedures are
   not implemented.

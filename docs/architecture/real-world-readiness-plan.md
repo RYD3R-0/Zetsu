@@ -173,6 +173,25 @@ Code commits `c147823` (crawl safety and fuzzing) and `8aedb10` (soak and
 release gate). Full suite on `8aedb10`: **2,333 tests, OK (1 skipped),
 0 failures** (7,760.746 s).
 
+## 0.5 Truth reconciliation at 2026-12-15
+
+The entry documentation now states the actual live scope instead of the phase-5
+snapshot. `README.md` lists the fifteen enabled read-only classes, the two
+authorized target passes (36 informational `MIS-04` observations unauthenticated,
+54 authenticated, no confirmed higher-impact finding), authenticated discovery
+through researcher-supplied host-bound sessions, and the disabled state-changing
+classes with the reason.
+The coverage note distinguishes "verifier-backed and exercised on the lab and
+one target" from "confirmed on a real target", which remains unproven.
+`docs/current-capabilities.md` still carries its phase-5 framing banner but
+points at the current work log, and `docs/operations/README.md` no longer claims
+that no network client exists -- it states the read-only transport and the
+committed disabled flag.
+
+P5 state-changing classes, AUTH-05/AZ-04 (which need login/state or a declared
+tenant per session) and a second authorized target pass remain open. They are
+not silently counted as complete.
+
 ## 1. Executive summary
 
 **Status update (2026-12-12):** the live class path now executes five read-only classes

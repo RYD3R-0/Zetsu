@@ -14,7 +14,7 @@ security researcher's perspective. Implementation claims are grounded in
 > 1. `README.md` — what the system does and its honest limits.
 > 2. `docs/architecture/architecture-requirement-registry.json` — generated status of
 >    all 353 requirements, with implementation, availability and inventory kept separate.
-> 3. `docs/reports/session_2026-12-10_work_log.md` — what changed most recently and why.
+> 3. `docs/reports/session_2026-12-12_work_log.md` — what changed most recently and why.
 >
 > **Scope note:** sections 1–8 describe the system as it stood at the Phase 5 milestone.
 > The matrix in section 9 was reconciled against the phases that followed; where any part

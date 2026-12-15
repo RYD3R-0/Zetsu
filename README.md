@@ -240,9 +240,13 @@ each one applies.
 **What "verifier-backed" claims, and what it does not.** It means the verdict is decided
 by class-specific logic reading recorded evidence, and that it refuses the tempting wrong
 answer for its class: a `200` is not an authentication bypass, a reflected header is not
-cache poisoning, an echoed price is not price manipulation. It does **not** mean the
-verifier has been exercised against a live target — that needs an authorized engagement,
-and this repository contains none.
+cache poisoning, an echoed price is not price manipulation. Fifteen of the 48
+verifier-backed classes have also been exercised through the read-only live path on the
+loopback lab (fourteen of which also run against an authorized target; BRW-07 is
+loopback-only). One authorized target was assessed in authenticated and unauthenticated
+passes, producing only informational `MIS-04` observations; that is not the same as
+confirming a higher-impact finding on a production target, which still requires an
+engagement whose surface exposes the class's evidence.
 
 Three classes are declared not representable, with the reason recorded rather than the
 class quietly dropped:
@@ -350,9 +354,19 @@ Tests that need a host capability skip with a stated reason rather than passing 
 
 ## Status
 
-**Engineering complete within the mock-only and local-live scope.** The lifecycle runs
-end to end, the Dashboard controls the real runtime across process boundaries, and the
-case board draws the real graph. **Ready for authorized engagement onboarding.**
+**Engineering complete for the mock-only and read-only local-live scopes.** The
+lifecycle runs end to end, the Dashboard controls the real runtime across process
+boundaries, and the case board draws the real graph. **Ready for authorized read-only
+engagement onboarding.**
+
+Fifteen live read-only classes are enabled: MIS-04, MIS-02, MIS-05, BRW-02, BRW-04,
+BRW-06, BRW-07, BRW-08, INJ-05, INJ-07, INJ-09, SRF-03, AZ-01, AZ-02, and AUTH-01.
+Fourteen execute against an authorized target through the policy gateway and the
+reviewed transport when the transport is activated; BRW-07 cache poisoning remains
+loopback-only. Class correctness is defined by the loopback lab. One authorized target
+was assessed in authenticated and unauthenticated passes, producing only informational
+`MIS-04` observations and no confirmed higher-impact finding. The target passes used the
+documented activation review, not the committed default.
 
 **Not authorized for any specific target.** That requires a researcher to select an
 eligible program, supply its scope and rules of engagement, and complete the live
@@ -360,9 +374,17 @@ activation review. Zetsu will not infer it, and this repository does not contain
 
 Known gaps, stated rather than hidden:
 
-- **No verifier has been exercised against a live target.** They decide from recorded
-  evidence and are tested against constructed cases; a real engagement is the next step
-  and requires authorization this repository does not contain.
+- **No higher-impact live finding has been confirmed against a real target.** The live
+  classes have correct verdicts on the lab. One authorized target was assessed in both
+  authenticated and unauthenticated passes; those passes confirmed only informational
+  security-header observations. A higher-impact confirmation is the next step and needs
+  a target whose API surface is observable.
+- **Only the fifteen enabled classes run live; state-changing and business-logic classes
+  do not.** Enabling a state-changing or business-logic class (for example
+  `AUTH-03/04/06/07`, `AZ-03/05`, `BL-01..06` or `BRW-01`) needs approval, rollback and
+  kill-switch enforcement plus a separate safety review; `AGENTS.md` forbids adding that
+  capability as an incidental change. The remaining verifier-backed classes stay
+  mock-only or deferred.
 - **Claim generation is PARTIAL for six classes** (`AZ-04`, `AZ-05`, `AZ-06`, `BL-03`,
   `BL-05`, `BL-06`): their scope cannot be generated automatically, so a researcher states
   it.
@@ -370,10 +392,12 @@ Known gaps, stated rather than hidden:
   scope rule only, a built-in candidate set is resolved; a wildcard-DNS zone is detected
   and reported rather than turned into assets. Discovered names are added to the same
   run's seeds and requested.
-- **The research loop is still mock-backed.** Live reconnaissance is real and read-only;
-  hypothesis execution and verification against a live target are not implemented, and a
-  live engagement's loop stops at prioritised leads rather than fabricating verdicts.
-- **No authenticated discovery.** Live credential handling is not implemented.
+- **The live loop is read-only.** Hypothesis execution and verification are real for the
+  fifteen enabled classes once the transport is activated; authenticated discovery uses a
+  researcher-supplied, host-bound session and never performs a login POST. Discovered
+  links and sitemap entries are filtered for state-changing and traversal paths; recon's
+  fixed well-known path fetches are outside that filter, but they remain a fixed GET
+  allowlist issued through the policy gateway.
 - **Twelve adapters remain contracts.** Each needs an external service, credentials, or a
   separate approved safety review.
 

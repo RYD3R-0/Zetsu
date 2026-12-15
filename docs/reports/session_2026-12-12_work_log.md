@@ -303,6 +303,11 @@ discovery reached it through both a sitemap and a link crawl.
 - The P7 code commits are `c147823` (crawl safety and fuzzing) and `8aedb10`
   (soak and release gate). Full suite on `8aedb10`: **2,333 tests, OK
   (1 skipped), 0 failures** in 7,760.746 s.
+- Reconciled the entry documentation with the live read-only reality: `README.md`
+  now lists the fifteen enabled classes, the authorized target result, the
+  session model and the disabled state-changing set; `current-capabilities.md`
+  points at this log; `operations/README.md` states the read-only transport and
+  the disabled flag instead of claiming no network client exists.
 
 ## Security state
 
