@@ -1106,6 +1106,31 @@ CREATE TABLE IF NOT EXISTS effect_authorisations (
 CREATE INDEX IF NOT EXISTS idx_effect_authorisations_engagement
     ON effect_authorisations (engagement_id, created_at);
 
+-- Lab-only state-change executions. The unique fingerprint is the duplicate-effect
+-- guard: one approved operation can be executed once, and a resume can read the row
+-- instead of replaying the effect.
+CREATE TABLE IF NOT EXISTS effect_executions (
+    execution_id TEXT PRIMARY KEY,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    operation_fingerprint TEXT NOT NULL,
+    approval_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    effect_observed INTEGER NOT NULL DEFAULT 0 CHECK (effect_observed IN (0, 1)),
+    restored INTEGER NOT NULL DEFAULT 0 CHECK (restored IN (0, 1)),
+    before_hash TEXT NOT NULL DEFAULT '',
+    after_hash TEXT NOT NULL DEFAULT '',
+    restored_hash TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (engagement_id, operation_fingerprint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_effect_executions_engagement
+    ON effect_executions (engagement_id, created_at);
+
 CREATE TABLE IF NOT EXISTS taxonomy_proposals (
     proposal_id TEXT PRIMARY KEY,
     engagement_id TEXT REFERENCES engagements(engagement_id),

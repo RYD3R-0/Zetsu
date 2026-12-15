@@ -6,6 +6,7 @@ by :class:`research_core.store.Store`. It contains no network code.
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -2811,6 +2812,198 @@ class ResearchStoreMixin:
                 },
             )
         return self.get_approval(approval_id)  # type: ignore[return-value]
+
+    # Lab-only effect executions ----------------------------------------------
+    def begin_effect_execution(
+        self,
+        engagement_id: str,
+        *,
+        approval_id: str,
+        operation_fingerprint: str,
+        policy_version: int,
+        action: str,
+        resource_id: str,
+        before_hash: str,
+    ) -> dict[str, Any]:
+        """Consume the approval and record the attempt in one transaction.
+
+        A separate consume-then-record left a window where a crash burned the
+        approval without leaving any execution row. Here the approval becomes
+        ``CONSUMED`` only if the ``STARTED`` row (including the pre-effect hash) is
+        durably written. A duplicate fingerprint is refused by the unique
+        constraint and is never replayed.
+        """
+        if not operation_fingerprint.strip():
+            raise ValueError("An effect execution requires an operation fingerprint")
+        execution_id = _id()
+        now = _now()
+        with self._connect(immediate=True) as connection:
+            engagement = connection.execute(
+                "SELECT engagement_id FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+            if engagement is None:
+                raise ValueError("Effect execution Engagement does not exist")
+            approval = connection.execute(
+                "SELECT * FROM approvals WHERE approval_id = ?", (approval_id,)
+            ).fetchone()
+            if approval is None:
+                raise KeyError("Approval does not exist")
+            if approval["engagement_id"] != engagement_id:
+                raise ValueError("Approval belongs to another Engagement")
+            if approval["state"] != "APPROVED":
+                raise ValueError("Approval is not approved")
+            if datetime.fromisoformat(approval["expires_at"]) < datetime.now(
+                timezone.utc
+            ):
+                connection.execute(
+                    "UPDATE approvals SET state = 'EXPIRED' WHERE approval_id = ?",
+                    (approval_id,),
+                )
+                raise ValueError("Approval has expired")
+            if approval["operation_fingerprint"] != operation_fingerprint:
+                raise ValueError("Approval does not match this operation")
+            if int(approval["policy_version"]) != int(policy_version):
+                raise ValueError("Approval is stale for the current policy version")
+            connection.execute(
+                "UPDATE approvals SET state = 'CONSUMED', consumed_at = ? "
+                "WHERE approval_id = ?",
+                (now, approval_id),
+            )
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO effect_executions
+                        (execution_id, engagement_id, operation_fingerprint,
+                         approval_id, action, resource_id, state, before_hash,
+                         created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'STARTED', ?, ?, ?)
+                    """,
+                    (
+                        execution_id,
+                        engagement_id,
+                        operation_fingerprint,
+                        approval_id,
+                        action,
+                        resource_id,
+                        before_hash,
+                        now,
+                        now,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                if "UNIQUE" not in str(exc).upper():
+                    raise
+                raise ValueError(
+                    "This operation has already been executed for the Engagement"
+                ) from exc
+            self._insert_event(
+                connection,
+                engagement_id,
+                "APPROVAL_CONSUMED",
+                {
+                    "approval_id": approval_id,
+                    "operation_fingerprint": operation_fingerprint,
+                    "policy_version": int(policy_version),
+                },
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "EFFECT_EXECUTION_STARTED",
+                {
+                    "execution_id": execution_id,
+                    "operation_fingerprint": operation_fingerprint,
+                    "approval_id": approval_id,
+                    "action": action,
+                    "resource_id": resource_id,
+                    "before_hash": before_hash,
+                },
+            )
+        return self.get_effect_execution(execution_id)  # type: ignore[return-value]
+
+    def finish_effect_execution(
+        self,
+        execution_id: str,
+        *,
+        state: str,
+        effect_observed: bool,
+        restored: bool,
+        after_hash: str = "",
+        restored_hash: str = "",
+        reason: str = "",
+    ) -> dict[str, Any]:
+        if state not in {"ROLLED_BACK", "NO_EFFECT", "RECOVERY_REQUIRED"}:
+            raise ValueError("Unknown effect execution state")
+        with self._connect(immediate=True) as connection:
+            row = connection.execute(
+                "SELECT engagement_id FROM effect_executions "
+                "WHERE execution_id = ?",
+                (execution_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Effect execution does not exist")
+            updated = connection.execute(
+                """
+                UPDATE effect_executions
+                SET state = ?, effect_observed = ?, restored = ?,
+                    after_hash = ?, restored_hash = ?, reason = ?, updated_at = ?
+                WHERE execution_id = ? AND state = 'STARTED'
+                """,
+                (
+                    state,
+                    int(effect_observed),
+                    int(restored),
+                    after_hash,
+                    restored_hash,
+                    reason,
+                    _now(),
+                    execution_id,
+                ),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("Only a started effect execution can be finished")
+            self._insert_event(
+                connection,
+                row["engagement_id"],
+                "EFFECT_EXECUTION_FINISHED",
+                {
+                    "execution_id": execution_id,
+                    "state": state,
+                    "effect_observed": bool(effect_observed),
+                    "restored": bool(restored),
+                    "reason": reason,
+                },
+            )
+        return self.get_effect_execution(execution_id)  # type: ignore[return-value]
+
+    def get_effect_execution(self, execution_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM effect_executions WHERE execution_id = ?",
+                (execution_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def get_effect_execution_by_fingerprint(
+        self, engagement_id: str, operation_fingerprint: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM effect_executions "
+                "WHERE engagement_id = ? AND operation_fingerprint = ?",
+                (engagement_id, operation_fingerprint),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_effect_executions(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM effect_executions WHERE engagement_id = ? "
+                "ORDER BY created_at, execution_id",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     # Findings, Verification, Critic, Reports ---------------------------------
     def create_finding(
