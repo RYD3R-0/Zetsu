@@ -130,6 +130,49 @@ Code commits `54a6dc4` (class), `f3dedf7` (path filter and anonymous
 witness), and `0e77eb2` (compound paths and legacy witness). Full suite on
 `0e77eb2`: **2,315 tests, OK (1 skipped), 0 failures** (8,686.480 s).
 
+## 0.4 Progress at 2026-12-15 (P7 hardening)
+
+The read-only path gained a shared crawl-safety policy, deterministic parser
+fuzzing, and the release gate.
+
+`origin_policy.is_state_changing_path` is now the single predicate for "a GET on
+this request can mutate state". It decodes percent escapes in bounded passes
+(catching double-encoded forms), splits camelCase compounds and matches
+state-changing words; ordinary words that merely contain a verb (`deletion`,
+`purchases`) are not matched, while ambiguous commerce words (`checkout`,
+`purchase`, `reset`) are deliberately over-included. The class-rule generator,
+the crawler's link extraction and the sitemap parser all use it.
+`is_traversal_path` applies the same bounded decoding to `..` segments, so
+`%2e%2e` and `%252e%252e` entries are refused alongside the literal form.
+
+The seeded fuzz suite mutates link markup, sitemap XML, target URLs and request
+headers. Its invariants are: no unhandled exception, no off-origin path, no
+traversal sequence, no state-changing path, and no header value with a control
+character. It found one real gap -- `_sitemap_paths` accepted `..` entries that
+the link extractor already refused -- which is fixed and pinned by a test.
+
+`scripts/soak.py` runs the complete mock pipeline N times in one process and
+reports wall time, on-disk state, live Python allocations and high-water RSS per
+cycle. It refuses to run while the live transport is enabled, evaluates growth
+only with at least two cycles, and fails if state grows more than 3x or live
+allocations more than 2x between the first and last cycle. It is mock-only and
+never contacts a target. `scripts/release_check.sh` runs the full suite, the
+registry check, a semantic import assertion that the transport is disabled, and
+a two-cycle soak smoke; `docs/operations/release-checklist.md` is the operator
+runbook for scope, session custody, approvals, stop and export.
+
+Residuals: recon's root and well-known probes still run before any link is read,
+so a target that serves a state change on one of those fixed paths is not
+protected by the link filter; fuzzing mutates a curated fragment set rather than
+proving parser correctness; the soak is process-level, not a profiler, and does
+not exercise a live target; tool-frame and JSON parsers are not in this fuzz
+pass. P5 state-changing classes remain blocked pending the separate safety
+review required by `AGENTS.md`.
+
+Code commits `c147823` (crawl safety and fuzzing) and `8aedb10` (soak and
+release gate). Full suite on `8aedb10`: **2,333 tests, OK (1 skipped),
+0 failures** (7,760.746 s).
+
 ## 1. Executive summary
 
 **Status update (2026-12-12):** the live class path now executes five read-only classes

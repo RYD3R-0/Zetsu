@@ -282,6 +282,28 @@ discovery reached it through both a sitemap and a link crawl.
   suite on `0e77eb2`: **2,315 tests, OK (1 skipped), 0 failures** in
   8,686.480 s.
 
+### P7 hardening increment
+
+- Added `origin_policy.is_state_changing_path` as the single predicate for paths
+  and queries that can mutate on GET. It decodes percent escapes in bounded
+  passes, splits camelCase compounds and matches state-changing words; the
+  class-rule generator, crawler link extraction and sitemap parser all use it.
+  `is_traversal_path` applies the same decoding to `..`, so `%2e%2e` and
+  double-encoded entries are refused.
+- Added a seeded fuzz suite over link markup, sitemap XML, target URLs and
+  request headers. It found that `_sitemap_paths` accepted `..` entries; fixed
+  and pinned by a test.
+- Added the mock-only soak harness (`scripts/soak.py`). It refuses to run while
+  the live transport is enabled, reports per-cycle wall time, on-disk state,
+  live allocations and high-water RSS, and evaluates growth thresholds only with
+  at least two cycles.
+- Added `scripts/release_check.sh` and `docs/operations/release-checklist.md`
+  as the release gate and operator runbook. P5 state-changing classes remain
+  blocked pending the separate safety review.
+- The P7 code commits are `c147823` (crawl safety and fuzzing) and `8aedb10`
+  (soak and release gate). Full suite on `8aedb10`: **2,333 tests, OK
+  (1 skipped), 0 failures** in 7,760.746 s.
+
 ## Security state
 
 The supplied session's access token expired during the session. The refresh
