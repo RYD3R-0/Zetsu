@@ -20,7 +20,11 @@ from research_core.claim_integrity import (
     synthetic_class_claim_scope,
 )
 from research_core.domain import EngagementState
-from research_core.origin_policy import is_loopback_origin
+from research_core.origin_policy import (
+    is_loopback_origin,
+    is_state_changing_path,
+    is_traversal_path,
+)
 from research_core.playbooks import playbook_plan_instructions
 from research_core.entities import (
     FeatureState,
@@ -235,12 +239,6 @@ _LIVE_TRAVERSAL_PATH = re.compile(
 _LIVE_ADMIN_PATH = re.compile(
     r"(?i)^/(?:api(?:/v\d+)?/)?(?:admin|manage|internal)(?:/|$)"
 )
-_LIVE_STATE_CHANGING_PATH = re.compile(
-    r"(?i)(?<![a-z0-9])(?:logout|log-out|signout|sign-out|delete|remove|"
-    r"destroy|purge|erase|reset|revoke|disable|deactivate|suspend|close|"
-    r"cancel|close-account|delete-account|unsubscribe|transfer|withdraw|"
-    r"purchase|checkout|activate|confirm|verify)(?![a-z0-9])"
-)
 _LIVE_AUTH_PATH = re.compile(
     r"(?i)/(?:private|account|admin|dashboard|settings|profile|me|user)(?:/|$)"
 )
@@ -290,20 +288,14 @@ def _live_class_rules(
     scope source, a title, and the sentence completing the claim. The verifier for
     the subclass decides the claim from the recorded exchange.
     """
-    raw = str(path or "")
-    decoded = unquote(raw)
-    # CamelCase compounds keep the verb and the object in one token; insert a
-    # boundary before matching so `deleteUser` and `delete%41ccount` are treated
-    # like `delete-user`, while `deletion` and `purchases` stay ordinary words.
-    normalized = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", decoded).lower()
-    if _LIVE_STATE_CHANGING_PATH.search(normalized):
+    if is_state_changing_path(path):
         # A link whose path or query names a state-changing verb may mutate when
-        # fetched with GET (logout and confirmation links do). Percent-encoded
-        # separators and compound names (`delete-user`, `deleteUser`) are decoded
-        # and matched by word boundary, not only by an exact slash-delimited
-        # segment. No live class is read-only on such a path, so none is offered.
+        # fetched with GET (logout and confirmation links do). No live class is
+        # read-only on such a path, so none is offered.
         return ()
-    lower = decoded.lower().split("?", 1)[0]
+    if is_traversal_path(path):
+        return ()
+    lower = unquote(str(path or "")).lower().split("?", 1)[0]
     rules: list[tuple[str, str, str, str, str]] = []
     if is_document:
         rules.append(

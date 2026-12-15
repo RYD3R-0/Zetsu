@@ -309,6 +309,35 @@ class SitemapTests(_Base):
         origins = {str(item["origin"]) for item in self.store.list_assets(self.engagement_id)}
         self.assertNotIn("https://elsewhere.example", origins)
 
+    def test_a_state_changing_sitemap_entry_is_not_requested(self) -> None:
+        """A published sitemap can list a logout or delete URL; recon must skip it."""
+        paths = LiveReconEngine._sitemap_paths(
+            {
+                "body": (
+                    "<urlset>"
+                    "<url><loc>https://app.example.test/logout</loc></url>"
+                    "<url><loc>https://app.example.test/account/deleteUser</loc></url>"
+                    "<url><loc>https://app.example.test/../../etc/passwd</loc></url>"
+                    "<url><loc>https://app.example.test/files/%2e%2e/etc/passwd</loc></url>"
+                    "<url><loc>https://app.example.test/account</loc></url>"
+                    "</urlset>"
+                )
+            }
+        )
+        self.assertEqual(paths, ("/account",))
+
+    def test_a_traversal_sitemap_entry_is_not_requested(self) -> None:
+        paths = LiveReconEngine._sitemap_paths(
+            {
+                "body": (
+                    "<urlset><url><loc>"
+                    "https://app.example.test/../../etc/passwd"
+                    "</loc></url></urlset>"
+                )
+            }
+        )
+        self.assertEqual(paths, ())
+
 
 class SafetyTests(_Base):
     def test_no_response_cookie_is_persisted_in_evidence(self) -> None:
@@ -498,6 +527,20 @@ class CrawlTests(_Base):
             origin="https://app.example.test",
         )
         self.assertEqual(links, ["/a"])
+
+    def test_a_state_changing_link_is_not_followed(self) -> None:
+        """A GET on a logout or one-click delete link can mutate the target."""
+        links = LiveReconEngine._same_origin_links(
+            '<a href="/logout">x</a>'
+            '<a href="/account/signout">y</a>'
+            '<a href="/admin/deleteUser">z</a>'
+            '<a href="/admin/delete%2Fuser">e</a>'
+            '<a href="/files/%2e%2e/etc/passwd">t</a>'
+            '<a href="/search?action=delete">w</a>'
+            '<a href="/account">keep</a>',
+            origin="https://app.example.test",
+        )
+        self.assertEqual(links, ["/account"])
 
     def test_crawling_is_bounded_by_the_depth_profile(self) -> None:
         """Quick does not crawl; Standard and Deep do, with different budgets.

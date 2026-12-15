@@ -59,6 +59,10 @@ from research_core.entities import (
     AssetScopeStatus,
     ReconDepth,
 )
+from research_core.origin_policy import (
+    is_state_changing_path,
+    is_traversal_path,
+)
 from research_core.store import EvidenceStore, Store
 
 
@@ -1476,12 +1480,10 @@ class LiveReconEngine:
             raw = match.group(1).strip()
             if not raw:
                 continue
-            # The traversal check must happen on the *raw* value. `urljoin` normalises
-            # `..` away, so `/files/../../etc/passwd` arrives here as `/etc/passwd` and
-            # a post-join check would never see the sequence it is meant to refuse.
-            # Following it would be testing for traversal, which is a different
-            # operation from crawling and is not what a recon pass does.
-            if ".." in raw:
+            # The traversal check must happen on the *raw* value: `urljoin`
+            # normalises `..` away, so a post-join check would never see the
+            # sequence. Encoded forms are caught by the shared decoded check.
+            if is_traversal_path(raw):
                 continue
             absolute = urljoin(base, raw)
             parsed = urlparse(absolute)
@@ -1493,6 +1495,12 @@ class LiveReconEngine:
                 continue
             path = parsed.path or "/"
             if not path.startswith("/"):
+                continue
+            # A GET on a logout, confirmation or one-click delete link can change
+            # state. Discovery must not be the request that triggers it.
+            if is_state_changing_path(
+                path + (f"?{parsed.query}" if parsed.query else "")
+            ):
                 continue
             # A link to a font, image or stylesheet is not application surface. Measured
             # on a real marketing site: the crawl recorded 35 "features", most of them
@@ -2101,6 +2109,13 @@ class LiveReconEngine:
             path = split.path or "/"
             if split.query:
                 path = f"{path}?{split.query}"
+            # The crawler refuses traversal in a link because following it would
+            # test traversal rather than observe surface; a sitemap entry gets the
+            # same treatment, including percent-encoded forms.
+            if is_traversal_path(path):
+                continue
+            if is_state_changing_path(path):
+                continue
             if path not in paths:
                 paths.append(path)
         return tuple(paths)
