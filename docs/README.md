@@ -81,6 +81,7 @@ outcome — several record defects that a passing test did not catch.
 | Document | Contents |
 |---|---|
 | [`operations/`](operations/) | Running, recovering, and shutting down Zetsu |
+| [`operations/release-checklist.md`](operations/release-checklist.md) | Release gate and operator runbook: scope, sessions, approvals, stop, export |
 
 ## Security
 
