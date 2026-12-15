@@ -309,6 +309,23 @@ discovery reached it through both a sitemap and a link crawl.
   points at this log; `operations/README.md` states the read-only transport and
   the disabled flag instead of claiming no network client exists.
 
+### P5 control plane (lab-only)
+
+- Added `effect_execution.LabEffectExecutor`, an approval-bound executor over the
+  synthetic workflow. It refuses on an active kill switch, a non-ACTIVE
+  engagement, a missing/mismatched approval, an action/URL mismatch, or a
+  duplicate operation fingerprint.
+- It consumes the approval and records the `STARTED` row (with the pre-effect
+  hash) in one transaction, applies one synthetic action, resets the fixture,
+  re-reads the resource and records `ROLLED_BACK` / `NO_EFFECT` /
+  `RECOVERY_REQUIRED` from whether the resource actually changed. A failed
+  effect, read or reset is never replayed.
+- Added the `effect_executions` table and store methods. It executes only against
+  the synthetic domain; no live transport or target is involved. The live
+  state-changing capability remains blocked pending the separate safety review.
+- The P5 lab code commit is `861f8b4`. Full suite on it: **2,355 tests, OK
+  (1 skipped), 0 failures** in 11,492.256 s.
+
 ## Security state
 
 The supplied session's access token expired during the session. The refresh

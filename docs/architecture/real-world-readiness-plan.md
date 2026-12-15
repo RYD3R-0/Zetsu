@@ -192,6 +192,35 @@ P5 state-changing classes, AUTH-05/AZ-04 (which need login/state or a declared
 tenant per session) and a second authorized target pass remain open. They are
 not silently counted as complete.
 
+## 0.6 Progress at 2026-12-15 (P5 control plane, lab-only)
+
+The approval-bound executor for state-changing work now exists as a lab-only
+control plane (`effect_execution.LabEffectExecutor`) over the synthetic workflow.
+It refuses when the global kill switch is active, the Engagement is not `ACTIVE`,
+no `APPROVED` approval matches the exact operation fingerprint and the approval's
+action/resource binding, the action URL and declared action/resource disagree, or
+the operation was already executed. It consumes the approval and records the
+`STARTED` row with the pre-effect hash in one transaction, applies one synthetic
+workflow action, resets the deterministic fixture, re-reads the affected resource,
+and records `ROLLED_BACK`, `NO_EFFECT` or `RECOVERY_REQUIRED` from whether the
+resource actually changed. A failed effect, read or reset leaves
+`RECOVERY_REQUIRED` and is never replayed; a duplicate attempt returns the
+recorded execution instead of a second effect.
+
+It executes only against the synthetic domain: no HTTP client, egress permit,
+target or live transport. This is the control plane the readiness plan requires
+before a state-changing class exists; it does not enable one. The live capability
+still needs the separate safety review, broker integration, and a real-target
+rollback procedure.
+
+Residuals: "rollback" is a fixture reset, not restoration of a target's state; the
+executor is not wired into the orchestrator or CLI; duplicate prevention is scoped
+to one Engagement fingerprint; and a partially landed effect that then raises is
+left `RECOVERY_REQUIRED` for a human rather than auto-repaired.
+
+Code commit `861f8b4`. Full suite on it: **2,355 tests, OK (1 skipped),
+0 failures** (11,492.256 s).
+
 ## 1. Executive summary
 
 **Status update (2026-12-12):** the live class path now executes five read-only classes
