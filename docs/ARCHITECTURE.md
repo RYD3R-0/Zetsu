@@ -128,8 +128,14 @@ endpoint shapes and mapped into the same Asset -> Application -> Feature ->
 Evidence model. Import makes no network request, filters every endpoint through
 active scope rules and any reviewed program policy, normalises away query
 values and static assets, and never stores request headers, cookies, bodies or
-credentials. It records only method, path, parameter names and bounded response
-metadata, with a digest for provenance. Imported assets carry the
+query values. Secret-shaped path segments (long opaque tokens, token-like
+colon segments) are skipped and counted rather than copied into Evidence. Each
+observation records whether it is a captured response or a documented schema:
+HAR captures retain captured status/content-type, while OpenAPI/Postman
+documented values stay under `documented_response` with `response.status = 0`
+and `provenance.observed_by_zetsu = false`. Import records only method, path,
+parameter names and bounded response metadata, with a digest for provenance,
+and reports endpoint-cap truncation. Imported assets carry the
 `context-import:` provenance marker, so mock runtimes refuse them just as they
 refuse live-discovered surface, and the hypothesis engine can derive live-class
 candidates from the imported feature Evidence. The CLI entry point is

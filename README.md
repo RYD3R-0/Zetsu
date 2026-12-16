@@ -250,7 +250,8 @@ zetsu health
 `zetsu context import` maps in-scope endpoints from an operator-supplied HAR,
 OpenAPI JSON or Postman collection into the engagement's application map. It
 makes no network request, respects active scope rules and any reviewed program
-policy, and withholds request credentials and bodies rather than storing them.
+policy, and withholds request credentials, bodies and query values rather than
+storing them; secret-shaped path segments are skipped.
 
 `zetsu live hunt` is read-only, requires explicit `--resume` for a non-active
 engagement, and runs the assessment-phase engine. Boundary classes use

@@ -118,6 +118,7 @@ class SurfaceEndpoint:
     params: tuple[str, ...] = ()
     status: int = 0
     content_type: str = ""
+    basis: str = "documented"
 
     @property
     def url(self) -> str:
@@ -140,6 +141,8 @@ class ParsedSurface:
             "static_skipped": 0,
             "unresolved": 0,
             "auth_material_withheld": 0,
+            "sensitive_path_skipped": 0,
+            "truncated": 0,
         }
     )
 
@@ -201,6 +204,7 @@ def _merge_endpoint(
         params=tuple(sorted(params)),
         status=endpoint.status or existing.status,
         content_type=endpoint.content_type or existing.content_type,
+        basis=existing.basis,
     )
 
 
@@ -212,6 +216,7 @@ def _endpoint_from_url(
     params: list[str] | tuple[str, ...] = (),
     status: int = 0,
     content_type: str = "",
+    basis: str = "documented",
 ) -> SurfaceEndpoint:
     parsed = parse_target_url(raw_url)
     path = _normalise_path(parsed.path or "/")
@@ -225,6 +230,7 @@ def _endpoint_from_url(
             params=tuple(params),
             status=status,
             content_type=content_type,
+            basis=basis,
         )
     )
 
@@ -246,12 +252,61 @@ def _dedupe_params(endpoint: SurfaceEndpoint) -> SurfaceEndpoint:
         params=tuple(cleaned),
         status=endpoint.status,
         content_type=endpoint.content_type,
+        basis=endpoint.basis,
     )
 
 
 def _is_static_asset(path: str) -> bool:
     lowered = path.lower()
     return any(lowered.endswith(extension) for extension in _STATIC_EXTENSIONS)
+
+
+_UUID_SEGMENT = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_OPAQUE_SEGMENT = re.compile(r"^[A-Za-z0-9_-]+$")
+_HEX_SEGMENT = re.compile(r"^[A-Fa-f0-9]{32,}$")
+
+
+def _is_sensitive_path(path: str) -> bool:
+    """Whether a path contains a segment that looks like an embedded secret.
+
+    Paths are real attack surface, so they cannot simply be thrown away. But a
+    HAR path can also carry a bot token, signed reset token or opaque API key in
+    a segment. Such endpoints are refused with a count rather than copied into
+    Evidence under a promise that credentials are never stored. Common UUIDs and
+    ordinary path words remain importable.
+    """
+    for segment in str(path or "").split("/"):
+        if not segment or segment.startswith("{"):
+            continue
+        if _UUID_SEGMENT.fullmatch(segment):
+            continue
+        if _HEX_SEGMENT.fullmatch(segment):
+            return True
+        if ":" in segment and len(segment) >= 24:
+            return True
+        if (
+            len(segment) >= 32
+            and _OPAQUE_SEGMENT.fullmatch(segment)
+            and any(character.isdigit() for character in segment)
+            and any(character.isalpha() for character in segment)
+        ):
+            return True
+        if (
+            len(segment) >= 40
+            and any(character.isdigit() for character in segment)
+            and any(character.isalpha() for character in segment)
+        ):
+            return True
+    return False
+
+
+def _clean_media_type(value: object) -> str:
+    return _clean_token(
+        str(value or "").split(";", 1)[0], limit=120
+    ).strip().lower()
 
 
 def _header_pairs(value: object) -> list[tuple[str, str]]:
@@ -301,8 +356,7 @@ def _json_body_keys(text: object) -> list[str]:
 def _content_type_from_headers(headers: object) -> str:
     for name, value in _header_pairs(headers):
         if name.strip().lower() == "content-type":
-            media = value.split(";", 1)[0].strip().lower()
-            return media[:120]
+            return _clean_media_type(value)
     return ""
 
 
@@ -346,6 +400,9 @@ def _parse_har(log: object, parsed: ParsedSurface) -> None:
         if _is_static_asset(path):
             parsed.counts["static_skipped"] += 1
             continue
+        if _is_sensitive_path(path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
         params: list[str] = []
         split = urlsplit(raw_url)
         for name, _value in parse_qsl(split.query, keep_blank_values=True):
@@ -373,8 +430,7 @@ def _parse_har(log: object, parsed: ParsedSurface) -> None:
                 status = 0
             content = response.get("content")
             if isinstance(content, dict):
-                raw_type = str(content.get("mimeType") or "").strip().lower()
-                content_type = raw_type.split(";", 1)[0].strip()[:120]
+                content_type = _clean_media_type(content.get("mimeType"))
             if not content_type:
                 content_type = _content_type_from_headers(response.get("headers"))
         try:
@@ -388,16 +444,15 @@ def _parse_har(log: object, parsed: ParsedSurface) -> None:
                 params=params,
                 status=status,
                 content_type=content_type,
+                basis="captured",
             )
         except ValueError:
             parsed.counts["invalid"] += 1
             continue
+        if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+            parsed.counts["truncated"] += 1
+            continue
         _merge_endpoint(accumulator, endpoint)
-        if len(accumulator) > MAX_ENDPOINTS:
-            parsed.notes.append(
-                f"Endpoint count exceeded {MAX_ENDPOINTS}; remaining endpoints were ignored."
-            )
-            break
     parsed.endpoints.extend(accumulator.values())
 
 
@@ -506,10 +561,10 @@ def _openapi_response(operation: dict, spec: dict) -> tuple[int, str]:
     if isinstance(response, dict):
         content = response.get("content")
         if isinstance(content, dict) and content:
-            content_type = str(next(iter(content))).split(";", 1)[0].strip().lower()[:120]
+            content_type = _clean_media_type(next(iter(content)))
         produces = operation.get("produces") or spec.get("produces")
         if not content_type and isinstance(produces, list) and produces:
-            content_type = str(produces[0]).split(";", 1)[0].strip().lower()[:120]
+            content_type = _clean_media_type(produces[0])
     return status, content_type
 
 
@@ -518,6 +573,15 @@ def _parse_openapi(spec: dict, parsed: ParsedSurface, base_url: str) -> None:
         raise ValueError("OpenAPI document must contain a paths object")
     origin, base_path = _openapi_base(spec, base_url)
     parsed.formats.append("openapi")
+    servers = spec.get("servers")
+    if (
+        not str(base_url or "").strip()
+        and isinstance(servers, list)
+        and len(servers) > 1
+    ):
+        parsed.notes.append(
+            "OpenAPI lists multiple servers; only the first resolvable server URL was used."
+        )
     accumulator: dict[tuple[str, str, str], SurfaceEndpoint] = {}
     for raw_path, path_item in spec.get("paths", {}).items():
         if not isinstance(raw_path, str) or not isinstance(path_item, dict):
@@ -533,6 +597,9 @@ def _parse_openapi(spec: dict, parsed: ParsedSurface, base_url: str) -> None:
         else:
             full_path = spec_path
         full_path = _normalise_path(full_path)
+        if _is_sensitive_path(full_path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
         path_parameters = _parameter_names(path_item.get("parameters"))
         for raw_method, operation in path_item.items():
             method = str(raw_method or "").strip().upper()
@@ -569,14 +636,10 @@ def _parse_openapi(spec: dict, parsed: ParsedSurface, base_url: str) -> None:
             except ValueError:
                 parsed.counts["invalid"] += 1
                 continue
+            if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+                parsed.counts["truncated"] += 1
+                continue
             _merge_endpoint(accumulator, endpoint)
-            if len(accumulator) > MAX_ENDPOINTS:
-                parsed.notes.append(
-                    f"Endpoint count exceeded {MAX_ENDPOINTS}; remaining endpoints were ignored."
-                )
-                break
-        if len(accumulator) > MAX_ENDPOINTS:
-            break
     parsed.endpoints.extend(accumulator.values())
 
 
@@ -671,6 +734,12 @@ def _parse_postman(
             if "{{" in raw_url or "}}" in raw_url:
                 parsed.counts["unresolved"] += 1
                 continue
+            if raw_url.startswith("//"):
+                # Protocol-relative references are resolved before scope
+                # classification; never let a path concatenation turn another
+                # host into an allowed base URL.
+                parsed.counts["invalid"] += 1
+                continue
             if raw_url.startswith("/"):
                 if not base_url.strip():
                     parsed.counts["unresolved"] += 1
@@ -689,6 +758,9 @@ def _parse_postman(
             path = _normalise_path(parsed_target.path or "/")
             if _is_static_asset(path):
                 parsed.counts["static_skipped"] += 1
+                continue
+            if _is_sensitive_path(path):
+                parsed.counts["sensitive_path_skipped"] += 1
                 continue
             params: list[str] = []
             split = urlsplit(raw_url)
@@ -709,6 +781,9 @@ def _parse_postman(
                 )
             except ValueError:
                 parsed.counts["invalid"] += 1
+                continue
+            if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+                parsed.counts["truncated"] += 1
                 continue
             _merge_endpoint(accumulator, endpoint)
 
@@ -760,6 +835,11 @@ def parse_surface_artifact(
             "unsupported artefact: expected HAR (log.entries), OpenAPI JSON "
             "(paths) or a Postman collection (info + item)"
         )
+    if int(parsed.counts.get("truncated", 0)) > 0:
+        parsed.notes.append(
+            f"{parsed.counts['truncated']} endpoint(s) beyond the "
+            f"{MAX_ENDPOINTS} import cap were not retained."
+        )
     return parsed
 
 
@@ -787,6 +867,16 @@ class SurfaceImportService:
                 "Context import requires at least one active scope rule"
             )
         source_path = Path(path)
+        try:
+            size = source_path.stat().st_size
+        except OSError as exc:
+            raise ValueError(
+                f"artefact could not be read: {type(exc).__name__}"
+            ) from exc
+        if size > MAX_ARTIFACT_BYTES:
+            raise ValueError(
+                f"artefact exceeds the {MAX_ARTIFACT_BYTES}-byte import limit"
+            )
         try:
             raw = source_path.read_bytes()
         except OSError as exc:
@@ -871,13 +961,15 @@ class SurfaceImportService:
                         "path_template": item.path,
                         "status": item.status,
                         "content_type": item.content_type,
+                        "basis": item.basis,
                         "parameters": list(item.params),
                     }
                     for item in endpoints
                 ],
                 "security_notes": (
                     "Operator-supplied offline artefact; endpoint shapes only. "
-                    "No request headers, cookies, bodies or credentials were stored."
+                    "Request headers, cookies, bodies and query values were "
+                    "withheld; secret-shaped path segments were skipped."
                 ),
             }
             summary_evidence_id, _summary_sha = self.evidence_store.save(
@@ -906,12 +998,17 @@ class SurfaceImportService:
             application_id = str(application["application_id"])
             applications_touched.append(application_id)
             for endpoint in sorted(endpoints, key=lambda item: item.key):
+                captured = endpoint.basis == "captured"
                 observation_payload = {
                     "source": "context-artifact",
                     "artifact": {
                         "format": endpoint.source,
                         "label": artifact_label,
                         "sha256": digest,
+                    },
+                    "provenance": {
+                        "observed_by_zetsu": False,
+                        "basis": endpoint.basis,
                     },
                     "origin": endpoint.origin,
                     "url": endpoint.url,
@@ -921,14 +1018,22 @@ class SurfaceImportService:
                         "url": endpoint.url,
                     },
                     "response": {
-                        "status": endpoint.status,
+                        "status": endpoint.status if captured else 0,
                         "headers": (
                             {"content-type": endpoint.content_type}
-                            if endpoint.content_type
+                            if captured and endpoint.content_type
                             else {}
                         ),
                         "body": "",
                     },
+                    "documented_response": (
+                        {
+                            "status": endpoint.status,
+                            "content_type": endpoint.content_type,
+                        }
+                        if not captured
+                        else {"status": 0, "content_type": ""}
+                    ),
                     "endpoints": [
                         {
                             "path_template": endpoint.path,
@@ -942,8 +1047,8 @@ class SurfaceImportService:
                         }
                     ],
                     "security_notes": (
-                        "Endpoint shape only; request credentials and bodies "
-                        "were not retained."
+                        "Endpoint shape only; request credentials, bodies and "
+                        "query values were not retained."
                     ),
                 }
                 evidence_id, _sha = self.evidence_store.save(
@@ -995,6 +1100,10 @@ class SurfaceImportService:
                 "out_of_scope": out_of_scope,
                 "policy_refused": policy_refused,
                 "static_assets": int(parsed.counts.get("static_skipped", 0)),
+                "sensitive_paths": int(
+                    parsed.counts.get("sensitive_path_skipped", 0)
+                ),
+                "truncated_endpoints": int(parsed.counts.get("truncated", 0)),
                 "invalid": invalid + int(parsed.counts.get("invalid", 0)),
                 "unresolved": int(parsed.counts.get("unresolved", 0)),
             },
@@ -1020,6 +1129,10 @@ class SurfaceImportService:
                 "credentials_withheld": int(
                     parsed.counts.get("auth_material_withheld", 0)
                 ),
+                "sensitive_paths_skipped": int(
+                    parsed.counts.get("sensitive_path_skipped", 0)
+                ),
+                "truncated_endpoints": int(parsed.counts.get("truncated", 0)),
             },
         )
         return summary

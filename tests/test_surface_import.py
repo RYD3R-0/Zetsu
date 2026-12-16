@@ -90,7 +90,7 @@ class SurfaceImportTests(unittest.TestCase):
                             "status": 200,
                             "content": {
                                 "mimeType": "application/json",
-                                "text": '{"secret":"response-secret"}',
+                                "text": '{"secret":"response-secret-value"}',
                             },
                             "headers": [
                                 {"name": "Set-Cookie", "value": "session=SECRET"},
@@ -112,7 +112,10 @@ class SurfaceImportTests(unittest.TestCase):
                             "url": "https://app.example.test/api/login",
                             "postData": {
                                 "mimeType": "application/json",
-                                "text": '{"username":"alice","password":"secret"}',
+                                "text": (
+                                    '{"username":"alice-value",'
+                                    '"password":"login-secret-value"}'
+                                ),
                             },
                         },
                         "response": {"status": 200},
@@ -180,6 +183,10 @@ class SurfaceImportTests(unittest.TestCase):
             "content-type": "application/json"
         })
         self.assertEqual(
+            raw["provenance"],
+            {"observed_by_zetsu": False, "basis": "captured"},
+        )
+        self.assertEqual(
             raw["source"], "context-artifact"
         )
         self.assertIn("not observed through Zetsu transport", raw["endpoints"][0]["security_notes"])
@@ -187,8 +194,10 @@ class SurfaceImportTests(unittest.TestCase):
         for secret in (
             "SUPER_SECRET_TOKEN",
             "SECRET_COOKIE",
-            "response-secret",
-            "secret",
+            "response-secret-value",
+            "login-secret-value",
+            "alice-value",
+            "internal-only",
             "open",
             "desc",
         ):
@@ -271,9 +280,16 @@ class SurfaceImportTests(unittest.TestCase):
         self.assertEqual(
             endpoint["parameters"], ["expand", "user_id"]
         )
-        self.assertEqual(raw["response"]["headers"], {
-            "content-type": "application/json"
-        })
+        self.assertEqual(
+            raw["provenance"],
+            {"observed_by_zetsu": False, "basis": "documented"},
+        )
+        self.assertEqual(raw["response"]["status"], 0)
+        self.assertEqual(raw["response"]["headers"], {})
+        self.assertEqual(
+            raw["documented_response"],
+            {"status": 200, "content_type": "application/json"},
+        )
         post_raw = json.loads(
             self.system["evidence"].read_verified(
                 str(features["POST /v1/users/{user_id}"]["evidence_id"]),
@@ -313,6 +329,13 @@ class SurfaceImportTests(unittest.TestCase):
                         "url": "{{baseUrl}}/api/unknown",
                     },
                 },
+                {
+                    "name": "protocol-relative",
+                    "request": {
+                        "method": "GET",
+                        "url": "//evil.example.test/api/orders",
+                    },
+                },
             ],
         }
         path = self._write("collection.json", collection)
@@ -324,8 +347,37 @@ class SurfaceImportTests(unittest.TestCase):
         self.assertEqual(summary["formats"], ["postman"])
         self.assertEqual(summary["endpoints_imported"], 2)
         self.assertEqual(summary["skipped"]["unresolved"], 1)
+        self.assertGreaterEqual(summary["skipped"]["invalid"], 1)
         names = {item["name"] for item in self.store.list_features(self.engagement_id)}
         self.assertEqual(names, {"GET /api/tasks", "GET /api/profile"})
+        origins = {item["origin"] for item in self.store.list_assets(self.engagement_id)}
+        self.assertEqual(origins, {"https://app.example.test"})
+
+    def test_swagger2_host_basepath_scheme_is_honoured(self) -> None:
+        spec = {
+            "swagger": "2.0",
+            "host": "app.example.test",
+            "basePath": "/api",
+            "schemes": ["https"],
+            "paths": {
+                "/users": {
+                    "get": {
+                        "produces": ["application/json"],
+                        "responses": {"200": {"description": "ok"}},
+                    }
+                }
+            },
+        }
+        parsed = parse_surface_artifact(
+            json.dumps(spec).encode("utf-8"), name="swagger.json"
+        )
+        self.assertEqual(len(parsed.endpoints), 1)
+        endpoint = parsed.endpoints[0]
+        self.assertEqual(endpoint.origin, "https://app.example.test")
+        self.assertEqual(endpoint.method, "GET")
+        self.assertEqual(endpoint.path, "/api/users")
+        self.assertEqual(endpoint.content_type, "application/json")
+        self.assertEqual(endpoint.basis, "documented")
 
     def test_active_program_policy_can_refuse_an_in_scope_path_or_method(self) -> None:
         program = self.store.create_program(
@@ -475,6 +527,221 @@ class SurfaceImportTests(unittest.TestCase):
                 engagement.engagement_id,
                 path=self._write("empty.json", {"log": {"entries": []}}),
             )
+
+    def test_secret_shaped_path_segments_are_skipped_but_uuids_import(self) -> None:
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": (
+                                "https://app.example.test/"
+                                "bot123456:AAHsupersecretpathvalue/sendMessage"
+                            ),
+                        }
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/reset/"
+                            "0123456789abcdef0123456789abcdef",
+                        }
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": (
+                                "https://app.example.test/api/orders/"
+                                "123e4567-e89b-12d3-a456-426614174000"
+                            ),
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "application/json"},
+                        },
+                    },
+                ]
+            }
+        }
+        summary = self.service.import_artifact(
+            self.engagement_id, path=self._write("tokens.har", har)
+        )
+        self.assertEqual(summary["skipped"]["sensitive_paths"], 2)
+        self.assertEqual(summary["endpoints_imported"], 1)
+        names = {item["name"] for item in self.store.list_features(self.engagement_id)}
+        self.assertEqual(
+            names,
+            {
+                "GET /api/orders/123e4567-e89b-12d3-a456-426614174000"
+            },
+        )
+        serialized = json.dumps(self._evidence_payloads(), sort_keys=True)
+        self.assertNotIn("AAHsupersecretpathvalue", serialized)
+        self.assertNotIn("0123456789abcdef0123456789abcdef", serialized)
+
+    def test_reimport_updates_the_same_feature_map(self) -> None:
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/orders",
+                        },
+                        "response": {"status": 200},
+                    }
+                ]
+            }
+        }
+        path = self._write("repeat.har", har)
+        first = self.service.import_artifact(self.engagement_id, path=path)
+        second = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(first["features_mapped"], 1)
+        self.assertEqual(second["features_mapped"], 1)
+        self.assertEqual(
+            len(self.store.list_assets(self.engagement_id)), 1
+        )
+        features = self.store.list_features(self.engagement_id)
+        self.assertEqual(len(features), 1)
+        self.assertEqual(features[0]["name"], "GET /api/orders")
+
+    def test_all_out_of_scope_import_maps_nothing_and_says_so(self) -> None:
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://other.example.net/api/orders",
+                        }
+                    }
+                ]
+            }
+        }
+        summary = self.service.import_artifact(
+            self.engagement_id, path=self._write("foreign.har", har)
+        )
+        self.assertEqual(summary["endpoints_imported"], 0)
+        self.assertEqual(self.store.list_assets(self.engagement_id), [])
+        self.assertEqual(self.store.list_features(self.engagement_id), [])
+
+    def test_truncation_is_disclosed_at_the_endpoint_cap(self) -> None:
+        from research_core.surface_import import MAX_ENDPOINTS
+
+        entries = [
+            {
+                "request": {
+                    "method": "GET",
+                    "url": f"https://app.example.test/api/items/{index}",
+                }
+            }
+            for index in range(MAX_ENDPOINTS + 3)
+        ]
+        parsed = parse_surface_artifact(
+            json.dumps({"log": {"entries": entries}}).encode("utf-8"),
+            name="large.har",
+        )
+        self.assertEqual(len(parsed.endpoints), MAX_ENDPOINTS)
+        self.assertEqual(parsed.counts["truncated"], 3)
+        self.assertTrue(
+            any("import cap" in note for note in parsed.notes)
+        )
+
+    def test_import_negative_paths_and_size_limit(self) -> None:
+        from research_core.surface_import import MAX_ARTIFACT_BYTES
+
+        with self.assertRaises(ValueError):
+            self.service.import_artifact(
+                self.engagement_id, path=self.root / "missing.har"
+            )
+        malformed = self.root / "malformed.json"
+        malformed.write_text("{not-json", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.service.import_artifact(self.engagement_id, path=malformed)
+        oversized = self.root / "oversized.har"
+        with open(oversized, "wb") as handle:
+            handle.truncate(MAX_ARTIFACT_BYTES + 1)
+        with self.assertRaises(ValueError) as caught:
+            self.service.import_artifact(self.engagement_id, path=oversized)
+        self.assertIn("limit", str(caught.exception))
+
+    def test_imported_surface_refuses_a_scripted_mock_runtime(self) -> None:
+        from research_core.domain import OperationClass, OperationIntent, PolicyOutcome
+        from research_core.execution import (
+            ExecutionEngine,
+            ExecutionStatus,
+            MockAccessControlRuntime,
+            _intent_record,
+        )
+        from research_core.policy import PolicyEngine, RequestPolicyGateway
+
+        program = self.store.create_program(
+            self.engagement_id,
+            name="Example",
+            platform="local",
+            source_reference="test",
+            roe={"mode": "mock-only"},
+        )
+        self.store.approve_program(str(program["program_id"]))
+        ingestor = ProgramPolicyIngestor(self.store)
+        policy = ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Example",
+            source_reference="test",
+            text=(
+                "# Example\n## In scope\n- app.example.test\n"
+                "## Rules\n- Only GET and HEAD requests are permitted\n"
+                "- 60 requests per minute\n"
+            ),
+        )
+        ingestor.review(
+            policy["policy_id"],
+            reviewer="tester",
+            role="RESEARCHER",
+            rationale="test policy",
+        )
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/orders",
+                        },
+                        "response": {"status": 200},
+                    }
+                ]
+            }
+        }
+        self.service.import_artifact(
+            self.engagement_id, path=self._write("guard.har", har)
+        )
+        engine = ExecutionEngine(
+            self.store,
+            self.system["evidence"],
+            RequestPolicyGateway(self.store, PolicyEngine(self.store)),
+            MockAccessControlRuntime(),
+            runtimes={"access_control": MockAccessControlRuntime()},
+        )
+        intent = OperationIntent(
+            self.engagement_id,
+            "GET",
+            "https://app.example.test/api/orders",
+            OperationClass.READ_ONLY,
+            "mock-on-imported fixture",
+        )
+        self.store.record_execution(
+            operation_id="op-mock-on-imported",
+            intent=_intent_record(intent),
+            status=ExecutionStatus.PREPARED,
+            policy_outcome=PolicyOutcome.ALLOW,
+            reason="prepared",
+            evidence_id=None,
+        )
+        result = engine.execute(intent, runtime_key="access_control")
+        self.assertIn("BLOCKED_BY_POLICY", str(result.status))
+        self.assertIn("mock class runtime", str(result.message).lower())
 
     def test_cli_import_prints_summary(self) -> None:
         import contextlib
