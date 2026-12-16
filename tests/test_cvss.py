@@ -21,6 +21,9 @@ class CvssScoringTests(unittest.TestCase):
             "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H": (10.0, "CRITICAL"),
             "CVSS:3.1/AV:N/AC:H/PR:H/UI:R/S:U/C:L/I:N/A:N": (2.0, "LOW"),
             "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N": (0.0, "NONE"),
+            # Raw 9.337571...: CVSS 3.1 Roundup yields 9.4, while Python
+            # round(x, 1) would produce 9.3. Guards the 3.1 roundup rule.
+            "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:L": (9.4, "CRITICAL"),
         }
         for vector, (expected_score, expected_severity) in cases.items():
             with self.subTest(vector=vector):
@@ -55,8 +58,10 @@ class CvssScoringTests(unittest.TestCase):
             "",
             "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
             "CVSS:4.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "CVSS:2.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
             "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H",
             "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P",
+            "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/MAV:N",
             "CVSS:3.1/AV:N/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
             "CVSS:3.1/AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
             "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/",
@@ -93,13 +98,15 @@ class FindingTriageTests(unittest.TestCase):
             str(self.finding["finding_id"]),
             cvss_vector=vector,
             assessed_by="researcher-a",
-            rationale="Unauthenticated SQL injection with data read.",
+            rationale="Unauthenticated SQL injection.\n## Forged heading",
         )
         self.assertEqual(record["cvss_version"], "3.1")
         self.assertEqual(record["cvss_vector"], vector)
         self.assertEqual(record["cvss_base_score"], 9.8)
         self.assertEqual(record["cvss_severity"], "CRITICAL")
         self.assertEqual(record["assessed_by"], "researcher-a")
+        self.assertNotIn("\n", record["rationale"])
+        self.assertIn("## Forged heading", record["rationale"])
         self.assertEqual(
             self.store.get_finding_triage(str(self.finding["finding_id"]))["cvss_vector"],
             vector,
@@ -113,12 +120,54 @@ class FindingTriageTests(unittest.TestCase):
         self.assertEqual(
             len(self.store.list_finding_triages(self.engagement_id)), 1
         )
-        events = self.store.list_events(self.engagement_id)
-        self.assertTrue(
-            any(
-                event["event_type"] == "FINDING_TRIAGE_SET"
-                for event in events
-            )
+        events = [
+            event
+            for event in self.store.list_events(self.engagement_id)
+            if event["event_type"] == "FINDING_TRIAGE_SET"
+        ]
+        self.assertEqual(len(events), 2)
+        latest = json.loads(str(events[-1]["details_json"]))
+        self.assertEqual(latest["previous_cvss_vector"], vector)
+
+    def test_triage_does_not_change_report_readiness(self) -> None:
+        writer = ReportWriter(self.store)
+        finding_id = str(self.finding["finding_id"])
+        before = writer.readiness(finding_id)
+        self.store.set_finding_triage(
+            finding_id,
+            cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            assessed_by="researcher-a",
+        )
+        after = writer.readiness(finding_id)
+        self.assertEqual(before, after)
+
+    def test_triage_list_is_engagement_scoped(self) -> None:
+        other = self.store.create_engagement(
+            "other",
+            [ScopeRule.from_origin("https://other.example.test", source_reference="test")],
+        )
+        other_finding = self.store.create_finding(
+            other.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="MIS-04 in /",
+            vulnerability_class="MISCONFIGURATION",
+            impact="Missing headers on the other engagement.",
+        )
+        self.store.set_finding_triage(
+            str(self.finding["finding_id"]),
+            cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            assessed_by="researcher-a",
+        )
+        self.assertEqual(
+            [item["finding_id"] for item in self.store.list_finding_triages(self.engagement_id)],
+            [str(self.finding["finding_id"])],
+        )
+        self.assertEqual(
+            self.store.list_finding_triages(other.engagement_id), []
+        )
+        self.assertIsNone(
+            self.store.get_finding_triage(str(other_finding["finding_id"]))
         )
 
     def test_invalid_vector_or_missing_finding_stores_nothing(self) -> None:
@@ -238,6 +287,56 @@ class FindingTriageTests(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertEqual(len(json.loads(output.getvalue())), 1)
+
+    def test_cli_errors_return_two_without_traceback(self) -> None:
+        import contextlib
+        import io
+
+        from research_core.cli import main
+
+        finding_id = str(self.finding["finding_id"])
+        for args in (
+            [
+                "triage",
+                "set",
+                finding_id,
+                "--vector",
+                "not-a-vector",
+                "--assessor",
+                "researcher-cli",
+            ],
+            [
+                "triage",
+                "set",
+                "missing-finding",
+                "--vector",
+                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                "--assessor",
+                "researcher-cli",
+            ],
+            [
+                "triage",
+                "set",
+                finding_id,
+                "--vector",
+                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                "--assessor",
+                "   ",
+            ],
+        ):
+            with self.subTest(args=args):
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(
+                    stderr
+                ):
+                    code = main(args + ["--data-dir", str(self.root)])
+                self.assertEqual(code, 2)
+                self.assertNotIn("Traceback", stdout.getvalue())
+                self.assertNotIn("Traceback", stderr.getvalue())
+        self.assertIsNone(
+            self.store.get_finding_triage(finding_id)
+        )
 
 
 if __name__ == "__main__":

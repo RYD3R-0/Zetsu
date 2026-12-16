@@ -3137,7 +3137,7 @@ class ResearchStoreMixin:
             raise ValueError("CVSS triage requires an assessor identity")
         if len(assessor) > 120:
             raise ValueError("CVSS assessor identity is too long")
-        note = str(rationale or "").strip()
+        note = " ".join(str(rationale or "").split())
         if len(note) > 2000:
             raise ValueError("CVSS rationale is too long")
         score = score_vector(cvss_vector)
@@ -3149,6 +3149,10 @@ class ResearchStoreMixin:
             if finding is None:
                 raise KeyError("Finding does not exist")
             engagement_id = str(finding["engagement_id"])
+            previous = connection.execute(
+                "SELECT cvss_vector FROM finding_triage WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
             now = _now()
             connection.execute(
                 """
@@ -3189,6 +3193,9 @@ class ResearchStoreMixin:
                     "cvss_base_score": score.base_score,
                     "cvss_severity": score.severity,
                     "assessed_by": assessor,
+                    "previous_cvss_vector": (
+                        str(previous["cvss_vector"]) if previous else ""
+                    ),
                 },
             )
         return self.get_finding_triage(finding_id)  # type: ignore[return-value]
