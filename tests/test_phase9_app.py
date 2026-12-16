@@ -119,6 +119,7 @@ class ConsoleNavigationTests(_ConsoleHarness):
     def test_every_page_is_reachable_with_the_shell_and_one_active_tab(self) -> None:
         pages = {
             "/overview": "Overview",
+            "/methodology": "Methodology",
             "/engagements": "Engagements",
             "/investigations": "Investigations",
             "/features": "Features",
@@ -130,12 +131,14 @@ class ConsoleNavigationTests(_ConsoleHarness):
             "/governance": "Governance",
             "/agents": "Agents",
             "/operations": "Operations",
+            "/settings": "Settings",
             "/audit": "Audit",
         }
         for path, label in pages.items():
             status, _, body = self.get(path)
             self.assertEqual(status, 200, path)
             self.assertIn('class="tabs"', body, path)
+            self.assertIn("LOCAL", body, path)
             self.assertIn("MOCK-ONLY", body, path)
             self.assertIn(f">{label}</a>", body, path)
             active = re.findall(r'<a href="([^"]+)" class="active">', body)

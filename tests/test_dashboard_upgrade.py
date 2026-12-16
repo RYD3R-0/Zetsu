@@ -1,0 +1,202 @@
+"""Dashboard views added for methodology, risk and printable reports.
+
+The assertions are over the real loopback console and persisted records, not a
+template fixture: a finding created in the store appears on the findings page
+with its derived risk band, the methodology page reports the phases actually
+touched, and a report's Markdown body is rendered with raw HTML escaped.
+"""
+from __future__ import annotations
+
+import http.client
+import tempfile
+import threading
+import unittest
+import urllib.parse
+from pathlib import Path
+
+from research_core.domain import ScopeRule
+from research_core.factory import build_mock_system
+from research_core.store import Store
+from research_core.web_ui import WebControlCenter
+
+
+class DashboardUpgradeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.store = Store(root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "upgrade", [ScopeRule.from_origin("https://a.test", source_reference="t")]
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.system = build_mock_system(self.store, root)
+        self.finding = self.store.create_finding(
+            self.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="AZ-02 in /admin/users",
+            vulnerability_class="BROKEN_ACCESS_CONTROL",
+            impact="A privileged function returned its result to a lower role.",
+        )
+        self.info_finding = self.store.create_finding(
+            self.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="MIS-04 in /",
+            vulnerability_class="MISCONFIGURATION",
+            impact="Headers are missing.",
+        )
+        self.report = self.store.create_report(
+            self.engagement_id,
+            finding_id=str(self.finding["finding_id"]),
+            title="AZ-02 report",
+            body_markdown=(
+                "# Summary\n\nA **bold** claim with `code` and "
+                "<script>alert(1)</script>.\n\n- one\n- two"
+            ),
+        )
+        token = self.system["identity_authority"].issue(
+            principal_id="researcher-1", role="APPROVER", engagement_id=None
+        )
+        session = self.system["researcher_sessions"].start(
+            self.engagement_id, token=token
+        )
+        self.center = WebControlCenter(self.system, self.store)
+        self.server = self.center.create_server(port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.server.server_close)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        try:
+            connection.request(
+                "POST",
+                "/login",
+                body=urllib.parse.urlencode(
+                    {"session_id": session["session_id"], "token": token}
+                ),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            response = connection.getresponse()
+            response.read()
+            self.cookie = (
+                dict(response.getheaders()).get("Set-Cookie") or ""
+            ).split(";", 1)[0]
+        finally:
+            connection.close()
+
+    def _get(self, path: str) -> tuple[int, str]:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            connection.request("GET", path, headers={"Cookie": self.cookie})
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", "replace")
+            return response.status, body
+        finally:
+            connection.close()
+
+    def test_findings_show_risk_and_filter_by_band(self) -> None:
+        status, body = self._get("/findings")
+        self.assertEqual(status, 200)
+        self.assertIn("AZ-02 in /admin/users", body)
+        self.assertIn("MIS-04 in /", body)
+        self.assertIn('class="pill HIGH"', body)
+        self.assertIn('class="pill INFO"', body)
+        self.assertIn('action="/findings"', body)
+
+        status, body = self._get("/findings?risk=HIGH")
+        self.assertEqual(status, 200)
+        self.assertIn("AZ-02 in /admin/users", body)
+        self.assertNotIn("MIS-04 in /", body)
+        self.assertIn("Showing 1 of 2 finding(s)", body)
+
+        status, body = self._get("/findings?risk=INFO")
+        self.assertIn("MIS-04 in /", body)
+        self.assertNotIn("AZ-02 in /admin/users", body)
+
+        status, body = self._get("/findings?class=BROKEN_ACCESS_CONTROL")
+        self.assertIn("AZ-02 in /admin/users", body)
+        self.assertNotIn("MIS-04 in /", body)
+
+    def test_findings_without_matches_says_so(self) -> None:
+        status, body = self._get("/findings?risk=LOW")
+        self.assertEqual(status, 200)
+        self.assertIn("No findings match this filter.", body)
+
+    def test_a_reflected_class_filter_is_not_rendered_as_markup(self) -> None:
+        status, body = self._get("/findings?class=%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+        self.assertEqual(status, 200)
+        self.assertNotIn("<script>alert(1)</script>", body)
+        self.assertIn("No findings match this filter.", body)
+
+    def test_empty_risk_and_progress_bars_do_not_divide_by_zero(self) -> None:
+        from research_core.app_pages import _progress_bar, _risk_bar
+
+        self.assertIn("riskbar", _risk_bar({}, 0))
+        self.assertIn("progress", _progress_bar(0, 0))
+        self.assertIn("width:0.0%", _progress_bar(0, 0))
+
+    def test_methodology_page_maps_phases_and_counts_progress(self) -> None:
+        status, body = self._get("/methodology")
+        self.assertEqual(status, 200)
+        self.assertIn("22-phase assessment methodology", body)
+        self.assertIn("Phase 01", body)
+        self.assertIn("Phase 22", body)
+        self.assertIn("Reconnaissance", body)
+        self.assertIn("no Zetsu subclass yet", body)
+        self.assertIn("AZ-02", body)
+        self.assertIn('class="pill live">MIS-04</span>', body)
+        # One finding in phase 8 (AZ-02) and one in phase 4 (MIS-04) = 2 of 13 mapped.
+        self.assertIn("Methodology progress: 2 of", body)
+        self.assertIn("mapped phases have persisted work", body)
+
+    def test_overview_adds_risk_and_methodology_sections(self) -> None:
+        status, body = self._get("/overview")
+        self.assertEqual(status, 200)
+        self.assertIn("<h2>Risk</h2>", body)
+        self.assertIn("Findings by risk band", body)
+        self.assertIn("<h2>Methodology</h2>", body)
+        self.assertIn("/methodology", body)
+
+    def test_finding_detail_shows_risk_and_validation_counts(self) -> None:
+        status, body = self._get(
+            f"/finding?finding_id={self.finding['finding_id']}"
+        )
+        self.assertEqual(status, 200)
+        self.assertIn('class="pill HIGH"', body)
+        self.assertIn("not a CVSS score", body)
+        self.assertIn("Validation evidence:", body)
+
+    def test_settings_page_shows_effective_configuration_read_only(self) -> None:
+        status, body = self._get("/settings")
+        self.assertEqual(status, 200)
+        self.assertIn("<h1>Settings</h1>", body)
+        self.assertIn("Runtime boundary", body)
+        self.assertIn("live_transport_enabled", body)
+        self.assertIn("Provider", body)
+        self.assertIn("Kill switch", body)
+        self.assertIn("Adapters", body)
+        # Read-only: no settings write form is offered.
+        self.assertNotIn('action="/settings"', body)
+
+    def test_report_body_is_rendered_and_printable(self) -> None:
+        status, body = self._get(
+            f"/report?report_id={self.report['report_id']}"
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("<h2>Summary</h2>", body)
+        self.assertIn("<strong>bold</strong>", body)
+        self.assertIn("<code>code</code>", body)
+        self.assertIn("<ul><li>one</li><li>two</li></ul>", body)
+        self.assertNotIn("<script>alert(1)</script>", body)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", body)
+        self.assertIn("Save as PDF", body)
+        self.assertIn("@media print", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from research_core.domain import EngagementState
 from research_core.feature_review import compare_feature_reviews
+from research_core.risk import finding_subclass, risk_band_for_finding
 from research_core.store import Store
 
 
@@ -194,6 +195,9 @@ class DashboardService:
                     "host_reachable": False,
                     "error": type(exc).__name__,
                 }
+        hypotheses_by_id = {
+            str(item["hypothesis_id"]): item for item in hypotheses
+        }
         return {
             "host_activity": host_activity,
             "engagement": {
@@ -423,6 +427,12 @@ class DashboardService:
                     "title": item["title"],
                     "vulnerability_class": item["vulnerability_class"],
                     "qualification": item["qualification"],
+                    "subclass_id": finding_subclass(
+                        item, hypotheses_by_id.get(str(item.get("hypothesis_id") or ""))
+                    ),
+                    "risk": risk_band_for_finding(
+                        item, hypotheses_by_id.get(str(item.get("hypothesis_id") or ""))
+                    ),
                 }
                 for item in findings
             ],

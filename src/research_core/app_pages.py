@@ -20,6 +20,7 @@ _ESC = html.escape
 
 NAV: tuple[tuple[str, str, str], ...] = (
     ("overview", "Overview", "/overview"),
+    ("methodology", "Methodology", "/methodology"),
     ("engagements", "Engagements", "/engagements"),
     ("map", "Case board", "/investigation-map"),
     ("investigations", "Investigations", "/investigations"),
@@ -32,6 +33,7 @@ NAV: tuple[tuple[str, str, str], ...] = (
     ("governance", "Governance", "/governance"),
     ("agents", "Agents", "/agents"),
     ("operations", "Operations", "/operations"),
+    ("settings", "Settings", "/settings"),
     ("audit", "Audit", "/audit"),
 )
 
@@ -257,6 +259,84 @@ footer{max-width:1320px;margin:0 auto;padding:0 1.25rem 2.5rem;
 @media (prefers-reduced-motion:reduce){
   .livebar[data-state="connecting"] .dot{animation:none}
 }
+
+/* Risk bands, methodology phases and printable reports --------------------- */
+.pill.CRITICAL{background:rgba(224,92,110,.16);color:#ff8a9a;
+  border-color:rgba(224,92,110,.55)}
+.pill.HIGH{background:rgba(224,176,80,.13);color:#e8c06a;
+  border-color:rgba(224,176,80,.45)}
+.pill.MEDIUM{background:rgba(111,214,255,.1);color:var(--link);
+  border-color:rgba(111,214,255,.35)}
+.pill.LOW{background:rgba(125,140,155,.12);color:var(--fg-dim);
+  border-color:var(--line-2)}
+.pill.INFO{background:rgba(90,104,117,.12);color:var(--fg-faint);
+  border-color:var(--line)}
+.riskbar{display:flex;height:10px;border-radius:2px;overflow:hidden;
+  border:1px solid var(--line);background:var(--bg-2);margin:.5rem 0}
+.riskbar span{display:block;height:100%}
+.riskbar .CRITICAL{background:#e05c6e}
+.riskbar .HIGH{background:#e0b050}
+.riskbar .MEDIUM{background:#6fd6ff}
+.riskbar .LOW{background:#7d8c9b}
+.riskbar .INFO{background:#3a4652}
+.progress{height:8px;border:1px solid var(--line);border-radius:2px;
+  background:var(--bg-2);overflow:hidden}
+.progress > span{display:block;height:100%;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.phase-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));
+  gap:.6rem;margin:.7rem 0}
+.phase{border:1px solid var(--line);border-radius:4px;padding:.65rem .75rem;
+  background:linear-gradient(180deg,var(--panel-2),var(--panel));
+  position:relative}
+.phase.mapped{border-left:2px solid var(--accent)}
+.phase.unmapped{border-left:2px solid var(--line-2);opacity:.88}
+.phase h3{margin:0 0 .2rem;font-size:.8rem;color:#e7f2ef}
+.phase .num{font-size:.62rem;letter-spacing:.12em;color:var(--fg-faint);
+  text-transform:uppercase}
+.phase .obj{font-size:.72rem;color:var(--fg-dim);margin:.2rem 0 .35rem}
+.phase .tags{display:flex;gap:.25rem;flex-wrap:wrap;margin:.2rem 0}
+.phase .counts{font-size:.68rem;color:var(--fg-faint);margin-top:.35rem}
+.pill.live{background:rgba(79,209,139,.12);color:var(--ok);
+  border-color:rgba(79,209,139,.4)}
+.pill.mock{background:rgba(125,140,155,.1);color:var(--fg-dim);
+  border-color:var(--line-2)}
+.pill.unmapped{background:transparent;color:var(--fg-faint);
+  border-color:var(--line)}
+.filterbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;
+  margin:.4rem 0 1rem;font-size:.74rem}
+.filterbar label{color:var(--fg-faint);text-transform:uppercase;
+  letter-spacing:.08em;font-size:.62rem}
+.finding-risk{display:inline-flex;gap:.35rem;align-items:center}
+.report-body{background:rgba(13,19,26,.5);border:1px solid var(--line);
+  border-radius:4px;padding:1rem 1.2rem;margin:.8rem 0;font-size:.82rem;
+  line-height:1.65}
+.report-body h2,.report-body h3,.report-body h4{margin:.9rem 0 .35rem;
+  color:var(--accent);text-transform:none;letter-spacing:.02em}
+.report-body h2{font-size:1rem}
+.report-body p{margin:.45rem 0}
+.report-body ul,.report-body ol{margin:.35rem 0 .5rem 1.2rem;padding:0}
+.report-body code{background:var(--bg-2);border:1px solid var(--line);
+  border-radius:2px;padding:.02rem .25rem;font-size:.92em}
+.report-body pre{white-space:pre-wrap}
+@media print{
+  @page{margin:14mm}
+  .app-header,nav.tabs,footer,.livebar,.no-print,button,input,select,
+  form{display:none!important}
+  body{background:#fff;color:#111;background-image:none}
+  main{max-width:none;margin:0;padding:0}
+  a{color:#111;text-decoration:none}
+  table{border-color:#999;font-size:10pt}
+  th{background:#eee;color:#111}
+  td,th{border-color:#bbb}
+  pre{background:#f5f5f5;color:#111;border-color:#ccc}
+  h1,h2,h3,.muted,.card .n,.card .k,.card .note{color:#111}
+  .card{background:#fff;border-color:#999}
+  .pill{background:#fff!important;color:#111!important;
+    border-color:#666!important}
+  .report-body{background:#fff;border:none;padding:0;color:#111}
+  .report-body h2,.report-body h3,.report-body h4{color:#111}
+  .report-body code{background:#f5f5f5;color:#111;border-color:#ccc}
+}
 """
 
 
@@ -306,7 +386,7 @@ def layout(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_ESC(title)} — Zetsu</title><style>{_STYLE}{extra_style}</style></head><body>
 <header class="app-header">
-<div class="brand"><a href="/overview">Zetsu</a><span class="tag">MOCK-ONLY</span></div>
+<div class="brand"><a href="/overview">Zetsu</a><span class="tag">LOCAL &middot; MOCK-ONLY</span></div>
 <div class="eng">{eng_summary}</div>
 <div class="session">session {_ESC(session_id[:8])} &middot;
 <a href="/logout">Log out</a></div>
@@ -380,6 +460,67 @@ def _count_card(number: object, label: str, note: str = "", href: str = "") -> s
 def _short_text(value: object, limit: int = 42) -> str:
     text = " ".join(str(value or "").split())
     return text if len(text) <= limit else text[: limit - 1] + "\u2026"
+
+
+def _risk_pill(band: object) -> str:
+    value = str(band or "").upper()
+    if value not in {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}:
+        value = "INFO"
+    return f'<span class="pill {value}">{_ESC(value)}</span>'
+
+
+def _risk_bar(counts: dict[str, int], total: int) -> str:
+    if total <= 0:
+        return '<div class="riskbar" aria-label="No findings"></div>'
+    from research_core.risk import RISK_BANDS
+
+    segments = []
+    for band in RISK_BANDS:
+        count = int(counts.get(band, 0) or 0)
+        if count <= 0:
+            continue
+        width = max(2.0, round(100.0 * count / total, 1))
+        segments.append(
+            f'<span class="{band}" style="width:{width}%" '
+            f'title="{band}: {count}"></span>'
+        )
+    return (
+        '<div class="riskbar" role="img" aria-label="Findings by risk band">'
+        + "".join(segments)
+        + "</div>"
+    )
+
+
+def _progress_bar(done: int, total: int) -> str:
+    percent = 0.0 if total <= 0 else min(100.0, 100.0 * done / total)
+    return (
+        '<div class="progress" role="img" '
+        f'aria-label="{done} of {total}">'
+        f'<span style="width:{percent:.1f}%"></span></div>'
+    )
+
+
+def _hypothesis_by_id(summary: dict[str, object]) -> dict[str, dict[str, object]]:
+    return {
+        str(item.get("hypothesis_id")): item
+        for item in summary.get("hypothesis_details") or []
+        if isinstance(item, dict)
+    }
+
+
+def _kv_table(
+    mapping: dict[str, object], *, empty: str = "Not reported."
+) -> str:
+    rows = []
+    for key, value in mapping.items():
+        if isinstance(value, (dict, list)):
+            rendered = json.dumps(value, sort_keys=True, default=str)
+        else:
+            rendered = str(value)
+        rows.append(
+            f"<tr><th>{_ESC(str(key))}</th><td>{_ESC(rendered)}</td></tr>"
+        )
+    return _table(("Setting", "Effective value"), rows, empty)
 
 
 class AppPages:
@@ -628,12 +769,60 @@ class AppPages:
 {_table(("Basis", "Action", "Count"), [step_rows], "No suggestion recorded.")}"""
 
         host_html = self._host_session_panel(summary, engagement)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        from research_core.methodology import phase_progress
+        from research_core.risk import RISK_BANDS, summarize_risks
+
+        findings = [
+            item
+            for item in summary.get("finding_details") or []
+            if isinstance(item, dict)
+        ]
+        risk = summarize_risks(findings)
+        risk_cards = "".join(
+            _count_card(
+                risk["counts"].get(band, 0),
+                band.title(),
+                "triage band, not a CVSS score",
+                "/findings?risk=" + band,
+            )
+            for band in RISK_BANDS
+        )
+        risk_html = (
+            _risk_bar(risk["counts"], int(risk["total"]))
+            + f'<div class="cards">{risk_cards}</div>'
+        )
+        method = (
+            phase_progress(self.store, engagement_id)
+            if engagement_id
+            else {
+                "active_phases": 0,
+                "mapped_phases": 0,
+                "live_phases": 0,
+                "total_phases": 22,
+            }
+        )
+        method_html = (
+            f'<p class="muted">{_ESC(str(method["active_phases"]))} of '
+            f'{_ESC(str(method["mapped_phases"]))} mapped methodology phases '
+            f'(of {_ESC(str(method["total_phases"]))}) have hypotheses, attempts '
+            "or findings in this Engagement. "
+            f'{_ESC(str(method["live_phases"]))} phases include at least one live '
+            "class.</p>"
+            + _progress_bar(
+                int(method["active_phases"]), int(method["mapped_phases"])
+            )
+            + '<p class="muted"><a href="/methodology">Open the 22-phase '
+            "methodology</a></p>"
+        )
         body = f"""<h1>Research overview</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
 — {_ESC(state)}. Everything below is derived from persisted local state.</p>
 <h2>Action required</h2>{action_html}
 {handoff_html}
+<h2>Risk</h2>{risk_html}
 <h2>Workflow</h2>{funnel_html}
+<h2>Methodology</h2>{method_html}
 <h2>Coverage</h2><div class="cards">{coverage_cards}</div>
 <h2>Engagement controls</h2>{controls_html}
 <h2>Investigations</h2>{review_html}
@@ -647,6 +836,188 @@ class AppPages:
             session_id=session_id,
             notice=notice,
             error=error,
+        )
+
+    # -- methodology --------------------------------------------------------
+    def methodology(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        from research_core.methodology import (
+            LIVE_SUBCLASSES,
+            PHASES,
+            phase_live_subclasses,
+            phase_progress,
+        )
+
+        progress = (
+            phase_progress(self.store, engagement_id)
+            if engagement_id
+            else {
+                "phases": {},
+                "total_phases": len(PHASES),
+                "mapped_phases": sum(1 for p in PHASES if p.subclasses),
+                "live_phases": sum(
+                    1 for p in PHASES if phase_live_subclasses(p)
+                ),
+                "active_phases": 0,
+                "active_mapped_phases": 0,
+                "total_subclasses": 0,
+                "live_subclasses": [],
+            }
+        )
+        phase_cards = []
+        for phase in PHASES:
+            counts = progress["phases"].get(
+                phase.number,
+                {"hypotheses": 0, "attempts": 0, "findings": 0, "confirmed": 0},
+            )
+            mapped = bool(phase.subclasses)
+            tags = "".join(
+                f'<span class="pill {"live" if sub in LIVE_SUBCLASSES else "mock"}">'
+                f"{_ESC(sub)}</span>"
+                for sub in phase.subclasses
+            ) or '<span class="pill unmapped">no Zetsu subclass yet</span>'
+            note = (
+                f'<div class="muted">{_ESC(phase.note)}</div>'
+                if phase.note
+                else ""
+            )
+            phase_cards.append(
+                f'<div class="phase {"mapped" if mapped else "unmapped"}">'
+                f'<div class="num">Phase {phase.number:02d}'
+                + (
+                    f" &middot; {len(phase_live_subclasses(phase))} live"
+                    if mapped
+                    else ""
+                )
+                + f"</div><h3>{_ESC(phase.name)}</h3>"
+                f'<p class="obj">{_ESC(phase.objective)}</p>'
+                f'<div class="tags">{tags}</div>{note}'
+                f'<div class="counts">Hypotheses {counts["hypotheses"]} &middot; '
+                f'Attempts {counts["attempts"]} &middot; '
+                f'Findings {counts["findings"]} '
+                f'({counts["confirmed"]} confirmed)</div></div>'
+            )
+        cards = "".join(
+            [
+                _count_card(progress["total_phases"], "Phases", "the full methodology"),
+                _count_card(
+                    progress["mapped_phases"],
+                    "Mapped phases",
+                    "at least one Zetsu subclass",
+                    "/coverage",
+                ),
+                _count_card(
+                    progress["live_phases"],
+                    "Live phases",
+                    "at least one enabled read-only class",
+                    "/coverage",
+                ),
+                _count_card(
+                    progress["total_subclasses"],
+                    "Mapped subclasses",
+                    "each taxonomy subclass appears once",
+                ),
+                _count_card(
+                    progress["active_phases"],
+                    "Phases touched here",
+                    "hypotheses, attempts or findings",
+                ),
+            ]
+        )
+        live_count = len(progress.get("live_subclasses") or [])
+        body = f"""<h1>Methodology</h1>
+<p class="muted">The 22-phase assessment methodology, mapped to Zetsu's own
+taxonomy. A phase with no Zetsu subclass is shown as unmapped rather than filled
+with a neighbouring class. Green tags are enabled live read-only classes; grey
+tags are implemented only through the deterministic mock path.</p>
+<div class="cards">{cards}</div>
+<p class="muted">Methodology progress: {_ESC(str(progress["active_mapped_phases"]))} of
+{_ESC(str(progress["mapped_phases"]))} mapped phases have persisted work in
+this Engagement ({_ESC(str(progress["total_phases"]))} phases in total; the nine
+unmapped phases have no Zetsu subclass yet). {live_count} live read-only
+subclasses are enabled across {_ESC(str(progress["live_phases"]))} phases.</p>
+{_progress_bar(int(progress["active_mapped_phases"]), int(progress["mapped_phases"]))}
+<p class="muted">Risk bands on findings are a deterministic triage rubric, not a
+CVSS score. <a href="/coverage">Coverage registry</a> &middot;
+<a href="/findings">Findings</a></p>
+<h2>Phases</h2>
+<div class="phase-grid">{"".join(phase_cards)}</div>"""
+        return layout(
+            "Methodology",
+            body,
+            engagement=engagement,
+            active="methodology",
+            session_id=session_id,
+        )
+
+    # -- settings -----------------------------------------------------------
+    def settings(
+        self, summary: dict[str, object], *, session_id: str
+    ) -> str:
+        engagement = self._nav_context(summary)
+        from research_core import live_transport
+
+        provider = summary.get("provider_readiness") or {}
+        boundary = summary.get("mock_exit_boundary") or {}
+        kill_switch = summary.get("kill_switch") or {}
+        scheduler = summary.get("scheduler") or {}
+        notifications = summary.get("notifications") or {}
+        live_flag = bool(getattr(live_transport, "LIVE_TRANSPORT_ENABLED", True))
+        provider_html = _kv_table(provider, empty="Provider readiness is unavailable.")
+        boundary_html = _kv_table(
+            {
+                "live_transport_enabled": live_flag,
+                **(boundary if isinstance(boundary, dict) else {}),
+            },
+            empty="No boundary report is available.",
+        )
+        kill_html = _kv_table(
+            kill_switch if isinstance(kill_switch, dict) else {},
+            empty="Kill-switch state is unavailable.",
+        )
+        scheduler_html = _kv_table(
+            scheduler if isinstance(scheduler, dict) else {},
+            empty="Scheduler status is unavailable.",
+        )
+        notification_html = _kv_table(
+            notifications if isinstance(notifications, dict) else {},
+            empty="No notification adapter is configured.",
+        )
+        adapter_rows = []
+        for item in summary.get("adapter_health") or []:
+            if not isinstance(item, dict):
+                continue
+            adapter_rows.append(
+                f"<tr><td>{_ESC(str(item.get('name', item.get('adapter', ''))))}</td>"
+                f"<td>{_ESC(str(item.get('state', item.get('status', ''))))}</td>"
+                f"<td>{_ESC(str(item.get('note', item.get('reason', ''))))}</td></tr>"
+            )
+        adapter_html = _table(
+            ("Adapter", "State", "Note"),
+            adapter_rows,
+            "No adapters registered.",
+        )
+        body = f"""<h1>Settings</h1>
+<p class="muted">Effective runtime configuration, read-only. This console does
+not edit provider keys or execution policy; those are local configuration
+decisions with their own review. Live execution is controlled by
+<code>LIVE_TRANSPORT_ENABLED</code> in source and the engagement activation
+review.</p>
+<h2>Runtime boundary</h2>{boundary_html}
+<h2>Provider</h2>{provider_html}
+<h2>Kill switch</h2>{kill_html}
+<h2>Scheduler</h2>{scheduler_html}
+<h2>Notifications</h2>{notification_html}
+<h2>Adapters</h2>{adapter_html}"""
+        return layout(
+            "Settings",
+            body,
+            engagement=engagement,
+            active="settings",
+            session_id=session_id,
         )
 
     # -- host session ------------------------------------------------------
@@ -1275,20 +1646,48 @@ conclusion. The two are never the same field.</p>
 
     # -- findings -----------------------------------------------------------
     def findings(
-        self, summary: dict[str, object], *, session_id: str
+        self,
+        summary: dict[str, object],
+        *,
+        session_id: str,
+        risk: str = "",
+        vulnerability_class: str = "",
     ) -> str:
         engagement = self._nav_context(summary)
-        readiness = {
-            str(item["report_id"]): item
-            for item in summary.get("report_details") or []
-        }
+        from research_core.risk import RISK_BANDS, risk_band_for_family
+
+        risk_filter = str(risk or "").strip().upper()
+        if risk_filter not in RISK_BANDS:
+            risk_filter = ""
+        class_filter = str(vulnerability_class or "").strip()
+        all_findings = [
+            item
+            for item in summary.get("finding_details") or []
+            if isinstance(item, dict)
+        ]
+        classes = sorted(
+            {
+                str(item.get("vulnerability_class") or "")
+                for item in all_findings
+                if item.get("vulnerability_class")
+            }
+        )
         reports_by_finding: dict[str, list[dict[str, object]]] = {}
         for report in summary.get("report_details") or []:
             reports_by_finding.setdefault(
                 str(report.get("finding_id", "")), []
             ).append(report)
         rows = []
-        for item in summary.get("finding_details") or []:
+        shown = 0
+        for item in all_findings:
+            band = str(item.get("risk") or "").upper() or risk_band_for_family(
+                str(item.get("vulnerability_class") or "")
+            )
+            if risk_filter and band != risk_filter:
+                continue
+            if class_filter and str(item.get("vulnerability_class")) != class_filter:
+                continue
+            shown += 1
             finding_id = str(item["finding_id"])
             linked = reports_by_finding.get(finding_id, [])
             report_cell = (
@@ -1299,18 +1698,57 @@ conclusion. The two are never the same field.</p>
                 )
                 or '<span class="muted">no report</span>'
             )
+            subclass = str(item.get("subclass_id") or "")
             rows.append(
                 f"<tr><td><a href=\"/finding?finding_id={_ESC(finding_id)}\">"
                 f"{_ESC(str(item['title']))}</a></td>"
-                f"<td>{_ESC(str(item['vulnerability_class']))}</td>"
+                f"<td>{_ESC(subclass or str(item['vulnerability_class']))}</td>"
+                f"<td>{_risk_pill(band)}</td>"
                 f"<td>{_ESC(str(item['qualification']))}</td>"
                 f"<td>{report_cell}</td></tr>"
             )
+        risk_options = '<option value="">All bands</option>' + "".join(
+            f'<option value="{band}"'
+            + (' selected' if band == risk_filter else "")
+            + f">{band.title()}</option>"
+            for band in RISK_BANDS
+        )
+        class_options = '<option value="">All classes</option>' + "".join(
+            f'<option value="{_ESC(name)}"'
+            + (' selected' if name == class_filter else "")
+            + f">{_ESC(name)}</option>"
+            for name in classes
+        )
+        filters = (
+            '<form method="get" action="/findings" class="filterbar no-print">'
+            '<label for="risk">Risk</label>'
+            f'<select id="risk" name="risk">{risk_options}</select>'
+            '<label for="class">Class</label>'
+            f'<select id="class" name="class">{class_options}</select>'
+            "<button>Filter</button>"
+            + (
+                '<a class="btn-ghost" href="/findings">Reset</a>'
+                if (risk_filter or class_filter)
+                else ""
+            )
+            + "</form>"
+        )
+        summary_line = (
+            f'<p class="muted">Showing {shown} of {len(all_findings)} finding(s).</p>'
+            if (risk_filter or class_filter)
+            else ""
+        )
+        empty = (
+            "No findings match this filter."
+            if (risk_filter or class_filter)
+            else "No findings yet."
+        )
         body = f"""<h1>Findings</h1>
 <p class="muted">A finding is a claim that passed deterministic verification. It
-is still not a submitted report; report readiness is shown on each finding.</p>
-{_table(("Finding", "Class", "Qualification", "Report"), rows,
-        "No findings yet.")}"""
+is still not a submitted report; report readiness is shown on each finding. The
+risk column is a deterministic triage band, not a CVSS score.</p>
+{filters}{summary_line}
+{_table(("Finding", "Class", "Risk", "Qualification", "Report"), rows, empty)}"""
         return layout(
             "Findings",
             body,
@@ -1423,10 +1861,20 @@ is still not a submitted report; report readiness is shown on each finding.</p>
                 '<p class="muted">A report cannot be drafted until every readiness '
                 "check passes.</p>"
             )
+        from research_core.risk import finding_subclass, risk_band_for_finding
+
+        risk_band = risk_band_for_finding(finding, hypothesis)
+        subclass_id = finding_subclass(finding, hypothesis)
         body = f"""<h1>{_ESC(str(finding['title']))}</h1>
-<p class="muted">Class {_ESC(str(finding['vulnerability_class']))} &middot;
-qualification {_ESC(str(finding['qualification']))} &middot;
+<p class="muted">Class {_ESC(str(finding['vulnerability_class']))}
+{f"&middot; subclass {_ESC(subclass_id)}" if subclass_id else ""}
+&middot; risk {_risk_pill(risk_band)}
+&middot; qualification {_ESC(str(finding['qualification']))} &middot;
 recorded {_ESC(str(finding.get('created_at', '')))}</p>
+<p class="muted">Risk is a deterministic triage band, not a CVSS score.
+Validation evidence: {len(verifications)} verification record(s),
+{len(objections)} critic review(s), {sum(1 for v in checks.values() if v)} of
+{len(checks)} readiness checks passing.</p>
 <h2>Impact</h2><p>{_ESC(str(finding.get('impact', '')))}</p>
 <h2>Hypothesis</h2><p>{hypothesis_html}</p>
 <h2>Verification</h2>

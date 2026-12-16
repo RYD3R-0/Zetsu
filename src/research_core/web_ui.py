@@ -703,6 +703,14 @@ class WebControlCenter:
                             ),
                         )
                         return
+                    if path == "/methodology":
+                        self._send(
+                            200,
+                            pages.methodology(
+                                current_summary(), session_id=session_id
+                            ),
+                        )
+                        return
                     if path == "/engagements":
                         claims = center.system["identity_authority"].verify(
                             str(session["token"])
@@ -773,7 +781,12 @@ class WebControlCenter:
                     if path == "/findings":
                         self._send(
                             200,
-                            pages.findings(current_summary(), session_id=session_id),
+                            pages.findings(
+                                current_summary(),
+                                session_id=session_id,
+                                risk=query.get("risk", ""),
+                                vulnerability_class=query.get("class", ""),
+                            ),
                         )
                         return
                     if path == "/finding":
@@ -868,6 +881,14 @@ class WebControlCenter:
                             200,
                             pages.operations(
                                 current_summary(), csrf=csrf, session_id=session_id
+                            ),
+                        )
+                        return
+                    if path == "/settings":
+                        self._send(
+                            200,
+                            pages.settings(
+                                current_summary(), session_id=session_id
                             ),
                         )
                         return
@@ -2815,8 +2836,14 @@ Open contextual learning recommendations</a></p>
                 "<p class=\"banner\">Submitted reports are immutable; revision is "
                 "not available.</p>"
             )
+        from research_core.report_render import render_markdown
+
+        rendered_body = render_markdown(str(report.get("body_markdown") or ""))
         body = f"""
 <h1>Report review</h1>
+<p class="muted no-print">This page is printable: use the browser print dialog
+(Ctrl+P / Cmd+P) and choose Save as PDF to export the report. Navigation, forms
+and controls are hidden when printing.</p>
 <p><a href="/">Back to control center</a></p>
 <table>
 <tr><th>Title</th><td>{html.escape(str(status['title']))}</td></tr>
@@ -2824,6 +2851,8 @@ Open contextual learning recommendations</a></p>
 <tr><th>Profile</th><td>{html.escape(str(status['profile']))}</td></tr>
 <tr><th>Readiness</th><td>{html.escape(str(status['readiness']['ready']))}</td></tr>
 </table>
+<h2>Report body</h2>
+<article class="report-body">{rendered_body or "<p class='muted'>No report body recorded.</p>"}</article>
 <h2>Readiness checks</h2>
 <table><tr><th>Check</th><th>Passed</th><th>Explanation</th></tr>{readiness}</table>
 <h2>Profile validation</h2>
