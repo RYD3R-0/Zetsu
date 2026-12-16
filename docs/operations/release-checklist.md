@@ -57,11 +57,19 @@ first and last cycle. It never enables the live transport.
 ## 4. Run
 
 ```sh
-zetsu live hunt --engagement <id> --auth-header-file <session-a> \
-    --draft-reports --resume <reason>
+zetsu live hunt <engagement-id> \
+    --session-file ~/.secrets/target-a.headers \
+    --session-host target.example \
+    --resume --draft-reports --phases 1,4,8
 ```
 
+- The engagement id is positional. `--session-host` is mandatory for each
+  session and must be covered by the scope allowlist (or pass `--allow-host`).
 - `--resume` is explicit; a run does not silently continue an old engagement.
+- `--phases` selects methodology phases (comma-separated, 1-22; empty runs the
+  full 22-phase assessment overlay). Every selected phase receives a disposition
+  (`COMPLETED`, `SKIPPED` with a reason, `DEFERRED`, `BLOCKED` or `STOPPED`), and
+  the live engine emits `LIVE_ENGINE_*` events to the audit log and dashboard.
 - `--draft-reports` is opt-in. A draft is created only for a CONFIRMED live
   finding after the critic returns `NO_OBJECTION` and all four panel roles pass,
   and it is promoted to `REPORTABLE` only after the report is READY.

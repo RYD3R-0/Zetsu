@@ -221,6 +221,86 @@ left `RECOVERY_REQUIRED` for a human rather than auto-repaired.
 Code commit `861f8b4`. Full suite on it: **2,355 tests, OK (1 skipped),
 0 failures** (11,492.256 s).
 
+## 0.7 Progress at 2026-12-16 (dashboard: methodology, risk, reports)
+
+The loopback console gained the useful product surfaces of the public Xalgorix
+and AgntX-Hunter projects, rebuilt in Zetsu's own monospace/teal style over
+Zetsu's own persisted state rather than copied code or look:
+
+- **Risk bands** (`risk.py`): a deterministic per-subclass triage band
+  (CRITICAL/HIGH/MEDIUM/LOW/INFO) shown on findings and summarised on the
+  Overview with a distribution bar. This is explicitly **not** a CVSS score:
+  Zetsu stores no CVSS vector and does not invent one.
+- **22-phase assessment-phase overlay** (`assessment_phases.py`): the public
+  22-phase names mapped onto Zetsu's 53 taxonomy subclasses, each exactly once.
+  Thirteen phases map to Zetsu classes; nine are shown as unmapped with their
+  reason rather than padded. Eight phases contain live read-only classes. The
+  new `/phases` page and the Overview progress bar derive per-Engagement counts
+  only from persisted hypotheses, attempts and findings, and measure progress
+  over the 13 mapped phases so the bar is not capped at an unreachable
+  denominator. This overlay is additive and does not replace Zetsu's original
+  WSTG-sourced playbook methodology or the methodology research service, which
+  remain authoritative for how a class is tested; the page says so.
+- **Findings view**: risk column, band pills, and server-side filters by risk
+  band and vulnerability class (GET form, no script).
+- **Finding detail**: risk band plus the raw validation evidence counts
+  (verifications, critic reviews, readiness checks), in the spirit of AgntX's
+  two-tier validation display without changing qualification.
+- **Report view**: the report's stored Markdown is now rendered with a small
+  escaping renderer (`report_render.py`) instead of showing metadata only, and
+  a `@media print` stylesheet hides navigation and forms so the browser's
+  Print -> Save as PDF path produces a clean report.
+- **Settings view**: read-only effective boundary, provider readiness,
+  kill-switch state, scheduler, notifications and adapter health. It has no
+  write path; configuration remains a reviewed local decision.
+- The header tag shows `LOCAL · MOCK-ONLY`: the console is local and the default
+  execution runtime remains mock-only, while the read-only live path stays off
+  unless activated.
+
+**Deliberately not added.** Zetsu's `AGENTS.md` forbids incidental external-effect
+capability, so this increment does not add external scanners (nmap, nuclei,
+sqlmap, ffuf), exploit re-execution against a target, active browser DAST, public
+OOB callbacks, LLM provider keys, runtime toolchain auto-install, or external
+notification webhooks. Those are the parts of those projects that require a
+separate safety review; their product structure informed the views above, and no
+code was copied.
+
+The dashboard code commit is `1d70bc4` (its assessment-phase page was later
+renamed to "Phases" and `assessment_phases.py` in `d665fcd` so Zetsu's original
+methodology namespace stays untouched). Full suite on `1d70bc4`: **2,381 tests,
+OK (1 skipped), 0 failures** (8,833.525 s).
+
+## 0.8 Progress at 2026-12-16 (methodology live engine)
+
+The live execution path now has its own engine: `MethodologyLiveEngine`
+(`live_engine.py`) with a design and safety review in
+`docs/architecture/live-engine-design.md`. It composes Zetsu's existing engines
+rather than adding a parallel stack: planning uses the orchestrator's live recon
+and hypothesis pipeline; each methodology phase calls
+`run_live_class_sweep` with a new phase filter; class attempts still run through
+the policy gateway, scope validation, single-use permits, read-only transport,
+evidence, deterministic verifier and the critic/panel report gate.
+
+The engine adds phase obligations and dispositions (completed, skipped with a
+reason, deferred, blocked, stopped), a shared `max_hypotheses` budget across
+phases, phase-level `LIVE_ENGINE_*` telemetry on the existing event stream,
+explicit resume semantics, and a kill-switch check before the run and each
+phase. It refuses while `LIVE_TRANSPORT_ENABLED` is False, for a mock runtime,
+an unapproved policy or a non-ACTIVE engagement without explicit resume.
+
+The CLI `zetsu live hunt` now accepts `--phases` and delegates its sweep stage to
+the engine; all existing activation, allowlist, host-bound session and
+engagement-state checks are unchanged. The design doc records that external
+scanners, shell tools, exploit re-execution, active DAST, OOB callbacks and LLM
+agent tool loops are deliberately not part of the engine; those still require
+the separate safety review. The 22-phase table lives in `assessment_phases.py`,
+renamed from `methodology.py` to keep Zetsu's original methodology namespace
+uncontested; Zetsu's WSTG-sourced playbooks and `methodology_research.py` are
+byte-identical to their prior state.
+
+Code commit `d665fcd`. Full suite on it: **2,398 tests, OK (1 skipped),
+0 failures** (6,483.892 s).
+
 ## 1. Executive summary
 
 **Status update (2026-12-12):** the live class path now executes five read-only classes

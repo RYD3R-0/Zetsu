@@ -38,6 +38,7 @@ These define the system and change only by an approved decision.
 | [`architecture/adapter-architecture.md`](architecture/adapter-architecture.md) | The adapter contract, modes and default selection |
 | [`architecture/agent-control-centre.md`](architecture/agent-control-centre.md) | Specialists, task states, researcher controls |
 | [`architecture/live-capability-design-and-review.md`](architecture/live-capability-design-and-review.md) | **What activating live execution requires** |
+| [`architecture/live-engine-design.md`](architecture/live-engine-design.md) | The methodology-driven read-only live engine: phases, budgets, gates, telemetry |
 | [`architecture/execution-authority-design-proposal.md`](architecture/execution-authority-design-proposal.md) | Permits, broker, refusal semantics |
 | [`architecture/execution-authority-proposal-review.md`](architecture/execution-authority-proposal-review.md) | Review of that proposal |
 | [`architecture/integration-surfaces.md`](architecture/integration-surfaces.md) | Where subsystems meet |

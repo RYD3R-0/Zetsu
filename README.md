@@ -81,6 +81,7 @@ zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
 zetsu live recon <engagement-id> --depth DEEP   # read-only, policy-gated
+zetsu live hunt <engagement-id> --resume --phases 1,4,8  # read-only live engine over the assessment phases
 zetsu live recon <engagement-id> --depth DEEP \
     --session-file ~/.secrets/linktree.headers \
     --session-host linktr.ee --session-host www.linktr.ee \
@@ -129,11 +130,13 @@ cannot take over the console and press *authorize*.
 
 | Page | What it shows |
 |---|---|
-| **Overview** | What needs a researcher's attention, the research funnel, engagement controls |
+| **Overview** | What needs a researcher's attention, risk distribution, research funnel, methodology progress, engagement controls |
+| **Phases** | The 22-phase assessment overlay mapped to Zetsu's taxonomy, live vs mock classes, and per-Engagement progress. It is additive: Zetsu's original WSTG-sourced playbook methodology and methodology research service are unchanged and remain authoritative. |
 | **Case board** | The 3D investigation scene, and the traced thread of any selected record |
 | **Agents** | Specialists with their real task states, and a control centre for them |
 | **Coverage** | Which vulnerability classes have a real verifier, and which do not |
-| **Findings / Reports / Evidence** | The verified output, and the record behind it |
+| **Findings / Reports / Evidence** | The verified output, risk band and filters, the rendered report with a print-to-PDF path, and the record behind it |
+| **Settings** | Effective runtime boundary, provider readiness, kill switch, scheduler, notifications and adapter state (read-only) |
 | **Governance / Operations / Audit** | Approvals, recovery, and the event log |
 
 The Dashboard is not a monitor. Researcher actions become durable commands that a running

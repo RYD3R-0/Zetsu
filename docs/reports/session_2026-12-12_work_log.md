@@ -326,6 +326,48 @@ discovery reached it through both a sitemap and a link crawl.
 - The P5 lab code commit is `861f8b4`. Full suite on it: **2,355 tests, OK
   (1 skipped), 0 failures** in 11,492.256 s.
 
+### Dashboard upgrade (methodology, risk, printable reports)
+
+- Added `risk.py`: deterministic per-subclass triage bands (not CVSS),
+  `finding_subclass` derivation from hypothesis scope/title, and summary counts.
+- Added `assessment_phases.py` (original name `methodology.py` was renamed to
+  keep Zetsu's original methodology namespace uncontested): the 22 public
+  assessment phases mapped onto all 53 Zetsu taxonomy subclasses (each once),
+  live/mock status, and per-Engagement progress from persisted hypotheses,
+  attempts and findings. Zetsu's original WSTG-sourced playbook methodology and
+  `methodology_research` service are untouched and remain authoritative.
+- Console: Overview risk strip and assessment-phase progress; new `/phases`
+  page (nav label "Phases"); findings risk column + band/class filters; finding detail risk and
+  validation counts; read-only `/settings` page; header tag `LOCAL · MOCK-ONLY`.
+- Added `report_render.py` and a rendered report body with `@media print` rules
+  and a Save-as-PDF hint on the report page.
+- Not added (safety boundary): external scanners, exploit re-execution, active
+  DAST, OOB callbacks, provider keys, toolchain auto-install, external webhooks.
+- Tests: risk rubric, assessment-phase mapping/progress, report rendering,
+  dashboard HTTP views and filters; existing console/dashboard suites re-run
+  green. Code commit `1d70bc4`; full suite on it: **2,381 tests, OK
+  (1 skipped), 0 failures** in 8,833.525 s.
+
+### Methodology live engine
+
+- Added `live_engine.py`: `MethodologyLiveEngine` schedules the 22 phases over
+  the existing orchestrator/recon/class-attempt/verification/reporting stack;
+  dispositions per phase; shared budget; kill-switch checks; resume semantics;
+  `LIVE_ENGINE_*` events.
+- `run_live_class_sweep` accepts a `phases` filter; `zetsu live hunt --phases`
+  delegates its sweep stage to the engine.
+- Added `docs/architecture/live-engine-design.md` (design + safety review) and
+  linked it from the docs index.
+- Tests: `tests/test_live_engine.py` (unit gates, phase scheduling, budget,
+  resume, kill switch, telemetry) and a live-stack integration test in
+  `tests/test_live_orchestration.py`.
+- The assessment-phase table was renamed from `methodology.py` to
+  `assessment_phases.py` (and the page to "Phases") to keep Zetsu's original
+  WSTG-sourced playbook methodology and methodology research service untouched
+  and authoritative.
+- Code commit `d665fcd`; full suite on it: **2,398 tests, OK (1 skipped),
+  0 failures** in 6,483.892 s.
+
 ## Security state
 
 The supplied session's access token expired during the session. The refresh
