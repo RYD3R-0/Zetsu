@@ -1,0 +1,521 @@
+"""Offline attack-surface import from HAR, OpenAPI JSON and Postman JSON."""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from research_core.domain import ScopeRule
+from research_core.factory import build_mock_system
+from research_core.program_policy import ProgramPolicyIngestor
+from research_core.store import Store
+from research_core.surface_import import (
+    SurfaceImportService,
+    parse_surface_artifact,
+)
+
+
+class SurfaceImportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        self.origin = "https://app.example.test"
+        engagement = self.store.create_engagement(
+            "surface-import",
+            [ScopeRule.from_origin(self.origin, source_reference="local test")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.system = build_mock_system(self.store, self.root)
+        self.service = SurfaceImportService(
+            self.store, self.system["evidence"]
+        )
+
+    def _write(self, name: str, document: object) -> Path:
+        path = self.root / name
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return path
+
+    def _evidence_payloads(self) -> list[dict]:
+        payloads: list[dict] = []
+        for feature in self.store.list_features(self.engagement_id):
+            raw = self.system["evidence"].read_verified(
+                str(feature["evidence_id"]),
+                accessor="test",
+                purpose="surface import test",
+            )
+            payloads.append(json.loads(raw))
+        for application in self.store.list_applications(self.engagement_id):
+            if not application.get("evidence_id"):
+                continue
+            raw = self.system["evidence"].read_verified(
+                str(application["evidence_id"]),
+                accessor="test",
+                purpose="surface import test",
+            )
+            payloads.append(json.loads(raw))
+        return payloads
+
+    def test_har_import_maps_shape_only_and_withholds_credentials(self) -> None:
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": (
+                                "https://app.example.test/api/orders"
+                                "?status=open&page=1"
+                            ),
+                            "headers": [
+                                {
+                                    "name": "Authorization",
+                                    "value": "Bearer SUPER_SECRET_TOKEN",
+                                },
+                                {
+                                    "name": "Cookie",
+                                    "value": "session=SECRET_COOKIE",
+                                },
+                            ],
+                            "cookies": [
+                                {"name": "session", "value": "SECRET_COOKIE"}
+                            ],
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {
+                                "mimeType": "application/json",
+                                "text": '{"secret":"response-secret"}',
+                            },
+                            "headers": [
+                                {"name": "Set-Cookie", "value": "session=SECRET"},
+                                {"name": "X-Internal", "value": "internal-only"},
+                            ],
+                        },
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/orders?sort=desc",
+                            "queryString": [{"name": "status", "value": "open"}],
+                        },
+                        "response": {"status": 200},
+                    },
+                    {
+                        "request": {
+                            "method": "POST",
+                            "url": "https://app.example.test/api/login",
+                            "postData": {
+                                "mimeType": "application/json",
+                                "text": '{"username":"alice","password":"secret"}',
+                            },
+                        },
+                        "response": {"status": 200},
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/assets/app.js",
+                        }
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://other.example.net/api/orders",
+                        }
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://user:pass@app.example.test/private",
+                        }
+                    },
+                ]
+            }
+        }
+        path = self._write("capture.har", har)
+        summary = self.service.import_artifact(
+            self.engagement_id, path=path, label="logged-in capture"
+        )
+        self.assertEqual(summary["formats"], ["har"])
+        self.assertEqual(summary["endpoints_parsed"], 3)
+        self.assertEqual(summary["endpoints_imported"], 2)
+        self.assertEqual(summary["features_mapped"], 2)
+        self.assertEqual(summary["credentials_withheld"], 1)
+        self.assertFalse(summary["network_request_sent"])
+        self.assertEqual(summary["skipped"]["out_of_scope"], 1)
+        self.assertGreaterEqual(summary["skipped"]["invalid"], 1)
+        self.assertEqual(summary["skipped"]["static_assets"], 1)
+        features = self.store.list_features(self.engagement_id)
+        names = {str(item["name"]) for item in features}
+        self.assertEqual(
+            names,
+            {
+                "GET /api/orders",
+                "POST /api/login",
+            },
+        )
+        order = next(
+            item for item in features if item["name"] == "GET /api/orders"
+        )
+        raw = json.loads(
+            self.system["evidence"].read_verified(
+                str(order["evidence_id"]),
+                accessor="test",
+                purpose="surface import test",
+            )
+        )
+        endpoint = raw["endpoints"][0]
+        self.assertEqual(endpoint["path_template"], "/api/orders")
+        self.assertEqual(endpoint["methods"], ["GET"])
+        self.assertEqual(
+            endpoint["parameters"], ["page", "sort", "status"]
+        )
+        self.assertEqual(raw["response"]["headers"], {
+            "content-type": "application/json"
+        })
+        self.assertEqual(
+            raw["source"], "context-artifact"
+        )
+        self.assertIn("not observed through Zetsu transport", raw["endpoints"][0]["security_notes"])
+        serialized = json.dumps(self._evidence_payloads(), sort_keys=True)
+        for secret in (
+            "SUPER_SECRET_TOKEN",
+            "SECRET_COOKIE",
+            "response-secret",
+            "secret",
+            "open",
+            "desc",
+        ):
+            self.assertNotIn(secret, serialized)
+        events = self.store.list_system_events(self.engagement_id)
+        self.assertTrue(
+            any(
+                event["event_type"] == "CONTEXT_ARTIFACT_IMPORTED"
+                for event in events
+            )
+        )
+
+    def test_openapi_json_uses_absolute_server_and_parameters(self) -> None:
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "Example", "version": "1"},
+            "servers": [{"url": "https://app.example.test/v1"}],
+            "paths": {
+                "/users/{user_id}": {
+                    "parameters": [
+                        {"name": "user_id", "in": "path", "required": True}
+                    ],
+                    "get": {
+                        "parameters": [{"name": "expand", "in": "query"}],
+                        "responses": {
+                            "200": {
+                                "content": {"application/json": {"schema": {}}}
+                            }
+                        },
+                    },
+                    "post": {
+                        "requestBody": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "properties": {"email": {"type": "string"}}
+                                    }
+                                }
+                            }
+                        },
+                        "responses": {"201": {"description": "created"}},
+                    },
+                },
+                "/health": {
+                    "get": {
+                        "responses": {
+                            "200": {
+                                "content": {"application/json": {"schema": {}}}
+                            }
+                        }
+                    }
+                },
+                "/admin": {
+                    "get": {"responses": {"200": {"description": "ok"}}}
+                },
+            },
+        }
+        path = self._write("openapi.json", spec)
+        summary = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(summary["formats"], ["openapi"])
+        self.assertEqual(summary["endpoints_imported"], 4)
+        assets = self.store.list_assets(self.engagement_id)
+        self.assertEqual(len(assets), 1)
+        self.assertEqual(assets[0]["kind"], "API")
+        features = {
+            str(item["name"]): item
+            for item in self.store.list_features(self.engagement_id)
+        }
+        self.assertIn("GET /v1/users/{user_id}", features)
+        self.assertIn("POST /v1/users/{user_id}", features)
+        self.assertIn("GET /v1/health", features)
+        raw = json.loads(
+            self.system["evidence"].read_verified(
+                str(features["GET /v1/users/{user_id}"]["evidence_id"]),
+                accessor="test",
+                purpose="surface import test",
+            )
+        )
+        endpoint = raw["endpoints"][0]
+        self.assertEqual(
+            endpoint["parameters"], ["expand", "user_id"]
+        )
+        self.assertEqual(raw["response"]["headers"], {
+            "content-type": "application/json"
+        })
+        post_raw = json.loads(
+            self.system["evidence"].read_verified(
+                str(features["POST /v1/users/{user_id}"]["evidence_id"]),
+                accessor="test",
+                purpose="surface import test",
+            )
+        )
+        self.assertIn("email", post_raw["endpoints"][0]["parameters"])
+
+    def test_postman_collection_uses_base_url_and_skips_unresolved(self) -> None:
+        collection = {
+            "info": {"name": "Example", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [
+                {
+                    "name": "folder",
+                    "item": [
+                        {
+                            "name": "tasks",
+                            "request": {
+                                "method": "GET",
+                                "url": "https://app.example.test/api/tasks?limit=10",
+                            },
+                        },
+                        {
+                            "name": "profile",
+                            "request": {
+                                "method": "GET",
+                                "url": {"raw": "/api/profile"},
+                            },
+                        },
+                    ],
+                },
+                {
+                    "name": "unresolved",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/api/unknown",
+                    },
+                },
+            ],
+        }
+        path = self._write("collection.json", collection)
+        summary = self.service.import_artifact(
+            self.engagement_id,
+            path=path,
+            base_url="https://app.example.test",
+        )
+        self.assertEqual(summary["formats"], ["postman"])
+        self.assertEqual(summary["endpoints_imported"], 2)
+        self.assertEqual(summary["skipped"]["unresolved"], 1)
+        names = {item["name"] for item in self.store.list_features(self.engagement_id)}
+        self.assertEqual(names, {"GET /api/tasks", "GET /api/profile"})
+
+    def test_active_program_policy_can_refuse_an_in_scope_path_or_method(self) -> None:
+        program = self.store.create_program(
+            self.engagement_id,
+            name="Example",
+            platform="local",
+            source_reference="test",
+            roe={"mode": "mock-only"},
+        )
+        self.store.approve_program(str(program["program_id"]))
+        ingestor = ProgramPolicyIngestor(self.store)
+        policy = ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Example",
+            source_reference="test",
+            text=(
+                "# Example\n## In scope\n- app.example.test\n"
+                "## Out of scope\n- app.example.test/admin\n"
+                "## Rules\n- Only GET and HEAD requests are permitted\n"
+                "- 60 requests per minute\n"
+            ),
+        )
+        ingestor.review(
+            policy["policy_id"],
+            reviewer="tester",
+            role="RESEARCHER",
+            rationale="test policy",
+        )
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/orders",
+                        },
+                        "response": {"status": 200},
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/admin",
+                        },
+                        "response": {"status": 200},
+                    },
+                    {
+                        "request": {
+                            "method": "POST",
+                            "url": "https://app.example.test/api/orders",
+                        },
+                        "response": {"status": 201},
+                    },
+                ]
+            }
+        }
+        path = self._write("policy.har", har)
+        summary = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(summary["endpoints_imported"], 1)
+        self.assertEqual(summary["skipped"]["policy_refused"], 2)
+        names = {item["name"] for item in self.store.list_features(self.engagement_id)}
+        self.assertEqual(names, {"GET /api/orders"})
+
+    def test_imported_evidence_can_drive_live_class_hypotheses(self) -> None:
+        from research_core.execution import engagement_has_live_assets
+
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/orders/5512",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "application/json"},
+                        },
+                    }
+                ]
+            }
+        }
+        self.service.import_artifact(
+            self.engagement_id,
+            path=self._write("object.har", har),
+        )
+        self.assertTrue(
+            engagement_has_live_assets(self.store, self.engagement_id)
+        )
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement_id)
+            if item["name"] == "GET /api/orders/5512"
+        )
+        raw = json.loads(
+            self.system["evidence"].read_verified(
+                str(feature["evidence_id"]),
+                accessor="test",
+                purpose="surface import hypothesis test",
+            )
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "endpoints": raw["endpoints"],
+            },
+        )
+        generated = self.system["hypothesis"].generate_for_investigation(
+            self.engagement_id, str(investigation["investigation_id"])
+        )
+        subclasses = set()
+        for hypothesis in generated:
+            scope = json.loads(
+                str(hypothesis.get("claim_scope_json") or "{}")
+            )
+            subclass_ids = scope.get("dimensions", {}).get("subclass_ids", [])
+            if subclass_ids:
+                subclasses.add(str(subclass_ids[0]))
+        self.assertIn("AZ-01", subclasses)
+        self.assertIn("AZ-04", subclasses)
+
+    def test_openapi_without_absolute_server_requires_base_url(self) -> None:
+        spec = {
+            "openapi": "3.0.0",
+            "servers": [{"url": "/api"}],
+            "paths": {"/health": {"get": {"responses": {"200": {"description": "ok"}}}}},
+        }
+        with self.assertRaises(ValueError):
+            parse_surface_artifact(
+                json.dumps(spec).encode("utf-8"), name="openapi.json"
+            )
+
+    def test_unsupported_artifacts_and_yaml_are_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_surface_artifact(b'{"hello": "world"}', name="unknown.json")
+        with self.assertRaises(ValueError) as caught:
+            parse_surface_artifact(
+                b"openapi: 3.0.0\npaths: {}\n", name="openapi.yaml"
+            )
+        self.assertIn("YAML", str(caught.exception))
+
+    def test_import_requires_an_active_scope_rule(self) -> None:
+        engagement = self.store.create_engagement("no-scope", [])
+        with self.assertRaises(PermissionError):
+            self.service.import_artifact(
+                engagement.engagement_id,
+                path=self._write("empty.json", {"log": {"entries": []}}),
+            )
+
+    def test_cli_import_prints_summary(self) -> None:
+        import contextlib
+        import io
+
+        from research_core.cli import main
+
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://app.example.test/api/orders",
+                        },
+                        "response": {"status": 200},
+                    }
+                ]
+            }
+        }
+        path = self._write("cli.har", har)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(
+                [
+                    "context",
+                    "import",
+                    self.engagement_id,
+                    str(path),
+                    "--label",
+                    "cli capture",
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        summary = json.loads(output.getvalue())
+        self.assertEqual(summary["endpoints_imported"], 1)
+        self.assertEqual(summary["artifact_label"], "cli capture")
+        self.assertFalse(summary["network_request_sent"])
+
+
+if __name__ == "__main__":
+    unittest.main()

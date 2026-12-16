@@ -891,12 +891,13 @@ def _is_scripted_mock(runtime: object) -> bool:
 
 
 def engagement_has_live_assets(store: object, engagement_id: str) -> bool:
-    """Whether an Engagement holds an asset discovered by live reconnaissance.
+    """Whether an Engagement holds an asset representing real observed surface.
 
     Used to stop a mock runtime from answering for real surface. Keyed on the
-    provenance live recon writes, not on the origin's shape: a fixture may legitimately
-    use a real-looking domain, while a live asset is always recorded with one of these
-    two source references. Fails closed if the asset list cannot be read.
+    provenance live recon or a context-artefact import writes, not on the origin's
+    shape: a fixture may legitimately use a real-looking domain, while real surface
+    is recorded with one of these source references. Fails closed if the asset list
+    cannot be read.
     """
     try:
         assets = store.list_assets(engagement_id)  # type: ignore[attr-defined]
@@ -904,8 +905,8 @@ def engagement_has_live_assets(store: object, engagement_id: str) -> bool:
         return True
     for asset in assets:
         source = str(asset.get("source_reference") or "").strip()
-        if source.startswith("live recon observation") or source.startswith(
-            "dns-enumeration:"
+        if source.startswith(
+            ("live recon observation", "dns-enumeration:", "context-import:")
         ):
             return True
     return False

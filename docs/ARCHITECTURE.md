@@ -122,6 +122,19 @@ observed responses. Path policy refuses traversal sequences and
 state-changing path/query words (`logout`, `delete`, `reset`, `confirm`, etc.)
 for crawled links, sitemap entries and class candidates.
 
+`surface_import.py` adds an offline input path for real authenticated surface:
+operator-supplied HAR, OpenAPI JSON and Postman JSON artefacts are parsed into
+endpoint shapes and mapped into the same Asset -> Application -> Feature ->
+Evidence model. Import makes no network request, filters every endpoint through
+active scope rules and any reviewed program policy, normalises away query
+values and static assets, and never stores request headers, cookies, bodies or
+credentials. It records only method, path, parameter names and bounded response
+metadata, with a digest for provenance. Imported assets carry the
+`context-import:` provenance marker, so mock runtimes refuse them just as they
+refuse live-discovered surface, and the hypothesis engine can derive live-class
+candidates from the imported feature Evidence. The CLI entry point is
+`zetsu context import`.
+
 ### 3.3 Application map and investigations
 
 Discovery populates assets, applications, features and endpoint records.
@@ -536,7 +549,7 @@ transport enabled and evaluates growth only with at least two cycles.
 |---|---|
 | CLI / console | `cli.py`, `web_ui.py`, `app_pages.py`, `agent_pages.py`, `case_board.py`, `live_client.py`, `console.py`, `runtime_commands.py` |
 | Orchestration | `orchestrator.py`, `campaign.py`, `campaign_loop.py`, `handoff.py`, `factory.py` |
-| Recon / map | `recon.py`, `live_recon.py`, `crawler.py`, `discovery.py`, `browser.py`, `environment_discovery.py`, `investigation_graph.py` |
+| Recon / map | `recon.py`, `live_recon.py`, `surface_import.py`, `crawler.py`, `discovery.py`, `browser.py`, `environment_discovery.py`, `investigation_graph.py` |
 | Hunting / planning | `hunting.py`, `hypothesis_evolution.py`, `investigation_planner.py`, `prioritization.py`, `playbooks.py`, `sourced_playbooks.py`, `methodology_research.py`, `assessment_phases.py` |
 | Taxonomy / coverage | `taxonomy.py`, `taxonomy_intelligence.py`, `coverage.py`, `class_readiness.py`, `capability_matrix.py`, `class_coverage.py` |
 | Authority / safety | `policy.py`, `policy_enforcement.py`, `effect_authorisation.py`, `effect_execution.py`, `egress.py`, `origin_policy.py`, `identity.py`, `researcher_session.py`, `approval_center.py` |
@@ -553,7 +566,8 @@ transport enabled and evaluates growth only with at least two cycles.
 
 **Implemented and tested:** local engagement/scope/policy/ROE lifecycle;
 mock and read-only live recon with bounded crawl/sitemap/bundle/DNS behavior;
-application map and investigations; hypothesis generation and planning; policy
+offline HAR/OpenAPI JSON/Postman surface import; application map and
+investigations; hypothesis generation and planning; policy
 gateway; mock + read-only live execution; encrypted evidence; 48 verifier-backed
 classes; critic/review panel; report readiness/drafts/rendering; 16 live
 read-only classes; methodology live engine with phase dispositions, budgets,

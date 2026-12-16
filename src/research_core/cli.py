@@ -748,6 +748,40 @@ def main(argv: list[str] | None = None) -> int:
     )
     _add_data_dir(policy_check)
 
+    context_parser = subparsers.add_parser(
+        "context",
+        help=(
+            "import operator-supplied offline HTTP artefacts (HAR, OpenAPI JSON, "
+            "Postman JSON) into the Engagement application map"
+        ),
+    )
+    context_commands = context_parser.add_subparsers(
+        dest="context_action", required=True
+    )
+    context_import = context_commands.add_parser(
+        "import",
+        help=(
+            "map in-scope endpoints from a captured artefact; no network request "
+            "is made and request credentials are withheld"
+        ),
+    )
+    context_import.add_argument("engagement_id")
+    context_import.add_argument("file", type=Path)
+    context_import.add_argument(
+        "--base-url",
+        default="",
+        help=(
+            "absolute base URL for relative OpenAPI/Postman entries; required when "
+            "the artefact does not carry an absolute server URL"
+        ),
+    )
+    context_import.add_argument(
+        "--label",
+        default="",
+        help="researcher-facing label recorded with the imported Evidence",
+    )
+    _add_data_dir(context_import)
+
     live_parser = subparsers.add_parser(
         "live",
         help=(
@@ -1464,6 +1498,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_stateful_command(store, args)
         if args.command == "program-policy":
             return _run_program_policy_command(store, args)
+        if args.command == "context":
+            return _run_context_command(store, args)
         if args.command == "live":
             return _run_live_command(store, args)
         if args.command == "runtime":
@@ -3139,6 +3175,23 @@ def _best_effort_await_researcher(
             f"({_safe_error(exc)})",
             file=sys.stderr,
         )
+
+
+def _run_context_command(store: Store, args: argparse.Namespace) -> int:
+    if args.context_action != "import":
+        return 2
+    from research_core.surface_import import SurfaceImportService
+
+    system = build_mock_system(store, args.data_dir)
+    service = SurfaceImportService(store, system["evidence"])
+    summary = service.import_artifact(
+        args.engagement_id,
+        path=args.file,
+        base_url=str(getattr(args, "base_url", "") or ""),
+        label=str(getattr(args, "label", "") or ""),
+    )
+    _print_json(summary)
+    return 0
 
 
 def _run_live_command(store: Store, args: argparse.Namespace) -> int:

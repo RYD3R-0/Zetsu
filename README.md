@@ -238,6 +238,7 @@ zetsu discover <program-url>                 # onboard a program from its publis
 zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
+zetsu context import <engagement-id> capture.har      # offline surface import
 zetsu live recon <engagement-id> --depth DEEP
 zetsu live hunt <engagement-id> --resume --phases 1,4,8
 zetsu coverage / class-coverage / capability
@@ -245,6 +246,11 @@ zetsu reports / evidence / panel / approvals
 zetsu web serve                              # local dashboard
 zetsu health
 ```
+
+`zetsu context import` maps in-scope endpoints from an operator-supplied HAR,
+OpenAPI JSON or Postman collection into the engagement's application map. It
+makes no network request, respects active scope rules and any reviewed program
+policy, and withholds request credentials and bodies rather than storing them.
 
 `zetsu live hunt` is read-only, requires explicit `--resume` for a non-active
 engagement, and runs the assessment-phase engine. Boundary classes use
@@ -359,7 +365,8 @@ docs/                  Architecture and machine-checked reference artifacts
 ## Status and limitations
 
 **Working and tested:** engagement/scope/policy lifecycle; deterministic and
-read-only live recon; application map and investigations; hypothesis/planning
+read-only live recon; offline HAR/OpenAPI/Postman surface import; application
+map and investigations; hypothesis/planning
 with claim scopes; mock + read-only live execution; encrypted Evidence;
 deterministic verification, critic and review panel; report drafting and
 readiness; 16 live read-only classes; assessment-phase live engine; risk bands;
