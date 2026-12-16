@@ -1,0 +1,552 @@
+# Zetsu Architecture
+
+This is the single architecture document for Zetsu. It describes the
+implemented system, how its engines fit together, the authority and safety
+model, the data and evidence architecture, the console, the live read-only
+engine, and the validation/operations gates.
+
+- [README](../README.md) — public overview and quick start.
+- [v0.7 architecture](architecture/v0.7_architecture.md) and
+  [v0.8 addendum](architecture/v0.8_architecture_addendum.md) — original
+  cumulative specifications, preserved verbatim.
+- [Requirement registry](architecture/architecture-requirement-registry.json),
+  [feature matrix](architecture/feature-implementation-matrix.md),
+  [remaining-work analysis](architecture/remaining-work-analysis.md),
+  [ADRs](architecture/adr/), [technology decisions](development/technology-decisions.md)
+  and [researcher decisions](architecture/decisions/phase0-ddr-review.md) —
+  machine-checked reference artifacts.
+
+---
+
+## 1. Design principles
+
+1. **Local-first, single-operator.** State is a local SQLite database plus
+   encrypted local Evidence; the console binds loopback only. No telemetry or
+   cloud dependency is required.
+2. **Evidence before claims.** A finding exists only if a class-specific
+   verifier reaches a positive verdict from recorded Evidence. A `200`, a
+   changed body length or an echoed value is never proof on its own.
+3. **Policy before execution.** Every operation passes one policy gateway and
+   one approval/permit path. No runtime or agent can widen scope, Rules of
+   Engagement (ROE), or a program's own prohibitions.
+4. **Fail closed.** Ambiguous input, unknown effect, missing evidence, stale
+   permit, missing host binding or unavailable provider is refused or marked
+   inconclusive — never treated as safe or successful.
+5. **Honest states.** Lifecycle, qualification, verification and engine
+   disposition are separate state dimensions with explicit values. A skipped or
+   inconclusive check is labelled as such.
+6. **Read-only by default.** The live transport accepts only `GET`/`HEAD`.
+   State-changing and external-tool capabilities are gated behind separate
+   safety design and review.
+7. **Human gate.** Reports are drafts for researcher review. Nothing is
+   auto-submitted, and report readiness is computed from persisted state.
+8. **Reproducible verification.** Deterministic loopback labs and a precision
+   matrix make class correctness measurable offline.
+
+---
+
+## 2. System context
+
+```mermaid
+flowchart TB
+    Operator["Researcher / operator<br/>(authorized target)"] --> CLI["CLI (zetsu)"]
+    Operator --> Console["Loopback Dashboard"]
+    Program["Program page / scope / ROE"] --> Onboard["Program discovery + policy ingest"]
+    Onboard --> Engagement
+    CLI --> Engagement["Engagement<br/>scope · policy · lifecycle"]
+    Console --> Engagement
+
+    Engagement --> Recon["Recon & application mapping"]
+    Recon --> Hunting["Hypotheses & test plans"]
+    Hunting --> Execution["Execution engine"]
+    Execution --> Policy["Policy gateway<br/>scope · ROE · approvals · rate limit"]
+    Policy -->|allow| Runtime["Runtime<br/>mock fixtures or read-only live"]
+    Policy -->|deny| Audit["Refusal + audit event"]
+    Runtime --> Evidence["Encrypted Evidence + events"]
+    Evidence --> Verification["Deterministic verifiers"]
+    Verification --> Review["Critic + review panel"]
+    Review --> Findings["Findings & draft reports"]
+    Findings --> Console
+    Evidence --> Console
+    CLI --> Evidence
+```
+
+### Entry points
+
+| Entry point | Module | Purpose |
+|---|---|---|
+| CLI (`zetsu`) | `cli.py` | Engagement, scope, policy, recon, hunt, evidence, reports, console, registry, maintenance commands |
+| Loopback web console | `web_ui.py`, `app_pages.py`, `live_client.py` | Server-rendered dashboard, SSE event stream, state API, durable commands |
+| Python package | `research_core` | All engines and services use one local `Store` / schema |
+
+---
+
+## 3. Core engines
+
+### 3.1 Orchestrator and research lifecycle
+
+`orchestrator.py` drives the pipeline: onboarding result → recon/discovery →
+application map → investigations/features → hypothesis generation → test
+plans → execution → verification → findings/reports → research hand-off.
+
+A pass ends by calling `await_researcher` with a reason and counts, unless the
+engagement is completed. The orchestrator also hosts the bounded
+`run_live_class_sweep` (with optional assessment-phase filtering) and the
+critic/panel-gated live report draft path.
+
+Disabled lifecycle states and transitions are explicit: `DRAFT`, `ACTIVE`,
+`PAUSED`, `AWAITING_RESEARCHER`, `COMPLETED`; activation requires an
+engagement-bound confirmation string.
+
+### 3.2 Reconnaissance and discovery
+
+`recon.py` (deterministic fixture recon) and `live_recon.py` (read-only live
+recon) produce distinct engines behind one orchestrator seam:
+
+- fixed well-known surface probes, bounded crawling of same-origin links,
+  sitemap/index discovery, SPA bundle analysis for declared API paths;
+- optional authenticated capture through a researcher-supplied, host-bound
+  session (headers attached only to exact declared hosts);
+- scope classification (`IN_SCOPE`, `OUT_OF_SCOPE`, `SCOPE_UNRESOLVED`) and
+  asset eligibility kept separate from scope;
+- budgeted depth profiles (Quick / Standard / Deep) and bounded DNS label
+  enumeration only under an explicit wildcard scope.
+
+Recon records every observation as Evidence and creates features only from
+observed responses. Path policy refuses traversal sequences and
+state-changing path/query words (`logout`, `delete`, `reset`, `confirm`, etc.)
+for crawled links, sitemap entries and class candidates.
+
+### 3.3 Application map and investigations
+
+Discovery populates assets, applications, features and endpoint records.
+`investigation_graph.py`, `investigation_board.py`, `investigation_planner.py`
+and `feature_review.py` maintain feature investigations, review outcomes and
+the relationship graph used by the case board and `/api/graph`.
+
+### 3.4 Hypothesis and planning engines
+
+`hunting.py` generates hypotheses in explicit modes (evidence, playbook,
+technique, adaptive) with claim scopes built by `claim_integrity.py`.
+`hypothesis_evolution.py`, `adaptive.py`, `prioritization.py` and
+`investigation_planner.py` refine and prioritize them and create bounded test
+plans.
+
+The taxonomy (`taxonomy.py`) defines 53 classes across families
+(`AUTH`, `AZ`, `INJ`, `SRF`, `BRW`, `BL`, `MIS`) with multidimensional
+attributes (surface, root cause, impact). Playbooks (`playbooks.py`,
+`sourced_playbooks.py`, `playbook_steps.py`) and the methodology research
+service (`methodology_research.py`) provide advisory test guidance. These are
+the original methodology authority and are preserved independently of the
+assessment-phase overlay.
+
+### 3.5 Execution engine
+
+`execution.py` is the single dispatch point for test operations. It accepts an
+`OperationIntent` (engagement, method, URL, operation class, purpose,
+account context, variation, headers) and:
+
+1. asks the request policy gateway for a decision;
+2. refuses when the operation is not permitted or requires approval;
+3. dispatches through a configured runtime (mock fixture runtime or live
+   read-only runtime);
+4. records the operation lifecycle, Evidence and minimized event metadata.
+
+Scripted mock runtimes are structurally detected and refused on engagements
+holding live-discovered assets, preventing fabricated findings against a real
+surface.
+
+### 3.6 Live read-only path
+
+The live path is composed by `live_stack.py` and enforced by `live_transport.py`:
+
+- `LIVE_TRANSPORT_ENABLED = False` in the committed source; activation requires
+  an explicit source change and the activation token (no default).
+- One request at a time, single-use permit, exact destination allowlist,
+  scope validation, pinned DNS resolution, private-address policy, TLS
+  validation, credential-safe header validation, response scrubbing.
+- Strictly `GET`/`HEAD`; mutating verbs are refused by transport construction.
+- Redirect containment and host-bound session headers: credentials go only to
+  exact hosts declared by the researcher.
+
+`sender.py`/`live_sender.py`, `live_resolver.py`, `live_permit_issuer`,
+`live_runtime.py`, `live_recovery.py` and `broker_client.py`/`broker_process.py`
+provide the socket sender, strict resolver, permit issuance, runtime adapter,
+recovery sequence and the isolated broker boundary.
+
+### 3.7 Live class attempts and the methodology live engine
+
+`live_class_attempt.py` contains the class-specific probe plans and
+`LiveClassAttemptService`. For each live class it selects probes (baseline,
+alternate account, anonymous control, marker/payload variations), executes them
+through the execution engine, projects evidence safely (object ids, non-secret
+boolean markers, bounded excerpts) and calls the registered class verifier.
+
+`live_engine.py` (`MethodologyLiveEngine`) composes existing engines into the
+assessment-phase run:
+
+```mermaid
+sequenceDiagram
+    participant CLI as CLI / caller
+    participant LE as MethodologyLiveEngine
+    participant OR as Orchestrator
+    participant RC as LiveReconEngine
+    participant SW as run_live_class_sweep
+    participant EX as ExecutionEngine
+    participant PG as Policy gateway / permit / transport
+    participant EV as Evidence + verifier
+
+    CLI->>LE: run(engagement, phases, budgets, draft_reports)
+    LE->>LE: gates (flag, kill switch, policy, ACTIVE/resume, live runtime)
+    LE->>OR: planning pass (run_mock_engagement with live engines)
+    OR->>RC: discovery (bounded crawl/sitemap/bundles)
+    OR-->>LE: hypotheses & plans (awaits researcher)
+    LE->>LE: resume for sweeps (event LIVE_ENGINE_RESUMED)
+    loop selected phases in order
+        LE->>LE: kill-switch check
+        alt no subclass or no live class
+            LE->>LE: disposition SKIPPED / DEFERRED
+        else live phase with budget
+            LE->>SW: phases=(n), remaining budget
+            SW->>EX: class attempts (probes)
+            EX->>PG: policy → permit → GET/HEAD
+            PG-->>EX: response
+            EX->>EV: Evidence + deterministic verification
+            EV-->>SW: finding / not supported / inconclusive
+            SW-->>LE: counts, findings, reports, skipped
+            LE->>LE: disposition COMPLETED / BLOCKED / FAILED
+        end
+    end
+    LE-->>CLI: result (status, phases, counts, budget, read_only)
+```
+
+Properties:
+
+- phase outcomes are evidence-derived (verification/report phases complete
+  only if findings executed / reports drafted);
+- shared `max_hypotheses` budget with `granted` per phase and `exhausted` /
+  `overrun` flags; the sweep itself enforces the grant;
+- kill switch checked before the run and between phases; a mid-run stop leaves
+  later phases `STOPPED` and publishes a terminal event;
+- resumable: sweeps skip hypotheses that already have attempts;
+- invalid input is refused before any state transition;
+- telemetry publishes `LIVE_ENGINE_STARTED`, `LIVE_ENGINE_PHASE_STARTED`,
+  `LIVE_ENGINE_PHASE_COMPLETED`, `LIVE_ENGINE_RESUMED`,
+  `LIVE_ENGINE_COMPLETED`/`LIVE_ENGINE_STOPPED` with counts only (no finding
+  text, hypothesis text or raw Evidence).
+
+The 22 assessment phases live in `assessment_phases.py` as an additive overlay
+mapped onto the 53 taxonomy subclasses. It does not modify or replace the
+original WSTG-sourced playbook methodology or `methodology_research.py`; the
+dashboard labels it "Phases" and says so explicitly. Thirteen phases map to
+Zetsu classes (8 contain live classes); nine are shown as unmapped with a
+reason.
+
+### 3.8 Evidence and storage
+
+- `research_schema.py` / `store.py` / `research_store.py`: SQLite schema and
+  persisted state across engagements, scope rules, programs, assets,
+  applications, features, investigations, hypotheses, test plans/attempts,
+  operations, system events, Evidence metadata, approvals, findings,
+  verifications, critic reviews, review-panel records, reports/revisions,
+  knowledge, taxonomy, coverage, sessions, stateful fixtures and validations.
+- `evidence_crypto.py`, `evidence_lifecycle.py`, `evidence_manifest.py`,
+  `evidence_backup.py`, `evidence_viewer.py`: encrypted Evidence at rest,
+  integrity hashes, manifest/backup and access auditing; raw Evidence bytes are
+  never rendered in the console.
+- `provenance.py`, `identity.py`, `researcher_session.py`: signed researcher
+  identity tokens, durable command sessions and provenance records.
+
+### 3.9 Verification, critic and report gate
+
+- `class_verifiers.py` and `access_verifiers.py` implement the 48
+  verifier-backed classes. Each verifier rejects the tempting false positive
+  for its class and returns `VULNERABLE`, `NOT_VULNERABLE` or `INCONCLUSIVE`.
+- `verification.py` / `verification_writer.py` persist verification records
+  under a writer gate; a finding is not `CONFIRMED` without a verified record.
+- `critic_evidence.py` derives the critic's input from recorded Evidence;
+  `review_agent.py` / `review_panel.py` provide independent critic and
+  role-separated review (`REPRODUCE`, `NOVELTY`, `CRITERION`, `IMPACT`).
+- `reporting.py`, `report_library.py`, `report_profiles.py`,
+  `report_render.py` compute report readiness from persisted state, support
+  revisions/profiles, render safe Markdown, and keep reports as drafts until
+  researcher review. `report_render.py` escapes all report text and provides a
+  printable view (`@media print`).
+- `risk.py` provides deterministic finding triage bands
+  (`CRITICAL`/`HIGH`/`MEDIUM`/`LOW`/`INFO`) for display/filtering only; it is
+  explicitly not a CVSS score and never affects qualification, readiness or
+  panel decisions.
+
+### 3.10 Learning, adaptation and agents
+
+`learning.py`, `technique_knowledge.py`, `technique_discovery.py`,
+`technique_feedback.py`, `research_synthesis.py`, `blindspot`/synthesis
+services and `campaign.py`/`campaign_loop.py` handle knowledge/lessons and
+bounded adaptive research. `agents.py`, `specialists.py`, `agent_runtime.py`,
+`agent_control.py`, `agent_ecosystem.py`, `agent_models.py`,
+`task_orchestrator.py` implement specialist roles, durable tasks and controls;
+model providers are policy-sanitized with no execution authority
+(`provider_readiness.py`, `providers.py`, `model_catalogue.py`).
+
+### 3.11 Console / dashboard
+
+`web_ui.py` is a loopback HTTP server; `app_pages.py` renders the console pages
+using one coherent monospace/teal design system; `agent_pages.py` and
+`case_board.py`/`investigation_board.py` render agent and graph views;
+`live_client.py` provides the small script for the SSE-based live bar (CSP
+nonce, no `unsafe-inline` script).
+
+Routes include `/overview`, `/phases`, `/engagements`,
+`/investigation-map`, `/investigations`, `/features`, `/feature`,
+`/hypotheses`, `/hypothesis`, `/findings`, `/finding`, `/evidence`,
+`/reports`, `/report`, `/coverage`, `/governance`, `/agents`, `/operations`,
+`/settings`, `/audit`, `/login`, `/logout`, and APIs `/api/state`,
+`/api/events` (SSE), `/api/graph`.
+
+Visual/UX invariants: server-rendered, no-script-safe views; explicit empty and
+refusal states; risk/status pills consistent with state; findings filters are
+GET-exact-match with escaped output; print stylesheet for reports; request
+forms carry CSRF tokens; headers enforce CSP nonces, `SameSite=Strict` session
+cookies and loopback binding.
+
+---
+
+## 4. Authority and safety architecture
+
+### 4.1 Policy gateway
+
+`policy.py` and `policy_enforcement.py` evaluate each `OperationIntent` against
+the current policy snapshot:
+
+- exactly one active engagement; active/eligible scope rule; exact origin/path
+  matching; excluded-path enforcement;
+- method rules (only read-only methods for the current slice);
+- program policy/ROE rate limits and prohibited actions;
+- approval requirement for state-changing effects;
+- refusal outcomes are recorded as events without executing anything.
+
+### 4.2 Effect authorisation and permits
+
+`effect_authorisation.py` (DDR-07) classifies operation effects independently
+of HTTP verb into `READ_ONLY`, `STATE_CHANGING` or `DESTRUCTIVE`; unknown effect
+is refused. State-changing/destructive operations require a stated recovery
+plan and, when risk escalates, researcher approval bound to the exact operation
+fingerprint. Consent never overrides scope/ROE/prohibition. `egress.py`
+issues single-use, fingerprint-bound permits; `live_transport.py` consumes and
+burns them.
+
+### 4.3 Approvals, kill switch, recovery
+
+Approvals are created, decided and consumed with policy version and fingerprint
+binding; approval-center services and CLI expose local review. A global kill
+switch stops new execution; in-flight work is left for human reconciliation,
+never automatically replayed. Recovery (`live_recovery.py`, `recovery.py`,
+`checkpoint.py`) stops new work, reports in-flight state, discards poisoned
+transports and restores safe state.
+
+### 4.4 State-changing lab executor (P5 foundation)
+
+`effect_execution.py` (`LabEffectExecutor`) and the `effect_executions` table
+provide a **lab-only** approval-bound control plane over `StatefulMockDomain`:
+kill-switch and engagement-state gates, strict action/resource binding and
+approval matching, atomic approval consumption + `STARTED` row with pre-effect
+hash, synthetic action, fixture reset, semantic-hash restoration verification,
+duplicate-fingerprint refusal and `RECOVERY_REQUIRED` on uncertain outcomes.
+It does not add a live state-changing capability; that still requires the
+separate safety review.
+
+### 4.5 Session custody
+
+Live sessions are researcher-supplied header files: owner-only (`0600`), one
+credential mechanism per identity, host-bound exact hosts, distinct values for
+two-identity classes, read once per run. Credentials never enter Evidence,
+state, logs or exports. Account labels/role assumptions are researcher
+assertions and recorded as such.
+
+### 4.6 Boundaries and non-goals
+
+No external scanners, shell/terminal tool execution, exploit re-execution
+against targets, active browser DAST, OOB callbacks, LLM agent tool loops,
+provider keys, runtime toolchain installation or external notification webhooks
+are enabled. `MOCK-ONLY` remains the default execution posture in source;
+read-only live execution is an explicit, reviewed activation.
+
+---
+
+## 5. Data and state model
+
+### 5.1 State dimensions (kept separate)
+
+- **Scope / eligibility**: scope rules, exclusions, asset scope status, testing
+  eligibility.
+- **Lifecycle**: engagement state, hypothesis lifecycle, finding qualification
+  (`CANDIDATE`, `CONFIRMED`, `REPORTABLE`, cautionary states), report lifecycle
+  (`DRAFT`, `REVIEWED`, `SUBMITTED` immutable).
+- **Execution**: operation status, attempt result, engine/phase disposition.
+- **Evidence**: opaque encrypted payloads + hash metadata + access audit.
+- **Investigation**: investigation state, review outcome, research needs,
+  adaptive proposals, lead lifecycle.
+
+### 5.2 Evidence projections
+
+Live evidence is stored with bounded, non-secret projections per class (e.g.
+object ids only for cross-identity classes, a marker/excerpt for injection
+classes, a traversal signature only for path traversal, `body_is_html` from
+content type only). Request records keep non-secret context flags
+(`account_context`, `variation`, `authenticated`, `authorization`), never raw
+headers or credentials. Stored response headers/bodies are scrubbed of
+credential-shaped values.
+
+### 5.3 Idempotency and replay safety
+
+- Egress permits are single-use; the transport refuses an already-dispatched
+  operation/permit.
+- Live class sweeps skip hypotheses with prior attempts; engine resume does not
+  replay completed probes.
+- The lab executor enforces a unique `(engagement_id, operation_fingerprint)`
+  execution row and never replays `RECOVERY_REQUIRED` rows.
+- Reports, append-only events and integrity-hashed Evidence revisions support
+  audit and recovery.
+
+---
+
+## 6. Testing and validation architecture
+
+### 6.1 Test suite
+
+`tests/` contains over 2,400 unittest tests covering policy, scope, execution,
+evidence crypto/views, verifiers per class, access verifiers, critic/panel,
+reporting, console/dashboard HTTP security, live recon/transport/stack,
+live-engine unit + integration, fuzz, soak, lab fixtures, registry honesty and
+documentation links. `./scripts/test.sh` runs discovery.
+
+### 6.2 Deterministic labs and precision matrix
+
+- `lab/security_lab.py`: class-oriented vulnerable/secure endpoints used across
+  live class tests.
+- `lab/precision_lab.py`: 20 seeded issues and 20 controls across all 15 live
+  classes, with root links and a `/sitemap.xml` so bounded discovery reaches
+  every endpoint. The seed BRW-07 reflects any query into a cacheable response
+  (no probe-token coupling); controls exercise every class.
+- `tests/test_precision_matrix.py` runs the real live pipeline and asserts:
+  zero false positives over confirmed findings, 20/20 recall (threshold ≥80%),
+  every lab path hypothesised, every control pair attempted, budget neither
+  exhausted nor overrun, and no wildcard/template paths in confirmed findings.
+
+### 6.3 Fuzzing, soak and guard tests
+
+- `tests/test_parser_fuzz.py` seeded fuzzing for link extraction, sitemap XML,
+  target URL parsing and header validation (no crashes, no off-origin,
+  traversal or state-changing paths).
+- `scripts/soak.py` and `tests/test_soak_harness.py`: mock-only repeated
+  pipeline soak measuring time, state, live allocations and RSS; refuses to run
+  while the live transport is enabled; growth thresholds require ≥2 cycles.
+- Revert-style security tests demonstrate guards fail when removed; invariant
+  checks pin fail-closed behavior across policy, transport, evidence, session
+  and reporting.
+
+### 6.4 Requirement registry
+
+`architecture_registry.py` generates
+`docs/architecture/architecture-requirement-registry.json` from the preserved
+specifications, feature matrix, technology decisions, ADRs, decision review and
+code/test inventory. `scripts/architecture_registry.py --check` validates the
+committed registry. Current counts: 353 entries — 20 complete, 332 partial,
+1 missing; runtime split includes 207 local real implementations, 131
+synthetic/mock, 14 disabled and 1 blocked.
+
+---
+
+## 7. Operations and release gate
+
+### 7.1 Commands
+
+```bash
+./scripts/test.sh                                   # full test suite
+PYTHONPATH=src python3 scripts/architecture_registry.py --check
+PYTHONPATH=src python3 scripts/soak.py --cycles 3   # mock-only soak
+./scripts/release_check.sh --with-soak              # full gate
+```
+
+`scripts/release_check.sh` runs the full suite, validates the registry, imports
+`LIVE_TRANSPORT_ENABLED` to assert it is truly `False` (not a text grep), and
+optionally runs a two-cycle mock soak. The soak refuses to run with live
+transport enabled and evaluates growth only with at least two cycles.
+
+### 7.2 Release checklist
+
+1. Working tree clean; `LIVE_TRANSPORT_ENABLED = False`; no credential or
+   evidence in Git.
+2. Scope/ROE loaded; engagement ACTIVE; kill-switch state known.
+3. `./scripts/release_check.sh --with-soak` prints `release check: OK`.
+4. Sessions supplied only in owner-only host-bound files; rotated after runs.
+5. Live hunt with explicit `--resume`; phase dispositions and class verdicts
+   reviewed; drafts remain researcher-gated.
+6. Stop via global kill switch; in-flight state reconciled by a human, never
+   replayed; findings human-reviewed before export; raw evidence stays outside
+   Git.
+
+### 7.3 Residual risks
+
+- A target that changes state in response to a `GET` cannot be fully prevented
+  by a read-only transport; the path/query filter reduces exposure but
+  well-known fixed probes remain outside link filtering.
+- Two-identity classes rely on researcher-asserted identity labels and shared
+  object-id evidence; a legitimately shared object or coincident per-user id can
+  resemble IDOR/BFLA.
+- Anonymous 404/302 hides an authentication boundary rather than proving it.
+- Lab rollback in the P5 executor is a fixture reset, not restoration of a real
+  target.
+- Fuzzing mutates curated fragments; it is not a proof of parser correctness.
+- State-changing/exploit/external-tool capabilities remain out of scope pending
+  separate safety review.
+- `docs/architecture/remaining-work-analysis.md` records the registry-derived
+  remaining-work itemisation.
+
+---
+
+## 8. Repository map
+
+| Area | Modules (representative) |
+|---|---|
+| CLI / console | `cli.py`, `web_ui.py`, `app_pages.py`, `agent_pages.py`, `case_board.py`, `live_client.py`, `console.py`, `runtime_commands.py` |
+| Orchestration | `orchestrator.py`, `campaign.py`, `campaign_loop.py`, `handoff.py`, `factory.py` |
+| Recon / map | `recon.py`, `live_recon.py`, `crawler.py`, `discovery.py`, `browser.py`, `environment_discovery.py`, `investigation_graph.py` |
+| Hunting / planning | `hunting.py`, `hypothesis_evolution.py`, `investigation_planner.py`, `prioritization.py`, `playbooks.py`, `sourced_playbooks.py`, `methodology_research.py`, `assessment_phases.py` |
+| Taxonomy / coverage | `taxonomy.py`, `taxonomy_intelligence.py`, `coverage.py`, `class_readiness.py`, `capability_matrix.py`, `class_coverage.py` |
+| Authority / safety | `policy.py`, `policy_enforcement.py`, `effect_authorisation.py`, `effect_execution.py`, `egress.py`, `origin_policy.py`, `identity.py`, `researcher_session.py`, `approval_center.py` |
+| Execution / live | `execution.py`, `live_stack.py`, `live_transport.py`, `live_runtime.py`, `live_class_attempt.py`, `live_engine.py`, `live_resolver.py`, `live_sender.py`, `live_recovery.py`, `broker_client.py`, `broker_process.py`, `sandbox.py` |
+| Evidence / verification | `evidence_crypto.py`, `evidence_viewer.py`, `evidence_lifecycle.py`, `evidence_manifest.py`, `evidence_backup.py`, `verification.py`, `verification_writer.py`, `class_verifiers.py`, `access_verifiers.py`, `critic_evidence.py`, `review_panel.py`, `review_agent.py`, `risk.py` |
+| Reporting / learning | `reporting.py`, `report_render.py`, `report_library.py`, `report_profiles.py`, `learning.py`, `technique_knowledge.py`, `technique_discovery.py`, `technique_feedback.py`, `knowledge_workflow.py` |
+| Agents / providers | `agents.py`, `specialists.py`, `agent_runtime.py`, `agent_control.py`, `agent_ecosystem.py`, `task_orchestrator.py`, `provider_readiness.py`, `providers.py`, `model_catalogue.py` |
+| Persistence | `store.py`, `research_store.py`, `research_schema.py`, `domain.py`, `entities.py`, `events.py`, `checkpoint.py`, `recovery.py` |
+| Labs / scripts | `lab/security_lab.py`, `lab/precision_lab.py`, `scripts/test.sh`, `scripts/release_check.sh`, `scripts/soak.py`, `scripts/architecture_registry.py`, `scripts/phase10_audit.py` |
+
+---
+
+## 9. Status and roadmap
+
+**Implemented and tested:** local engagement/scope/policy/ROE lifecycle;
+mock and read-only live recon with bounded crawl/sitemap/bundle/DNS behavior;
+application map and investigations; hypothesis generation and planning; policy
+gateway; mock + read-only live execution; encrypted evidence; 48 verifier-backed
+classes; critic/review panel; report readiness/drafts/rendering; 15 live
+read-only classes; methodology live engine with phase dispositions, budgets,
+telemetry, kill switch and resume; console pages (Overview, Phases, Case board,
+Findings, Evidence, Reports, Coverage, Governance, Agents, Settings, Audit);
+risk triage bands; precision matrix (20/20, 0 FP), parser fuzzing, soak harness
+and release gate.
+
+**Open / gated by design or decision:**
+
+- State-changing and business-logic live classes need the separate safety
+  review; only the lab-only execution control plane exists.
+- `AUTH-05`/`AZ-04` require session-lifecycle flows or researcher-declared
+  tenant metadata not in the session contract yet.
+- External adapters remain contracts/disabled pending safety review.
+- Higher-impact confirmation on an authorized target needs fresh sessions and an
+  observable API surface; the target passes so far produced informational
+  header observations only.
+- The original `v0.7_architecture.md` / `v0.8_architecture_addendum.md` remain
+  the preserved requirement specifications; this document describes how the
+  implemented system satisfies and extends them.
