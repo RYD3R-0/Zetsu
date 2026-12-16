@@ -1571,6 +1571,52 @@ class LiveClassOrchestratorTests(_Base):
             )
         )
 
+    def test_the_methodology_live_engine_runs_phases_with_the_live_stack(self) -> None:
+        from urllib.parse import urlsplit
+
+        from research_core.live_engine import MethodologyLiveEngine
+
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-admin"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        result = MethodologyLiveEngine(self.store, orchestrator).run(
+            self.engagement_id,
+            phases=(1, 13, 20),
+            plan=True,
+            draft_reports=False,
+            max_per_feature=15,
+            max_hypotheses=60,
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        outcomes = {item["phase"]: item for item in result["phases"]}
+        self.assertEqual(outcomes[1]["status"], "COMPLETED")
+        self.assertGreaterEqual(outcomes[1]["selected"], 1)
+        self.assertEqual(outcomes[13]["status"], "SKIPPED")
+        self.assertIn("No Zetsu subclass", outcomes[13]["reason"])
+        self.assertEqual(outcomes[20]["status"], "COMPLETED")
+        self.assertGreaterEqual(len(result["findings"]), 1)
+        events = [
+            str(item["event_type"])
+            for item in self.store.list_system_events(self.engagement_id)
+        ]
+        self.assertIn("LIVE_ENGINE_STARTED", events)
+        self.assertIn("LIVE_ENGINE_PHASE_COMPLETED", events)
+        self.assertIn("LIVE_ENGINE_COMPLETED", events)
+        # Findings produced by the phase sweep are real live findings.
+        findings = self.store.list_findings(self.engagement_id)
+        self.assertTrue(
+            any(
+                subclass in str(item.get("title"))
+                for item in findings
+                for subclass in ("MIS-02", "MIS-05")
+            )
+        )
+
     def test_auth_bypass_requires_a_baseline_session(self) -> None:
         from unittest.mock import patch
         from urllib.parse import urlsplit

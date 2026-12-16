@@ -140,10 +140,11 @@ class DashboardUpgradeTests(unittest.TestCase):
         self.assertIn("progress", _progress_bar(0, 0))
         self.assertIn("width:0.0%", _progress_bar(0, 0))
 
-    def test_methodology_page_maps_phases_and_counts_progress(self) -> None:
-        status, body = self._get("/methodology")
+    def test_phases_page_maps_phases_and_counts_progress(self) -> None:
+        status, body = self._get("/phases")
         self.assertEqual(status, 200)
-        self.assertIn("22-phase assessment methodology", body)
+        self.assertIn("An assessment-phase overlay", body)
+        self.assertIn("does not replace Zetsu's original methodology", body)
         self.assertIn("Phase 01", body)
         self.assertIn("Phase 22", body)
         self.assertIn("Reconnaissance", body)
@@ -151,16 +152,16 @@ class DashboardUpgradeTests(unittest.TestCase):
         self.assertIn("AZ-02", body)
         self.assertIn('class="pill live">MIS-04</span>', body)
         # One finding in phase 8 (AZ-02) and one in phase 4 (MIS-04) = 2 of 13 mapped.
-        self.assertIn("Methodology progress: 2 of", body)
+        self.assertIn("Assessment phase progress: 2 of", body)
         self.assertIn("mapped phases have persisted work", body)
 
-    def test_overview_adds_risk_and_methodology_sections(self) -> None:
+    def test_overview_adds_risk_and_phase_sections(self) -> None:
         status, body = self._get("/overview")
         self.assertEqual(status, 200)
         self.assertIn("<h2>Risk</h2>", body)
         self.assertIn("Findings by risk band", body)
-        self.assertIn("<h2>Methodology</h2>", body)
-        self.assertIn("/methodology", body)
+        self.assertIn("<h2>Assessment phases</h2>", body)
+        self.assertIn("/phases", body)
 
     def test_finding_detail_shows_risk_and_validation_counts(self) -> None:
         status, body = self._get(

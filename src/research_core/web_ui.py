@@ -703,10 +703,10 @@ class WebControlCenter:
                             ),
                         )
                         return
-                    if path == "/methodology":
+                    if path == "/phases":
                         self._send(
                             200,
-                            pages.methodology(
+                            pages.phases(
                                 current_summary(), session_id=session_id
                             ),
                         )

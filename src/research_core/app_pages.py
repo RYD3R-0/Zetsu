@@ -20,7 +20,7 @@ _ESC = html.escape
 
 NAV: tuple[tuple[str, str, str], ...] = (
     ("overview", "Overview", "/overview"),
-    ("methodology", "Methodology", "/methodology"),
+    ("phases", "Phases", "/phases"),
     ("engagements", "Engagements", "/engagements"),
     ("map", "Case board", "/investigation-map"),
     ("investigations", "Investigations", "/investigations"),
@@ -770,7 +770,7 @@ class AppPages:
 
         host_html = self._host_session_panel(summary, engagement)
         engagement_id = str((engagement or {}).get("engagement_id", ""))
-        from research_core.methodology import phase_progress
+        from research_core.assessment_phases import phase_progress
         from research_core.risk import RISK_BANDS, summarize_risks
 
         findings = [
@@ -804,7 +804,7 @@ class AppPages:
         )
         method_html = (
             f'<p class="muted">{_ESC(str(method["active_phases"]))} of '
-            f'{_ESC(str(method["mapped_phases"]))} mapped methodology phases '
+            f'{_ESC(str(method["mapped_phases"]))} mapped assessment phases '
             f'(of {_ESC(str(method["total_phases"]))}) have hypotheses, attempts '
             "or findings in this Engagement. "
             f'{_ESC(str(method["live_phases"]))} phases include at least one live '
@@ -812,8 +812,8 @@ class AppPages:
             + _progress_bar(
                 int(method["active_phases"]), int(method["mapped_phases"])
             )
-            + '<p class="muted"><a href="/methodology">Open the 22-phase '
-            "methodology</a></p>"
+            + '<p class="muted"><a href="/phases">Open the 22-phase '
+            "assessment map</a></p>"
         )
         body = f"""<h1>Research overview</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
@@ -822,7 +822,7 @@ class AppPages:
 {handoff_html}
 <h2>Risk</h2>{risk_html}
 <h2>Workflow</h2>{funnel_html}
-<h2>Methodology</h2>{method_html}
+<h2>Assessment phases</h2>{method_html}
 <h2>Coverage</h2><div class="cards">{coverage_cards}</div>
 <h2>Engagement controls</h2>{controls_html}
 <h2>Investigations</h2>{review_html}
@@ -838,13 +838,13 @@ class AppPages:
             error=error,
         )
 
-    # -- methodology --------------------------------------------------------
-    def methodology(
+    # -- assessment phases --------------------------------------------------
+    def phases(
         self, summary: dict[str, object], *, session_id: str
     ) -> str:
         engagement = self._nav_context(summary)
         engagement_id = str((engagement or {}).get("engagement_id", ""))
-        from research_core.methodology import (
+        from research_core.assessment_phases import (
             LIVE_SUBCLASSES,
             PHASES,
             phase_live_subclasses,
@@ -928,13 +928,17 @@ class AppPages:
             ]
         )
         live_count = len(progress.get("live_subclasses") or [])
-        body = f"""<h1>Methodology</h1>
-<p class="muted">The 22-phase assessment methodology, mapped to Zetsu's own
-taxonomy. A phase with no Zetsu subclass is shown as unmapped rather than filled
-with a neighbouring class. Green tags are enabled live read-only classes; grey
-tags are implemented only through the deterministic mock path.</p>
+        body = f"""<h1>Assessment phases</h1>
+<p class="muted">An assessment-phase overlay mapped to Zetsu's own taxonomy. It
+does not replace Zetsu's original methodology: the sourced WSTG playbook library
+and the methodology research service remain authoritative for how a class is
+tested (see the Governance page for playbooks). This view only schedules and
+counts the phases themselves. A phase with no Zetsu subclass is shown as
+unmapped rather than filled with a neighbouring class. Green tags are enabled
+live read-only classes; grey tags are implemented only through the deterministic
+mock path.</p>
 <div class="cards">{cards}</div>
-<p class="muted">Methodology progress: {_ESC(str(progress["active_mapped_phases"]))} of
+<p class="muted">Assessment phase progress: {_ESC(str(progress["active_mapped_phases"]))} of
 {_ESC(str(progress["mapped_phases"]))} mapped phases have persisted work in
 this Engagement ({_ESC(str(progress["total_phases"]))} phases in total; the nine
 unmapped phases have no Zetsu subclass yet). {live_count} live read-only
@@ -946,10 +950,10 @@ CVSS score. <a href="/coverage">Coverage registry</a> &middot;
 <h2>Phases</h2>
 <div class="phase-grid">{"".join(phase_cards)}</div>"""
         return layout(
-            "Methodology",
+            "Assessment phases",
             body,
             engagement=engagement,
-            active="methodology",
+            active="phases",
             session_id=session_id,
         )
 

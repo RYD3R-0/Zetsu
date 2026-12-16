@@ -5,7 +5,7 @@ import json
 import unittest
 
 from research_core.claim_integrity import LIVE_CLASS_SOURCES
-from research_core.methodology import (
+from research_core.assessment_phases import (
     LIVE_SUBCLASSES,
     PHASES,
     SUBCLASS_PHASE,

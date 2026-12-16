@@ -1503,6 +1503,7 @@ class MockOrchestrator:
         draft_reports: bool = False,
         max_per_feature: int = 15,
         max_hypotheses: int = 100,
+        phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
         """Execute the live-class hypotheses the normal pipeline left unattempted.
 
@@ -1571,6 +1572,9 @@ class MockOrchestrator:
             "AZ-02": 14,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
+        from research_core.assessment_phases import phase_for_subclass
+
+        phase_set = set(phases) if phases is not None else None
         for hypothesis in hypotheses.values():
             if str(hypothesis["hypothesis_id"]) in attempted:
                 continue
@@ -1585,6 +1589,10 @@ class MockOrchestrator:
             subclass = live_class_identity(scope)
             if subclass is None:
                 continue
+            if phase_set is not None:
+                phase = phase_for_subclass(subclass)
+                if phase is None or phase.number not in phase_set:
+                    continue
             candidates.append(
                 (
                     priority.get(subclass, 99),

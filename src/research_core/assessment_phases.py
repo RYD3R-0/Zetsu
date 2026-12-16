@@ -1,4 +1,8 @@
-"""The 22-phase assessment methodology mapped onto Zetsu's own taxonomy.
+"""Assessment-phase overlay mapped onto Zetsu's own taxonomy.
+
+This module is additive. Zetsu's original methodology lives in its sourced WSTG
+playbooks and the methodology research service; those remain authoritative for
+how a class is tested and are not modified or replaced here.
 
 The phase names follow the public 22-phase web/API methodology (reconnaissance,
 injection, access control, business logic, verification, report). The mapping to

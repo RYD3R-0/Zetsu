@@ -156,6 +156,9 @@ class SweepResultTests(unittest.TestCase):
         self.assertFalse(_sweep_failed({"status": "SKIPPED"}))
         self.assertFalse(_sweep_failed({"status": "COMPLETED"}))
 
+    def test_a_stopped_engine_run_is_a_failure(self) -> None:
+        self.assertTrue(_sweep_failed({"status": "STOPPED", "reason": "KILL_SWITCH"}))
+
     def test_a_non_mapping_is_a_failure(self) -> None:
         self.assertTrue(_sweep_failed(None))
 

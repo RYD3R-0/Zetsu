@@ -931,6 +931,15 @@ def main(argv: list[str] | None = None) -> int:
         default=100,
         help="maximum hypotheses in the live-class sweep (default 100)",
     )
+    live_hunt.add_argument(
+        "--phases",
+        default="",
+        help=(
+            "comma-separated methodology phase numbers (1-22) to execute; "
+            "empty runs every phase, with an explicit disposition for phases "
+            "that have no live class"
+        ),
+    )
     _add_data_dir(live_hunt)
     live_browser = live_commands.add_parser(
         "browser",
@@ -3046,7 +3055,7 @@ def _sweep_failed(sweep: object) -> bool:
     """Whether a sweep result must not read as success."""
     if not isinstance(sweep, dict):
         return True
-    if str(sweep.get("status", "")).strip().upper() == "FAILED":
+    if str(sweep.get("status", "")).strip().upper() in {"FAILED", "STOPPED"}:
         return True
     return bool(sweep.get("error") or sweep.get("transition_error"))
 
@@ -3428,6 +3437,19 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
         print(f"error: {limits_error}", file=sys.stderr)
         _print_json({"error": "invalid live limit"})
         return 2
+    from research_core.live_engine import (
+        MethodologyLiveEngine,
+        normalize_phase_selection,
+    )
+
+    try:
+        phase_selection = normalize_phase_selection(
+            getattr(args, "phases", "") or ""
+        )
+    except ValueError as exc:
+        print(f"error: invalid phase selection ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "invalid phase selection"})
+        return 2
     resumed = False
     if engagement.state is not EngagementState.ACTIVE:
         try:
@@ -3548,8 +3570,10 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
                     engagement_id,
                     reason="live hunt: explicit --resume approval for the sweep",
                 )
-            sweep = orchestrator.run_live_class_sweep(
+            sweep = MethodologyLiveEngine(store, orchestrator).run(
                 engagement_id,
+                phases=phase_selection,
+                plan=False,
                 feature_id=getattr(args, "feature_id", None),
                 draft_reports=bool(getattr(args, "draft_reports", False)),
                 max_per_feature=max_per_feature,

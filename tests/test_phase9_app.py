@@ -119,7 +119,7 @@ class ConsoleNavigationTests(_ConsoleHarness):
     def test_every_page_is_reachable_with_the_shell_and_one_active_tab(self) -> None:
         pages = {
             "/overview": "Overview",
-            "/methodology": "Methodology",
+            "/phases": "Phases",
             "/engagements": "Engagements",
             "/investigations": "Investigations",
             "/features": "Features",
