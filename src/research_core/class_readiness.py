@@ -267,7 +267,7 @@ for _class_id in _SUPPORTED_VIA_SHARED_RUNTIME:
 # Re-applied after the shared-runtime loop above, which otherwise overwrites the
 # literal entries with _MOCK_STAGES.
 _PARTIAL_CLAIM_GENERATION = frozenset(
-    {"AZ-04", "AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06"}
+    {"AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06"}
 )
 
 for _class_id in _PARTIAL_CLAIM_GENERATION:

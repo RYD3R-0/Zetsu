@@ -319,7 +319,10 @@ class LiveClassRuntime:
         request["authorization"] = _authorization_request(
             intent.request_headers
         )
-        if self.tenant_resolver is not None:
+        if self.tenant_resolver is not None and request.get("authenticated"):
+            # A tenant label is researcher-declared metadata attached to an
+            # authenticated session. It is never sent to the target and is not
+            # attached to an anonymous control request.
             tenant = self.tenant_resolver(intent)
             if tenant:
                 request["tenant"] = str(tenant)

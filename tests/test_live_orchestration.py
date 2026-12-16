@@ -2037,6 +2037,7 @@ class LiveClassRuleTests(unittest.TestCase):
             "/orders/5512", False, allow_object_authorization=True
         )
         self.assertTrue(any(rule[0] == "AZ-01" for rule in numeric))
+        self.assertTrue(any(rule[0] == "AZ-04" for rule in numeric))
 
         uuid = _live_class_rules(
             "/orders/123e4567-e89b-12d3-a456-426614174000",
@@ -2156,6 +2157,7 @@ class SweepOrderingTests(unittest.TestCase):
             "SRF-03",
             "BRW-08",
             "AZ-01",
+            "AZ-04",
             "AUTH-01",
             "AZ-02",
         ]
@@ -2196,6 +2198,7 @@ class SweepOrderingTests(unittest.TestCase):
             "SRF-03",
             "BRW-08",
             "AZ-01",
+            "AZ-04",
             "AUTH-01",
             "AZ-02",
         ]

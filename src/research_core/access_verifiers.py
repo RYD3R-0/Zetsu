@@ -113,6 +113,20 @@ def _request_header(payload: dict | None, name: str) -> str:
     return ""
 
 
+def _request_dimension(payload: dict | None, name: str) -> str:
+    """A non-secret scoping value recorded on the exchange.
+
+    Live Evidence records the declared tenant on the request object because the
+    credential-shaped headers are projected away. Mock Evidence carries it in
+    headers, so both shapes are accepted. The value is a label, not a secret.
+    """
+    request = _request(payload) or {}
+    value = request.get(name)
+    if value not in (None, ""):
+        return str(value)
+    return _request_header(payload, name)
+
+
 def _request_authorization(payload: dict | None) -> bool:
     """Whether the request carried an Authorization credential.
 
@@ -445,6 +459,7 @@ def _object_authorization(
     *,
     dimension: str,
     description: str,
+    scope: dict | None = None,
 ) -> ClassVerdict:
     """The shared shape of cross-identity object access.
 
@@ -462,9 +477,35 @@ def _object_authorization(
         return _verdict(subclass, INCONCLUSIVE, "two exchanges under different identities are required")
     if not _same_resource(owner, other):
         return _verdict(subclass, INCONCLUSIVE, "the exchanges address different resources")
-    dimension_a = _dimension(scope={}, name=dimension) or _request_header(owner, dimension)
-    dimension_b = _request_header(other, dimension)
-    if dimension_a and dimension_b and dimension_a == dimension_b:
+    dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+    if not isinstance(dimensions, dict):
+        dimensions = {}
+    claim_a = dimensions.get(f"owner_{dimension}") if dimension == "tenant" else None
+    claim_b = dimensions.get(f"principal_{dimension}") if dimension == "tenant" else None
+    dimension_a = (
+        _request_dimension(owner, dimension)
+        or (str(claim_a) if claim_a not in (None, "") else "")
+    )
+    dimension_b = (
+        _request_dimension(other, dimension)
+        or (str(claim_b) if claim_b not in (None, "") else "")
+    )
+    if dimension == "tenant":
+        # A tenant-isolation verdict requires both exchanges to carry a declared
+        # tenant and for those tenants to differ. Missing labels prove nothing.
+        if not dimension_a or not dimension_b:
+            return _verdict(
+                subclass,
+                INCONCLUSIVE,
+                "both exchanges must carry a declared tenant to test isolation",
+            )
+        if dimension_a == dimension_b:
+            return _verdict(
+                subclass,
+                INCONCLUSIVE,
+                "both exchanges used the same tenant, so there is no boundary to cross",
+            )
+    elif dimension_a and dimension_b and dimension_a == dimension_b:
         return _verdict(
             subclass,
             INCONCLUSIVE,
@@ -512,19 +553,19 @@ def _object_authorization(
 
 def verify_idor(scope: dict, mapping: dict) -> ClassVerdict:
     return _object_authorization(
-        "AZ-01", mapping, dimension="owner", description="identity"
+        "AZ-01", mapping, dimension="owner", description="identity", scope=scope
     )
 
 
 def verify_tenant_isolation(scope: dict, mapping: dict) -> ClassVerdict:
     return _object_authorization(
-        "AZ-04", mapping, dimension="tenant", description="tenant"
+        "AZ-04", mapping, dimension="tenant", description="tenant", scope=scope
     )
 
 
 def verify_object_boundary(scope: dict, mapping: dict) -> ClassVerdict:
     return _object_authorization(
-        "AZ-06", mapping, dimension="owner", description="principal"
+        "AZ-06", mapping, dimension="owner", description="principal", scope=scope
     )
 
 

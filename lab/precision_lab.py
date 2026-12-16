@@ -1,10 +1,12 @@
-"""Deterministic 20-seed / 20-control precision conformance lab.
+"""Deterministic 22-seed / 22-control precision conformance lab.
 
-One vulnerable fixture and one secure control for every enabled live class (with
-five extra seeded/control variants), served over loopback only. The fixture map
-is data (`SEED_CASES`, `CONTROL_CASES`) so the conformance test can score the
-live engine's confirmed findings against the intended outcome without reading
-implementation details.
+Declared-seed and secure-control fixtures for every enabled live class, served
+over loopback only. The fixture map is data (`SEED_CASES`, `CONTROL_CASES`) so
+the conformance test can score the live engine's confirmed findings against the
+intended outcome without reading implementation details. The AZ-04 cases share
+the AZ-01 object endpoints because a cross-account object read across two
+declared tenants is also a tenant-isolation finding, and add a tenant-specific
+control endpoint.
 
 All endpoints are in one isolated namespace (`/matrix/...`, `/admin/...`) and
 the root document carries the complete link set so live recon discovers exactly
@@ -38,6 +40,8 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("SRF-03", "/matrix/file/seed"),
     ("AZ-01", "/matrix/orders/7001"),
     ("AZ-01", "/matrix/orders/7010"),
+    ("AZ-04", "/matrix/orders/7001"),
+    ("AZ-04", "/matrix/orders/7010"),
     ("AZ-02", "/admin/matrix-seed"),
     ("AZ-02", "/admin/matrix-seed-b"),
     ("AUTH-01", "/matrix/private/seed"),
@@ -63,6 +67,8 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("BRW-04", "/matrix/redirect-safe"),
     ("SRF-03", "/matrix/file/safe"),
     ("AZ-01", "/matrix/orders/7011"),
+    ("AZ-04", "/matrix/orders/7011"),
+    ("AZ-04", "/matrix/tenants/7211"),
     ("AZ-02", "/admin/matrix-safe"),
     ("AUTH-01", "/matrix/private/safe"),
 )
@@ -82,6 +88,7 @@ _ORDERS = {
     "7001": ("seed", "account-a"),
     "7010": ("seed", "account-a"),
     "7011": ("control", "account-a"),
+    "7211": ("control", "account-a"),
 }
 
 
@@ -229,7 +236,12 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
         if path == "/matrix/file/safe":
             self._plain(200, "safe file viewer")
             return
-        if path in {"/matrix/orders/7001", "/matrix/orders/7010", "/matrix/orders/7011"}:
+        if path in {
+            "/matrix/orders/7001",
+            "/matrix/orders/7010",
+            "/matrix/orders/7011",
+            "/matrix/tenants/7211",
+        }:
             self._order(path.rsplit("/", 1)[-1])
             return
         if path in {"/admin", "/matrix/private"}:

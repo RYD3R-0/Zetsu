@@ -187,6 +187,15 @@ alternate account, anonymous control, marker/payload variations), executes them
 through the execution engine, projects evidence safely (object ids, non-secret
 boolean markers, bounded excerpts) and calls the registered class verifier.
 
+For `AZ-04` (tenant isolation), the two identities must additionally carry
+different researcher-declared tenant labels (`--session-tenant` /
+`--session-tenant-b`). `LiveClassRuntime`'s `tenant_resolver` attaches the label
+only to an authenticated exchange, as non-secret request metadata that is never
+sent to the target. The verifier requires both labels to be present and
+different, and still requires the anonymous control to be refused. Without both
+labels the result is `INCONCLUSIVE`; the labels remain researcher assertions,
+not target-verified tenant identity.
+
 `live_engine.py` (`MethodologyLiveEngine`) composes existing engines into the
 assessment-phase run:
 
@@ -370,8 +379,9 @@ separate safety review.
 Live sessions are researcher-supplied header files: owner-only (`0600`), one
 credential mechanism per identity, host-bound exact hosts, distinct values for
 two-identity classes, read once per run. Credentials never enter Evidence,
-state, logs or exports. Account labels/role assumptions are researcher
-assertions and recorded as such.
+state, logs or exports. Account labels, role assumptions and the optional
+tenant labels are researcher assertions and recorded as such; a tenant label is
+local exchange metadata and is never added to the outgoing HTTP request.
 
 ### 4.6 Boundaries and non-goals
 
@@ -434,12 +444,14 @@ documentation links. `./scripts/test.sh` runs discovery.
 
 - `lab/security_lab.py`: class-oriented vulnerable/secure endpoints used across
   live class tests.
-- `lab/precision_lab.py`: 20 seeded issues and 20 controls across all 15 live
+- `lab/precision_lab.py`: 22 seeded issues and 22 controls across all 16 live
   classes, with root links and a `/sitemap.xml` so bounded discovery reaches
   every endpoint. The seed BRW-07 reflects any query into a cacheable response
-  (no probe-token coupling); controls exercise every class.
+  (no probe-token coupling); controls exercise every class. The AZ-04 cases
+  declare tenant-a/tenant-b for the two sessions; its dedicated control endpoint
+  refuses the second tenant.
 - `tests/test_precision_matrix.py` runs the real live pipeline and asserts:
-  zero false positives over confirmed findings, 20/20 recall (threshold ≥80%),
+  zero false positives over confirmed findings, 22/22 recall (threshold ≥80%),
   every lab path hypothesised, every control pair attempted, budget neither
   exhausted nor overrun, and no wildcard/template paths in confirmed findings.
 
@@ -540,19 +552,21 @@ transport enabled and evaluates growth only with at least two cycles.
 mock and read-only live recon with bounded crawl/sitemap/bundle/DNS behavior;
 application map and investigations; hypothesis generation and planning; policy
 gateway; mock + read-only live execution; encrypted evidence; 48 verifier-backed
-classes; critic/review panel; report readiness/drafts/rendering; 15 live
+classes; critic/review panel; report readiness/drafts/rendering; 16 live
 read-only classes; methodology live engine with phase dispositions, budgets,
 telemetry, kill switch and resume; console pages (Overview, Phases, Case board,
 Findings, Evidence, Reports, Coverage, Governance, Agents, Settings, Audit);
-risk triage bands; precision matrix (20/20, 0 FP), parser fuzzing, soak harness
+risk triage bands; precision matrix (22/22, 0 FP), parser fuzzing, soak harness
 and release gate.
 
 **Open / gated by design or decision:**
 
 - State-changing and business-logic live classes need the separate safety
   review; only the lab-only execution control plane exists.
-- `AUTH-05`/`AZ-04` require session-lifecycle flows or researcher-declared
-  tenant metadata not in the session contract yet.
+- `AUTH-05` still requires a session-lifecycle/state flow outside the current
+  read-only session contract. `AZ-04` runs with two labelled sessions, but its
+  tenant labels remain researcher assertions rather than target-verified tenant
+  identity.
 - External adapters remain contracts/disabled pending safety review.
 - Higher-impact confirmation on an authorized target needs fresh sessions and an
   observable API surface; the target passes so far produced informational

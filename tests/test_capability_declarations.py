@@ -40,10 +40,10 @@ from research_core.taxonomy import TaxonomyRegistry
 # The only subclasses whose declarations are intended to change. Any other
 # difference from ``_EXPECTED_UNCHANGED`` below is an accidental regression.
 _REPAIRED = frozenset(
-    {"AZ-04", "AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06", "MIS-01"}
+    {"AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06", "MIS-01"}
 )
 
-_PARTIAL_CLAIM = ("AZ-04", "AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06")
+_PARTIAL_CLAIM = ("AZ-05", "AZ-06", "BL-03", "BL-05", "BL-06")
 
 # Measured state of the other 46 subclasses. runtime_supported, claim_generation
 # and readiness are pinned so neither a level/runtime edit nor a taxonomy edit can

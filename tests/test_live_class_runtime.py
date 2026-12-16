@@ -151,6 +151,56 @@ class LiveClassRuntimeTests(unittest.TestCase):
         self.assertEqual(request["variation"], "alternate-account")
         self.assertEqual(request["runtime_kind"], "live-class")
 
+    def test_declared_tenant_is_attached_only_to_authenticated_exchanges(self) -> None:
+        labels = {"account-a": "tenant-a", "account-b": "tenant-b"}
+        engine = build_live_class_engine(
+            self.store,
+            stack=self.stack,
+            evidence_store=self.system["evidence"],
+            tenant_resolver=lambda intent: labels.get(intent.account_context, ""),
+        )
+        authenticated = engine.execute(
+            OperationIntent(
+                self.engagement_id,
+                "GET",
+                self.origin + "/insecure",
+                OperationClass.READ_ONLY,
+                "AZ-04 live-lab probe",
+                account_context="account-a",
+                variation="baseline",
+                agent_role="EXECUTION",
+                request_headers=(("Authorization", "Bearer tenant-a-token"),),
+            )
+        )
+        self.assertIn("COMPLETED", str(authenticated.status))
+        raw = self.system["evidence"].read_verified(
+            str(authenticated.evidence_id),
+            accessor="class-test",
+            purpose="tenant metadata",
+        )
+        payload = json.loads(raw)
+        self.assertEqual(payload["request"]["tenant"], "tenant-a")
+        anonymous = engine.execute(
+            OperationIntent(
+                self.engagement_id,
+                "GET",
+                self.origin + "/insecure",
+                OperationClass.READ_ONLY,
+                "AZ-04 anonymous control",
+                account_context="account-a",
+                variation="secure-control",
+                agent_role="EXECUTION",
+                request_headers=(),
+            )
+        )
+        self.assertIn("COMPLETED", str(anonymous.status))
+        raw = self.system["evidence"].read_verified(
+            str(anonymous.evidence_id),
+            accessor="class-test",
+            purpose="tenant metadata",
+        )
+        self.assertNotIn("tenant", json.loads(raw)["request"])
+
     def test_only_session_headers_set_the_authenticated_flag(self) -> None:
         self.assertFalse(
             self._get("/insecure")["request"]["authenticated"]

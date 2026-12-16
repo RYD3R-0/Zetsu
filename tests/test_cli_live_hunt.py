@@ -10,6 +10,7 @@ from research_core.cli import (
     _host_covered,
     _narrow_allowlist,
     _safe_error,
+    _session_tenant,
     _sweep_failed,
     _validate_browser_urls,
     _validate_live_limits,
@@ -137,6 +138,31 @@ class LimitTests(unittest.TestCase):
     def test_zero_and_positive_limits_are_allowed(self) -> None:
         self.assertIsNone(_validate_live_limits(0, 0))
         self.assertIsNone(_validate_live_limits(3, 25))
+
+
+class SessionTenantTests(unittest.TestCase):
+    def test_tenant_labels_are_trimmed_and_optional(self) -> None:
+        import argparse
+
+        self.assertEqual(_session_tenant(argparse.Namespace()), "")
+        self.assertEqual(
+            _session_tenant(argparse.Namespace(session_tenant=" tenant-a ")),
+            "tenant-a",
+        )
+        self.assertEqual(
+            _session_tenant(
+                argparse.Namespace(session_tenant_b="tenant-b"), suffix="_b"
+            ),
+            "tenant-b",
+        )
+
+    def test_control_characters_and_oversized_labels_are_refused(self) -> None:
+        import argparse
+
+        with self.assertRaises(ValueError):
+            _session_tenant(argparse.Namespace(session_tenant="tenant\n-a"))
+        with self.assertRaises(ValueError):
+            _session_tenant(argparse.Namespace(session_tenant="a" * 65))
 
 
 class SweepResultTests(unittest.TestCase):

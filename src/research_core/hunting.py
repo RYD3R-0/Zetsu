@@ -406,6 +406,19 @@ def _live_class_rules(
                 "should not return an object to a different identity.",
             )
         )
+        # A second-identity object read is only a tenant-isolation finding when
+        # the researcher declared the two sessions belong to different tenants.
+        # The class verifier requires that declared tenant difference, so this
+        # candidate stays inconclusive until two labelled tenants are supplied.
+        rules.append(
+            (
+                "AZ-04",
+                "BROKEN_ACCESS_CONTROL",
+                "generated-live-tenant-isolation",
+                "Tenant isolation",
+                "should not return a tenant's object to a different tenant.",
+            )
+        )
     if _LIVE_DEBUG_PATH.search(lower):
         rules.append(
             (

@@ -1501,7 +1501,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 15,
+        max_per_feature: int = 16,
         max_hypotheses: int = 100,
         phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
@@ -1568,8 +1568,9 @@ class MockOrchestrator:
             "BRW-07": 10,
             "BRW-08": 11,
             "AZ-01": 12,
-            "AUTH-01": 13,
-            "AZ-02": 14,
+            "AZ-04": 13,
+            "AUTH-01": 14,
+            "AZ-02": 15,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         from research_core.assessment_phases import phase_for_subclass

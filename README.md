@@ -139,7 +139,7 @@ Every selected phase receives a recorded outcome (`COMPLETED`, `SKIPPED`,
 
 ## Live capability
 
-Zetsu enables **fifteen read-only live classes** (all requests are `GET`/`HEAD`
+Zetsu enables **sixteen read-only live classes** (all requests are `GET`/`HEAD`
 through the policy gateway, scope validation, single-use permit and read-only
 transport; `LIVE_TRANSPORT_ENABLED = False` in the committed tree until an
 operator activates a reviewed run):
@@ -160,7 +160,13 @@ operator activates a reviewed run):
 | `SRF-03` | Path traversal returning file content |
 | `AZ-01` | Object-level authorization (IDOR/BOLA) with two identities |
 | `AZ-02` | Function-level authorization (BFLA) with privileged/lower/anonymous probes |
+| `AZ-04` | Tenant isolation with two sessions and researcher-declared tenant labels (`--session-tenant` / `--session-tenant-b`) |
 | `AUTH-01` | Authentication bypass on a nested protected path |
+
+`AZ-04` is decided only when both sessions carry different, researcher-declared
+tenant labels. The labels are stored as researcher assertions, attached to the
+local exchange record rather than sent to the target, and the verifier requires
+the anonymous control to be refused before confirming.
 
 Additional classes have verifiers and deterministic mock runtimes; the full
 taxonomy contains 53 classes, of which 48 are verifier-backed. Two are
@@ -241,7 +247,10 @@ zetsu health
 ```
 
 `zetsu live hunt` is read-only, requires explicit `--resume` for a non-active
-engagement, and runs the assessment-phase engine. The committed tree has
+engagement, and runs the assessment-phase engine. Boundary classes use
+`--session-file` / `--session-file-b` plus `--session-host` / `--session-host-b`;
+`AZ-04` additionally accepts researcher-declared `--session-tenant` and
+`--session-tenant-b` labels. The committed tree has
 `LIVE_TRANSPORT_ENABLED = False`; activating live egress is a deliberate source
 change plus an explicit activation review.
 
@@ -270,11 +279,11 @@ change plus an explicit activation review.
 
 ## Quality and verification
 
-- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 20
-  seeded issues and 20 controls covering all 15 live classes. The matrix test
+- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 22
+  seeded issues and 22 controls covering all 16 live classes. The matrix test
   runs the real live pipeline against that loopback lab (deep recon → planning →
-  live engine → probes → verification) and observes **20/20 seeded issues
-  confirmed and 0 false positives across this curated 20-case fixture matrix**
+  live engine → probes → verification) and observes **22/22 seeded issues
+  confirmed and 0 false positives across this curated 22-case fixture matrix**
   (precision on a controlled fixture set, not a population estimate; the
   Definition-of-Ready threshold is ≥80% recall with no false positives).
 - **Test suite.** The repository runs the full unittest suite via
@@ -290,11 +299,11 @@ change plus an explicit activation review.
 
 ### Numbers at a glance
 
-- **53** taxonomy classes total; **48** verifier-backed; **15** enabled for the
+- **53** taxonomy classes total; **48** verifier-backed; **16** enabled for the
   read-only live path (BRW-07 loopback-only); the remainder are mock-only,
   observation-only, or not representable without extra runtime capability.
-- **20 seeds + 20 controls** in the precision fixture matrix, covering those
-  **15** live classes (not 20 live classes).
+- **22 seeds + 22 controls** in the precision fixture matrix, covering those
+  **16** live classes.
 - **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
@@ -351,15 +360,17 @@ docs/                  Architecture and machine-checked reference artifacts
 read-only live recon; application map and investigations; hypothesis/planning
 with claim scopes; mock + read-only live execution; encrypted Evidence;
 deterministic verification, critic and review panel; report drafting and
-readiness; 15 live read-only classes; assessment-phase live engine; risk bands;
+readiness; 16 live read-only classes; assessment-phase live engine; risk bands;
 dashboard and CLI; precision/fuzz/soak/release tooling.
 
 **Explicitly gated or open:**
 
 - State-changing and business-logic live classes need the separate safety
   review; only the lab-only approval executor exists today.
-- `AUTH-05`/`AZ-04` need session-lifecycle/state flows or researcher-declared
-  tenant metadata not yet in the session contract.
+- `AUTH-05` still needs a session-lifecycle/state flow that the current
+  read-only session contract does not provide. AZ-04 runs with two labelled
+  researcher sessions, but the tenant labels remain researcher assertions
+  rather than target-verified tenant identity.
 - Adapter integrations that need external services or credentials remain
   contracts/disabled by design.
 - Higher-impact validation against a real authorized target requires fresh

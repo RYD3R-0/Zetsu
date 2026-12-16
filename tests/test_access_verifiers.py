@@ -380,7 +380,21 @@ class RegistrationTests(unittest.TestCase):
 
 
 class ObjectAuthorizationTests(unittest.TestCase):
-    def _cross_identity(self, subclass: str, body_other: str, status_other: int = 200):
+    def _cross_identity(
+        self,
+        subclass: str,
+        body_other: str,
+        status_other: int = 200,
+        *,
+        tenant_a: str = "",
+        tenant_b: str = "",
+    ):
+        owner_headers = {"Authorization": "Bearer alice"}
+        other_headers = {"Authorization": "Bearer bob"}
+        if tenant_a:
+            owner_headers["Tenant"] = tenant_a
+        if tenant_b:
+            other_headers["Tenant"] = tenant_b
         return verify(
             subclass,
             scope(),
@@ -389,7 +403,7 @@ class ObjectAuthorizationTests(unittest.TestCase):
                     record(
                         "https://a.test/api/orders/5512",
                         body='{"id": "5512", "owner": "alice", "total": 40}',
-                        request_headers={"Authorization": "Bearer alice"},
+                        request_headers=owner_headers,
                     )
                 ],
                 alternate=[
@@ -397,7 +411,7 @@ class ObjectAuthorizationTests(unittest.TestCase):
                         "https://a.test/api/orders/5512",
                         status=status_other,
                         body=body_other,
-                        request_headers={"Authorization": "Bearer bob"},
+                        request_headers=other_headers,
                     )
                 ],
             ),
@@ -421,12 +435,32 @@ class ObjectAuthorizationTests(unittest.TestCase):
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
 
     def test_tenant_and_principal_variants_share_the_shape(self) -> None:
-        for subclass in ("AZ-04", "AZ-06"):
-            with self.subTest(subclass=subclass):
-                verdict = self._cross_identity(
-                    subclass, '{"id": "5512", "owner": "alice"}'
-                )
-                self.assertEqual(verdict.verdict, VULNERABLE)
+        tenant = self._cross_identity(
+            "AZ-04",
+            '{"id": "5512", "owner": "alice"}',
+            tenant_a="tenant-a",
+            tenant_b="tenant-b",
+        )
+        self.assertEqual(tenant.verdict, VULNERABLE)
+        principal = self._cross_identity(
+            "AZ-06", '{"id": "5512", "owner": "alice"}'
+        )
+        self.assertEqual(principal.verdict, VULNERABLE)
+
+    def test_tenant_isolation_requires_declared_distinct_tenants(self) -> None:
+        missing = self._cross_identity(
+            "AZ-04", '{"id": "5512", "owner": "alice"}'
+        )
+        self.assertEqual(missing.verdict, INCONCLUSIVE)
+        self.assertIn("declared tenant", missing.reason)
+        same = self._cross_identity(
+            "AZ-04",
+            '{"id": "5512", "owner": "alice"}',
+            tenant_a="tenant-a",
+            tenant_b="tenant-a",
+        )
+        self.assertEqual(same.verdict, INCONCLUSIVE)
+        self.assertIn("same tenant", same.reason)
 
     def _live_cross_identity(
         self,
@@ -434,6 +468,9 @@ class ObjectAuthorizationTests(unittest.TestCase):
         other_ids: list[str],
         other_status: int = 200,
         control_status: int = 401,
+        *,
+        tenant_a: str = "",
+        tenant_b: str = "",
     ):
         owner = record(
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
@@ -441,6 +478,8 @@ class ObjectAuthorizationTests(unittest.TestCase):
         owner["_payload"]["request"]["account_context"] = "account-a"
         owner["_payload"]["request"]["authenticated"] = True
         owner["_payload"]["response"]["object_ids"] = ["5512"]
+        if tenant_a:
+            owner["_payload"]["request"]["tenant"] = tenant_a
         other = record(
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
         )
@@ -448,6 +487,8 @@ class ObjectAuthorizationTests(unittest.TestCase):
         other["_payload"]["request"]["authenticated"] = True
         other["_payload"]["response"]["object_ids"] = other_ids
         other["_payload"]["response"]["status"] = other_status
+        if tenant_b:
+            other["_payload"]["request"]["tenant"] = tenant_b
         control = record(
             "https://a.test/api/orders/5512",
             status=control_status,
@@ -471,6 +512,24 @@ class ObjectAuthorizationTests(unittest.TestCase):
     def test_live_account_contexts_and_object_ids_are_enough(self) -> None:
         verdict = self._live_cross_identity("AZ-01", ["5512"])
         self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_live_tenant_isolation_needs_two_different_declared_tenants(self) -> None:
+        verdict = self._live_cross_identity(
+            "AZ-04",
+            ["5512"],
+            tenant_a="tenant-a",
+            tenant_b="tenant-b",
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+        unlabelled = self._live_cross_identity("AZ-04", ["5512"])
+        self.assertEqual(unlabelled.verdict, INCONCLUSIVE)
+        same = self._live_cross_identity(
+            "AZ-04",
+            ["5512"],
+            tenant_a="tenant-a",
+            tenant_b="tenant-a",
+        )
+        self.assertEqual(same.verdict, INCONCLUSIVE)
 
     def test_a_public_object_is_not_vulnerable(self) -> None:
         """The anonymous control returning the object means there is no boundary."""

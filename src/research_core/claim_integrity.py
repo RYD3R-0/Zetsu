@@ -230,6 +230,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-bfla",
         "vulnerability_class": "BROKEN_ACCESS_CONTROL",
     },
+    "AZ-04": {
+        "source": "generated-live-tenant-isolation",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
     "BRW-07": {
         "source": "generated-live-cache-poisoning",
         "vulnerability_class": "CACHE_POISONING",

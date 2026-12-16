@@ -896,6 +896,23 @@ def main(argv: list[str] | None = None) -> int:
         help="researcher-facing label for the second identity",
     )
     live_hunt.add_argument(
+        "--session-tenant",
+        default="",
+        help=(
+            "researcher-declared tenant label for the first session (for example "
+            "'tenant-a'); used only for the AZ-04 tenant-isolation check, recorded "
+            "as researcher metadata, and never sent to the target"
+        ),
+    )
+    live_hunt.add_argument(
+        "--session-tenant-b",
+        default="",
+        help=(
+            "researcher-declared tenant label for the second session; AZ-04 needs "
+            "two labelled sessions whose tenant labels differ"
+        ),
+    )
+    live_hunt.add_argument(
         "--resume",
         action="store_true",
         help=(
@@ -919,9 +936,9 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
-        default=15,
+        default=16,
         help=(
-            "maximum live classes attempted per feature (default 15; at least "
+            "maximum live classes attempted per feature (default 16; at least "
             "the enabled class count so one feature can exercise the full set)"
         ),
     )
@@ -2913,13 +2930,30 @@ def _session_arguments(
     return headers, hosts
 
 
-def _record_research_session(store: Store, engagement_id: str, label: str) -> None:
+def _session_tenant(args: argparse.Namespace, *, suffix: str = "") -> str:
+    """The researcher-declared tenant label for one session, validated as text."""
+    value = str(getattr(args, f"session_tenant{suffix}", "") or "").strip()
+    if not value:
+        return ""
+    if len(value) > 64 or any(ord(character) < 32 for character in value):
+        raise ValueError("session tenant label must be printable text up to 64 characters")
+    return value
+
+
+def _record_research_session(
+    store: Store,
+    engagement_id: str,
+    label: str,
+    *,
+    tenant: str = "",
+) -> None:
     """Record that a researcher-supplied session was used, without its secret.
 
-    The session row carries a label and role, not a credential. It is metadata for the
-    audit trail and the account context; recon's header binding is what actually
-    authenticates the requests.
+    The session row carries a label, role and (optional) researcher-declared
+    tenant, not a credential. It is metadata for the audit trail and the account
+    context; recon's header binding is what actually authenticates the requests.
     """
+    declared_tenant = str(tenant or "").strip() or "researcher-supplied"
     try:
         for session in store.list_account_sessions(engagement_id):
             if str(session.get("label")) == label:
@@ -2928,7 +2962,7 @@ def _record_research_session(store: Store, engagement_id: str, label: str) -> No
             engagement_id,
             label=label,
             role="USER",
-            tenant="researcher-supplied",
+            tenant=declared_tenant,
             auth_state="AUTHENTICATED",
             permissions=[],
         )
@@ -3389,9 +3423,9 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     )
     if alternate_headers is None:
         return 2
+    label_a = str(getattr(args, "session_label", "") or "").strip()
+    label_b = str(getattr(args, "session_label_b", "") or "").strip()
     if alternate_headers:
-        label_a = str(getattr(args, "session_label", "") or "").strip()
-        label_b = str(getattr(args, "session_label_b", "") or "").strip()
         if (
             not label_a
             or not label_b
@@ -3404,6 +3438,28 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
             )
             _print_json({"error": "distinct identity labels required"})
             return 2
+    try:
+        tenant_a = _session_tenant(args)
+        tenant_b = _session_tenant(args, suffix="_b")
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        _print_json({"error": "invalid session tenant label"})
+        return 2
+    if tenant_a and (not session_headers or not label_a):
+        print(
+            "error: --session-tenant requires --session-file and --session-label",
+            file=sys.stderr,
+        )
+        _print_json({"error": "session tenant requires a labelled session"})
+        return 2
+    if tenant_b and (not alternate_headers or not label_b):
+        print(
+            "error: --session-tenant-b requires --session-file-b and "
+            "--session-label-b",
+            file=sys.stderr,
+        )
+        _print_json({"error": "second session tenant requires a labelled session"})
+        return 2
     for host in auth_hosts + alternate_hosts:
         if not _host_covered(host, allowlist):
             print(
@@ -3497,8 +3553,23 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
                 "live hunt setup failed after an explicit resume",
             )
         return 2
+    tenant_labels = {
+        account: tenant
+        for account, tenant in (
+            ("account-a", tenant_a),
+            ("account-b", tenant_b),
+        )
+        if tenant
+    }
     engine = build_live_class_engine(
-        store, stack=stack, evidence_store=evidence
+        store,
+        stack=stack,
+        evidence_store=evidence,
+        tenant_resolver=(
+            (lambda intent: tenant_labels.get(intent.account_context, ""))
+            if tenant_labels
+            else None
+        ),
     )
     browser = None
     if getattr(args, "browser", False):
@@ -3546,11 +3617,13 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     )
     orchestrator.live_auth_hosts = tuple(auth_hosts)
     orchestrator.live_alternate_auth_hosts = tuple(alternate_hosts)
-    if session_headers and args.session_label:
-        _record_research_session(store, engagement_id, str(args.session_label))
-    if alternate_headers and args.session_label_b:
+    if session_headers and label_a:
         _record_research_session(
-            store, engagement_id, str(args.session_label_b)
+            store, engagement_id, label_a, tenant=tenant_a
+        )
+    if alternate_headers and label_b:
+        _record_research_session(
+            store, engagement_id, label_b, tenant=tenant_b
         )
     summary = orchestrator.run_mock_engagement(engagement_id)
     if not bool(args.resume):

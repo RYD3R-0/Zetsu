@@ -116,6 +116,7 @@ class LiveClassAttemptService:
             "AUTH-01",
             "AZ-01",
             "AZ-02",
+            "AZ-04",
             "BRW-02",
             "BRW-04",
             "BRW-06",
