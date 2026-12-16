@@ -500,6 +500,116 @@ class SurfaceImportTests(unittest.TestCase):
         self.assertIn("AZ-01", subclasses)
         self.assertIn("AZ-04", subclasses)
 
+    def test_burp_xml_import_maps_urls_and_withholds_request_content(self) -> None:
+        xml = (
+            "<items>"
+            "<item><url><![CDATA[https://app.example.test/api/orders?status=open]]></url>"
+            "<method>GET</method>"
+            "<request base64=\"false\">GET /api/orders?status=open HTTP/1.1\r\n"
+            "Authorization: Bearer BURP_SECRET\r\n\r\n</request></item>"
+            "<item><host>app.example.test</host><port>443</port>"
+            "<protocol>https</protocol><path>/api/health</path>"
+            "<method>GET</method></item>"
+            "<item><url>https://other.example.net/api/x</url><method>GET</method></item>"
+            "</items>"
+        ).encode("utf-8")
+        parsed = parse_surface_artifact(xml, name="burp.xml")
+        self.assertEqual(parsed.formats, ["burp-xml"])
+        self.assertEqual(len(parsed.endpoints), 3)
+        self.assertEqual(
+            {item.path for item in parsed.endpoints},
+            {"/api/orders", "/api/health", "/api/x"},
+        )
+        orders = next(item for item in parsed.endpoints if item.path == "/api/orders")
+        self.assertEqual(orders.params, ("status",))
+        self.assertEqual(orders.basis, "documented")
+        path = self.root / "burp.xml"
+        path.write_bytes(xml)
+        summary = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(summary["endpoints_imported"], 2)
+        self.assertEqual(summary["skipped"]["out_of_scope"], 1)
+        serialized = json.dumps(self._evidence_payloads(), sort_keys=True)
+        self.assertNotIn("BURP_SECRET", serialized)
+
+    def test_url_list_import_filters_scope_and_static_assets(self) -> None:
+        text = (
+            "# captured URLs\n"
+            "https://app.example.test/api/orders?page=2\n"
+            "https://app.example.test/assets/app.js\n"
+            "https://other.example.net/api/orders\n"
+        )
+        path = self.root / "urls.txt"
+        path.write_text(text, encoding="utf-8")
+        summary = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(summary["formats"], ["url-list"])
+        self.assertEqual(summary["endpoints_imported"], 1)
+        self.assertEqual(summary["skipped"]["static_assets"], 1)
+        self.assertEqual(summary["skipped"]["out_of_scope"], 1)
+        feature = self.store.list_features(self.engagement_id)[0]
+        self.assertEqual(feature["name"], "GET /api/orders")
+
+    def test_curl_import_parses_method_headers_and_body_keys_safely(self) -> None:
+        curl = (
+            "curl -X POST 'https://app.example.test/api/login' "
+            "-H 'Authorization: Bearer CURL_SECRET' "
+            "-H 'Content-Type: application/json' "
+            "--data '{\"username\":\"alice-value\",\"password\":\"curl-secret-value\"}'\n"
+        )
+        parsed = parse_surface_artifact(curl.encode("utf-8"), name="request.curl")
+        self.assertEqual(parsed.formats, ["curl"])
+        endpoint = parsed.endpoints[0]
+        self.assertEqual(endpoint.method, "POST")
+        self.assertEqual(endpoint.path, "/api/login")
+        self.assertEqual(endpoint.params, ("password", "username"))
+        self.assertEqual(endpoint.content_type, "application/json")
+        self.assertEqual(parsed.counts["auth_material_withheld"], 1)
+        path = self.root / "request.curl"
+        path.write_text(curl, encoding="utf-8")
+        self.service.import_artifact(self.engagement_id, path=path)
+        serialized = json.dumps(self._evidence_payloads(), sort_keys=True)
+        for secret in ("CURL_SECRET", "alice-value", "curl-secret-value"):
+            self.assertNotIn(secret, serialized)
+
+    def test_raw_http_request_import_uses_host_and_base_url(self) -> None:
+        request = (
+            "POST /api/login HTTP/1.1\r\n"
+            "Host: app.example.test\r\n"
+            "Authorization: Bearer RAW_SECRET\r\n"
+            "Content-Type: application/json\r\n\r\n"
+            '{"username":"raw-alice","password":"raw-secret-value"}'
+        )
+        parsed = parse_surface_artifact(
+            request.encode("utf-8"), name="request.txt"
+        )
+        self.assertEqual(parsed.formats, ["burp-raw"])
+        endpoint = parsed.endpoints[0]
+        self.assertEqual(endpoint.origin, "https://app.example.test")
+        self.assertEqual(endpoint.method, "POST")
+        self.assertEqual(endpoint.path, "/api/login")
+        self.assertEqual(endpoint.params, ("password", "username"))
+        self.assertEqual(parsed.counts["auth_material_withheld"], 1)
+        path = self.root / "request.txt"
+        path.write_text(request, encoding="utf-8")
+        summary = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(summary["endpoints_imported"], 1)
+        serialized = json.dumps(self._evidence_payloads(), sort_keys=True)
+        for secret in ("RAW_SECRET", "raw-alice", "raw-secret-value"):
+            self.assertNotIn(secret, serialized)
+        relative = (
+            "GET /api/orders HTTP/1.1\nHost: app.example.test\n\n"
+        )
+        override = parse_surface_artifact(
+            relative.encode("utf-8"),
+            name="relative.txt",
+            base_url="http://app.example.test:8080",
+        )
+        self.assertEqual(override.endpoints[0].origin, "http://app.example.test:8080")
+
+    def test_burp_xml_with_dtd_is_refused(self) -> None:
+        xml = b'<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><items></items>'
+        with self.assertRaises(ValueError):
+            parse_surface_artifact(xml, name="burp.xml")
+
     def test_openapi_without_absolute_server_requires_base_url(self) -> None:
         spec = {
             "openapi": "3.0.0",

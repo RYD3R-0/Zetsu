@@ -257,6 +257,57 @@ class ContentLengthTests(unittest.TestCase):
                         SocketSender()(_Request(server.port))
 
 
+class ChunkedFramingTests(unittest.TestCase):
+    def test_chunked_body_is_decoded_and_trailers_are_consumed(self) -> None:
+        response = (
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n"
+            b"Content-Type: text/plain\r\n\r\n"
+            b"5\r\nhello\r\n6\r\n world\r\n"
+            b"0\r\nX-Trailer: yes\r\n\r\n"
+        )
+        with _Server(response) as server:
+            status, headers, body = SocketSender()(_Request(server.port))
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("transfer-encoding"), "chunked")
+        self.assertEqual(body, b"hello world")
+
+    def test_chunk_extensions_are_accepted_and_ignored(self) -> None:
+        response = (
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+            b"4;foo=bar\r\ntest\r\n0\r\n\r\n"
+        )
+        with _Server(response) as server:
+            _, _, body = SocketSender()(_Request(server.port))
+        self.assertEqual(body, b"test")
+
+    def test_malformed_chunk_framing_is_refused(self) -> None:
+        responses = (
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nZZ\r\nx\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nxX",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nx",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n"
+            b"Content-Length: 1\r\n\r\n1\r\nx\r\n0\r\n\r\n",
+        )
+        for response in responses:
+            with self.subTest(response=response):
+                with _Server(response) as server:
+                    with self.assertRaises(SenderError):
+                        SocketSender()(_Request(server.port))
+
+    def test_chunked_body_is_capped_at_the_retained_budget(self) -> None:
+        payload = b"z" * (MAX_RESPONSE_BYTES + 1024)
+        response = (
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+            + f"{len(payload):x}".encode("ascii")
+            + b"\r\n"
+            + payload
+            + b"\r\n0\r\n\r\n"
+        )
+        with _Server(response) as server:
+            _, _, body = SocketSender()(_Request(server.port))
+        self.assertEqual(len(body), MAX_RESPONSE_BYTES)
+
+
 class RefusalTests(unittest.TestCase):
     def test_no_pinned_addresses_is_refused(self) -> None:
         with self.assertRaises(SenderRefused) as caught:

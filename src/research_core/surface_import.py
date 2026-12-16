@@ -26,6 +26,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -318,6 +320,8 @@ def _header_pairs(value: object) -> list[tuple[str, str]]:
         for item in value:
             if isinstance(item, dict) and "name" in item:
                 pairs.append((str(item.get("name") or ""), str(item.get("value") or "")))
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                pairs.append((str(item[0]), str(item[1])))
     return pairs
 
 
@@ -791,13 +795,443 @@ def _parse_postman(
     parsed.endpoints.extend(accumulator.values())
 
 
+def _query_param_names(raw_url: str) -> list[str]:
+    split = urlsplit(raw_url)
+    return [name for name, _value in parse_qsl(split.query, keep_blank_values=True)]
+
+
+def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
+    prefix = data[:8192].upper()
+    if b"<!DOCTYPE" in prefix or b"<!ENTITY" in prefix:
+        raise ValueError("Burp XML with a DTD or entity declaration is not supported")
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as exc:
+        raise ValueError("artefact is not valid Burp XML") from exc
+    items = [node for node in root.iter() if str(node.tag).lower() == "item"]
+    if not items:
+        raise ValueError("Burp XML contains no item elements")
+    parsed.formats.append("burp-xml")
+    accumulator: dict[tuple[str, str, str], SurfaceEndpoint] = {}
+    for node in items:
+        parsed.counts["entries_seen"] += 1
+        fields = {
+            str(child.tag).lower(): str(child.text or "").strip()
+            for child in list(node)
+        }
+        raw_url = fields.get("url", "")
+        if not raw_url and fields.get("host"):
+            scheme = fields.get("protocol", "https").lower()
+            host = fields.get("host", "")
+            port = fields.get("port", "")
+            if port and f":{port}" not in host:
+                host = f"{host}:{port}"
+            path = fields.get("path", "/") or "/"
+            raw_url = f"{scheme}://{host}{path}"
+        method = _valid_method(fields.get("method", "GET"))
+        if not raw_url or not method:
+            parsed.counts["invalid"] += 1
+            continue
+        try:
+            parsed_target = parse_target_url(raw_url)
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        path = _normalise_path(parsed_target.path or "/")
+        if _is_static_asset(path):
+            parsed.counts["static_skipped"] += 1
+            continue
+        if _is_sensitive_path(path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
+        params = _query_param_names(raw_url)
+        try:
+            endpoint = _endpoint_from_url(
+                source="burp-xml",
+                method=method,
+                raw_url=_origin_for(
+                    parsed_target.scheme, parsed_target.host, parsed_target.port
+                )
+                + path,
+                params=params,
+                basis="documented",
+            )
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+            parsed.counts["truncated"] += 1
+            continue
+        _merge_endpoint(accumulator, endpoint)
+    parsed.endpoints.extend(accumulator.values())
+
+
+def _url_list_lines(text: str) -> list[str]:
+    return [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+
+
+def _parse_url_list(text: str, parsed: ParsedSurface) -> None:
+    lines = _url_list_lines(text)
+    if not lines:
+        raise ValueError("URL list contains no URLs")
+    parsed.formats.append("url-list")
+    accumulator: dict[tuple[str, str, str], SurfaceEndpoint] = {}
+    for line in lines:
+        parsed.counts["entries_seen"] += 1
+        try:
+            parsed_target = parse_target_url(line)
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        path = _normalise_path(parsed_target.path or "/")
+        if _is_static_asset(path):
+            parsed.counts["static_skipped"] += 1
+            continue
+        if _is_sensitive_path(path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
+        params = _query_param_names(line)
+        try:
+            endpoint = _endpoint_from_url(
+                source="url-list",
+                method="GET",
+                raw_url=_origin_for(
+                    parsed_target.scheme, parsed_target.host, parsed_target.port
+                )
+                + path,
+                params=params,
+                basis="documented",
+            )
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+            parsed.counts["truncated"] += 1
+            continue
+        _merge_endpoint(accumulator, endpoint)
+    parsed.endpoints.extend(accumulator.values())
+
+
+def _curl_data_param_names(data: str, content_type: str) -> list[str]:
+    if "@" in data and not data.startswith("{"):
+        return []
+    media = content_type.split(";", 1)[0].strip().lower()
+    if "json" in media or data.lstrip().startswith("{"):
+        return _json_body_keys(data)
+    if "application/x-www-form-urlencoded" in media or "=" in data:
+        return [name for name, _value in parse_qsl(data, keep_blank_values=True)]
+    return []
+
+
+def _parse_curl(text: str, parsed: ParsedSurface) -> None:
+    normalized = text.replace("\\\r\n", " ").replace("\\\n", " ")
+    commands: list[str] = []
+    for line in normalized.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("$ "):
+            stripped = stripped[2:].strip()
+        if stripped.lower() == "curl" or stripped.lower().startswith("curl "):
+            commands.append(stripped)
+        else:
+            parsed.counts["invalid"] += 1
+    if not commands:
+        raise ValueError("cURL artefact contains no curl command")
+    parsed.formats.append("curl")
+    accumulator: dict[tuple[str, str, str], SurfaceEndpoint] = {}
+    for command in commands:
+        parsed.counts["entries_seen"] += 1
+        try:
+            tokens = shlex.split(command, posix=True)
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        if not tokens or tokens[0].lower() != "curl":
+            parsed.counts["invalid"] += 1
+            continue
+        method = ""
+        url = ""
+        headers: list[tuple[str, str]] = []
+        data_parts: list[str] = []
+        get_mode = False
+        auth_seen = False
+        index = 1
+        while index < len(tokens):
+            token = tokens[index]
+            lowered = token.lower()
+            if token.startswith("-"):
+                if token in {"-s", "-S", "-k", "-i", "-I", "-L", "-v", "--silent", "--insecure", "--include", "--location"}:
+                    if token in {"-I", "--head"}:
+                        method = method or "HEAD"
+                    index += 1
+                    continue
+                if token in {"-X", "--request"} and index + 1 < len(tokens):
+                    method = tokens[index + 1]
+                    index += 2
+                    continue
+                if token.startswith("-X") and len(token) > 2:
+                    method = token[2:]
+                    index += 1
+                    continue
+                if token in {"--url"} and index + 1 < len(tokens):
+                    url = tokens[index + 1]
+                    index += 2
+                    continue
+                if token.startswith("--url="):
+                    url = token.split("=", 1)[1]
+                    index += 1
+                    continue
+                if token in {"-H", "--header"} and index + 1 < len(tokens):
+                    headers.append((tokens[index + 1], ""))
+                    index += 2
+                    continue
+                if token.startswith("--header="):
+                    headers.append((token.split("=", 1)[1], ""))
+                    index += 1
+                    continue
+                if token.startswith("-H") and len(token) > 2:
+                    headers.append((token[2:], ""))
+                    index += 1
+                    continue
+                if token in {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode"} and index + 1 < len(tokens):
+                    data_parts.append(tokens[index + 1])
+                    index += 2
+                    continue
+                if token.startswith("--data") and "=" in token:
+                    data_parts.append(token.split("=", 1)[1])
+                    index += 1
+                    continue
+                if token in {"-G", "--get"}:
+                    get_mode = True
+                    index += 1
+                    continue
+                if token in {"-b", "--cookie", "-u", "--user"} and index + 1 < len(tokens):
+                    auth_seen = True
+                    index += 2
+                    continue
+                if token.startswith("--cookie=") or token.startswith("--user="):
+                    auth_seen = True
+                    index += 1
+                    continue
+                if token in {"-A", "--user-agent", "-e", "--referer", "-o", "--output", "-w", "--write-out", "-c", "--cookie-jar"} and index + 1 < len(tokens):
+                    index += 2
+                    continue
+                if token in {"--compressed"}:
+                    index += 1
+                    continue
+                index += 1
+                continue
+            if not url:
+                url = token
+            index += 1
+        if auth_seen:
+            parsed.counts["auth_material_withheld"] += 1
+        header_names = [name.split(":", 1)[0] for name, _value in headers]
+        if any(name.strip().lower() in _AUTH_HEADER_NAMES for name in header_names):
+            parsed.counts["auth_material_withheld"] += 1
+        content_type = ""
+        for header in headers:
+            name, separator, value = header[0].partition(":")
+            if separator and name.strip().lower() == "content-type":
+                content_type = _clean_media_type(value)
+        if not url:
+            parsed.counts["invalid"] += 1
+            continue
+        if "{{" in url or "}}" in url:
+            parsed.counts["unresolved"] += 1
+            continue
+        method = _valid_method(method or ("POST" if data_parts and not get_mode else "GET"))
+        if not method:
+            parsed.counts["invalid"] += 1
+            continue
+        try:
+            parsed_target = parse_target_url(url)
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        path = _normalise_path(parsed_target.path or "/")
+        if _is_static_asset(path):
+            parsed.counts["static_skipped"] += 1
+            continue
+        if _is_sensitive_path(path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
+        params = _query_param_names(url)
+        for data in data_parts:
+            for name in _curl_data_param_names(data, content_type):
+                if name not in params:
+                    params.append(name)
+        try:
+            endpoint = _endpoint_from_url(
+                source="curl",
+                method=method,
+                raw_url=_origin_for(
+                    parsed_target.scheme, parsed_target.host, parsed_target.port
+                )
+                + path,
+                params=params,
+                content_type=content_type,
+                basis="documented",
+            )
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+            parsed.counts["truncated"] += 1
+            continue
+        _merge_endpoint(accumulator, endpoint)
+    parsed.endpoints.extend(accumulator.values())
+
+
+def _raw_request_blocks(text: str) -> list[str]:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.split("\n")
+    blocks: list[list[str]] = []
+    current: list[str] = []
+    request_line = re.compile(r"^[A-Z][A-Z0-9_-]{0,15}\s+\S+\s+HTTP/\d(?:\.\d)?\s*$")
+    saw_headers = False
+    for line in lines:
+        if request_line.match(line.strip()):
+            if current and (saw_headers or any(item.strip() for item in current)):
+                blocks.append(current)
+                current = []
+            current.append(line)
+            saw_headers = False
+            continue
+        current.append(line)
+        if line.strip() and ":" in line and request_line.match(current[0].strip() if current else ""):
+            saw_headers = True
+    if current and any(item.strip() for item in current):
+        blocks.append(current)
+    return ["\n".join(block).strip() for block in blocks if any(item.strip() for item in block)]
+
+
+def _parse_burp_raw(text: str, parsed: ParsedSurface, base_url: str) -> None:
+    blocks = _raw_request_blocks(text)
+    if not blocks:
+        raise ValueError("raw HTTP artefact contains no request")
+    base_parsed = None
+    if str(base_url or "").strip():
+        try:
+            base_parsed = parse_target_url(str(base_url).strip())
+        except ValueError as exc:
+            raise ValueError(f"invalid --base-url: {exc}") from exc
+        base_split = urlsplit(str(base_url).strip())
+        if base_split.query or base_split.fragment or (base_split.path not in ("", "/")):
+            raise ValueError("--base-url for a raw request must be an origin")
+    parsed.formats.append("burp-raw")
+    accumulator: dict[tuple[str, str, str], SurfaceEndpoint] = {}
+    request_line_re = re.compile(
+        r"^([A-Z][A-Z0-9_-]{0,15})\s+(\S+)\s+HTTP/\d(?:\.\d)?\s*$"
+    )
+    for block in blocks:
+        parsed.counts["entries_seen"] += 1
+        lines = block.split("\n")
+        if not lines:
+            parsed.counts["invalid"] += 1
+            continue
+        match = request_line_re.match(lines[0].strip())
+        if not match:
+            parsed.counts["invalid"] += 1
+            continue
+        method = _valid_method(match.group(1))
+        target = match.group(2).strip()
+        if not method or not target:
+            parsed.counts["invalid"] += 1
+            continue
+        headers: list[tuple[str, str]] = []
+        body_lines: list[str] = []
+        in_body = False
+        for line in lines[1:]:
+            if not in_body and not line.strip():
+                in_body = True
+                continue
+            if in_body:
+                body_lines.append(line)
+            else:
+                name, separator, value = line.partition(":")
+                if separator:
+                    headers.append((name.strip(), value.strip()))
+        header_map = {name.lower(): value for name, value in headers}
+        if _has_auth_material(headers):
+            parsed.counts["auth_material_withheld"] += 1
+        if target.startswith(("http://", "https://")):
+            raw_url = target
+        else:
+            if not target.startswith("/"):
+                parsed.counts["invalid"] += 1
+                continue
+            if base_parsed is not None:
+                origin = _origin_for(
+                    base_parsed.scheme, base_parsed.host, base_parsed.port
+                )
+            else:
+                host_header = header_map.get("host", "").strip()
+                if not host_header:
+                    parsed.counts["unresolved"] += 1
+                    continue
+                scheme = "http" if host_header.endswith(":80") else "https"
+                origin = f"{scheme}://{host_header}"
+            raw_url = origin.rstrip("/") + target
+        try:
+            parsed_target = parse_target_url(raw_url)
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        path = _normalise_path(parsed_target.path or "/")
+        if _is_static_asset(path):
+            parsed.counts["static_skipped"] += 1
+            continue
+        if _is_sensitive_path(path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
+        params = _query_param_names(raw_url)
+        content_type = _clean_media_type(header_map.get("content-type", ""))
+        body_text = "\n".join(body_lines)
+        if body_text.strip():
+            for name in _curl_data_param_names(body_text.strip(), content_type):
+                if name not in params:
+                    params.append(name)
+        try:
+            endpoint = _endpoint_from_url(
+                source="burp-raw",
+                method=method,
+                raw_url=_origin_for(
+                    parsed_target.scheme, parsed_target.host, parsed_target.port
+                )
+                + path,
+                params=params,
+                content_type=content_type,
+                basis="documented",
+            )
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+            parsed.counts["truncated"] += 1
+            continue
+        _merge_endpoint(accumulator, endpoint)
+    parsed.endpoints.extend(accumulator.values())
+
+
 def parse_surface_artifact(
     data: bytes,
     *,
     base_url: str = "",
     name: str = "",
 ) -> ParsedSurface:
-    """Parse HAR, OpenAPI JSON or Postman JSON bytes into endpoint shapes."""
+    """Parse an offline surface artefact into endpoint shapes.
+
+    Supported formats: HAR, OpenAPI JSON, Postman collection JSON, Burp Suite
+    XML export, raw HTTP request text, cURL command text, and line-delimited
+    URL lists. The parser never follows a URL, executes a shell token or
+    dereferences a schema reference.
+    """
     if not isinstance(data, (bytes, bytearray)):
         raise ValueError("artefact content must be bytes")
     if len(data) > MAX_ARTIFACT_BYTES:
@@ -807,41 +1241,72 @@ def parse_surface_artifact(
     try:
         text = bytes(data).decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
-        raise ValueError("artefact must be UTF-8 JSON or HAR") from exc
-    try:
-        document = json.loads(text)
-    except json.JSONDecodeError as exc:
-        suffix = Path(str(name)).suffix.lower()
-        if suffix in {".yaml", ".yml"}:
+        raise ValueError("artefact must be UTF-8 text") from exc
+    stripped = text.strip()
+    suffix = Path(str(name)).suffix.lower()
+    parsed = ParsedSurface()
+    if stripped.startswith("{"):
+        try:
+            document = json.loads(text)
+        except json.JSONDecodeError as exc:
+            if suffix in {".yaml", ".yml"}:
+                raise ValueError(
+                    "YAML artefacts are not parsed; export OpenAPI as JSON"
+                ) from exc
+            raise ValueError("artefact is not valid JSON") from exc
+        if not isinstance(document, dict):
+            raise ValueError("artefact root must be a JSON object")
+        if isinstance(document.get("log"), dict):
+            _parse_har(document["log"], parsed)
+        elif isinstance(document.get("paths"), dict) and (
+            "openapi" in document or "swagger" in document or "paths" in document
+        ):
+            _parse_openapi(document, parsed, base_url)
+        elif isinstance(document.get("item"), list) and isinstance(
+            document.get("info"), dict
+        ):
+            _parse_postman(document, parsed, base_url)
+        else:
+            raise ValueError(
+                "unsupported JSON artefact: expected HAR (log.entries), OpenAPI "
+                "(paths) or a Postman collection (info + item)"
+            )
+    elif stripped.startswith("<"):
+        _parse_burp_xml(bytes(data), parsed)
+    else:
+        lines = _url_list_lines(stripped)
+        lowered = stripped[:4096].lower()
+        if suffix in {".yaml", ".yml"} or (
+            "openapi" in lowered or "swagger" in lowered or "paths:" in lowered
+        ):
             raise ValueError(
                 "YAML artefacts are not parsed; export OpenAPI as JSON"
-            ) from exc
-        raise ValueError("artefact is not valid JSON") from exc
-    if not isinstance(document, dict):
-        raise ValueError("artefact root must be a JSON object")
-    parsed = ParsedSurface()
-    if isinstance(document.get("log"), dict):
-        _parse_har(document["log"], parsed)
-    elif isinstance(document.get("paths"), dict) and (
-        "openapi" in document or "swagger" in document or "paths" in document
-    ):
-        _parse_openapi(document, parsed, base_url)
-    elif isinstance(document.get("item"), list) and isinstance(
-        document.get("info"), dict
-    ):
-        _parse_postman(document, parsed, base_url)
-    else:
-        raise ValueError(
-            "unsupported artefact: expected HAR (log.entries), OpenAPI JSON "
-            "(paths) or a Postman collection (info + item)"
-        )
+            )
+        if any(
+            line.lower().startswith("curl ") or line.lower().startswith("$ curl ")
+            for line in lines
+        ):
+            _parse_curl(stripped, parsed)
+        elif lines and re.match(
+            r"^[A-Z][A-Z0-9_-]{0,15}\s+\S+\s+HTTP/\d(?:\.\d)?\s*$",
+            lines[0],
+        ):
+            _parse_burp_raw(stripped, parsed, base_url)
+        elif lines and all(
+            line.startswith(("http://", "https://")) for line in lines
+        ):
+            _parse_url_list(stripped, parsed)
+        else:
+            raise ValueError(
+                "unsupported artefact: expected HAR, OpenAPI JSON, Postman JSON, "
+                "Burp XML, raw HTTP request, cURL command or URL list"
+            )
     if int(parsed.counts.get("truncated", 0)) > 0:
         parsed.notes.append(
             f"{parsed.counts['truncated']} endpoint(s) beyond the "
             f"{MAX_ENDPOINTS} import cap were not retained."
         )
     return parsed
-
 
 class SurfaceImportService:
     """Persist parsed artefacts into the Engagement's application map."""

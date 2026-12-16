@@ -123,9 +123,9 @@ state-changing path/query words (`logout`, `delete`, `reset`, `confirm`, etc.)
 for crawled links, sitemap entries and class candidates.
 
 `surface_import.py` adds an offline input path for real authenticated surface:
-operator-supplied HAR, OpenAPI JSON and Postman JSON artefacts are parsed into
-endpoint shapes and mapped into the same Asset -> Application -> Feature ->
-Evidence model. Import makes no network request, filters every endpoint through
+operator-supplied HAR, OpenAPI JSON, Postman JSON, Burp XML, raw HTTP request,
+cURL command and URL-list artefacts are parsed into endpoint shapes and mapped
+into the same Asset -> Application -> Feature -> Evidence model. Import makes no network request, filters every endpoint through
 active scope rules and any reviewed program policy, normalises away query
 values and static assets, and never stores request headers, cookies, bodies or
 query values. Secret-shaped path segments (long opaque tokens, token-like
@@ -192,6 +192,10 @@ The live path is composed by `live_stack.py` and enforced by `live_transport.py`
 - Strictly `GET`/`HEAD`; mutating verbs are refused by transport construction.
 - Redirect containment and host-bound session headers: credentials go only to
   exact hosts declared by the researcher.
+- RFC 9112 chunked response decoding in the sender, plus bounded gzip/deflate
+  content-coding decoding in the runtime before UTF-8 projection; unsupported or
+  corrupt codings (including brotli/zstd without a runtime dependency) are
+  surfaced as non-secret decode errors and leave the raw body unchanged.
 
 `sender.py`/`live_sender.py`, `live_resolver.py`, `live_permit_issuer`,
 `live_runtime.py`, `live_recovery.py` and `broker_client.py`/`broker_process.py`

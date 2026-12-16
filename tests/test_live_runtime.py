@@ -195,6 +195,12 @@ class ResponseShapeTests(AdapterTestCase):
             "body_encoding_replaced",
             "body_bytes",
             "body_bytes_discarded",
+            "content_encoding",
+            "content_decoded",
+            "content_decode_applied",
+            "content_decode_error",
+            "content_decode_error_detail",
+            "decoded_body_bytes",
             "truncated",
             "elapsed_ms",
             "network_request_sent",
@@ -217,6 +223,11 @@ class ResponseShapeTests(AdapterTestCase):
         self.assertEqual(response["body_bytes"], 17)
         self.assertEqual(response["body_bytes_discarded"], 0)
         self.assertFalse(response["truncated"])
+        self.assertEqual(response["content_encoding"], "identity")
+        self.assertFalse(response["content_decoded"])
+        self.assertEqual(response["content_decode_applied"], [])
+        self.assertEqual(response["content_decode_error"], "")
+        self.assertEqual(response["decoded_body_bytes"], 17)
         self.assertEqual(response["elapsed_ms"], 12.5)
         self.assertTrue(response["network_request_sent"])
         self.assertIsNone(response["redirect_location"])
@@ -226,6 +237,48 @@ class ResponseShapeTests(AdapterTestCase):
         self.assertEqual(response["pinned_addresses"], ["93.184.216.34"])
         self.assertEqual(response["permit_id"], "permit-adapter-test")
         self.assertEqual(response["operation_id"], OPERATION_ID)
+
+    def test_gzip_response_is_decoded_before_utf8_projection(self) -> None:
+        import gzip
+
+        body = b'{"message":"compressed response"}'
+        compressed = gzip.compress(body)
+        runtime = LiveHttpRuntime(
+            FakeTransport(
+                populated_result(
+                    headers={
+                        "Content-Type": "application/json",
+                        "Content-Encoding": "gzip",
+                    },
+                    body=compressed,
+                    body_bytes=len(compressed),
+                )
+            ),
+            permit_authority=FakeAuthority(),
+        )
+        response = self.run_execute(runtime).response
+        self.assertEqual(response["body"], body.decode("utf-8"))
+        self.assertEqual(response["content_encoding"], "gzip")
+        self.assertTrue(response["content_decoded"])
+        self.assertEqual(response["content_decode_applied"], ["gzip"])
+        self.assertEqual(response["body_bytes"], len(compressed))
+        self.assertEqual(response["decoded_body_bytes"], len(body))
+
+    def test_unsupported_content_coding_is_reported_and_raw_body_kept(self) -> None:
+        runtime = LiveHttpRuntime(
+            FakeTransport(
+                populated_result(
+                    headers={"Content-Encoding": "br"},
+                    body=b"raw-br-body",
+                    body_bytes=11,
+                )
+            ),
+            permit_authority=FakeAuthority(),
+        )
+        response = self.run_execute(runtime).response
+        self.assertFalse(response["content_decoded"])
+        self.assertEqual(response["content_decode_error"], "UNSUPPORTED_CONTENT_CODING")
+        self.assertEqual(response["body"], "raw-br-body")
 
     def test_invalid_utf8_is_replaced_and_flagged(self) -> None:
         runtime = LiveHttpRuntime(

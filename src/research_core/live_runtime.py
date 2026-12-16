@@ -156,10 +156,15 @@ class LiveHttpRuntime(ExecutionRuntime):
         permit: EgressPermit,
         operation_id: str,
     ) -> RuntimeExchange:
-        body, replacement_happened = _decode_body(result.body)
+        from research_core.content_decode import decode_content_encoding
+
         headers = {
             str(name).lower(): str(value) for name, value in result.headers.items()
         }
+        decoded = decode_content_encoding(
+            headers.get("content-encoding", ""), result.body
+        )
+        body, replacement_happened = _decode_body(decoded.body)
         redirect_location = result.redirect_location
 
         # Evidence redaction remains the caller's responsibility. Supplying a
@@ -202,6 +207,12 @@ class LiveHttpRuntime(ExecutionRuntime):
                 "body_encoding_replaced": replacement_happened,
                 "body_bytes": int(result.body_bytes),
                 "body_bytes_discarded": int(result.body_bytes_discarded),
+                "content_encoding": decoded.coding,
+                "content_decoded": bool(decoded.decoded),
+                "content_decode_applied": list(decoded.applied),
+                "content_decode_error": decoded.error_code,
+                "content_decode_error_detail": decoded.error_detail,
+                "decoded_body_bytes": len(decoded.body),
                 "truncated": bool(result.truncated),
                 "elapsed_ms": float(result.elapsed_ms),
                 "network_request_sent": bool(result.network_request_sent),

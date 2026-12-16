@@ -150,6 +150,89 @@ def _build_request_head(request: Any) -> bytes:
     return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1", "strict")
 
 
+def _read_line(
+    sock: socket.socket, buffer: bytes, *, limit: int
+) -> tuple[bytes, bytes]:
+    """Read one CRLF-terminated chunk framing line, bounded by ``limit``."""
+    while b"\r\n" not in buffer:
+        if len(buffer) > limit:
+            raise SenderError("chunk framing line exceeded the byte budget")
+        more = sock.recv(65_536)
+        if not more:
+            raise SenderError("connection closed before chunk framing completed")
+        buffer += more
+    line, _separator, rest = buffer.partition(b"\r\n")
+    if len(line) > limit:
+        raise SenderError("chunk framing line exceeded the byte budget")
+    return line, rest
+
+
+def _read_chunked_body(
+    sock: socket.socket, buffer: bytes
+) -> tuple[bytes, int]:
+    """Decode an HTTP/1.1 chunked response body, bounded by MAX_RESPONSE_BYTES.
+
+    Only the final ``chunked`` transfer coding is accepted. A chunk-size or
+    terminator that does not follow RFC 9112 framing is refused rather than
+    guessed at, because ambiguous response framing is how a target can disagree
+    with the sender about where a message ends. When the decoded body reaches
+    the cap, reading stops immediately; the socket is closed by the caller and
+    the retained bytes never exceed the cap.
+    """
+    chunks: list[bytes] = []
+    retained = 0
+    discarded = 0
+    while True:
+        line, buffer = _read_line(
+            sock, buffer, limit=MAX_RESPONSE_HEADER_BYTES
+        )
+        size_token = line.split(b";", 1)[0].strip()
+        if not size_token or not re.fullmatch(rb"[0-9A-Fa-f]{1,16}", size_token):
+            raise SenderError("malformed chunk size")
+        size = int(size_token, 16)
+        if size == 0:
+            trailer_bytes = 0
+            while True:
+                trailer, buffer = _read_line(
+                    sock, buffer, limit=MAX_RESPONSE_HEADER_BYTES
+                )
+                if trailer == b"":
+                    return b"".join(chunks), discarded
+                trailer_bytes += len(trailer) + 2
+                if trailer_bytes > MAX_RESPONSE_HEADER_BYTES:
+                    raise SenderError(
+                        "response trailers exceeded the byte budget"
+                    )
+        room = MAX_RESPONSE_BYTES - retained
+        if room <= 0:
+            return b"".join(chunks), discarded
+        take = min(size, room)
+        while len(buffer) < take:
+            more = sock.recv(65_536)
+            if not more:
+                raise SenderError(
+                    "connection closed before chunk data completed"
+                )
+            buffer += more
+        kept = buffer[:take]
+        buffer = buffer[take:]
+        chunks.append(kept)
+        retained += take
+        if take < size:
+            # The decoded body hit the cap inside this chunk. Do not keep
+            # reading an unbounded chunk to find a terminator we no longer need.
+            discarded += size - take
+            return b"".join(chunks), discarded
+        while len(buffer) < 2:
+            more = sock.recv(65_536)
+            if not more:
+                raise SenderError("connection closed before chunk terminator")
+            buffer += more
+        if buffer[:2] != b"\r\n":
+            raise SenderError("malformed chunk terminator")
+        buffer = buffer[2:]
+
+
 def _read_response(sock: socket.socket) -> tuple[int, dict[str, str], bytes, int]:
     """Read one response, bounded.
 
@@ -209,7 +292,30 @@ def _read_response(sock: socket.socket) -> tuple[int, dict[str, str], bytes, int
     if len(headers) > MAX_RESPONSE_HEADERS:
         raise SenderError("response carried too many headers")
 
+    transfer_encoding = headers.get("transfer-encoding")
+    transfer_tokens = (
+        [
+            part.strip().lower()
+            for part in transfer_encoding.split(",")
+            if part.strip()
+        ]
+        if transfer_encoding is not None
+        else []
+    )
+    if transfer_encoding is not None and transfer_tokens != ["chunked"]:
+        raise SenderError(
+            f"unsupported transfer-encoding: {transfer_encoding!r}"[:200]
+        )
+    if transfer_tokens and "content-length" in headers:
+        raise SenderError(
+            "response carries both transfer-encoding and content-length"
+        )
+
     discarded = 0
+    if transfer_tokens == ["chunked"]:
+        body, discarded = _read_chunked_body(sock, body)
+        return status, headers, body, discarded
+
     if len(body) > MAX_RESPONSE_BYTES:
         discarded = len(body) - MAX_RESPONSE_BYTES
         body = body[:MAX_RESPONSE_BYTES]

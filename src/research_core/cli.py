@@ -778,7 +778,8 @@ def main(argv: list[str] | None = None) -> int:
         "context",
         help=(
             "import operator-supplied offline HTTP artefacts (HAR, OpenAPI JSON, "
-            "Postman JSON) into the Engagement application map"
+            "Postman JSON, Burp XML, raw HTTP request, cURL, URL list) into the "
+            "Engagement application map"
         ),
     )
     context_commands = context_parser.add_subparsers(

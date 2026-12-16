@@ -249,10 +249,11 @@ zetsu health
 ```
 
 `zetsu context import` maps in-scope endpoints from an operator-supplied HAR,
-OpenAPI JSON or Postman collection into the engagement's application map. It
-makes no network request, respects active scope rules and any reviewed program
-policy, and withholds request credentials, bodies and query values rather than
-storing them; secret-shaped path segments are skipped.
+OpenAPI JSON, Postman collection, Burp XML export, raw HTTP request, cURL
+command or URL list into the engagement's application map. It makes no network
+request, never executes a shell token, respects active scope rules and any
+reviewed program policy, and withholds request credentials, bodies and query
+values rather than storing them; secret-shaped path segments are skipped.
 
 `zetsu triage set` validates and stores a researcher-supplied CVSS 3.1/3.0 base
 vector for a finding. No score is inferred from the class or title; the
