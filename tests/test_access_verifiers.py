@@ -471,6 +471,7 @@ class ObjectAuthorizationTests(unittest.TestCase):
         *,
         tenant_a: str = "",
         tenant_b: str = "",
+        other_account: str = "account-b",
     ):
         owner = record(
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
@@ -483,7 +484,7 @@ class ObjectAuthorizationTests(unittest.TestCase):
         other = record(
             "https://a.test/api/orders/5512", body="[object ids: 5512]"
         )
-        other["_payload"]["request"]["account_context"] = "account-b"
+        other["_payload"]["request"]["account_context"] = other_account
         other["_payload"]["request"]["authenticated"] = True
         other["_payload"]["response"]["object_ids"] = other_ids
         other["_payload"]["response"]["status"] = other_status
@@ -530,6 +531,48 @@ class ObjectAuthorizationTests(unittest.TestCase):
             tenant_b="tenant-a",
         )
         self.assertEqual(same.verdict, INCONCLUSIVE)
+        same_identity = self._live_cross_identity(
+            "AZ-04",
+            ["5512"],
+            tenant_a="tenant-a",
+            tenant_b="tenant-b",
+            other_account="account-a",
+        )
+        self.assertEqual(same_identity.verdict, INCONCLUSIVE)
+        public = self._live_cross_identity(
+            "AZ-04",
+            ["5512"],
+            tenant_a="tenant-a",
+            tenant_b="tenant-b",
+            control_status=200,
+        )
+        self.assertEqual(public.verdict, NOT_VULNERABLE)
+
+    def test_tenant_labels_must_be_recorded_on_the_exchange_not_just_the_scope(
+        self,
+    ) -> None:
+        verdict = verify(
+            "AZ-04",
+            scope(owner_tenant="tenant-a", principal_tenant="tenant-b"),
+            mapping(
+                baseline=[
+                    record(
+                        "https://a.test/api/orders/5512",
+                        body='{"id": "5512", "owner": "alice"}',
+                        request_headers={"Authorization": "Bearer alice"},
+                    )
+                ],
+                alternate=[
+                    record(
+                        "https://a.test/api/orders/5512",
+                        body='{"id": "5512", "owner": "alice"}',
+                        request_headers={"Authorization": "Bearer bob"},
+                    )
+                ],
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+        self.assertIn("declared tenant", verdict.reason)
 
     def test_a_public_object_is_not_vulnerable(self) -> None:
         """The anonymous control returning the object means there is no boundary."""

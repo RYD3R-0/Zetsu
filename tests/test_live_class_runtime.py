@@ -201,6 +201,64 @@ class LiveClassRuntimeTests(unittest.TestCase):
         )
         self.assertNotIn("tenant", json.loads(raw)["request"])
 
+    def test_tenant_labels_never_reach_the_live_runtime_or_outbound_headers(
+        self,
+    ) -> None:
+        from research_core.execution import RuntimeExchange
+
+        class _Capture:
+            def __init__(self) -> None:
+                self.intents = []
+
+            def execute(self, intent):
+                self.intents.append(intent)
+                return RuntimeExchange(
+                    request={
+                        "method": "GET",
+                        "url": intent.url,
+                        "headers": {},
+                    },
+                    response={"status": 200, "headers": {}, "body": ""},
+                )
+
+        capture = _Capture()
+        runtime = LiveClassRuntime(
+            capture, tenant_resolver=lambda intent: "tenant-a"
+        )
+        intent = OperationIntent(
+            self.engagement_id,
+            "GET",
+            self.origin + "/insecure",
+            OperationClass.READ_ONLY,
+            "tenant containment",
+            account_context="account-a",
+            variation="baseline",
+            request_headers=(("Authorization", "Bearer token-value"),),
+        )
+        with dispatch_grant("tenant-test"), operation_scope("tenant-op"):
+            exchange = runtime.execute(intent)
+            anonymous = runtime.execute(
+                OperationIntent(
+                    self.engagement_id,
+                    "GET",
+                    self.origin + "/insecure",
+                    OperationClass.READ_ONLY,
+                    "anonymous control",
+                    account_context="account-a",
+                    variation="secure-control",
+                )
+            )
+        self.assertEqual(
+            capture.intents[0].request_headers,
+            (("Authorization", "Bearer token-value"),),
+        )
+        self.assertEqual(exchange.request["tenant"], "tenant-a")
+        self.assertIsNone(anonymous.request.get("tenant"))
+        self.assertEqual(exchange.request["headers"], {})
+        self.assertNotIn(
+            "tenant-a", json.dumps(capture.intents[0].__dict__, default=str)
+        )
+
     def test_only_session_headers_set_the_authenticated_flag(self) -> None:
         self.assertFalse(
             self._get("/insecure")["request"]["authenticated"]

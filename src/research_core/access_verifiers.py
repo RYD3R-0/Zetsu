@@ -459,7 +459,6 @@ def _object_authorization(
     *,
     dimension: str,
     description: str,
-    scope: dict | None = None,
 ) -> ClassVerdict:
     """The shared shape of cross-identity object access.
 
@@ -477,22 +476,12 @@ def _object_authorization(
         return _verdict(subclass, INCONCLUSIVE, "two exchanges under different identities are required")
     if not _same_resource(owner, other):
         return _verdict(subclass, INCONCLUSIVE, "the exchanges address different resources")
-    dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
-    if not isinstance(dimensions, dict):
-        dimensions = {}
-    claim_a = dimensions.get(f"owner_{dimension}") if dimension == "tenant" else None
-    claim_b = dimensions.get(f"principal_{dimension}") if dimension == "tenant" else None
-    dimension_a = (
-        _request_dimension(owner, dimension)
-        or (str(claim_a) if claim_a not in (None, "") else "")
-    )
-    dimension_b = (
-        _request_dimension(other, dimension)
-        or (str(claim_b) if claim_b not in (None, "") else "")
-    )
+    dimension_a = _request_dimension(owner, dimension)
+    dimension_b = _request_dimension(other, dimension)
     if dimension == "tenant":
-        # A tenant-isolation verdict requires both exchanges to carry a declared
-        # tenant and for those tenants to differ. Missing labels prove nothing.
+        # A tenant-isolation verdict requires both recorded exchanges to carry a
+        # declared tenant label and for those labels to differ. Missing labels
+        # prove nothing; a claim-scope field is not evidence.
         if not dimension_a or not dimension_b:
             return _verdict(
                 subclass,
@@ -553,19 +542,19 @@ def _object_authorization(
 
 def verify_idor(scope: dict, mapping: dict) -> ClassVerdict:
     return _object_authorization(
-        "AZ-01", mapping, dimension="owner", description="identity", scope=scope
+        "AZ-01", mapping, dimension="owner", description="identity"
     )
 
 
 def verify_tenant_isolation(scope: dict, mapping: dict) -> ClassVerdict:
     return _object_authorization(
-        "AZ-04", mapping, dimension="tenant", description="tenant", scope=scope
+        "AZ-04", mapping, dimension="tenant", description="tenant"
     )
 
 
 def verify_object_boundary(scope: dict, mapping: dict) -> ClassVerdict:
     return _object_authorization(
-        "AZ-06", mapping, dimension="owner", description="principal", scope=scope
+        "AZ-06", mapping, dimension="owner", description="principal"
     )
 
 

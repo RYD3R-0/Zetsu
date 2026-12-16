@@ -285,7 +285,9 @@ change plus an explicit activation review.
   live engine → probes → verification) and observes **22/22 seeded issues
   confirmed and 0 false positives across this curated 22-case fixture matrix**
   (precision on a controlled fixture set, not a population estimate; the
-  Definition-of-Ready threshold is ≥80% recall with no false positives).
+  Definition-of-Ready threshold is ≥80% recall with no false positives). The
+  matrix runs against the loopback lab only; its tenant labels are declared by
+  the test harness, not independently verified against a target.
 - **Test suite.** The repository runs the full unittest suite via
   `./scripts/test.sh` (over 2,400 tests, including policy, transport, verifier,
   evidence, dashboard, live-engine, fuzz, soak and lab conformance suites).

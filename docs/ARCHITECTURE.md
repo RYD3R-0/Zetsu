@@ -454,6 +454,9 @@ documentation links. `./scripts/test.sh` runs discovery.
   zero false positives over confirmed findings, 22/22 recall (threshold ≥80%),
   every lab path hypothesised, every control pair attempted, budget neither
   exhausted nor overrun, and no wildcard/template paths in confirmed findings.
+  The matrix runs against the loopback lab only; its tenant labels are declared
+  by the test harness and do not prove identity distinctness on an external
+  target (that is separately enforced by the boundary-session checks).
 
 ### 6.3 Fuzzing, soak and guard tests
 
