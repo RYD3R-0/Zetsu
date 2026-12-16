@@ -7,11 +7,12 @@ The documentation is intentionally small. Start with the two primary documents:
   engines, authority model, live path, data model, console, testing, operations
   and roadmap.
 
-## Preserved specifications and machine-checked references
+## Preserved specifications, registry inputs and analyses
 
-These files are retained because the requirement registry, tests or
+These files are retained because the requirement registry, tests or original
 architecture-specification rule depend on them; they are not the primary
-reading path.
+reading path. Some are machine-validated inputs, while others are preserved
+analyses/specifications.
 
 | File | Purpose |
 |---|---|

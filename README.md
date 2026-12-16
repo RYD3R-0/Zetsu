@@ -21,7 +21,7 @@ system never invents findings or pretends a check ran**.
 |---|---|
 | **Evidence first** | Each finding is backed by encrypted, hash-chained Evidence and a class-specific verifier. A `200` is never treated as proof. |
 | **Policy-gated execution** | Scope, Rules of Engagement, approvals, per-request permits, host-bound sessions, rate limits and a global kill switch gate what may run. |
-| **Read-only live path** | Fifteen live classes execute safely against an authorized target. State-changing and exploit capabilities are disabled until a separate safety review. |
+| **Read-only live path** | Fifteen live read-only classes are wired to run `GET`/`HEAD` probes through the policy gateway and permit/transport when an operator activates live mode for an authorized target. The committed tree has `LIVE_TRANSPORT_ENABLED = False`; the default runtime is mock-only, and the test labs run on loopback. State-changing and exploit capabilities are disabled until a separate safety review. |
 | **Honest states** | `INCONCLUSIVE`, `UNSUPPORTED`, `NOT_VULNERABLE` and `BLOCKED` are first-class outcomes; a missing check is never dressed as a pass. |
 | **Human gate** | Findings move from deterministic verification through critic review and a role-separated panel; reports are drafts until a researcher approves. |
 | **Reproducible lab** | Deterministic loopback labs and a 20-seed / 20-control precision matrix make class correctness testable offline. |
@@ -267,10 +267,12 @@ change plus an explicit activation review.
 ## Quality and verification
 
 - **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 20
-  seeded issues and 20 controls across all 15 live classes. The matrix test runs
-  the real live pipeline (deep recon → planning → live engine → probes →
-  verification) and observes **20/20 seeded issues confirmed, 0 false positives**
-  (Definition-of-Ready threshold: ≥80% recall, no false positives).
+  seeded issues and 20 controls covering all 15 live classes. The matrix test
+  runs the real live pipeline against that loopback lab (deep recon → planning →
+  live engine → probes → verification) and observes **20/20 seeded issues
+  confirmed and 0 false positives across this curated 20-case fixture matrix**
+  (precision on a controlled fixture set, not a population estimate; the
+  Definition-of-Ready threshold is ≥80% recall with no false positives).
 - **Test suite.** The repository runs the full unittest suite via
   `./scripts/test.sh` (over 2,400 tests, including policy, transport, verifier,
   evidence, dashboard, live-engine, fuzz, soak and lab conformance suites).
@@ -281,6 +283,18 @@ change plus an explicit activation review.
 - **Additional hardening.** Seeded parser fuzzing for links/sitemap/URLs/headers;
   a mock-only soak harness (`scripts/soak.py`); architecture-registry validation;
   and revert-style security tests.
+
+### Numbers at a glance
+
+- **53** taxonomy classes total; **48** verifier-backed; **15** enabled for the
+  read-only live path (BRW-07 loopback-only); the remainder are mock-only,
+  observation-only, or not representable without extra runtime capability.
+- **20 seeds + 20 controls** in the precision fixture matrix, covering those
+  **15** live classes (not 20 live classes).
+- **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
+  (partial includes local/mock scope implemented and tested, with the live or
+  external portion gated).
+- **Over 2,400** unittest tests via `./scripts/test.sh`.
 
 ---
 
@@ -302,6 +316,17 @@ Reference and machine-checked artifacts retained for traceability:
 - [docs/development/technology-decisions.md](docs/development/technology-decisions.md) — technology decisions
 - [docs/architecture/decisions/phase0-ddr-review.md](docs/architecture/decisions/phase0-ddr-review.md) — researcher decision review
 - [docs/README.md](docs/README.md) — documentation map
+
+### Methodology preservation
+
+Zetsu's original methodology — the WSTG-sourced playbook library
+(`playbooks.py`, `sourced_playbooks.py`, `playbook_steps.py`) and the
+methodology research service (`methodology_research.py`) — is preserved and
+remains authoritative for how each class is tested. The 22-phase assessment
+layer (`assessment_phases.py`, `/phases`) is additive, schedules and counts
+phases over Zetsu's taxonomy, and does not replace the original methodology.
+The original `v0.7_architecture.md` and `v0.8_architecture_addendum.md`
+specifications are also preserved verbatim.
 
 ### Project layout
 
@@ -343,6 +368,7 @@ dashboard and CLI; precision/fuzz/soak/release tooling.
 
 ## License
 
-No license file is present in this repository. Unless a license is added,
-all rights are reserved; add a `LICENSE` file before publishing or distributing
-the code.
+No license has been granted. Unless the repository owner adds a `LICENSE` file,
+the code is proprietary and all rights are reserved; it may not be copied,
+modified, or redistributed. See the repository owner before publishing or
+distributing it.

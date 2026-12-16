@@ -36,8 +36,13 @@ engine, and the validation/operations gates.
    disposition are separate state dimensions with explicit values. A skipped or
    inconclusive check is labelled as such.
 6. **Read-only by default.** The live transport accepts only `GET`/`HEAD`.
-   State-changing and external-tool capabilities are gated behind separate
-   safety design and review.
+   The committed tree has `LIVE_TRANSPORT_ENABLED = False`: unless an operator
+   explicitly activates the reviewed read-only path, the runtime is mock-only.
+   This document describes the read-only live classes as an activatable
+   capability for an authorized target; the automated tests exercise them
+   against loopback labs, not external targets. State-changing and
+   external-tool capabilities are gated behind separate safety design and
+   review.
 7. **Human gate.** Reports are drafts for researcher review. Nothing is
    auto-submitted, and report readiness is computed from persisted state.
 8. **Reproducible verification.** Deterministic loopback labs and a precision
