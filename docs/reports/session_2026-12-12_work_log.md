@@ -367,6 +367,10 @@ discovery reached it through both a sitemap and a link crawl.
   and authoritative.
 - Code commit `d665fcd`; full suite on it: **2,398 tests, OK (1 skipped),
   0 failures** in 6,483.892 s.
+- The `/phases` page now summarises the latest `LIVE_ENGINE_*` run (status,
+  counts, timestamp, per-phase last-run badge) from persisted events;
+  incomplete runs are labelled `INCOMPLETE`. Code commit `46dd8b0`; full suite
+  on it: **2,405 tests, OK (1 skipped), 0 failures** in 6,381.389 s.
 
 ## Security state
 

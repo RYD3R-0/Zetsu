@@ -301,6 +301,13 @@ byte-identical to their prior state.
 Code commit `d665fcd`. Full suite on it: **2,398 tests, OK (1 skipped),
 0 failures** (6,483.892 s).
 
+The Phases page now also summarises the most recent live-engine run from its
+persisted `LIVE_ENGINE_*` events: terminal status, selected/executed/findings/
+reports counts, timestamp, and a per-phase last-run badge. A run with a start
+event but no terminal event is labelled `INCOMPLETE`, never success. Code commit
+`46dd8b0`; full suite on it: **2,405 tests, OK (1 skipped), 0 failures**
+(6,381.389 s).
+
 ## 1. Executive summary
 
 **Status update (2026-12-12):** the live class path now executes five read-only classes
