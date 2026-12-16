@@ -172,6 +172,65 @@ class DashboardUpgradeTests(unittest.TestCase):
         self.assertIn("not a CVSS score", body)
         self.assertIn("Validation evidence:", body)
 
+    def test_the_phases_page_shows_the_last_engine_run(self) -> None:
+        for event_type, payload in (
+            ("LIVE_ENGINE_STARTED", {"phases": [4, 8]}),
+            (
+                "LIVE_ENGINE_PHASE_COMPLETED",
+                {"phase": 8, "status": "COMPLETED", "selected": 1},
+            ),
+            (
+                "LIVE_ENGINE_COMPLETED",
+                {
+                    "status": "COMPLETED",
+                    "reason": "",
+                    "selected": 1,
+                    "executed": 1,
+                    "findings": 1,
+                    "reports": 0,
+                    "phases": 2,
+                },
+            ),
+        ):
+            self.store.publish_event(
+                self.engagement_id,
+                event_type=event_type,
+                aggregate_type="engagement",
+                aggregate_id=self.engagement_id,
+                payload=payload,
+            )
+        status, body = self._get("/phases")
+        self.assertEqual(status, 200)
+        self.assertIn("<h2>Last engine run</h2>", body)
+        self.assertIn('class="pill COMPLETED"', body)
+        self.assertIn("selected 1", body)
+        self.assertIn("Last engine run:", body)
+
+    def test_a_hostile_engine_event_does_not_break_markup(self) -> None:
+        for event_type, payload in (
+            ("LIVE_ENGINE_STARTED", {"phases": [8]}),
+            (
+                "LIVE_ENGINE_STOPPED",
+                {
+                    "status": 'COMPLETED" onmouseover="x',
+                    "reason": "<img src=x onerror=alert(1)>",
+                },
+            ),
+        ):
+            self.store.publish_event(
+                self.engagement_id,
+                event_type=event_type,
+                aggregate_type="engagement",
+                aggregate_id=self.engagement_id,
+                payload=payload,
+            )
+        status, body = self._get("/phases")
+        self.assertEqual(status, 200)
+        self.assertNotIn("<img src=x", body)
+        self.assertNotIn('onmouseover="x"', body)
+        self.assertIn("&lt;img src=x", body)
+        self.assertIn("counts not recorded", body)
+
     def test_settings_page_shows_effective_configuration_read_only(self) -> None:
         status, body = self._get("/settings")
         self.assertEqual(status, 200)

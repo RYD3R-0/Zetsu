@@ -216,7 +216,94 @@ __all__ = [
     "SUBCLASS_PHASE",
     "Phase",
     "hypothesis_subclass",
+    "latest_engine_run",
     "phase_for_subclass",
     "phase_live_subclasses",
     "phase_progress",
 ]
+
+
+def latest_engine_run(store: Store, engagement_id: str) -> dict[str, object] | None:
+    """Summarise the most recent methodology live-engine run from its events.
+
+    Derived only from persisted `LIVE_ENGINE_*` events: a run with a start event
+    but no terminal event is reported as `INCOMPLETE` rather than as success.
+    """
+    import json
+
+    events = [
+        item
+        for item in store.list_system_events(engagement_id)
+        if str(item.get("event_type", "")).startswith("LIVE_ENGINE_")
+    ]
+    if not events:
+        return None
+    start_index = -1
+    for index, item in enumerate(events):
+        if item.get("event_type") == "LIVE_ENGINE_STARTED":
+            start_index = index
+    # No STARTED in the retained events: treat them as one incomplete run rather
+    # than borrowing a boundary from events that may be older or truncated.
+    run_events = events[start_index:] if start_index >= 0 else events
+
+    def _payload(item: dict[str, object]) -> dict[str, object]:
+        try:
+            value = json.loads(str(item.get("payload_json") or "{}"))
+        except (TypeError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def _count(payload: dict[str, object], key: str) -> int | None:
+        value = payload.get(key)
+        if value is None or value == "":
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    terminal = next(
+        (
+            item
+            for item in reversed(run_events)
+            if item.get("event_type")
+            in {"LIVE_ENGINE_COMPLETED", "LIVE_ENGINE_STOPPED"}
+        ),
+        None,
+    )
+    started = next(
+        (item for item in run_events if item.get("event_type") == "LIVE_ENGINE_STARTED"),
+        None,
+    )
+    phase_outcomes: dict[int, dict[str, object]] = {}
+    for item in run_events:
+        if item.get("event_type") != "LIVE_ENGINE_PHASE_COMPLETED":
+            continue
+        payload = _payload(item)
+        try:
+            number = int(str(payload.get("phase", "")).strip())
+        except (TypeError, ValueError):
+            continue
+        phase_outcomes[number] = payload
+    terminal_payload = _payload(terminal) if terminal is not None else {}
+    started_payload = _payload(started) if started is not None else {}
+    if terminal is not None:
+        status = str(terminal_payload.get("status") or "").strip() or "INCOMPLETE"
+    else:
+        status = "INCOMPLETE"
+    return {
+        "status": status,
+        "reason": str(terminal_payload.get("reason") or ""),
+        "selected": _count(terminal_payload, "selected"),
+        "executed": _count(terminal_payload, "executed"),
+        "findings": _count(terminal_payload, "findings"),
+        "reports": _count(terminal_payload, "reports"),
+        "phases": _count(terminal_payload, "phases"),
+        "occurred_at": (
+            str(terminal.get("occurred_at") or "")
+            if terminal is not None
+            else str(run_events[-1].get("occurred_at") or "")
+        ),
+        "requested_phases": list(started_payload.get("phases") or []),
+        "phase_outcomes": phase_outcomes,
+    }

@@ -171,6 +171,13 @@ summary:hover{color:var(--fg)}
   border-color:var(--line-2)}
 .pill.COMPLETED{background:rgba(111,214,255,.1);color:var(--link);
   border-color:rgba(111,214,255,.35)}
+.pill.STOPPED,.pill.INCOMPLETE,.pill.BLOCKED,.pill.DEFERRED{
+  background:rgba(224,176,80,.12);color:var(--warn);
+  border-color:rgba(224,176,80,.4)}
+.pill.FAILED{background:rgba(224,92,110,.14);color:var(--bad);
+  border-color:rgba(224,92,110,.45)}
+.pill.SKIPPED{background:rgba(125,140,155,.1);color:var(--fg-dim);
+  border-color:var(--line-2)}
 .pill.CONFIRMED,.pill.REPORTABLE{background:rgba(79,209,139,.12);
   color:var(--ok);border-color:rgba(79,209,139,.4)}
 
@@ -435,7 +442,16 @@ def message_page(
 
 
 def _pill(state: str) -> str:
-    return f'<span class="pill {_ESC(state)}">{_ESC(state)}</span>'
+    value = str(state or "")
+    token = (
+        "".join(
+            character
+            for character in value
+            if character.isalnum() or character in "_-"
+        )
+        or "UNKNOWN"
+    )
+    return f'<span class="pill {token}">{_ESC(value or "UNKNOWN")}</span>'
 
 
 def _table(headers: Iterable[str], rows: Iterable[str], empty: str) -> str:
@@ -847,6 +863,7 @@ class AppPages:
         from research_core.assessment_phases import (
             LIVE_SUBCLASSES,
             PHASES,
+            latest_engine_run,
             phase_live_subclasses,
             phase_progress,
         )
@@ -867,11 +884,27 @@ class AppPages:
                 "live_subclasses": [],
             }
         )
+        last_run = (
+            latest_engine_run(self.store, engagement_id)
+            if engagement_id
+            else None
+        )
+        run_outcomes = (
+            last_run.get("phase_outcomes") if isinstance(last_run, dict) else {}
+        )
+        if not isinstance(run_outcomes, dict):
+            run_outcomes = {}
         phase_cards = []
         for phase in PHASES:
             counts = progress["phases"].get(
                 phase.number,
                 {"hypotheses": 0, "attempts": 0, "findings": 0, "confirmed": 0},
+            )
+            run_outcome = run_outcomes.get(phase.number)
+            run_badge = (
+                f'<br>Last engine run: {_pill(str(run_outcome.get("status", "")))}'
+                if isinstance(run_outcome, dict)
+                else ""
             )
             mapped = bool(phase.subclasses)
             tags = "".join(
@@ -898,7 +931,7 @@ class AppPages:
                 f'<div class="counts">Hypotheses {counts["hypotheses"]} &middot; '
                 f'Attempts {counts["attempts"]} &middot; '
                 f'Findings {counts["findings"]} '
-                f'({counts["confirmed"]} confirmed)</div></div>'
+                f'({counts["confirmed"]} confirmed){run_badge}</div></div>'
             )
         cards = "".join(
             [
@@ -928,6 +961,31 @@ class AppPages:
             ]
         )
         live_count = len(progress.get("live_subclasses") or [])
+        run_html = ""
+        if isinstance(last_run, dict):
+            run_status = str(last_run.get("status") or "")
+            run_reason = str(last_run.get("reason") or "")
+            run_parts = []
+            for label, key in (
+                ("selected", "selected"),
+                ("executed", "executed"),
+                ("findings", "findings"),
+                ("reports", "reports"),
+            ):
+                value = last_run.get(key)
+                if value is not None:
+                    run_parts.append(f"{label} {_ESC(str(value))}")
+            if not run_parts:
+                run_parts.append("counts not recorded")
+            run_parts.append(_ESC(str(last_run.get("occurred_at") or "")))
+            if run_reason:
+                run_parts.append(_ESC(run_reason))
+            run_html = (
+                '<h2>Last engine run</h2>'
+                f'<p class="muted">{_pill(run_status)} '
+                + " &middot; ".join(run_parts)
+                + "</p>"
+            )
         body = f"""<h1>Assessment phases</h1>
 <p class="muted">An assessment-phase overlay mapped to Zetsu's own taxonomy. It
 does not replace Zetsu's original methodology: the sourced WSTG playbook library
@@ -938,6 +996,7 @@ unmapped rather than filled with a neighbouring class. Green tags are enabled
 live read-only classes; grey tags are implemented only through the deterministic
 mock path.</p>
 <div class="cards">{cards}</div>
+{run_html}
 <p class="muted">Assessment phase progress: {_ESC(str(progress["active_mapped_phases"]))} of
 {_ESC(str(progress["mapped_phases"]))} mapped phases have persisted work in
 this Engagement ({_ESC(str(progress["total_phases"]))} phases in total; the nine

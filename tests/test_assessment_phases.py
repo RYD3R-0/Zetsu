@@ -10,6 +10,7 @@ from research_core.assessment_phases import (
     PHASES,
     SUBCLASS_PHASE,
     hypothesis_subclass,
+    latest_engine_run,
     phase_for_subclass,
     phase_live_subclasses,
     phase_progress,
@@ -116,6 +117,91 @@ class MethodologyMappingTests(unittest.TestCase):
         self.assertEqual(progress["active_mapped_phases"], 2)
         self.assertEqual(progress["total_phases"], 22)
         self.assertEqual(progress["mapped_phases"], 13)
+
+
+class _EventStubStore:
+    def __init__(self, events):
+        self._events = events
+
+    def list_system_events(self, engagement_id):
+        return self._events
+
+
+class LatestEngineRunTests(unittest.TestCase):
+    def test_no_events_returns_none(self) -> None:
+        self.assertIsNone(latest_engine_run(_EventStubStore([]), "e"))
+
+    def test_incomplete_start_is_not_reported_as_success(self) -> None:
+        result = latest_engine_run(
+            _EventStubStore(
+                [
+                    {
+                        "event_type": "LIVE_ENGINE_STARTED",
+                        "payload_json": '{"phases": [1, 8]}',
+                        "occurred_at": "t0",
+                    }
+                ]
+            ),
+            "e",
+        )
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["requested_phases"], [1, 8])
+
+    def test_completed_run_summarises_terminal_and_phase_events(self) -> None:
+        events = [
+            {"event_type": "LIVE_ENGINE_STARTED",
+             "payload_json": '{"phases": [1, 8]}', "occurred_at": "t0"},
+            {"event_type": "LIVE_ENGINE_PHASE_COMPLETED",
+             "payload_json": '{"phase": "8", "status": "COMPLETED"}',
+             "occurred_at": "t1"},
+            {"event_type": "LIVE_ENGINE_COMPLETED",
+             "payload_json": (
+                 '{"status": "COMPLETED", "reason": "", "selected": 2, '
+                 '"executed": 2, "findings": 1, "reports": 0, "phases": 2}'
+             ),
+             "occurred_at": "t2"},
+        ]
+        result = latest_engine_run(_EventStubStore(events), "e")
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(result["selected"], 2)
+        self.assertEqual(result["findings"], 1)
+        self.assertEqual(result["phase_outcomes"][8]["status"], "COMPLETED")
+        self.assertEqual(result["occurred_at"], "t2")
+
+    def test_orphan_events_without_a_start_are_incomplete(self) -> None:
+        result = latest_engine_run(
+            _EventStubStore(
+                [
+                    {
+                        "event_type": "LIVE_ENGINE_PHASE_COMPLETED",
+                        "payload_json": '{"phase": 1, "status": "COMPLETED"}',
+                        "occurred_at": "t1",
+                    }
+                ]
+            ),
+            "e",
+        )
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["requested_phases"], [])
+        self.assertIn(1, result["phase_outcomes"])
+
+    def test_terminal_without_status_or_counts_is_incomplete_without_fake_zeros(self) -> None:
+        result = latest_engine_run(
+            _EventStubStore(
+                [
+                    {"event_type": "LIVE_ENGINE_STARTED",
+                     "payload_json": "{}", "occurred_at": "t0"},
+                    {"event_type": "LIVE_ENGINE_STOPPED",
+                     "payload_json": '{"reason": "KILL_SWITCH"}',
+                     "occurred_at": "t1"},
+                ]
+            ),
+            "e",
+        )
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertIsNone(result["selected"])
+        self.assertIsNone(result["findings"])
+        self.assertEqual(result["reason"], "KILL_SWITCH")
 
 
 if __name__ == "__main__":
