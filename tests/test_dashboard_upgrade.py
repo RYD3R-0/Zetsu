@@ -113,17 +113,31 @@ class DashboardUpgradeTests(unittest.TestCase):
             "/api/findings", cookie=False
         )
         self.assertEqual(status, 401)
-        status, _headers, body = self._get_full("/api/findings")
+        status, headers, body = self._get_full("/api/findings")
         self.assertEqual(status, 200)
+        self.assertEqual(headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
         payload = json.loads(body)
+        self.assertEqual(
+            set(payload), {"engagement_id", "count", "findings"}
+        )
         self.assertEqual(payload["count"], 2)
         self.assertEqual(
             {row["subclass_id"] for row in payload["findings"]},
             {"AZ-02", "MIS-04"},
         )
-        self.assertTrue(
-            all("impact" not in row for row in payload["findings"])
-        )
+        expected_keys = {
+            "finding_id",
+            "hypothesis_id",
+            "title",
+            "vulnerability_class",
+            "subclass_id",
+            "risk",
+            "qualification",
+        }
+        for row in payload["findings"]:
+            self.assertEqual(set(row), expected_keys)
         status, _headers, body = self._get_full("/api/findings?risk=HIGH")
         payload = json.loads(body)
         self.assertEqual(payload["count"], 1)
@@ -135,7 +149,50 @@ class DashboardUpgradeTests(unittest.TestCase):
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["findings"][0]["subclass_id"], "MIS-04")
         status, _headers, body = self._get_full("/api/findings?risk=unknown")
-        self.assertEqual(json.loads(body)["count"], 2)
+        self.assertEqual(status, 400)
+        self.assertIn("unknown risk band", body)
+
+    def test_findings_api_excludes_other_engagements(self) -> None:
+        import json
+
+        other = self.store.create_engagement(
+            "other-engagement",
+            [ScopeRule.from_origin("https://a.test", source_reference="other")],
+        )
+        foreign = self.store.create_finding(
+            other.engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="FOREIGN finding",
+            vulnerability_class="INJECTION",
+            impact="foreign",
+        )
+        self.store.create_report(
+            other.engagement_id,
+            finding_id=str(foreign["finding_id"]),
+            title="Foreign report",
+            body_markdown="# foreign secret body",
+        )
+        status, _headers, body = self._get_full("/api/findings")
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["count"], 2)
+        self.assertNotIn("FOREIGN", json.dumps(payload))
+        # The API session remains scoped to its own engagement.
+        self.assertEqual(payload["engagement_id"], self.engagement_id)
+        # A report from another engagement is not downloadable with this session.
+        foreign_reports = [
+            item
+            for item in self.store.list_reports(other.engagement_id)
+            if str(item["title"]) == "Foreign report"
+        ]
+        self.assertTrue(foreign_reports)
+        status, _headers, body = self._get_full(
+            f"/report?report_id={foreign_reports[0]['report_id']}"
+            "&download=markdown"
+        )
+        self.assertEqual(status, 404)
+        self.assertNotIn("foreign secret body", body)
 
     def test_report_markdown_download_is_attachment_only(self) -> None:
         status, headers, body = self._get_full(
@@ -143,16 +200,27 @@ class DashboardUpgradeTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertIn("text/markdown", headers.get("Content-Type", ""))
+        self.assertEqual(headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
         disposition = headers.get("Content-Disposition", "")
         self.assertIn("attachment", disposition)
         self.assertTrue(disposition.endswith('.md"'))
         self.assertEqual(body, str(self.report["body_markdown"]))
+        # A non-download query renders the normal HTML report page.
+        status, html_headers, html_body = self._get_full(
+            f"/report?report_id={self.report['report_id']}&download=bogus"
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", html_headers.get("Content-Type", ""))
+        self.assertIn("<h2>Summary</h2>", html_body)
         # Raw Markdown is only returned to an authenticated session.
-        status, _headers, _body = self._get_full(
+        status, _headers, body = self._get_full(
             f"/report?report_id={self.report['report_id']}&download=markdown",
             cookie=False,
         )
         self.assertEqual(status, 200)  # login page, not report content
+        self.assertNotIn("bold claim", body)
         status, _headers, _body = self._get_full(
             "/report?report_id=missing&download=markdown"
         )

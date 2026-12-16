@@ -630,8 +630,19 @@ class WebControlCenter:
                     engagement_id = str(record["engagement_id"])
                     summary = center.system["dashboard"].summary(engagement_id)
                     risk_filter = str(query.get("risk", "")).strip().upper()
-                    if risk_filter not in RISK_BANDS:
-                        risk_filter = ""
+                    if risk_filter and risk_filter not in RISK_BANDS:
+                        self._send(
+                            400,
+                            json.dumps(
+                                {
+                                    "error": "unknown risk band",
+                                    "allowed": list(RISK_BANDS),
+                                },
+                                sort_keys=True,
+                            ),
+                            "application/json",
+                        )
+                        return
                     class_filter = str(query.get("class", "")).strip()
                     rows = []
                     for item in summary.get("finding_details") or []:
@@ -708,7 +719,7 @@ class WebControlCenter:
                             character
                             for character in report_id
                             if character.isalnum() or character in "-_"
-                        )[:24] or "report"
+                        ) or "report"
                         self._send(
                             200,
                             str(report.get("body_markdown") or ""),
