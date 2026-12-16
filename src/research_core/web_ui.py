@@ -606,6 +606,76 @@ class WebControlCenter:
                         200, json.dumps(summary, default=str), "application/json"
                     )
                     return
+                if path == "/api/findings":
+                    # Read-only, engagement-scoped finding metadata for local
+                    # automation. Unlike /api/state it is bounded to findings and
+                    # carries no Evidence content or credentials.
+                    if session is None:
+                        self._send(
+                            401,
+                            '{"error":"authentication required"}',
+                            "application/json",
+                        )
+                        return
+                    record = center.store.get_researcher_session(
+                        str(session["session_id"])
+                    )
+                    if record is None or record["state"] != "ACTIVE":
+                        self._send(
+                            401, '{"error":"session unavailable"}', "application/json"
+                        )
+                        return
+                    from research_core.risk import RISK_BANDS
+
+                    engagement_id = str(record["engagement_id"])
+                    summary = center.system["dashboard"].summary(engagement_id)
+                    risk_filter = str(query.get("risk", "")).strip().upper()
+                    if risk_filter not in RISK_BANDS:
+                        risk_filter = ""
+                    class_filter = str(query.get("class", "")).strip()
+                    rows = []
+                    for item in summary.get("finding_details") or []:
+                        if not isinstance(item, dict):
+                            continue
+                        band = str(item.get("risk") or "").upper()
+                        if risk_filter and band != risk_filter:
+                            continue
+                        if (
+                            class_filter
+                            and str(item.get("vulnerability_class") or "")
+                            != class_filter
+                        ):
+                            continue
+                        rows.append(
+                            {
+                                "finding_id": str(item.get("finding_id") or ""),
+                                "hypothesis_id": str(
+                                    item.get("hypothesis_id") or ""
+                                ),
+                                "title": str(item.get("title") or ""),
+                                "vulnerability_class": str(
+                                    item.get("vulnerability_class") or ""
+                                ),
+                                "subclass_id": str(item.get("subclass_id") or ""),
+                                "risk": band,
+                                "qualification": str(
+                                    item.get("qualification") or ""
+                                ),
+                            }
+                        )
+                    self._send(
+                        200,
+                        json.dumps(
+                            {
+                                "engagement_id": engagement_id,
+                                "count": len(rows),
+                                "findings": rows,
+                            },
+                            sort_keys=True,
+                        ),
+                        "application/json",
+                    )
+                    return
                 if session is None and self._accept_capability(query):
                     # A launch link from Zetsu itself: exchanged for a cookie and
                     # redirected, so the token is not left in the address bar.
@@ -622,6 +692,34 @@ class WebControlCenter:
                 engagement_id = str(record["engagement_id"])
                 csrf = str(session["csrf"])
                 if path == "/report":
+                    if str(query.get("download", "")).strip().lower() in {
+                        "md",
+                        "markdown",
+                    }:
+                        report_id = str(query.get("report_id", ""))
+                        report = center.store.get_report(report_id)
+                        if (
+                            report is None
+                            or str(report.get("engagement_id")) != engagement_id
+                        ):
+                            self._send(404, "Report unavailable")
+                            return
+                        safe_id = "".join(
+                            character
+                            for character in report_id
+                            if character.isalnum() or character in "-_"
+                        )[:24] or "report"
+                        self._send(
+                            200,
+                            str(report.get("body_markdown") or ""),
+                            "text/markdown; charset=utf-8",
+                            extra={
+                                "Content-Disposition": (
+                                    f'attachment; filename="zetsu-report-{safe_id}.md"'
+                                )
+                            },
+                        )
+                        return
                     try:
                         body = center._report_page(
                             engagement_id,
@@ -2844,7 +2942,9 @@ Open contextual learning recommendations</a></p>
 <p class="muted no-print">This page is printable: use the browser print dialog
 (Ctrl+P / Cmd+P) and choose Save as PDF to export the report. Navigation, forms
 and controls are hidden when printing.</p>
-<p><a href="/">Back to control center</a></p>
+<p><a href="/">Back to control center</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=markdown">Download Markdown</a> &middot;
+<a href="/api/findings">Findings JSON</a></p>
 <table>
 <tr><th>Title</th><td>{html.escape(str(status['title']))}</td></tr>
 <tr><th>Lifecycle</th><td>{html.escape(str(status['lifecycle']))}</td></tr>

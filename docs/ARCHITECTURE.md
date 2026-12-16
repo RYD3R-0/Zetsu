@@ -306,7 +306,10 @@ Routes include `/overview`, `/phases`, `/engagements`,
 `/hypotheses`, `/hypothesis`, `/findings`, `/finding`, `/evidence`,
 `/reports`, `/report`, `/coverage`, `/governance`, `/agents`, `/operations`,
 `/settings`, `/audit`, `/login`, `/logout`, and APIs `/api/state`,
-`/api/events` (SSE), `/api/graph`.
+`/api/events` (SSE), `/api/graph`, `/api/findings` (authenticated,
+engagement-scoped finding metadata with `risk`/`class` filters; no Evidence
+content). `/report?report_id=...&download=markdown` returns the stored report
+body as an attachment for an authenticated Engagement member.
 
 Visual/UX invariants: server-rendered, no-script-safe views; explicit empty and
 refusal states; risk/status pills consistent with state; findings filters are

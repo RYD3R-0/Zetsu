@@ -89,15 +89,74 @@ class DashboardUpgradeTests(unittest.TestCase):
         finally:
             connection.close()
 
-    def _get(self, path: str) -> tuple[int, str]:
+    def _get_full(
+        self, path: str, *, cookie: bool = True
+    ) -> tuple[int, dict[str, str], str]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
         try:
-            connection.request("GET", path, headers={"Cookie": self.cookie})
+            headers = {"Cookie": self.cookie} if cookie else {}
+            connection.request("GET", path, headers=headers)
             response = connection.getresponse()
             body = response.read().decode("utf-8", "replace")
-            return response.status, body
+            return response.status, dict(response.getheaders()), body
         finally:
             connection.close()
+
+    def _get(self, path: str) -> tuple[int, str]:
+        status, _headers, body = self._get_full(path)
+        return status, body
+
+    def test_findings_api_requires_auth_and_filters_metadata(self) -> None:
+        import json
+
+        status, _headers, _body = self._get_full(
+            "/api/findings", cookie=False
+        )
+        self.assertEqual(status, 401)
+        status, _headers, body = self._get_full("/api/findings")
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(
+            {row["subclass_id"] for row in payload["findings"]},
+            {"AZ-02", "MIS-04"},
+        )
+        self.assertTrue(
+            all("impact" not in row for row in payload["findings"])
+        )
+        status, _headers, body = self._get_full("/api/findings?risk=HIGH")
+        payload = json.loads(body)
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["findings"][0]["subclass_id"], "AZ-02")
+        status, _headers, body = self._get_full(
+            "/api/findings?class=MISCONFIGURATION"
+        )
+        payload = json.loads(body)
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["findings"][0]["subclass_id"], "MIS-04")
+        status, _headers, body = self._get_full("/api/findings?risk=unknown")
+        self.assertEqual(json.loads(body)["count"], 2)
+
+    def test_report_markdown_download_is_attachment_only(self) -> None:
+        status, headers, body = self._get_full(
+            f"/report?report_id={self.report['report_id']}&download=markdown"
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("text/markdown", headers.get("Content-Type", ""))
+        disposition = headers.get("Content-Disposition", "")
+        self.assertIn("attachment", disposition)
+        self.assertTrue(disposition.endswith('.md"'))
+        self.assertEqual(body, str(self.report["body_markdown"]))
+        # Raw Markdown is only returned to an authenticated session.
+        status, _headers, _body = self._get_full(
+            f"/report?report_id={self.report['report_id']}&download=markdown",
+            cookie=False,
+        )
+        self.assertEqual(status, 200)  # login page, not report content
+        status, _headers, _body = self._get_full(
+            "/report?report_id=missing&download=markdown"
+        )
+        self.assertEqual(status, 404)
 
     def test_findings_show_risk_and_filter_by_band(self) -> None:
         status, body = self._get("/findings")

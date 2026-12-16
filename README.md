@@ -192,7 +192,10 @@ The console uses a server-rendered HTML/CSS design in a local monospace/teal
 theme, with graceful no-script fallbacks. Live updates arrive over
 `/api/events` (Server-Sent Events) backed by the persisted event table; page
 shells use CSP nonces, same-site session cookies, CSRF tokens and signed
-single-use login links.
+single-use login links. Read-only local automation can use `/api/state`,
+`/api/graph` and the engagement-scoped `/api/findings` JSON endpoint (filterable
+by risk band and class); reports can be downloaded as Markdown via
+`/report?report_id=...&download=markdown`.
 
 ---
 
