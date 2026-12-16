@@ -309,6 +309,14 @@ reason.
   (`CRITICAL`/`HIGH`/`MEDIUM`/`LOW`/`INFO`) for display/filtering only; it is
   explicitly not a CVSS score and never affects qualification, readiness or
   panel decisions.
+- `cvss.py` validates and scores a researcher-supplied CVSS 3.1/3.0 base
+  vector (base metrics only; temporal/environmental metrics are refused). The
+  `finding_triage` table stores the validated vector, base score, severity,
+  rationale, assessor and timestamp per finding. Missing or invalid vectors
+  store nothing; Zetsu never derives a CVSS score from a class or title. Triage
+  appears on the finding page, in the report's Severity section, and through
+  `zetsu triage set|get|list`. Triage does not alter qualification, readiness or
+  review-panel outcomes.
 
 ### 3.10 Learning, adaptation and agents
 
@@ -425,6 +433,9 @@ read-only live execution is an explicit, reviewed activation.
 - **Evidence**: opaque encrypted payloads + hash metadata + access audit.
 - **Investigation**: investigation state, review outcome, research needs,
   adaptive proposals, lead lifecycle.
+- **Assessment**: deterministic risk band and optional researcher-assigned
+  CVSS triage (`finding_triage`, keyed by finding; separate from qualification
+  and review gates).
 
 ### 5.2 Evidence projections
 
@@ -561,7 +572,7 @@ transport enabled and evaluates growth only with at least two cycles.
 | Authority / safety | `policy.py`, `policy_enforcement.py`, `effect_authorisation.py`, `effect_execution.py`, `egress.py`, `origin_policy.py`, `identity.py`, `researcher_session.py`, `approval_center.py` |
 | Execution / live | `execution.py`, `live_stack.py`, `live_transport.py`, `live_runtime.py`, `live_class_attempt.py`, `live_engine.py`, `live_resolver.py`, `live_sender.py`, `live_recovery.py`, `broker_client.py`, `broker_process.py`, `sandbox.py` |
 | Evidence / verification | `evidence_crypto.py`, `evidence_viewer.py`, `evidence_lifecycle.py`, `evidence_manifest.py`, `evidence_backup.py`, `verification.py`, `verification_writer.py`, `class_verifiers.py`, `access_verifiers.py`, `critic_evidence.py`, `review_panel.py`, `review_agent.py`, `risk.py` |
-| Reporting / learning | `reporting.py`, `report_render.py`, `report_library.py`, `report_profiles.py`, `learning.py`, `technique_knowledge.py`, `technique_discovery.py`, `technique_feedback.py`, `knowledge_workflow.py` |
+| Reporting / learning | `reporting.py`, `report_render.py`, `report_library.py`, `report_profiles.py`, `cvss.py`, `learning.py`, `technique_knowledge.py`, `technique_discovery.py`, `technique_feedback.py`, `knowledge_workflow.py` |
 | Agents / providers | `agents.py`, `specialists.py`, `agent_runtime.py`, `agent_control.py`, `agent_ecosystem.py`, `task_orchestrator.py`, `provider_readiness.py`, `providers.py`, `model_catalogue.py` |
 | Persistence | `store.py`, `research_store.py`, `research_schema.py`, `domain.py`, `entities.py`, `events.py`, `checkpoint.py`, `recovery.py` |
 | Labs / scripts | `lab/security_lab.py`, `lab/precision_lab.py`, `scripts/test.sh`, `scripts/release_check.sh`, `scripts/soak.py`, `scripts/architecture_registry.py`, `scripts/phase10_audit.py` |
@@ -579,8 +590,8 @@ classes; critic/review panel; report readiness/drafts/rendering; 16 live
 read-only classes; methodology live engine with phase dispositions, budgets,
 telemetry, kill switch and resume; console pages (Overview, Phases, Case board,
 Findings, Evidence, Reports, Coverage, Governance, Agents, Settings, Audit);
-risk triage bands; precision matrix (22/22, 0 FP), parser fuzzing, soak harness
-and release gate.
+risk triage bands and researcher-assigned CVSS 3.1 triage; precision matrix
+(22/22, 0 FP), parser fuzzing, soak harness and release gate.
 
 **Open / gated by design or decision:**
 

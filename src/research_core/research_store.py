@@ -3115,6 +3115,101 @@ class ResearchStoreMixin:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def set_finding_triage(
+        self,
+        finding_id: str,
+        *,
+        cvss_vector: str,
+        assessed_by: str,
+        rationale: str = "",
+    ) -> dict[str, Any]:
+        """Assign an explicit, validated CVSS base vector to a finding.
+
+        The score is computed from the researcher-supplied vector, never from
+        the finding's class or title. Re-assessing updates the same row and
+        records an audit event; the finding's qualification and review gates are
+        unchanged by triage.
+        """
+        from research_core.cvss import score_vector
+
+        assessor = str(assessed_by or "").strip()
+        if not assessor:
+            raise ValueError("CVSS triage requires an assessor identity")
+        if len(assessor) > 120:
+            raise ValueError("CVSS assessor identity is too long")
+        note = str(rationale or "").strip()
+        if len(note) > 2000:
+            raise ValueError("CVSS rationale is too long")
+        score = score_vector(cvss_vector)
+        with self._connect(immediate=True) as connection:
+            finding = connection.execute(
+                "SELECT engagement_id FROM findings WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+            if finding is None:
+                raise KeyError("Finding does not exist")
+            engagement_id = str(finding["engagement_id"])
+            now = _now()
+            connection.execute(
+                """
+                INSERT INTO finding_triage
+                    (finding_id, engagement_id, cvss_version, cvss_vector,
+                     cvss_base_score, cvss_severity, rationale, assessed_by,
+                     assessed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(finding_id) DO UPDATE SET
+                    cvss_version = excluded.cvss_version,
+                    cvss_vector = excluded.cvss_vector,
+                    cvss_base_score = excluded.cvss_base_score,
+                    cvss_severity = excluded.cvss_severity,
+                    rationale = excluded.rationale,
+                    assessed_by = excluded.assessed_by,
+                    assessed_at = excluded.assessed_at
+                """,
+                (
+                    finding_id,
+                    engagement_id,
+                    score.version,
+                    score.vector,
+                    score.base_score,
+                    score.severity,
+                    note,
+                    assessor,
+                    now,
+                ),
+            )
+            self._insert_event(
+                connection,
+                engagement_id,
+                "FINDING_TRIAGE_SET",
+                {
+                    "finding_id": finding_id,
+                    "cvss_version": score.version,
+                    "cvss_vector": score.vector,
+                    "cvss_base_score": score.base_score,
+                    "cvss_severity": score.severity,
+                    "assessed_by": assessor,
+                },
+            )
+        return self.get_finding_triage(finding_id)  # type: ignore[return-value]
+
+    def get_finding_triage(self, finding_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM finding_triage WHERE finding_id = ?",
+                (finding_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_finding_triages(self, engagement_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM finding_triage WHERE engagement_id = ? "
+                "ORDER BY assessed_at",
+                (engagement_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def set_finding_qualification(
         self, finding_id: str, qualification: str, *, reason: str = ""
     ) -> dict[str, Any]:

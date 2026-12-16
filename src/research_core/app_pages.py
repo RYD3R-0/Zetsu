@@ -1928,13 +1928,28 @@ risk column is a deterministic triage band, not a CVSS score.</p>
 
         risk_band = risk_band_for_finding(finding, hypothesis)
         subclass_id = finding_subclass(finding, hypothesis)
+        triage = self.store.get_finding_triage(finding_id)
+        if triage is not None:
+            cvss_score = f"{float(triage['cvss_base_score']):.1f}"
+            cvss_line = (
+                f"CVSS {_ESC(str(triage['cvss_version']))} "
+                f"{_ESC(cvss_score)} "
+                f"({_ESC(str(triage['cvss_severity']))}) &middot; "
+                f"vector <code>{_ESC(str(triage['cvss_vector']))}</code> &middot; "
+                f"assessed by {_ESC(str(triage['assessed_by']))}"
+            )
+        else:
+            cvss_line = (
+                "CVSS not assigned (risk band only; assign a validated vector "
+                "before submission)"
+            )
         body = f"""<h1>{_ESC(str(finding['title']))}</h1>
 <p class="muted">Class {_ESC(str(finding['vulnerability_class']))}
 {f"&middot; subclass {_ESC(subclass_id)}" if subclass_id else ""}
 &middot; risk {_risk_pill(risk_band)}
 &middot; qualification {_ESC(str(finding['qualification']))} &middot;
 recorded {_ESC(str(finding.get('created_at', '')))}</p>
-<p class="muted">Risk is a deterministic triage band, not a CVSS score.
+<p class="muted">Risk is a deterministic triage band, not a CVSS score. {cvss_line}.
 Validation evidence: {len(verifications)} verification record(s),
 {len(objections)} critic review(s), {sum(1 for v in checks.values() if v)} of
 {len(checks)} readiness checks passing.</p>

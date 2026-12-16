@@ -188,7 +188,7 @@ starts a signed-in demo against synthetic data.
 | **Case board** | 3D graph of persisted records and their traced relationships, plus a script-free layered view |
 | **Investigations / Features** | Application map and per-feature investigation state |
 | **Hypotheses** | Testable claims with lifecycle, conclusion and confidence |
-| **Findings / Evidence / Reports** | Verified findings with risk bands and filters, Evidence viewer, report body rendering and print-to-PDF |
+| **Findings / Evidence / Reports** | Verified findings with risk bands, filters and optional researcher-assigned CVSS 3.1 triage, Evidence viewer, report body rendering and print-to-PDF |
 | **Coverage** | Capability matrix and gaps per vulnerability class |
 | **Governance** | Approvals, critic objections, playbooks, review gates |
 | **Agents** | Specialist roster, tasks and controls |
@@ -239,6 +239,7 @@ zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
 zetsu context import <engagement-id> capture.har      # offline surface import
+zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
 zetsu live recon <engagement-id> --depth DEEP
 zetsu live hunt <engagement-id> --resume --phases 1,4,8
 zetsu coverage / class-coverage / capability
@@ -252,6 +253,11 @@ OpenAPI JSON or Postman collection into the engagement's application map. It
 makes no network request, respects active scope rules and any reviewed program
 policy, and withholds request credentials, bodies and query values rather than
 storing them; secret-shaped path segments are skipped.
+
+`zetsu triage set` validates and stores a researcher-supplied CVSS 3.1/3.0 base
+vector for a finding. No score is inferred from the class or title; the
+validated score, vector and assessor appear on the finding page and in the
+report's Severity section.
 
 `zetsu live hunt` is read-only, requires explicit `--resume` for a non-active
 engagement, and runs the assessment-phase engine. Boundary classes use
@@ -370,8 +376,9 @@ read-only live recon; offline HAR/OpenAPI/Postman surface import; application
 map and investigations; hypothesis/planning
 with claim scopes; mock + read-only live execution; encrypted Evidence;
 deterministic verification, critic and review panel; report drafting and
-readiness; 16 live read-only classes; assessment-phase live engine; risk bands;
-dashboard and CLI; precision/fuzz/soak/release tooling.
+readiness; 16 live read-only classes; assessment-phase live engine; risk bands
+and researcher-assigned CVSS 3.1 triage; dashboard and CLI;
+precision/fuzz/soak/release tooling.
 
 **Explicitly gated or open:**
 

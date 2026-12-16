@@ -106,6 +106,22 @@ class DashboardUpgradeTests(unittest.TestCase):
         status, _headers, body = self._get_full(path)
         return status, body
 
+    def test_finding_detail_shows_cvss_when_researcher_assigns_it(self) -> None:
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        self.store.set_finding_triage(
+            str(self.finding["finding_id"]),
+            cvss_vector=vector,
+            assessed_by="researcher-ui",
+            rationale="Unauthenticated high-impact behavior.",
+        )
+        status, body = self._get(
+            f"/finding?finding_id={self.finding['finding_id']}"
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("CVSS 3.1 9.8 (CRITICAL)", body)
+        self.assertIn(vector, body)
+        self.assertIn("assessed by researcher-ui", body)
+
     def test_findings_api_requires_auth_and_filters_metadata(self) -> None:
         import json
 

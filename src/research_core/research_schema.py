@@ -438,6 +438,18 @@ CREATE TABLE IF NOT EXISTS findings (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS finding_triage (
+    finding_id TEXT PRIMARY KEY REFERENCES findings(finding_id),
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    cvss_version TEXT NOT NULL,
+    cvss_vector TEXT NOT NULL,
+    cvss_base_score REAL NOT NULL,
+    cvss_severity TEXT NOT NULL,
+    rationale TEXT NOT NULL DEFAULT '',
+    assessed_by TEXT NOT NULL,
+    assessed_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS verifications (
     verification_id TEXT PRIMARY KEY,
     finding_id TEXT NOT NULL REFERENCES findings(finding_id),

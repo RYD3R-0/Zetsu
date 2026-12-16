@@ -230,6 +230,32 @@ def main(argv: list[str] | None = None) -> int:
     reports_profiles = reports_commands.add_parser("profiles")
     _add_data_dir(reports_profiles)
 
+    triage_parser = subparsers.add_parser(
+        "triage",
+        help="assign or inspect researcher-supplied CVSS 3.1 finding triage",
+    )
+    triage_commands = triage_parser.add_subparsers(
+        dest="triage_action", required=True
+    )
+    triage_set = triage_commands.add_parser(
+        "set", help="validate and store a CVSS base vector for a finding"
+    )
+    triage_set.add_argument("finding_id")
+    triage_set.add_argument("--vector", required=True)
+    triage_set.add_argument("--assessor", required=True)
+    triage_set.add_argument("--rationale", default="")
+    _add_data_dir(triage_set)
+    triage_get = triage_commands.add_parser(
+        "get", help="show the stored triage for a finding"
+    )
+    triage_get.add_argument("finding_id")
+    _add_data_dir(triage_get)
+    triage_list = triage_commands.add_parser(
+        "list", help="list triage assessments for an Engagement"
+    )
+    triage_list.add_argument("engagement_id")
+    _add_data_dir(triage_list)
+
     recovery_parser = subparsers.add_parser(
         "recovery", help="mark interrupted mock operations for review"
     )
@@ -1448,6 +1474,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_approvals_command(store, args)
         if args.command == "reports":
             return _run_reports_command(store, args)
+        if args.command == "triage":
+            return _run_triage_command(store, args)
         if args.command == "recovery":
             return _run_recovery_command(store, args)
         if args.command == "search":
@@ -2017,6 +2045,27 @@ def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
             for report in store.list_reports(args.engagement_id)
         ]
     )
+    return 0
+
+
+def _run_triage_command(store: Store, args: argparse.Namespace) -> int:
+    if args.triage_action == "set":
+        record = store.set_finding_triage(
+            args.finding_id,
+            cvss_vector=args.vector,
+            assessed_by=args.assessor,
+            rationale=str(args.rationale or ""),
+        )
+        _print_json(record)
+        return 0
+    if args.triage_action == "get":
+        record = store.get_finding_triage(args.finding_id)
+        if record is None:
+            _print_json({"error": "Finding has no triage assessment"})
+            return 2
+        _print_json(record)
+        return 0
+    _print_json(store.list_finding_triages(args.engagement_id))
     return 0
 
 

@@ -581,6 +581,30 @@ class ReportWriter:
             if finding.get("hypothesis_id")
             else None
         )
+        from research_core.risk import risk_band_for_finding
+
+        risk_band = risk_band_for_finding(finding, hypothesis)
+        triage = self.store.get_finding_triage(str(finding["finding_id"]))
+        if triage is not None:
+            severity_section = (
+                f"- Risk band: {risk_band}\n"
+                f"- CVSS {triage['cvss_version']} base score: "
+                f"{float(triage['cvss_base_score']):.1f} "
+                f"({triage['cvss_severity']})\n"
+                f"- CVSS vector: `{triage['cvss_vector']}`\n"
+                f"- Assessed by: {triage['assessed_by']}\n"
+                + (
+                    f"- Rationale: {triage['rationale']}\n"
+                    if str(triage.get("rationale") or "").strip()
+                    else ""
+                )
+            )
+        else:
+            severity_section = (
+                f"- Risk band: {risk_band}\n"
+                "- CVSS: not assigned (assign a researcher-supplied CVSS 3.1 "
+                "base vector before submission)\n"
+            )
         claim = str(hypothesis.get("claim") if hypothesis else finding.get("title", ""))
         scope = (
             json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
@@ -647,6 +671,10 @@ class ReportWriter:
 {claim}
 
 {summary}
+
+## Severity
+
+{severity_section}
 
 ## Business impact
 
