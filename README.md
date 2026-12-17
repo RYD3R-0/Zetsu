@@ -172,6 +172,20 @@ explicitly approved `POST`/`PUT`/`PATCH`/`DELETE` through `zetsu live request`:
 | `SRF-05` | Stored-file/file-record ownership boundary comparison with two identities |
 | `AUTH-01` | Authentication bypass on a nested protected path |
 
+Live reconnaissance also supports a **bounded read-only path wordlist**
+(`zetsu live recon --wordlist-file paths.txt`): local path entries are capped by
+depth, filtered for traversal/state-changing names and sent only as `GET` probes
+through the same policy/permit path, recording observations as features and
+Evidence rather than auto-findings.
+
+A **controlled OAST callback receiver** (`zetsu oast issue|tokens|callbacks|serve`)
+provides per-Engagement unguessable callback tokens for blind SSRF/XXE
+verification. It binds loopback by default, requires an explicit flag for
+non-loopback binding, accepts callbacks only for valid non-expired tokens,
+redacts sensitive headers, bounds callback bodies and saves encrypted
+`OAST_CALLBACK` Evidence. Callback arrival proves a request was received; it is
+not by itself proof of the server-side cause.
+
 `AZ-04` is decided only when both sessions carry different, researcher-declared
 tenant labels. The labels are stored as researcher assertions, attached to the
 local exchange record rather than sent to the target, and the verifier requires
@@ -260,8 +274,11 @@ zetsu context import <engagement-id> api.json --variables vars.json  # Postman v
 zetsu traffic analyze <engagement-id>                # templates, anomalies, parameter types
 zetsu reports export <report-id> --format html --output report.html
 zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
-zetsu live recon <engagement-id> --depth DEEP
+zetsu live recon <engagement-id> --depth DEEP --wordlist-file paths.txt
 zetsu live hunt <engagement-id> --resume --phases 1,4,8
+zetsu oast issue <engagement-id> --label ssrf-probe --base-url http://127.0.0.1:8888
+zetsu oast serve --port 8888 --data-dir /tmp/zetsu-demo
+zetsu oast callbacks <engagement-id>
 zetsu live request <engagement-id> --method POST --url https://target.example/api/items \
   --purpose "create researcher test item" --rollback-plan "delete the created item"
 zetsu coverage / class-coverage / capability
@@ -322,8 +339,10 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   cannot be replayed. Policy, scope and eligibility are checked before consent,
   so approval never overrides a prohibition.
 - **No external scanners or shell tools.** Zetsu ships no `nmap`, `nuclei`,
-  `sqlmap`, autonomous exploit chains, OOB callback infrastructure, browser DAST
-  or terminal-execution loop. Those remain outside the reviewed live path and
+  `sqlmap`, autonomous exploit chains, browser DAST or terminal-execution loop.
+  The reviewed controlled OAST callback receiver and bounded local wordlist are
+  explicitly opt-in, local-first and scope/policy-gated rather than an implicit
+  egress or scanner path. Those remain outside the reviewed live path and
   need their own design and safety review.
 - **Credential hygiene.** Session headers are researcher-supplied, host-bound,
   owner-only files outside Git; credentials are never written to Evidence, state
@@ -362,8 +381,9 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   an engine verification smoke (`scripts/verify_engines.py`) covering store,
   policy/scope, mock pipeline + Evidence, surface import, verifier fail-closed
   behavior, CVSS/triage/report export, traffic/parameter intelligence, session
-  profiles, dark dashboard/live-page/search rendering, shared tool catalog, and
-  the enabled live gate with token/allowlist refusals; plus real-loopback
+  profiles, dark dashboard/live-page/search rendering, shared tool catalog,
+  bounded wordlist discovery, OAST callback receiver, and the enabled live gate
+  with token/allowlist refusals; plus real-loopback
   approval-bound state-changing tests (`tests/test_live_state_changing.py`),
   dashboard live-request tests (`tests/test_dashboard_redesign.py`) and
   revert-style security tests.
@@ -372,7 +392,8 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 
 - **53** taxonomy classes total; **48** verifier-backed; **22** enabled for the
   read-only live class sweep (BRW-07 loopback-only), plus an explicit
-  approval-gated `live request` path for other live HTTP operations; the
+  approval-gated `live request` path for other live HTTP operations, bounded
+  wordlist content discovery and a controlled OAST callback receiver; the
   remainder are mock-only, observation-only, or need extra runtime capability.
 - **33 seeds + 33 controls** in the precision fixture matrix, covering those
   **22** live classes.

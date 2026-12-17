@@ -560,6 +560,48 @@ def main(argv: list[str] | None = None) -> int:
     )
     _add_data_dir(tools_grant)
 
+    oast_parser = subparsers.add_parser(
+        "oast",
+        help="controlled OAST callback receiver for blind SSRF/XXE verification",
+    )
+    oast_commands = oast_parser.add_subparsers(dest="oast_action", required=True)
+    oast_issue = oast_commands.add_parser(
+        "issue", help="issue an unguessable callback token for an Engagement"
+    )
+    oast_issue.add_argument("engagement_id")
+    oast_issue.add_argument("--label", default="")
+    oast_issue.add_argument("--ttl-seconds", type=int, default=3600)
+    oast_issue.add_argument(
+        "--base-url",
+        default="",
+        help="public/loopback callback base URL printed with the token",
+    )
+    _add_data_dir(oast_issue)
+    oast_callbacks = oast_commands.add_parser(
+        "callbacks", help="list received callbacks for an Engagement"
+    )
+    oast_callbacks.add_argument("engagement_id")
+    oast_callbacks.add_argument("--token-id", default="")
+    oast_callbacks.add_argument("--limit", type=int, default=100)
+    _add_data_dir(oast_callbacks)
+    oast_tokens = oast_commands.add_parser(
+        "tokens", help="list issued OAST callback tokens"
+    )
+    oast_tokens.add_argument("engagement_id")
+    _add_data_dir(oast_tokens)
+    oast_serve = oast_commands.add_parser(
+        "serve", help="run the controlled callback receiver"
+    )
+    oast_serve.add_argument("--host", default="127.0.0.1")
+    oast_serve.add_argument("--port", type=int, default=8888)
+    oast_serve.add_argument(
+        "--allow-non-loopback",
+        action="store_true",
+        help="explicitly permit binding a non-loopback interface",
+    )
+    oast_serve.add_argument("--base-url", default="")
+    _add_data_dir(oast_serve)
+
     identity_parser = subparsers.add_parser(
         "identity", help="issue local signed researcher/approver identity tokens"
     )
@@ -900,6 +942,14 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     live_recon.add_argument(
+        "--wordlist-file",
+        default="",
+        help=(
+            "local text file of read-only path probes (one absolute path per line); "
+            "bounded and filtered for traversal/state-changing names"
+        ),
+    )
+    live_recon.add_argument(
         "--session-file",
         default="",
         help=(
@@ -963,6 +1013,14 @@ def main(argv: list[str] | None = None) -> int:
         help=(
             "absolute page URL to observe through the browser; repeatable. With no "
             "seed the application root is observed, subject to the page budget."
+        ),
+    )
+    live_hunt.add_argument(
+        "--wordlist-file",
+        default="",
+        help=(
+            "local text file of read-only path probes (one absolute path per line); "
+            "bounded and filtered for traversal/state-changing names"
         ),
     )
     live_hunt.add_argument("--session-file", default="")
@@ -1615,6 +1673,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_adapter_command(store, args)
         if args.command == "tools":
             return _run_tools_command(store, args)
+        if args.command == "oast":
+            return _run_oast_command(store, args)
         if args.command == "identity":
             return _run_identity_command(store, args)
         if args.command == "mailbox":
@@ -3488,6 +3548,16 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         _print_json({"error": "browser URL requires --browser"})
         return 2
 
+    wordlist_paths: tuple[str, ...] = ()
+    wordlist_file = str(getattr(args, "wordlist_file", "") or "").strip()
+    if wordlist_file:
+        from research_core.live_recon import load_path_wordlist
+        try:
+            wordlist_paths = load_path_wordlist(wordlist_file)
+        except (OSError, ValueError) as exc:
+            print(f"error: wordlist refused ({_safe_error(exc)})", file=sys.stderr)
+            _print_json({"error": "invalid wordlist"})
+            return 2
     from research_core.live_recon import LiveReconEngine
     from research_core.live_stack import build_live_execution_engine
     from research_core.live_resolver import StrictResolver
@@ -3548,6 +3618,7 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         auth_hosts=auth_hosts,
         auth_label=str(args.session_label or ""),
         browser_urls=browser_urls,
+        wordlist_paths=wordlist_paths,
     )
     try:
         result = recon.run(
@@ -3962,6 +4033,22 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
         )
         if tenant
     }
+    wordlist_paths: tuple[str, ...] = ()
+    wordlist_file = str(getattr(args, "wordlist_file", "") or "").strip()
+    if wordlist_file:
+        from research_core.live_recon import load_path_wordlist
+        try:
+            wordlist_paths = load_path_wordlist(wordlist_file)
+        except (OSError, ValueError) as exc:
+            print(f"error: wordlist refused ({_safe_error(exc)})", file=sys.stderr)
+            _print_json({"error": "invalid wordlist"})
+            if resumed:
+                _best_effort_await_researcher(
+                    store,
+                    engagement_id,
+                    "live hunt setup failed after an explicit resume",
+                )
+            return 2
     engine = build_live_class_engine(
         store,
         stack=stack,
@@ -3999,6 +4086,7 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
         auth_hosts=auth_hosts,
         auth_label=str(args.session_label or ""),
         browser_urls=browser_urls,
+        wordlist_paths=wordlist_paths,
     )
 
     class _DepthRecon:
@@ -4555,6 +4643,84 @@ def _run_identity_command(store: Store, args: argparse.Namespace) -> int:
         }
     )
     return 0
+
+
+def _run_oast_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.oast import OastError, OastService
+
+    action = str(getattr(args, "oast_action", "") or "")
+    if action == "issue":
+        try:
+            token = OastService(store).issue_token(
+                str(args.engagement_id),
+                label=str(getattr(args, "label", "") or ""),
+                ttl_seconds=int(getattr(args, "ttl_seconds", 3600)),
+                base_url=str(getattr(args, "base_url", "") or ""),
+            )
+        except OastError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            _print_json({"error": str(exc)})
+            return 2
+        _print_json(token)
+        return 0
+    if action == "tokens":
+        _print_json(OastService(store).list_tokens(str(args.engagement_id)))
+        return 0
+    if action == "callbacks":
+        _print_json(
+            OastService(store).list_callbacks(
+                str(args.engagement_id),
+                token_id=str(getattr(args, "token_id", "") or "") or None,
+                limit=int(getattr(args, "limit", 100)),
+            )
+        )
+        return 0
+    if action == "serve":
+        from research_core.evidence_crypto import (
+            EncryptedEvidenceStore,
+            EvidenceKeyManager,
+        )
+
+        resolved_root = args.data_dir.expanduser()
+        evidence = EncryptedEvidenceStore(
+            resolved_root / "evidence",
+            store,
+            EvidenceKeyManager(resolved_root / "keys"),
+        )
+        host = str(getattr(args, "host", "127.0.0.1") or "127.0.0.1")
+        port = int(getattr(args, "port", 8888))
+        if not 1 <= port <= 65535:
+            print("error: OAST port must be between 1 and 65535", file=sys.stderr)
+            _print_json({"error": "invalid OAST port"})
+            return 2
+        service = OastService(store, evidence_store=evidence)
+        try:
+            server = service.create_server(
+                host=host,
+                port=port,
+                allow_non_loopback=bool(getattr(args, "allow_non_loopback", False)),
+            )
+        except OastError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            _print_json({"error": str(exc)})
+            return 2
+        bound_host, bound_port = server.server_address[:2]
+        base = str(getattr(args, "base_url", "") or "").strip()
+        if not base:
+            display_host = "127.0.0.1" if bound_host in {"0.0.0.0", "::"} else bound_host
+            base = f"http://{display_host}:{bound_port}"
+        print(f"OAST callback receiver listening on {bound_host}:{bound_port}")
+        print(f"Callback base URL: {base}/oast/<token>")
+        print("Ctrl-C to stop.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nstopped", flush=True)
+        finally:
+            server.server_close()
+        return 0
+    _print_json({"error": "unsupported oast action"})
+    return 2
 
 
 def _run_tools_command(store: Store, args: argparse.Namespace) -> int:

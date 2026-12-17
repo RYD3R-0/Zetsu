@@ -1712,4 +1712,39 @@ CREATE TRIGGER IF NOT EXISTS tool_grants_no_reissue
 BEFORE UPDATE OF argument_fingerprint, tool_name, engagement_id, principal_id
 ON tool_grants
 BEGIN SELECT RAISE(ABORT, 'tool grant binding is immutable'); END;
+
+CREATE TABLE IF NOT EXISTS oast_tokens (
+    token_id TEXT PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    callback_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_oast_tokens_engagement
+    ON oast_tokens (engagement_id, created_at);
+
+CREATE TABLE IF NOT EXISTS oast_callbacks (
+    callback_id TEXT PRIMARY KEY,
+    token_id TEXT NOT NULL REFERENCES oast_tokens(token_id),
+    token TEXT NOT NULL,
+    engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    query TEXT NOT NULL,
+    headers_json TEXT NOT NULL,
+    body_preview TEXT NOT NULL,
+    body_bytes INTEGER NOT NULL DEFAULT 0,
+    body_sha256 TEXT NOT NULL DEFAULT '',
+    source_address TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    evidence_id TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_oast_callbacks_engagement
+    ON oast_callbacks (engagement_id, received_at);
+CREATE INDEX IF NOT EXISTS idx_oast_callbacks_token
+    ON oast_callbacks (token_id, received_at);
 """

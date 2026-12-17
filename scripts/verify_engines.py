@@ -443,6 +443,42 @@ def check_tool_catalog() -> str:
             "still disabled"
         )
 
+def check_wordlist_and_oast() -> str:
+    from research_core.domain import ScopeRule
+    from research_core.factory import build_mock_system
+    from research_core.live_recon import load_path_wordlist
+    from research_core.oast import OastService
+    from research_core.store import Store
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        store = Store(root / "state.sqlite3")
+        engagement = store.create_engagement(
+            "oast-check",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="v")],
+        )
+        engagement_id = engagement.engagement_id
+        store.activate_engagement(engagement_id, f"ACTIVATE {engagement_id}")
+        system = build_mock_system(store, root)
+        wordlist = root / "paths.txt"
+        wordlist.write_text(
+            "# probes\n/health\n/logout\n/admin/../etc/passwd\n/hidden-admin\n",
+            encoding="utf-8",
+        )
+        assert load_path_wordlist(wordlist) == ("/health", "/hidden-admin")
+        service = OastService(store, evidence_store=system["evidence"])
+        token = service.issue_token(engagement_id, label="verify")
+        callback = service.record_callback(
+            str(token["token"]),
+            method="GET",
+            path=f"/oast/{token['token']}",
+            headers=[("Authorization", "Bearer secret")],
+        )
+        assert callback["headers"]["authorization"] == "[redacted]"
+        assert callback["evidence_id"]
+        assert service.wait_for_callback(str(token["token_id"]), timeout_seconds=1)
+        return "bounded safe wordlist and redacted OAST callback Evidence"
+
 def check_live_gate() -> str:
     from research_core.live_stack import LiveStackRefused, build_live_stack
     from research_core.live_transport import (
@@ -493,6 +529,7 @@ CHECKS = (
     ("session_profile", check_session_profile),
     ("dashboard_search", check_dashboard_and_search),
     ("tool_catalog", check_tool_catalog),
+    ("wordlist_and_oast", check_wordlist_and_oast),
     ("live_gate", check_live_gate),
 )
 

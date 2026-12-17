@@ -162,6 +162,59 @@ _STATIC_ASSET_SUFFIXES = frozenset(
 _MAX_CRAWL_PATHS = 60
 _MAX_SITEMAP_URLS = 50
 _MAX_SITEMAP_CHILDREN = 5
+# Researcher-supplied path wordlists are bounded and filtered. They are read-only
+# GET probes through the execution engine, never shell expansion or third-party
+# downloads.
+_MAX_WORDLIST_PATHS = 250
+_WORDLIST_DEPTH_LIMITS = {
+    ReconDepth.QUICK: 25,
+    ReconDepth.STANDARD: 100,
+    ReconDepth.DEEP: _MAX_WORDLIST_PATHS,
+}
+_MAX_WORDLIST_BYTES = 1_048_576
+
+
+def load_path_wordlist(source: str | "Path", *, max_paths: int = 500) -> tuple[str, ...]:
+    """Read a bounded list of read-only path probes from a local file.
+
+    Blank lines and comments are ignored. Every entry must be a simple absolute
+    path beginning with `/`; queries, fragments, credentials and traversal or
+    state-changing words are refused rather than silently rewritten. Entries are
+    deduplicated in file order.
+    """
+    from pathlib import Path as _Path
+    from research_core.origin_policy import is_state_changing_path, is_traversal_path
+
+    path = _Path(source).expanduser()
+    if not path.is_file():
+        raise ValueError("wordlist file does not exist or is not a regular file")
+    if path.stat().st_size > _MAX_WORDLIST_BYTES:
+        raise ValueError("wordlist file exceeds the 1 MiB bound")
+    if max_paths <= 0:
+        raise ValueError("max_paths must be positive")
+    entries: list[str] = []
+    seen: set[str] = set()
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if len(line) > 512:
+            raise ValueError(f"wordlist line {number} is too long")
+        if any(character.isspace() or ord(character) < 0x20 for character in line):
+            raise ValueError(f"wordlist line {number} contains whitespace or control characters")
+        if not line.startswith("/") or "?" in line or "#" in line or "@" in line:
+            raise ValueError(f"wordlist line {number} must be a simple absolute path")
+        if is_traversal_path(line) or is_state_changing_path(line):
+            continue
+        if line in seen:
+            continue
+        seen.add(line)
+        entries.append(line)
+        if len(entries) >= max_paths:
+            break
+    if not entries:
+        raise ValueError("wordlist contains no usable read-only paths")
+    return tuple(entries)
 
 
 @dataclass(frozen=True)
@@ -253,6 +306,7 @@ class LiveReconEngine:
         auth_hosts: tuple[str, ...] = (),
         auth_label: str = "",
         browser_urls: tuple[str, ...] = (),
+        wordlist_paths: tuple[str, ...] = (),
     ):
         if not callable(getattr(execution_engine, "execute", None)):
             raise TypeError("execution_engine must expose execute(intent)")
@@ -309,6 +363,21 @@ class LiveReconEngine:
         # reconnaissance. It is attached only to hosts the researcher named: a Cookie is
         # scoped to a domain, and following an in-scope redirect to a different host with
         # the same header would hand that host the credential.
+        from research_core.origin_policy import (
+            is_state_changing_path,
+            is_traversal_path,
+        )
+
+        cleaned_wordlist: list[str] = []
+        for raw_path in wordlist_paths or ():
+            path = str(raw_path or "").strip()
+            if not path.startswith("/") or "?" in path or "#" in path:
+                raise ValueError("wordlist paths must be simple absolute paths without query")
+            if is_traversal_path(path) or is_state_changing_path(path):
+                continue
+            if path not in cleaned_wordlist:
+                cleaned_wordlist.append(path)
+        self.wordlist_paths = tuple(cleaned_wordlist[:_MAX_WORDLIST_PATHS])
         self.request_headers = tuple(request_headers)
         normalized_auth_hosts = (
             host.strip().lower().rstrip(".") for host in auth_hosts
@@ -339,6 +408,7 @@ class LiveReconEngine:
             "api_paths_found": 0,
             "traffic_requests": 0,
             "browser_pages": 0,
+            "wordlist_paths": 0,
         }
         # Paths already declared by any bundle in this run. Without this, two shells
         # that import the same chunk create duplicate leads and probes.
@@ -627,6 +697,7 @@ class LiveReconEngine:
             "api_paths_found": 0,
             "traffic_requests": 0,
             "browser_pages": 0,
+            "wordlist_paths": 0,
         }
         self._api_paths = set()
         baseline = self._count(engagement_id)
@@ -749,6 +820,8 @@ class LiveReconEngine:
             sources.append("resolver enumeration")
         if budget["bundles"]:
             sources.append("application bundles")
+        if self.wordlist_paths:
+            sources.append("researcher path wordlist")
         if self.browser:
             sources.append("browser observation")
         recommendation = None
@@ -807,6 +880,9 @@ class LiveReconEngine:
                     "traffic_requests": budget["traffic_requests"],
                     "browser_pages": budget["browser_pages"],
                     "api_probes": budget["api_probes"],
+                    "wordlist_paths": min(
+                        len(self.wordlist_paths), _WORDLIST_DEPTH_LIMITS[depth]
+                    ),
                     "enumeration_candidates": (
                         len(self._SUBDOMAIN_LABELS)
                         * len(
@@ -850,9 +926,10 @@ class LiveReconEngine:
                 "later, so `endpoints` counts templates and is normally zero after a "
                 "reconnaissance run.",
                 "Quick probes the fixed well-known path list. Standard adds a bounded "
-                "published-sitemap pass and a bounded same-origin crawl. Deep widens both "
+                "published-sitemap pass, a bounded same-origin crawl and a bounded "
+                "researcher-supplied path wordlist when provided. Deep widens all three "
                 "and adds resolver enumeration under wildcard scope. There is no "
-                "request-level brute force and no third-party enumeration source.",
+                "unbounded request-level brute force and no third-party enumeration source.",
                 (
                     "A configured browser adapter crawls a bounded number of same-origin "
                     "rendered pages (Quick 1, Standard 4, Deep 8) and captures redacted "
@@ -1167,6 +1244,41 @@ class LiveReconEngine:
                 origin=origin,
                 path=path,
                 label=label,
+                response=response,
+                requests_made=1,
+            ):
+                features += 1
+                endpoints += 1
+                discovered_paths.append(path)
+
+        # Optional researcher-supplied path wordlist. Read-only GET probes only,
+        # filtered for traversal and state-changing names, bounded by depth and
+        # recorded as ordinary observations/features — never auto-findings.
+        well_known_probed = set(paths)
+        wordlist_limit = min(
+            len(self.wordlist_paths), _WORDLIST_DEPTH_LIMITS[depth]
+        )
+        for path in self.wordlist_paths:
+            if self._usage["wordlist_paths"] >= wordlist_limit:
+                break
+            if path in well_known_probed or path in discovered_paths:
+                continue
+            response = self._fetch(engagement_id, run_id, origin + path)
+            requests_made += 1
+            self._usage["wordlist_paths"] += 1
+            if response is None:
+                continue
+            status = int(response.get("status") or 0)
+            if status < 200 or status >= 300:
+                if status not in {401, 403, 405}:
+                    continue
+            if self._discover_feature(
+                engagement_id,
+                run_id,
+                application_id=application_id,
+                origin=origin,
+                path=path,
+                label=f"Wordlist path: {path}",
                 response=response,
                 requests_made=1,
             ):

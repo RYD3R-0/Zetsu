@@ -181,6 +181,12 @@ recon) produce distinct engines behind one orchestrator seam:
 
 - fixed well-known surface probes, bounded crawling of same-origin links,
   sitemap/index discovery, SPA bundle analysis for declared API paths;
+- optional bounded read-only path wordlist (`--wordlist-file`): local absolute
+  paths capped by depth and filtered for traversal/state-changing names, probed
+  as GET through the policy/permit path and recorded as observations/features;
+- optional controlled OAST callback receiver (`oast.py`, `zetsu oast`):
+  per-Engagement unguessable tokens, loopback-default HTTP listener, redacted
+  headers, bounded callback bodies and encrypted `OAST_CALLBACK` Evidence;
 - optional authenticated capture through a researcher-supplied, host-bound
   session (headers attached only to exact declared hosts);
 - scope classification (`IN_SCOPE`, `OUT_OF_SCOPE`, `SCOPE_UNRESOLVED`) and
@@ -670,6 +676,10 @@ synthetic/mock, 12 disabled and 1 blocked.
 PYTHONPATH=src python3 scripts/architecture_registry.py --check
 PYTHONPATH=src python3 scripts/soak.py --cycles 3   # local-only mock soak
 ./scripts/release_check.sh --with-soak              # full gate
+zetsu live recon <engagement-id> --wordlist-file paths.txt
+zetsu oast issue <engagement-id> --label ssrf-probe --base-url http://127.0.0.1:8888
+zetsu oast serve --port 8888
+zetsu oast callbacks <engagement-id>
 ```
 
 `scripts/release_check.sh` runs the full suite, validates the registry, imports
@@ -4469,6 +4479,22 @@ The following was reviewed and decided:
   pending approval on the first call; after approval (`approvals approve` or the
   dashboard decision form), re-running with the approval ID sends once and
   consumes the approval at the transport's effect boundary.
+- **Bounded content discovery (`--wordlist-file`)**: `LiveReconEngine` accepts
+  a local researcher-supplied path list, bounded to 1 MiB / 500 entries and
+  capped per depth (Quick 25, Standard 100, Deep 250). Entries must be simple
+  absolute paths; query strings, fragments, credentials, traversal and
+  state-changing path words are refused or filtered before any request. Probes
+  remain read-only `GET` requests through the policy gateway and permit path;
+  observations create features/Evidence only, never automatic findings.
+- **Controlled OAST callback receiver (`zetsu oast`)**: an explicitly created
+  local receiver issues unguessable per-Engagement callback tokens with a
+  bounded TTL and records callbacks to those tokens only. It binds loopback by
+  default and refuses non-loopback bind unless `--allow-non-loopback` is given.
+  Captured callbacks are target-controlled input: sensitive headers are
+  redacted, header values/body are bounded, and the observation is stored as
+  encrypted `OAST_CALLBACK` Evidence when an Evidence store is configured.
+  Callback receipt proves a request arrived; it does not by itself attribute
+  the server-side cause.
 - **Not enabled automatically**: autonomous state-changing class sweeps,
   exploit chains, shell/scanner execution, OOB callback infrastructure,
   external research providers, and active browser DAST. A `GET` on a path that
@@ -4495,6 +4521,8 @@ The following was reviewed and decided:
 - [x] Loopback end-to-end tests cover approval creation, body delivery,
       Content-Length ownership, Evidence capture, replay refusal, policy method
       allowlist, rate limiting, timeout recovery and the CLI flow.
+- [x] Wordlist filtering, bounding and read-only content discovery tests pass.
+- [x] OAST token/TTL/redaction/Evidence/loopback-bind enforcement tests pass.
 - [x] `AGENTS.md`, README, architecture documentation and the generated registry
       describe the enabled state accurately.
 
