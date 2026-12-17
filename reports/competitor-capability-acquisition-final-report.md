@@ -81,12 +81,16 @@ Zetsu remains an evidence-first, policy-governed platform with stronger authorit
 | Commit | Purpose |
 |---|---|
 | `2087f33` | Preserve baseline uncommitted bounded wordlist + controlled OAST receiver work |
-| final implementation commit (recorded in final delivery) | OAST-backed live SSRF, soft-404 calibration, registry/docs/test synchronization, final report |
+| `3554c85` | OAST-backed live SSRF, soft-404 calibration, registry/docs/test synchronization and this report |
+| report-finalization commit (follows `3554c85`) | Record final commit reference and verification facts in this report |
 
 ### Final state
 
+- Final implementation HEAD: `3554c85` (report-finalization commit follows it on `main`).
+- Working tree clean after the report-finalization commit.
 - No files under `/tmp/opencode/competitors/*` were modified; all competitor clone worktrees remained clean.
 - Final Zetsu changes are listed in Section F and committed on `main`.
+- Unpushed status should be checked against `origin/main`; this phase intentionally did not push unless requested by the repository owner.
 
 ---
 
