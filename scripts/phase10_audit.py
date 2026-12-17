@@ -237,7 +237,9 @@ def main() -> None:
 
     csv_path = ROOT / "docs/architecture/phase10-requirement-ledger.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
+        writer = csv.DictWriter(
+            handle, fieldnames=list(rows[0].keys()), lineterminator="\n"
+        )
         writer.writeheader()
         writer.writerows(sorted(rows, key=lambda r: r["id"]))
 

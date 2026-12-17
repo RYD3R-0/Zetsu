@@ -1,4 +1,4 @@
-"""Precision conformance matrix: 33 seeded issues and 33 controls.
+"""Precision conformance matrix: 34 seeded issues and 34 controls.
 
 Runs the real live pipeline (deep live recon → hypotheses → methodology live
 engine → live class probes → policy gateway/permit/transport → Evidence →
@@ -7,7 +7,7 @@ findings against the intended seed/control map:
 
 * no confirmed finding may be a false positive;
 * the Definition-of-Ready threshold is at least 80% recall; this deterministic
-  fixture asserts the stronger all-33 result and reports any missing seed or
+  fixture asserts the stronger all-34 result and reports any missing seed or
   confirmed control in the failure message.
 """
 from __future__ import annotations
@@ -38,6 +38,7 @@ from research_core.live_recon import LiveReconEngine
 from research_core.live_resolver import StrictResolver
 from research_core.live_sender import SocketSender
 from research_core.live_stack import build_live_class_engine, build_local_live_stack
+from research_core.oast import OastService
 from research_core.policy import PolicyEngine, RequestPolicyGateway
 from research_core.program_policy import ProgramPolicyIngestor
 from research_core.store import Store
@@ -142,6 +143,15 @@ class PrecisionMatrixTests(unittest.TestCase):
                 intent.account_context, ""
             ),
         )
+        self.oast_service = OastService(
+            self.store, evidence_store=self.system["evidence"]
+        )
+        oast_server = self.oast_service.create_server(host="127.0.0.1", port=0)
+        threading.Thread(target=oast_server.serve_forever, daemon=True).start()
+        self.addCleanup(oast_server.server_close)
+        self.addCleanup(oast_server.shutdown)
+        oast_port = oast_server.server_address[1]
+        self.oast_service.base_url = f"http://127.0.0.1:{oast_port}"
         host = urlsplit(self.origin).hostname or ""
         orchestrator = self.system["orchestrator"]
         orchestrator.recon_engine = _DeepRecon(self.live_recon)
@@ -152,6 +162,8 @@ class PrecisionMatrixTests(unittest.TestCase):
         )
         orchestrator.live_auth_hosts = (host,)
         orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.live_oast_service = self.oast_service
+        orchestrator.live_oast_callback_timeout = 5.0
         self.orchestrator = orchestrator
 
     def _restore(self) -> None:
@@ -160,10 +172,10 @@ class PrecisionMatrixTests(unittest.TestCase):
     def test_ten_sets_and_classes_are_distinct(self) -> None:
         seeds = set(SEED_CASES)
         controls = set(CONTROL_CASES)
-        self.assertEqual(len(SEED_CASES), 33)
-        self.assertEqual(len(CONTROL_CASES), 33)
-        self.assertEqual(len(seeds), 33)
-        self.assertEqual(len(controls), 33)
+        self.assertEqual(len(SEED_CASES), 34)
+        self.assertEqual(len(CONTROL_CASES), 34)
+        self.assertEqual(len(seeds), 34)
+        self.assertEqual(len(controls), 34)
         self.assertEqual(seeds & controls, set())
         by_class = {subclass for subclass, _path in SEED_CASES}
         control_classes = {subclass for subclass, _path in CONTROL_CASES}
@@ -207,7 +219,7 @@ class PrecisionMatrixTests(unittest.TestCase):
             self.engagement_id,
             plan=True,
             draft_reports=False,
-            max_per_feature=22,
+            max_per_feature=23,
             max_hypotheses=800,
         )
         self.assertEqual(result["status"], "COMPLETED", result.get("reason"))

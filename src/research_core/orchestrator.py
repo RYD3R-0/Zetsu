@@ -119,6 +119,10 @@ _LIVE_CLASS_IMPACTS: dict[str, str] = {
         "The NoSQL true and false probes were observed returning different "
         "response lengths."
     ),
+    "SRF-01": (
+        "The application fetched an attacker-supplied callback URL, and the "
+        "controlled OAST receiver recorded the request it made."
+    ),
     "SRF-03": (
         "A response was observed returning a file signature from outside the "
         "intended directory."
@@ -209,6 +213,11 @@ class MockOrchestrator:
         self.live_alternate_request_headers: tuple[tuple[str, str], ...] = ()
         self.live_auth_hosts: tuple[str, ...] = ()
         self.live_alternate_auth_hosts: tuple[str, ...] = ()
+        # An explicitly configured OAST service (with a public/loopback
+        # callback base URL) enables the SSRF live class. It is never created
+        # implicitly and no probe runs without it.
+        self.live_oast_service: object | None = None
+        self.live_oast_callback_timeout: float = 5.0
 
     def _record_coverage_outcome(self, hypothesis_id: str) -> None:
         if self.coverage_evidence is None:
@@ -1516,7 +1525,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 22,
+        max_per_feature: int = 23,
         max_hypotheses: int = 100,
         phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
@@ -1592,6 +1601,7 @@ class MockOrchestrator:
             "INJ-08": 19,
             "AZ-06": 20,
             "SRF-05": 21,
+            "SRF-01": 22,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         from research_core.assessment_phases import phase_for_subclass
@@ -1824,7 +1834,13 @@ class MockOrchestrator:
         from research_core.live_class_attempt import LiveClassAttemptService
 
         service = LiveClassAttemptService(
-            self.store, self.evidence_store, self.execution_engine
+            self.store,
+            self.evidence_store,
+            self.execution_engine,
+            oast_service=getattr(self, "live_oast_service", None),
+            oast_callback_timeout=float(
+                getattr(self, "live_oast_callback_timeout", 5.0)
+            ),
         )
         outcome = service.execute(
             engagement_id,

@@ -24,11 +24,12 @@
     authoriser, scope/allowlist checks, activation token, or Evidence store.
 - Do not add unrequested exploit automation, scanners, shell/terminal runners,
   active browser DAST, or agent tool loops as an incidental change. The reviewed
-  controlled OAST callback receiver (`oast.py`) and bounded read-only wordlist
-  discovery are explicitly opt-in and must remain loopback-default, redacted,
-  policy-gated and covered by enforcement tests. Any new external-effect
-  capability requires explicit design, a safety review update, and enforcement
-  tests before implementation.
+  controlled OAST callback receiver (`oast.py`), the OAST-backed read-only SSRF
+  class (requiring an explicit `--oast-base-url` and receiver) and bounded
+  read-only wordlist discovery with soft-404 calibration are explicitly opt-in
+  and must remain loopback-default, redacted, policy-gated and covered by
+  enforcement tests. Any new external-effect capability requires explicit
+  design, a safety review update, and enforcement tests before implementation.
 - Keep raw evidence and local databases outside Git. Never add real credentials,
   cookies, tokens, or engagement evidence to fixtures or tests.
 - Preserve separate scope, eligibility, policy, execution, evidence, and

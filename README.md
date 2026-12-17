@@ -22,10 +22,10 @@ under scope; state-changing requests require an exact researcher approval), and
 |---|---|
 | **Evidence first** | Each finding is backed by encrypted, hash-chained Evidence and a class-specific verifier. A `200` is never treated as proof. |
 | **Policy-gated execution** | Scope, Rules of Engagement, approvals, per-request permits, host-bound sessions, rate limits and a global kill switch gate what may run. |
-| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **22 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` or the dashboard **Live** page only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
+| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **23 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` or the dashboard **Live** page only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
 | **Honest states** | `INCONCLUSIVE`, `UNSUPPORTED`, `NOT_VULNERABLE` and `BLOCKED` are first-class outcomes; a missing check is never dressed as a pass. |
 | **Human gate** | Findings move from deterministic verification through critic review and a role-separated panel; reports are drafts until a researcher approves. |
-| **Reproducible lab** | Deterministic loopback labs and a 33-seed / 33-control precision matrix make class correctness testable offline. |
+| **Reproducible lab** | Deterministic loopback labs and a 34-seed / 34-control precision matrix make class correctness testable offline. |
 | **Local & private** | State is SQLite + encrypted local Evidence. No telemetry, no external service calls, no provider keys required. |
 | **Extensible** | A 53-class taxonomy, 48 verifier-backed classes, playbook library (WSTG-sourced), live engine, and adapter contracts with explicit modes. |
 
@@ -140,7 +140,7 @@ Every selected phase receives a recorded outcome (`COMPLETED`, `SKIPPED`,
 
 ## Live capability
 
-Zetsu enables **twenty-two read-only live classes** (all class-sweep requests
+Zetsu enables **twenty-three read-only live classes** (all class-sweep requests
 are `GET`/`HEAD` through the policy gateway, scope validation, reviewed program
 policy, single-use permit and live transport; `LIVE_TRANSPORT_ENABLED = True`
 after the reviewed safety design in
@@ -164,6 +164,7 @@ explicitly approved `POST`/`PUT`/`PATCH`/`DELETE` through `zetsu live request`:
 | `INJ-07` | Server-side template injection |
 | `INJ-08` | LDAP/XPath injection via driver-specific parser exception |
 | `INJ-09` | HTML injection (markup rendered unescaped) |
+| `SRF-01` | SSRF via an explicitly configured controlled OAST callback receiver |
 | `SRF-03` | Path traversal returning file content |
 | `AZ-01` | Object-level authorization (IDOR/BOLA) with two identities |
 | `AZ-02` | Function-level authorization (BFLA) with privileged/lower/anonymous probes |
@@ -176,15 +177,24 @@ Live reconnaissance also supports a **bounded read-only path wordlist**
 (`zetsu live recon --wordlist-file paths.txt`): local path entries are capped by
 depth, filtered for traversal/state-changing names and sent only as `GET` probes
 through the same policy/permit path, recording observations as features and
-Evidence rather than auto-findings.
+Evidence rather than auto-findings. One random missing-path calibration request
+fingerprints a catch-all/soft-404 response; wordlist paths matching that
+signature are discarded rather than recorded as features.
 
-A **controlled OAST callback receiver** (`zetsu oast issue|tokens|callbacks|serve`)
+The **controlled OAST callback receiver** (`zetsu oast issue|tokens|callbacks|serve`)
 provides per-Engagement unguessable callback tokens for blind SSRF/XXE
 verification. It binds loopback by default, requires an explicit flag for
 non-loopback binding, accepts callbacks only for valid non-expired tokens,
 redacts sensitive headers, bounds callback bodies and saves encrypted
-`OAST_CALLBACK` Evidence. Callback arrival proves a request was received; it is
-not by itself proof of the server-side cause.
+`OAST_CALLBACK` Evidence. The read-only `SRF-01` live class uses it end to end
+when `zetsu live hunt --oast-base-url http://127.0.0.1:8888` is supplied: the
+probe supplies a per-attempt callback URL, waits for a callback, correlates the
+callback token/evidence to the exact probe request, and the deterministic
+verifier confirms only when that correlated callback Evidence exists. Without an
+explicit OAST receiver/base URL the SSRF probe fails closed and sends nothing.
+Callback arrival proves a request was received and correlated to the probe; it
+does not by itself prove the server-side cause beyond that scope. Body-based XXE
+probes remain separate approval-gated work.
 
 `AZ-04` is decided only when both sessions carry different, researcher-declared
 tenant labels. The labels are stored as researcher assertions, attached to the
@@ -275,7 +285,8 @@ zetsu traffic analyze <engagement-id>                # templates, anomalies, par
 zetsu reports export <report-id> --format html --output report.html
 zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
 zetsu live recon <engagement-id> --depth DEEP --wordlist-file paths.txt
-zetsu live hunt <engagement-id> --resume --phases 1,4,8
+zetsu live hunt <engagement-id> --resume --phases 1,4,7 \
+  --oast-base-url http://127.0.0.1:8888 --oast-timeout 5
 zetsu oast issue <engagement-id> --label ssrf-probe --base-url http://127.0.0.1:8888
 zetsu oast serve --port 8888 --data-dir /tmp/zetsu-demo
 zetsu oast callbacks <engagement-id>
@@ -339,11 +350,11 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   cannot be replayed. Policy, scope and eligibility are checked before consent,
   so approval never overrides a prohibition.
 - **No external scanners or shell tools.** Zetsu ships no `nmap`, `nuclei`,
-  `sqlmap`, autonomous exploit chains, browser DAST or terminal-execution loop.
-  The reviewed controlled OAST callback receiver and bounded local wordlist are
-  explicitly opt-in, local-first and scope/policy-gated rather than an implicit
-  egress or scanner path. Those remain outside the reviewed live path and
-  need their own design and safety review.
+  `sqlmap`, autonomous exploit chains, active browser DAST or terminal-execution
+  loop. The reviewed controlled OAST callback receiver and bounded local wordlist
+  are explicitly opt-in, local-first and scope/policy-gated rather than an
+  implicit egress or scanner path; OAST-backed live SSRF is available only with
+  an explicitly configured receiver and is documented in the live safety review.
 - **Credential hygiene.** Session headers are researcher-supplied, host-bound,
   owner-only files outside Git; credentials are never written to Evidence, state
   or logs.
@@ -355,11 +366,11 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 
 ## Quality and verification
 
-- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 33
-  seeded issues and 33 controls covering all 22 live classes. The matrix test
+- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 34
+  seeded issues and 34 controls covering all 23 live classes. The matrix test
   runs the real live pipeline against that loopback lab (deep recon → planning →
-  live engine → probes → verification) and observes **33/33 seeded issues
-  confirmed and 0 false positives across this curated 33-case fixture matrix**
+  live engine → probes → verification) and observes **34/34 seeded issues
+  confirmed and 0 false positives across this curated 34-case fixture matrix**
   (precision on a controlled fixture set, not a population estimate; the
   Definition-of-Ready threshold is ≥80% recall with no false positives). The
   matrix runs against the loopback lab only; its tenant labels are declared by
@@ -368,7 +379,7 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   `./scripts/test.sh`, which uses a parallel per-class worker runner
   (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
   `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. The current
-  suite has **2,513 tests** (1 skipped) covering policy, transport (read-only
+  suite has **2,532 tests** (1 skipped) covering policy, transport (read-only
   and approved state-changing),
   verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
   suites.
@@ -382,25 +393,27 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   policy/scope, mock pipeline + Evidence, surface import, verifier fail-closed
   behavior, CVSS/triage/report export, traffic/parameter intelligence, session
   profiles, dark dashboard/live-page/search rendering, shared tool catalog,
-  bounded wordlist discovery, OAST callback receiver, and the enabled live gate
-  with token/allowlist refusals; plus real-loopback
+  bounded wordlist discovery with soft-404 calibration, OAST callback receiver
+  and correlated live-SSRF verifier path, and the enabled live gate with
+  token/allowlist refusals; plus real-loopback
   approval-bound state-changing tests (`tests/test_live_state_changing.py`),
   dashboard live-request tests (`tests/test_dashboard_redesign.py`) and
   revert-style security tests.
 
 ### Numbers at a glance
 
-- **53** taxonomy classes total; **48** verifier-backed; **22** enabled for the
-  read-only live class sweep (BRW-07 loopback-only), plus an explicit
-  approval-gated `live request` path for other live HTTP operations, bounded
-  wordlist content discovery and a controlled OAST callback receiver; the
-  remainder are mock-only, observation-only, or need extra runtime capability.
-- **33 seeds + 33 controls** in the precision fixture matrix, covering those
-  **22** live classes.
+- **53** taxonomy classes total; **48** verifier-backed; **23** enabled for the
+  read-only live class sweep (BRW-07 loopback-only; SRF-01 requires an explicit
+  OAST receiver), plus an explicit approval-gated `live request` path for other
+  live HTTP operations, bounded wordlist content discovery with soft-404
+  calibration and a controlled OAST callback receiver; the remainder are
+  mock-only, observation-only, or need extra runtime capability.
+- **34 seeds + 34 controls** in the precision fixture matrix, covering those
+  **23** live classes.
 - **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
-- **2,513** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
+- **2,532** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
 
 ---
 
@@ -429,6 +442,7 @@ machine-checked registry inputs are preserved because `architecture_registry.py`
 - [docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md) — reviewed live-capability design and controls
 - [docs/architecture/decisions/phase0-ddr-review.md](docs/architecture/decisions/phase0-ddr-review.md) — researcher decision review
 - [docs/README.md](docs/README.md) — documentation map
+- [reports/competitor-capability-acquisition-final-report.md](reports/competitor-capability-acquisition-final-report.md) — latest four-project capability audit, implementation and verification report
 
 ### Methodology preservation
 
@@ -461,7 +475,7 @@ live policy-gated recon; offline HAR/OpenAPI/Postman surface import; application
 map and investigations; hypothesis/planning with claim scopes; live read-only
 class execution plus approval-gated state-changing `live request`; encrypted
 Evidence; deterministic verification, critic and review panel; report drafting
-and readiness; 22 live read-only classes; assessment-phase live engine; risk
+and readiness; 23 live read-only classes; assessment-phase live engine; risk
 bands and researcher-assigned CVSS 3.1 triage; browser-traffic baseline anomaly
 and parameter-type analysis; multi-identity session profiles; dashboard and CLI;
 precision/fuzz/soak/release tooling.
@@ -469,9 +483,11 @@ precision/fuzz/soak/release tooling.
 **Explicitly gated or open:**
 
 - Automatic state-changing class sweeps, business-logic class probes, exploit
-  chains, OOB callback infrastructure and active browser DAST are not enabled.
-  State-changing testing is explicit per operation through `zetsu live request`
-  with researcher approval, recovery plan and Evidence.
+  chains, autonomous OOB callback infrastructure and active browser DAST are not
+  enabled. The controlled OAST callback receiver is explicitly started and
+  configured by the researcher; without it the live SSRF probe fails closed and
+  sends nothing. State-changing testing is explicit per operation through
+  `zetsu live request` with researcher approval, recovery plan and Evidence.
 - `AUTH-05` still needs a session-lifecycle/state flow that the current session
   contract does not fully automate. AZ-04 runs with two labelled researcher
   sessions, but the tenant labels remain researcher assertions rather than

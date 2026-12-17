@@ -433,7 +433,7 @@
         "EE10",
         "EA05"
       ],
-      "remaining_work": "The transport-adapter work is complete and the sender now exists: `SocketSender` implements the transport's `Sender` protocol, dials only the validated pinned addresses, performs no name resolution, refuses redirects, verifies TLS with no downgrade path, owns request framing, and bounds the response. It is verified against real loopback sockets, including an end-to-end refusal of a self-signed certificate and a truncation at exactly the byte cap. Remaining, and the reason this stays PARTIAL and DISABLED: the sender is NOT wired into the factory, `LIVE_TRANSPORT_ENABLED` is False, the activation token is not acknowledged, and no safety review has been signed off. Live capability requires the researcher to (1) approve `docs/architecture/live-capability-design-and-review.md`, including its four open decisions on credentials, first target, human approval and rollback; (2) supply an explicit destination allowlist; and (3) change the two activation constants deliberately. No code is missing for the read-only path -- only authorisation is.",
+      "remaining_work": "The live path is enabled in source after the reviewed safety design: `live_stack` composes the pinned resolver, `SocketSender`, policy gateway, permit issuer and `LiveTransport`, and `zetsu live request` / the dashboard `/live` page share `live_request.execute_live_request`. Every request still requires the exact activation token, an ACTIVE engagement, reviewed program policy, explicit destination allowlist, scope validation and a single-use permit; state-changing methods additionally require a stated recovery plan and exact researcher approval bound to the request fingerprint and consumed at the effect boundary. Remaining: this entry stays PARTIAL because live operation requires per-engagement authorization rather than being an unconditional background capability; no read-only transport code is missing.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "ACTIVE",
@@ -498,14 +498,16 @@
       "source_document": "docs/architecture/v0.7_architecture.md",
       "source_section": "15. Browser Crawling and Full Traffic Capture",
       "source_line": 1200,
-      "behavior": "A browser adapter contract exists with mandatory gateway mediation; the real adapter is disabled.",
+      "behavior": "A real read-only browser adapter exists over a host-discovered MCP browser server; it is opt-in for live recon capture and refuses unsafe code execution and form submission. Active browser DAST remains disabled.",
       "owner": "adapters",
       "implementation_completeness": "PARTIAL",
-      "runtime_status": "DISABLED",
+      "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
         "src/research_core/adapters.py",
-        "tests/test_phase5_adapters.py"
+        "src/research_core/mcp_client.py",
+        "src/research_core/dom_xss_verification.py",
+        "tests/test_mcp_browser.py"
       ],
       "tests": [
         "test_every_category_has_mock_and_disabled_production_contract"
@@ -515,13 +517,13 @@
         "RE09",
         "EE01"
       ],
-      "remaining_work": "Browser process isolation and network interception.",
+      "remaining_work": "Active browser DAST, browser process isolation and full authenticated network interception remain gated; the read-only MCP adapter is opt-in only.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "INACTIVE_BY_APPROVED_DESIGN",
-      "availability_reason": "A real browser adapter exists: `McpBrowserAdapter` drives a browser through a Model Context Protocol server discovered from the host, not a hardcoded path. It is inactive because the live gate is closed and external tool execution requires approval.",
-      "availability_decision": "Live activation (docs/architecture/live-capability-design-and-review.md) and tool-authority approval for external MCP execution.",
-      "availability_restriction": "The adapter exposes only read-only browser tools; `browser_run_code_unsafe` and form submission are refused. Discovery registers nothing, and the adapter is never the default selection.",
+      "availability_reason": "A real read-only browser adapter exists: `McpBrowserAdapter` drives a browser through a Model Context Protocol server discovered from the host, not a hardcoded path. It is used only by explicit opt-in (`--browser`) when the host supplies a server; active browser DAST and unsafe script execution remain disabled.",
+      "availability_decision": "docs/architecture/live-capability-design-and-review.md and explicit researcher browser opt-in.",
+      "availability_restriction": "The adapter exposes only read-only browser capture tools; `browser_run_code_unsafe` and form submission are refused except the fixed cookie-install template used by session_page. Discovery registers nothing, and the adapter is never the default selection. External MCP tool catalog execution remains disabled.",
       "availability_evidence": [
         "src/research_core/mcp_client.py",
         "src/research_core/adapters.py",
@@ -861,16 +863,17 @@
         "EA04",
         "EA06"
       ],
-      "remaining_work": "Implemented: structured ingestion of a program policy into enforceable constraints. The parser extracts in-scope and excluded assets, permitted methods, rate limits, required headers and prohibitions; preserves the original text with its SHA-256 digest as provenance; separates confident entries from ambiguous ones; detects contradictions and in-scope assets under excluded parents; and gates activation on a researcher review that must resolve every ambiguity. A DRAFT enforces nothing, and a policy that enumerates no in-scope asset authorises nothing. Enforcement is composed in `policy_enforcement` and joined to the live permit boundary: scope, required headers and sliding-window rate limits are checked before a permit is minted, with the rate counted from the store so it survives a restart. Remaining: the parser is structural, not semantic -- prose such as 'be sensible about load' is recorded as an ambiguity for a reviewer rather than interpreted. Required headers are enforced as a precondition but not injected into the outgoing request, because adding a header is a mutation that belongs to request construction rather than policy validation. There is no CLI surface for ingest/review yet, and no automated ingestion from a program's published URL.",
+      "remaining_work": "Implemented: structured ingestion of a program policy into enforceable constraints. The parser extracts in-scope and excluded assets, permitted methods, rate limits, required headers and prohibitions; preserves the original text with its SHA-256 digest as provenance; separates confident entries from ambiguous ones; detects contradictions and in-scope assets under excluded parents; and gates activation on a researcher review that must resolve every ambiguity. A DRAFT enforces nothing, and a policy that enumerates no in-scope asset authorises nothing. Enforcement is composed in `policy_enforcement` and joined to the live permit boundary: scope, required headers and sliding-window rate limits are checked before a permit is minted, with the rate counted from the store so it survives a restart. Remaining: the parser is structural, not semantic -- prose such as 'be sensible about load' is recorded as an ambiguity for a reviewer rather than interpreted. Required headers are enforced as a precondition but not injected into the outgoing request, because adding a header is a mutation that belongs to request construction rather than policy validation. Local policy ingestion and review are available through `zetsu program-policy ingest/review`; automated ingestion from a program's published URL remains the gap.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "NOT_OPERATIONAL",
-      "availability_reason": "A program-onboarding contract exists; no external platform ingestion is implemented.",
-      "availability_decision": "ADP-12.",
-      "availability_restriction": "The adapter is disabled; program policy is ingested locally.",
+      "availability_reason": "Local structured program-policy ingestion and researcher review are implemented; external platform/API ingestion is not.",
+      "availability_decision": "ADP-12 external platform onboarding deferred; local program policy is active via `zetsu program-policy`.",
+      "availability_restriction": "The external platform adapter is disabled; program policy can be ingested locally from a reviewed file and is enforced at the live permit boundary.",
       "availability_evidence": [
-        "src/research_core/adapters.py",
-        "src/research_core/program_policy.py"
+        "src/research_core/program_policy.py",
+        "src/research_core/policy_enforcement.py",
+        "tests/test_program_policy.py"
       ]
     },
     {
@@ -1791,30 +1794,43 @@
       "source_document": "docs/architecture/v0.7_architecture.md",
       "source_section": "17. Build Principles and Invariants",
       "source_line": 1,
-      "behavior": "SSRF remains taxonomy-only and cannot be executed or promoted.",
+      "behavior": "SSRF has a deterministic class verifier and a live read-only GET probe path: when an explicit controlled OAST receiver is configured, the probe supplies a per-attempt callback URL, waits for and stores encrypted callback Evidence, correlates the callback token to the probe request, and confirms only on a received callback.",
       "owner": "class-runtimes",
       "implementation_completeness": "PARTIAL",
-      "runtime_status": "SYNTHETIC_OR_MOCK",
+      "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
       "governance_status": "APPROVED",
       "evidence": [
-        "src/research_core/taxonomy.py"
+        "src/research_core/oast.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py",
+        "src/research_core/class_verifiers.py",
+        "tests/test_live_oast.py",
+        "tests/test_precision_matrix.py"
       ],
       "tests": [
-        "test_each_approved_class_fixture_executes_and_verifies"
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_ssrf_seed_receives_a_correlated_callback_and_confirms",
+        "test_without_an_oast_receiver_the_ssrf_probe_sends_nothing",
+        "test_callback_evidence_must_correlate_to_the_probe_request_token"
       ],
       "dependencies": [
         "EE01",
         "EE02"
       ],
-      "remaining_work": "Egress mediation and callback Evidence.",
+      "remaining_work": "Live SSRF requires an explicitly started and configured OAST receiver; live XXE/deserialization probes that need request bodies remain approval-gated. Callback receipt proves a callback arrived and correlates to this probe, not that the server-side cause was independently attributed beyond that scope.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
-      "operational_availability": "NOT_OPERATIONAL",
-      "availability_reason": "SSRF is taxonomy-only and cannot be executed.",
-      "availability_decision": "None required: no class engine exists.",
-      "availability_restriction": "The class cannot be executed or promoted.",
+      "operational_availability": "ACTIVE",
+      "availability_reason": "The live read-only SSRF class is implemented end to end: a per-attempt callback token is issued only when an explicit OAST receiver base URL is configured, the probe supplies that callback URL, the receiver stores redacted encrypted OAST_CALLBACK Evidence, and the mapper correlates the token to the probe request before the deterministic verifier confirms.",
+      "availability_decision": "docs/architecture/live-capability-design-and-review.md and explicit `--oast-base-url` opt-in.",
+      "availability_restriction": "Without an explicitly started receiver and base URL the SSRF probe fails closed and sends nothing; the automatic sweep remains GET/HEAD only, so body-based XXE probes are not executed.",
       "availability_evidence": [
-        "docs/architecture/v0.7_architecture.md"
+        "src/research_core/oast.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py",
+        "src/research_core/class_verifiers.py",
+        "tests/test_live_oast.py",
+        "tests/test_precision_matrix.py"
       ]
     },
     {
@@ -1892,13 +1908,15 @@
       "source_document": "docs/architecture/v0.7_architecture.md",
       "source_section": "17. Build Principles and Invariants",
       "source_line": 1,
-      "behavior": "XXE remains taxonomy-only and parser execution is explicitly unsupported.",
+      "behavior": "XXE has a deterministic verifier that can consume correlated OAST callback Evidence or file-content evidence, but no automatic live XML/body probe is executed by the read-only class sweep.",
       "owner": "class-runtimes",
       "implementation_completeness": "PARTIAL",
       "runtime_status": "SYNTHETIC_OR_MOCK",
       "governance_status": "APPROVED",
       "evidence": [
-        "src/research_core/taxonomy.py"
+        "src/research_core/class_verifiers.py",
+        "src/research_core/oast.py",
+        "tests/test_class_verifiers.py"
       ],
       "tests": [
         "test_each_approved_class_fixture_executes_and_verifies"
@@ -1906,15 +1924,17 @@
       "dependencies": [
         "SRF-06"
       ],
-      "remaining_work": "Inert parser fixtures and OOB Evidence.",
+      "remaining_work": "Live XXE parser probes require explicit approved request-body execution; the read-only sweep does not silently turn XML testing into a POST request.",
       "matrix_reported_status": "SUPPLEMENTAL",
       "replacement_id": null,
       "operational_availability": "NOT_OPERATIONAL",
-      "availability_reason": "XXE is taxonomy-only; parser execution is unsupported.",
-      "availability_decision": "None required: no class engine exists.",
-      "availability_restriction": "The class cannot be executed.",
+      "availability_reason": "The XXE verifier can decide from correlated OAST callback or file-content Evidence, but no automatic live XML/body probe is implemented in the read-only sweep.",
+      "availability_decision": "Body-based live XML execution requires explicit approval and a separate design increment.",
+      "availability_restriction": "The read-only sweep cannot send XML request bodies; XXE live execution remains gated.",
       "availability_evidence": [
-        "docs/architecture/v0.7_architecture.md"
+        "src/research_core/class_verifiers.py",
+        "src/research_core/oast.py",
+        "tests/test_class_verifiers.py"
       ]
     },
     {
@@ -12590,19 +12610,19 @@
     },
     "runtime_status": {
       "BLOCKED": 1,
-      "DISABLED": 12,
-      "LOCAL_REAL_IMPLEMENTATION": 209,
-      "SYNTHETIC_OR_MOCK": 131
+      "DISABLED": 11,
+      "LOCAL_REAL_IMPLEMENTATION": 211,
+      "SYNTHETIC_OR_MOCK": 130
     },
     "governance_status": {
       "APPROVED": 351,
       "DEFERRED_BY_RESEARCHER": 2
     },
     "operational_availability": {
-      "ACTIVE": 329,
+      "ACTIVE": 330,
       "DEFERRED_BY_APPROVED_DESIGN": 4,
       "INACTIVE_BY_APPROVED_DESIGN": 3,
-      "NOT_OPERATIONAL": 17
+      "NOT_OPERATIONAL": 16
     }
   }
 }

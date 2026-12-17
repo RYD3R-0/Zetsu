@@ -477,7 +477,42 @@ def check_wordlist_and_oast() -> str:
         assert callback["headers"]["authorization"] == "[redacted]"
         assert callback["evidence_id"]
         assert service.wait_for_callback(str(token["token_id"]), timeout_seconds=1)
-        return "bounded safe wordlist and redacted OAST callback Evidence"
+        from research_core.class_verifiers import verify as verify_class
+        from research_core.hunting import _live_class_rules
+        from research_core.live_class_attempt import LiveClassAttemptService
+        from research_core.oast import validate_callback_base_url
+
+        assert "SRF-01" in LiveClassAttemptService.DEFAULT_ENABLED_SUBCLASSES
+        assert any(
+            rule[0] == "SRF-01" for rule in _live_class_rules("/fetch", False)
+        )
+        assert validate_callback_base_url("http://127.0.0.1:8888") == "http://127.0.0.1:8888"
+        verdict = verify_class(
+            "SRF-01",
+            {"dimensions": {}},
+            {
+                "baseline": [
+                    {
+                        "_payload": {
+                            "request": {
+                                "url": "https://app.example.test/fetch?url=http://callback",
+                                "method": "GET",
+                                "headers": {},
+                            },
+                            "response": {"status": 200, "headers": {}, "body": ""},
+                        }
+                    }
+                ],
+                "alternate": [],
+                "control": [],
+                "mapped": [],
+                "oast_callbacks": [{"callback_id": "verify", "valid": True}],
+                "coverage_complete": True,
+                "invalid_count": 0,
+            },
+        )
+        assert verdict is not None and verdict.confirms
+        return "bounded safe wordlist and redacted correlated OAST callback Evidence"
 
 def check_live_gate() -> str:
     from research_core.live_stack import LiveStackRefused, build_live_stack

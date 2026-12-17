@@ -213,5 +213,111 @@ class LiveContentDiscoveryTests(unittest.TestCase):
             self.assertNotIn("..", path)
 
 
+class _CatchAllHandler(http.server.BaseHTTPRequestHandler):
+    requests: list[str] = []
+    lock = threading.Lock()
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+        with self.lock:
+            type(self).requests.append(self.path)
+        if self.path == "/":
+            status, body = 200, "<html><title>Catch-all app</title></html>"
+        elif self.path == "/distinct":
+            status, body = 200, "<html><title>Real distinct page</title></html>"
+        else:
+            status = 200
+            body = f"<html><body>Custom not-found page for {self.path}</body></html>"
+        raw = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *args: object) -> None:
+        return
+
+
+class CatchAllCalibrationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        _CatchAllHandler.requests.clear()
+        self.server = _ThreadingServer(("127.0.0.1", 0), _CatchAllHandler)
+        self.origin = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "state.sqlite3")
+        engagement = self.store.create_engagement(
+            "catch-all",
+            [ScopeRule.from_origin(self.origin, source_reference="local lab")],
+        )
+        self.engagement_id = engagement.engagement_id
+        self.store.activate_engagement(
+            self.engagement_id, f"ACTIVATE {self.engagement_id}"
+        )
+        self.system = build_mock_system(self.store, self.root)
+        program = self.store.create_program(
+            self.engagement_id,
+            name="Catch-all lab",
+            platform="local",
+            source_reference="local lab",
+            roe={"mode": "live-lab", "allowed_origin": self.origin},
+        )
+        self.store.approve_program(str(program["program_id"]))
+        ingestor = ProgramPolicyIngestor(self.store)
+        policy = ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Catch-all lab",
+            source_reference="local lab",
+            text=(
+                "# Local\n## In scope\n- 127.0.0.1\n"
+                "## Rules\n- Only GET and HEAD requests are permitted\n"
+                "- 6000 requests per minute\n"
+            ),
+        )
+        ingestor.review(
+            policy["policy_id"],
+            reviewer="sweeper",
+            role="RESEARCHER",
+            rationale="local wordlist calibration test",
+        )
+        self.stack = build_local_live_stack(
+            self.store,
+            engagement_id=self.engagement_id,
+            origin=self.origin,
+            resolver=StrictResolver(allow_private=True),
+            sender=SocketSender(),
+        )
+        from research_core.live_stack import build_live_execution_engine
+
+        self.engine = build_live_execution_engine(
+            self.store, stack=self.stack, evidence_store=self.system["evidence"]
+        )
+
+    def test_soft_404_catch_all_wordlist_noise_is_discarded(self) -> None:
+        recon = LiveReconEngine(
+            self.store,
+            self.system["evidence"],
+            self.engine,
+            wordlist_paths=("/missing-one", "/missing-two", "/distinct"),
+        )
+        result = recon.run(self.engagement_id, depth=ReconDepth.STANDARD)
+        feature_names = {
+            str(item["name"])
+            for item in self.store.list_features(self.engagement_id)
+        }
+        self.assertNotIn("Wordlist path: /missing-one", feature_names)
+        self.assertNotIn("Wordlist path: /missing-two", feature_names)
+        self.assertIn("Wordlist path: /distinct", feature_names)
+        self.assertTrue(
+            any("soft-404" in item for item in result.limitations),
+            result.limitations,
+        )
+        self.assertEqual(self.store.list_findings(self.engagement_id), [])
+
+
 if __name__ == "__main__":
     unittest.main()

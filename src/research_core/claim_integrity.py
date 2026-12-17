@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from research_core.graphql_protocol import (
     GraphQLDocumentError,
@@ -261,6 +261,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
     "BRW-08": {
         "source": "generated-live-cache-deception",
         "vulnerability_class": "BROWSER_SECURITY",
+    },
+    "SRF-01": {
+        "source": "generated-live-ssrf",
+        "vulnerability_class": "SSRF",
     },
     "SRF-03": {
         "source": "generated-live-path-traversal",
@@ -1768,6 +1772,8 @@ def map_attempt_evidence(
     """Read and map attempt Evidence to the claim scope."""
     evidence_ids = json.loads(str(attempt.get("evidence_ids_json") or "[]"))
     mapped: list[dict[str, object]] = []
+    oast_pending: list[tuple[dict[str, object], dict[str, object]]] = []
+    request_urls: list[str] = []
     dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
     endpoint = (
         scope.get("coverage", {}).get("endpoints", [{}])[0]
@@ -1817,6 +1823,23 @@ def map_attempt_evidence(
             mapped.append(item)
             continue
         metadata = json.loads(str(record.get("metadata_json") or "{}"))
+        if record["evidence_type"] == "OAST_CALLBACK" or metadata.get("oast") is True:
+            if (
+                payload.get("source") != "oast-callback"
+                or str(payload.get("engagement_id") or "") != engagement_id
+                or not str(payload.get("callback_id") or "").strip()
+                or not str(payload.get("token_id") or "").strip()
+            ):
+                item["reasons"].append("OAST callback Evidence payload is invalid")
+                mapped.append(item)
+                continue
+            item["role"] = "oast_callback"
+            item["callback_id"] = str(payload.get("callback_id") or "")
+            item["token_id"] = str(payload.get("token_id") or "")
+            item["integrity_verified"] = True
+            item["callback"] = payload
+            oast_pending.append((item, payload))
+            continue
         operation_id = str(payload.get("operation_id", ""))
         if not operation_id or metadata.get("operation_id") != operation_id:
             item["reasons"].append(
@@ -1931,7 +1954,33 @@ def map_attempt_evidence(
         item["operation_id"] = operation_id
         item["_payload"] = payload
         item["valid"] = not item["reasons"]
+        if item["valid"]:
+            request_urls.append(url)
         mapped.append(item)
+
+    oast_callbacks: list[dict[str, object]] = []
+    if oast_pending:
+        from research_core.oast import OastService
+
+        oast_lookup = OastService(store)
+        decoded_urls = [unquote(text) for text in request_urls]
+        for item, _payload in oast_pending:
+            token_id = str(item.get("token_id") or "")
+            token_row = oast_lookup.token_for_id(token_id)
+            if token_row is None or str(token_row.get("engagement_id")) != engagement_id:
+                item["reasons"].append(
+                    "OAST callback token is not recorded for this Engagement"
+                )
+            else:
+                marker = f"/oast/{token_row.get('token')}"
+                if not any(marker in url for url in decoded_urls):
+                    item["reasons"].append(
+                        "OAST callback token does not match a request in this attempt"
+                    )
+            item["valid"] = not item["reasons"]
+            mapped.append(item)
+            if item["valid"]:
+                oast_callbacks.append(item)
 
     baseline = [item for item in mapped if item.get("role") == "baseline" and item["valid"]]
     alternate = [
@@ -1946,6 +1995,7 @@ def map_attempt_evidence(
         "baseline": baseline,
         "alternate": alternate,
         "control": control,
+        "oast_callbacks": oast_callbacks,
         "anonymous": [
             item for item in mapped if item.get("anonymous") and item["valid"]
         ],

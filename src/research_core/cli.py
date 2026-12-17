@@ -1023,6 +1023,21 @@ def main(argv: list[str] | None = None) -> int:
             "bounded and filtered for traversal/state-changing names"
         ),
     )
+    live_hunt.add_argument(
+        "--oast-base-url",
+        default="",
+        help=(
+            "explicit callback base URL for the controlled OAST receiver used by "
+            "the read-only SSRF live class (for example http://127.0.0.1:8888); "
+            "without it the SSRF probe fails closed and sends nothing"
+        ),
+    )
+    live_hunt.add_argument(
+        "--oast-timeout",
+        type=float,
+        default=5.0,
+        help="seconds to wait for a correlated OAST callback after an SSRF probe (0.1-60)",
+    )
     live_hunt.add_argument("--session-file", default="")
     live_hunt.add_argument("--session-host", action="append", default=[])
     live_hunt.add_argument("--session-label", default="")
@@ -1095,9 +1110,9 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
-        default=22,
+        default=23,
         help=(
-            "maximum live classes attempted per feature (default 22; at least "
+            "maximum live classes attempted per feature (default 23; at least "
             "the enabled class count so one feature can exercise the full set)"
         ),
     )
@@ -4049,6 +4064,45 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
                     "live hunt setup failed after an explicit resume",
                 )
             return 2
+    oast_service = None
+    oast_base_url = str(getattr(args, "oast_base_url", "") or "").strip()
+    oast_timeout = getattr(args, "oast_timeout", 5.0)
+    if (
+        isinstance(oast_timeout, bool)
+        or not isinstance(oast_timeout, (int, float))
+        or not 0.1 <= float(oast_timeout) <= 60.0
+    ):
+        print("error: --oast-timeout must be between 0.1 and 60 seconds", file=sys.stderr)
+        _print_json({"error": "invalid OAST timeout"})
+        if resumed:
+            _best_effort_await_researcher(
+                store,
+                engagement_id,
+                "live hunt setup failed after an explicit resume",
+            )
+        return 2
+    if oast_base_url:
+        from research_core.oast import OastError, OastService
+
+        try:
+            oast_service = OastService(
+                store,
+                evidence_store=evidence,
+                base_url=oast_base_url,
+            )
+        except OastError as exc:
+            print(
+                f"error: OAST callback base URL refused ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "invalid OAST callback base URL"})
+            if resumed:
+                _best_effort_await_researcher(
+                    store,
+                    engagement_id,
+                    "live hunt setup failed after an explicit resume",
+                )
+            return 2
     engine = build_live_class_engine(
         store,
         stack=stack,
@@ -4106,6 +4160,8 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     )
     orchestrator.live_auth_hosts = tuple(auth_hosts)
     orchestrator.live_alternate_auth_hosts = tuple(alternate_hosts)
+    orchestrator.live_oast_service = oast_service
+    orchestrator.live_oast_callback_timeout = float(oast_timeout)
     if session_headers and label_a:
         _record_research_session(
             store, engagement_id, label_a, role=role_a, tenant=tenant_a

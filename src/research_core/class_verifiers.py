@@ -176,6 +176,29 @@ def _all_payloads(mapping: dict) -> list[dict]:
     return out
 
 
+def _recorded_oast_callback(mapping: dict) -> dict | None:
+    """Return the first correlated OAST callback, if one was recorded.
+
+    `map_attempt_evidence` validates the callback's Engagement, evidence
+    provenance and token-to-request correlation before putting it in
+    ``oast_callbacks``. The legacy response-header marker is still accepted for
+    fixture compatibility, but a live SSRF/XXE confirmation should come from the
+    separately stored encrypted callback Evidence.
+    """
+    if not isinstance(mapping, dict):
+        return None
+    callbacks = mapping.get("oast_callbacks")
+    if isinstance(callbacks, list):
+        for item in callbacks:
+            if isinstance(item, dict) and item.get("valid", True) is not False:
+                return item
+    for payload in _all_payloads(mapping):
+        headers = _headers(_response(payload))
+        if str(headers.get("x-zetsu-callback-observed", "")).lower() == "true":
+            return {"source": "response-header"}
+    return None
+
+
 # -- SSTI -----------------------------------------------------------------
 _SSTI_EXPECTED = "49"  # {{7*7}}
 _SSTI_PAYLOADS = ("{{7*7}}", "${7*7}", "<%= 7*7 %>", "#{7*7}", "{7*7}")
@@ -722,17 +745,17 @@ def verify_ssrf(scope: dict, mapping: dict) -> ClassVerdict:
     payloads = _all_payloads(mapping)
     if not payloads:
         return _verdict("SRF-01", INCONCLUSIVE, "no recorded exchange to evaluate")
+    callback = _recorded_oast_callback(mapping)
+    if callback is not None:
+        return _verdict(
+            "SRF-01",
+            VULNERABLE,
+            "the controlled OAST listener recorded a request the target made on our behalf",
+            callback_id=str(callback.get("callback_id") or ""),
+        )
     for payload in payloads:
         response = _response(payload) or {}
         body = _body(response)
-        headers = _headers(response)
-        # A callback the listener recorded is the strongest evidence available.
-        if str(headers.get("x-zetsu-callback-observed", "")).lower() == "true":
-            return _verdict(
-                "SRF-01",
-                VULNERABLE,
-                "the controlled listener recorded a request the target made on our behalf",
-            )
         for signature in (
             re.compile(r"ami-id|instance-id|iam/security-credentials"),
             re.compile(r"<(?:html|title)>[^<]*?(?:router|admin panel|internal)", re.I),
@@ -763,20 +786,21 @@ def verify_xxe(scope: dict, mapping: dict) -> ClassVerdict:
     if not payloads:
         return _verdict("SRF-02", INCONCLUSIVE, "no recorded exchange to evaluate")
     sent_entity = False
+    callback = _recorded_oast_callback(mapping)
     for payload in payloads:
         request = _request(payload) or {}
         sent = json.dumps(request)
         if "<!ENTITY" not in sent and "<!DOCTYPE" not in sent:
             continue
         sent_entity = True
-        response = _response(payload) or {}
-        headers = _headers(response)
-        if str(headers.get("x-zetsu-callback-observed", "")).lower() == "true":
+        if callback is not None:
             return _verdict(
                 "SRF-02",
                 VULNERABLE,
-                "the controlled listener recorded the parser resolving an external entity",
+                "the controlled OAST listener recorded the parser resolving an external entity",
+                callback_id=str(callback.get("callback_id") or ""),
             )
+        response = _response(payload) or {}
         body = _body(response)
         for signature in _FILE_SIGNATURES:
             if signature.search(body):

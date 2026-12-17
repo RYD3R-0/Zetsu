@@ -112,6 +112,35 @@ def _redact_headers(headers: list[tuple[str, str]]) -> dict[str, str]:
     return result
 
 
+def validate_callback_base_url(value: str) -> str:
+    """Validate and normalise the public base URL for callback links.
+
+    The receiver always serves callbacks at ``/oast/<token>``. A base URL with
+    credentials, a query, a fragment, or a path prefix would make the link
+    ambiguous or leak a secret into the URL, so it is refused rather than
+    silently rewritten.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if any(character.isspace() or ord(character) < 0x20 for character in text):
+        raise OastError("OAST base URL contains whitespace or control characters")
+    parsed = urlsplit(text)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise OastError("OAST base URL must be an absolute http(s) URL")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise OastError("OAST base URL has an invalid port") from exc
+    if parsed.username or parsed.password:
+        raise OastError("OAST base URL must not contain credentials")
+    if parsed.query or parsed.fragment:
+        raise OastError("OAST base URL must not contain a query or fragment")
+    if parsed.path not in {"", "/"}:
+        raise OastError("OAST base URL must not contain a path prefix")
+    return f"{parsed.scheme.lower()}://{parsed.netloc}".rstrip("/")
+
+
 class OastService:
     """Issue callback tokens and persist received callbacks."""
 
@@ -124,7 +153,7 @@ class OastService:
     ):
         self.store = store
         self.evidence_store = evidence_store
-        self.base_url = str(base_url or "").rstrip("/")
+        self.base_url = validate_callback_base_url(base_url)
 
     # -- token lifecycle ----------------------------------------------------
     def issue_token(
@@ -141,6 +170,9 @@ class OastService:
             raise OastError("ttl_seconds must be an integer")
         if ttl_seconds < 1 or ttl_seconds > 7 * 24 * 3600:
             raise OastError("ttl_seconds must be between 1 second and 7 days")
+        chosen_base = validate_callback_base_url(
+            str(base_url if base_url is not None else self.base_url)
+        )
         clean_label = " ".join(str(label or "").split())[:120]
         token = "oast_" + secrets.token_urlsafe(18)
         token_id = str(uuid.uuid4())
@@ -175,7 +207,6 @@ class OastService:
                     "token_hint": token[:9] + "...",
                 },
             )
-        chosen_base = str(base_url if base_url is not None else self.base_url)
         return OastToken(
             token_id=token_id,
             token=token,
@@ -185,6 +216,25 @@ class OastService:
             expires_at=_iso(expires),
             callback_path=callback_path,
         ).to_dict(base_url=chosen_base)
+
+    def token_for_id(self, token_id: str) -> dict[str, object] | None:
+        """Return the token material needed to correlate one callback record."""
+        with self.store._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM oast_tokens WHERE token_id = ?",
+                (str(token_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "token_id": str(row["token_id"]),
+            "token": str(row["token"]),
+            "engagement_id": str(row["engagement_id"]),
+            "created_at": str(row["created_at"]),
+            "expires_at": str(row["expires_at"]),
+            "callback_count": int(row["callback_count"]),
+            "callback_path": f"/oast/{row['token']}",
+        }
 
     def list_tokens(self, engagement_id: str) -> list[dict[str, object]]:
         with self.store._connect() as connection:
@@ -514,4 +564,9 @@ class OastService:
         return _Server((host, int(port)), _Handler)
 
 
-__all__ = ["OastError", "OastService", "OastToken"]
+__all__ = [
+    "OastError",
+    "OastService",
+    "OastToken",
+    "validate_callback_base_url",
+]

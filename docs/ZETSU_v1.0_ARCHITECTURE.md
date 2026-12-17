@@ -112,8 +112,10 @@ The preserved sources and decision records follow in Parts II–VI.
    fingerprint (including the body digest), and an effect-tier match, with the
    approval consumed at the effect boundary. Automated tests exercise the real
    transport against loopback labs; no external target is contacted by the
-   suite. Scanners, shell tools, exploit automation, OAST callbacks and active
-   browser DAST remain outside this boundary.
+   suite. Scanners, shell tools, exploit automation, autonomous/public OAST
+   callback infrastructure without an explicit receiver, and active browser DAST
+   remain outside this boundary; the reviewed controlled OAST receiver and
+   OAST-backed read-only SSRF class are explicit opt-in parts of the live path.
 7. **Human gate.** Reports are drafts for researcher review. Nothing is
    auto-submitted, and report readiness is computed from persisted state.
 8. **Reproducible verification.** Deterministic loopback labs and a precision
@@ -184,9 +186,14 @@ recon) produce distinct engines behind one orchestrator seam:
 - optional bounded read-only path wordlist (`--wordlist-file`): local absolute
   paths capped by depth and filtered for traversal/state-changing names, probed
   as GET through the policy/permit path and recorded as observations/features;
+  one random missing-path calibration response fingerprints catch-all/soft-404
+  pages so identical wordlist noise is discarded;
 - optional controlled OAST callback receiver (`oast.py`, `zetsu oast`):
   per-Engagement unguessable tokens, loopback-default HTTP listener, redacted
-  headers, bounded callback bodies and encrypted `OAST_CALLBACK` Evidence;
+  headers, bounded callback bodies and encrypted `OAST_CALLBACK` Evidence; the
+  read-only `SRF-01` live class requires explicit `--oast-base-url`, supplies a
+  per-attempt callback URL, waits/correlates the callback token to the probe
+  request and confirms only from that correlated Evidence;
 - optional authenticated capture through a researcher-supplied, host-bound
   session (headers attached only to exact declared hosts);
 - scope classification (`IN_SCOPE`, `OUT_OF_SCOPE`, `SCOPE_UNRESOLVED`) and
@@ -383,7 +390,7 @@ The 22 assessment phases live in `assessment_phases.py` as an additive overlay
 mapped onto the 53 taxonomy subclasses. It does not modify or replace the
 original WSTG-sourced playbook methodology or `methodology_research.py`; the
 dashboard labels it "Phases" and says so explicitly. Thirteen phases map to
-Zetsu classes (9 contain live classes); nine are shown as unmapped with a
+Zetsu classes (10 contain live classes); nine are shown as unmapped with a
 reason.
 
 ### 3.8 Evidence and storage
@@ -557,12 +564,14 @@ are refused, and no profile entry can carry a credential inline.
 ### 4.6 Boundaries and non-goals
 
 No external scanners, shell/terminal tool execution, exploit re-execution
-against targets, active browser DAST, OOB callbacks, LLM agent tool loops,
+against targets, active browser DAST, autonomous/public OOB callback
+infrastructure without an explicitly configured receiver, LLM agent tool loops,
 provider keys, runtime toolchain installation or external notification webhooks
 are enabled. Live execution is policy-gated and enabled in source after the
 reviewed safety design; a live request still requires explicit scope, reviewed
 program policy, allowlist, activation token and (for writes) exact researcher
-approval.
+approval. The controlled local OAST receiver is explicitly opt-in and the
+OAST-backed SSRF probe fails closed when it is not configured.
 
 ---
 
@@ -610,7 +619,7 @@ credential-shaped values.
 
 ### 6.1 Test suite
 
-`tests/` contains 2,513 unittest tests (1 skipped) covering policy, scope, execution,
+`tests/` contains 2,532 unittest tests (1 skipped) covering policy, scope, execution,
 evidence crypto/views, verifiers per class, access verifiers, critic/panel,
 reporting, console/dashboard HTTP security, live recon/transport/stack,
 live-engine unit + integration, fuzz, soak, lab fixtures, registry honesty and
@@ -625,16 +634,17 @@ the suite and mock system builds avoid repeated schema/connection overhead.
 
 - `lab/security_lab.py`: class-oriented vulnerable/secure endpoints used across
   live class tests.
-- `lab/precision_lab.py`: 33 seeded issues and 33 controls across all 22 live
+- `lab/precision_lab.py`: 34 seeded issues and 34 controls across all 23 live
   classes, with root links and a `/sitemap.xml` so bounded discovery reaches
   every endpoint. The seed BRW-07 reflects any query into a cacheable response
   (no probe-token coupling); controls exercise every class. The AZ-04 cases
   declare tenant-a/tenant-b for the two sessions; its dedicated control endpoint
   refuses the second tenant. INJ-01 reuses the unescaped HTML reflection
   endpoint, and INJ-04/06/08 have dedicated boolean-differential, command-output
-  and parser-error fixtures.
+  and parser-error fixtures. SRF-01's seed fetches only a loopback OAST callback
+  URL issued by the test receiver; its control does not fetch.
 - `tests/test_precision_matrix.py` runs the real live pipeline and asserts:
-  zero false positives over confirmed findings, 33/33 recall (threshold ≥80%),
+  zero false positives over confirmed findings, 34/34 recall (threshold ≥80%),
   every lab path hypothesised, every control pair attempted, budget neither
   exhausted nor overrun, and no wildcard/template paths in confirmed findings.
   The matrix runs against the loopback lab only; its tenant labels are declared
@@ -662,8 +672,8 @@ the suite and mock system builds avoid repeated schema/connection overhead.
 specifications, feature matrix, technology decisions, ADRs, decision review and
 code/test inventory. `scripts/architecture_registry.py --check` validates the
 committed registry. Current counts: 353 entries — 20 complete, 332 partial,
-1 missing; runtime split includes 209 local real implementations, 131
-synthetic/mock, 12 disabled and 1 blocked.
+1 missing; runtime split includes 211 local real implementations, 130
+synthetic/mock, 11 disabled and 1 blocked.
 
 ---
 
@@ -718,8 +728,11 @@ at least two cycles.
 - Lab rollback in the P5 executor is a fixture reset, not restoration of a real
   target.
 - Fuzzing mutates curated fragments; it is not a proof of parser correctness.
-- Exploit automation, scanners, OOB callbacks, active browser DAST and external
-  tools remain out of scope pending separate design and safety review.
+- Exploit automation, scanners, autonomous/public OOB callback infrastructure
+  without an explicitly configured receiver, active browser DAST and external
+  tools remain out of scope pending separate design and safety review. The
+  controlled local OAST receiver and OAST-backed read-only SSRF class are
+  reviewed explicit opt-ins documented in Part V.
 - `docs/architecture/remaining-work-analysis.md` records the registry-derived
   remaining-work itemisation.
 
@@ -753,19 +766,21 @@ offline HAR/OpenAPI JSON/Postman surface import; application map and
 investigations; hypothesis generation and planning; policy gateway; mock +
 live policy-gated execution including approval-bound state-changing
 `zetsu live request`; encrypted evidence; 48 verifier-backed classes;
-critic/review panel; report readiness/drafts/rendering; 22 live read-only
+critic/review panel; report readiness/drafts/rendering; 23 live read-only
 classes; methodology live engine with phase dispositions, budgets, telemetry,
 kill switch and resume; console pages (Overview, Phases, Case board, Findings,
 Evidence, Reports, Coverage, Governance, Agents, Settings, Audit); risk triage
-bands and researcher-assigned CVSS 3.1 triage; precision matrix (33/33, 0 FP),
+bands and researcher-assigned CVSS 3.1 triage; precision matrix (34/34, 0 FP),
 parser fuzzing, soak harness and release gate.
 
 **Open / gated by design or decision:**
 
 - Automatic state-changing class probes, business-logic class automation,
-  exploit automation, OOB callbacks and active browser DAST remain out of
-  scope; state-changing testing is explicit per operation with researcher
-  approval, recovery plan and Evidence.
+  exploit automation, autonomous/public OOB callback infrastructure without an
+  explicit receiver and active browser DAST remain out of scope; state-changing
+  testing is explicit per operation with researcher approval, recovery plan and
+  Evidence. OAST-backed SSRF requires an explicitly started receiver and
+  `--oast-base-url`; without it the SSRF probe fails closed.
 - `AUTH-05` still requires a session-lifecycle/state flow outside the current
   read-only session contract. `AZ-04` runs with two labelled sessions, but its
   tenant labels remain researcher assertions rather than target-verified tenant
@@ -4464,13 +4479,14 @@ The following was reviewed and decided:
 | Kill switch / cancellation / stale state | Re-read active engagement, approved policy, kill switch and cancellation at effect boundary | `live_transport._validate_store_state` |
 | Uncertain effect | State-changing timeout/malformed response poisons the transport and marks the operation `RECOVERY_REQUIRED` | `live_transport._record_uncertainty`, `execution.py`, `live_recovery.py` |
 | Credential leakage | Forbidden headers, owner-only session files, redaction of request headers and Evidence scrubbing | `cli.py`, `execution.py`, `live_runtime.py` |
+| Blind callback attribution | Explicitly started receiver + base URL, per-attempt unguessable token with bounded TTL, redacted callback Evidence, and token-to-request correlation before confirmation | `oast.py`, `live_class_attempt.py`, `claim_integrity.py`, `class_verifiers.py`, `tests/test_live_oast.py` |
 | Fabricated findings | Mock runtimes refused on live assets; live findings require deterministic verifier + Evidence | `execution.py`, `orchestrator.py`, `verification.py` |
 
 ---
 
 ## 3. Explicit live surface
 
-- **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: 22
+- **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: 23
   read-only classes using `GET`/`HEAD` probes through the existing policy,
   permit, transport, Evidence and verifier path.
 - **Single exact operation (`zetsu live request` and the dashboard `/live`
@@ -4485,21 +4501,31 @@ The following was reviewed and decided:
   absolute paths; query strings, fragments, credentials, traversal and
   state-changing path words are refused or filtered before any request. Probes
   remain read-only `GET` requests through the policy gateway and permit path;
-  observations create features/Evidence only, never automatic findings.
-- **Controlled OAST callback receiver (`zetsu oast`)**: an explicitly created
-  local receiver issues unguessable per-Engagement callback tokens with a
-  bounded TTL and records callbacks to those tokens only. It binds loopback by
-  default and refuses non-loopback bind unless `--allow-non-loopback` is given.
-  Captured callbacks are target-controlled input: sensitive headers are
-  redacted, header values/body are bounded, and the observation is stored as
-  encrypted `OAST_CALLBACK` Evidence when an Evidence store is configured.
-  Callback receipt proves a request arrived; it does not by itself attribute
-  the server-side cause.
+  observations create features/Evidence only, never automatic findings. A
+  random missing-path calibration request fingerprints catch-all/soft-404
+  responses; wordlist entries matching that signature are discarded rather
+  than recorded as features.
+- **Controlled OAST callback receiver (`zetsu oast`) and OAST-backed SSRF
+  (`zetsu live hunt --oast-base-url ...`)**: an explicitly created local
+  receiver issues unguessable per-Engagement callback tokens with a bounded TTL
+  and records callbacks to those tokens only. It binds loopback by default and
+  refuses non-loopback bind unless `--allow-non-loopback` is given. Captured
+  callbacks are target-controlled input: sensitive headers are redacted, header
+  values/body are bounded, and the observation is stored as encrypted
+  `OAST_CALLBACK` Evidence when an Evidence store is configured. The SSRF live
+  class is disabled unless the caller explicitly supplies an OAST base URL; it
+  issues a per-attempt token, supplies that callback URL to the target through
+  the read-only probe, waits up to the bounded timeout, correlates the callback
+  token/evidence to the exact probe request, and only then can the registered
+  verifier confirm. Without that explicit configuration the probe fails closed
+  and sends nothing. Callback receipt proves a request arrived and correlates to
+  the probe; it does not by itself prove the server-side cause beyond that scope.
 - **Not enabled automatically**: autonomous state-changing class sweeps,
-  exploit chains, shell/scanner execution, OOB callback infrastructure,
-  external research providers, and active browser DAST. A `GET` on a path that
-  itself mutates target state remains a residual risk mitigated by path/query
-  filters, scope and rate limits.
+  exploit chains, shell/scanner execution, autonomous/public OOB callback
+  infrastructure without an explicitly configured receiver, external research
+  providers, and active browser DAST. A `GET` on a path that itself mutates
+  target state remains a residual risk mitigated by path/query filters, scope
+  and rate limits.
 
 ---
 
@@ -4521,8 +4547,12 @@ The following was reviewed and decided:
 - [x] Loopback end-to-end tests cover approval creation, body delivery,
       Content-Length ownership, Evidence capture, replay refusal, policy method
       allowlist, rate limiting, timeout recovery and the CLI flow.
-- [x] Wordlist filtering, bounding and read-only content discovery tests pass.
+- [x] Wordlist filtering, bounding, soft-404 calibration and read-only content
+      discovery tests pass.
 - [x] OAST token/TTL/redaction/Evidence/loopback-bind enforcement tests pass.
+- [x] Live SSRF OAST tests prove no-OAST fail-closed behavior, callback-to-request
+      correlation, encrypted callback Evidence, negative control behavior and a
+      34/34 precision matrix with zero false positives.
 - [x] `AGENTS.md`, README, architecture documentation and the generated registry
       describe the enabled state accurately.
 
@@ -4542,7 +4572,7 @@ The following was reviewed and decided:
 
 ## Why this note exists
 
-The requirement registry holds 335 `PARTIAL` entries, which sounds like a large
+The requirement registry holds 332 `PARTIAL` entries, which sounds like a large
 backlog. Measured by `remaining_work`, it is not:
 
 Counts below were measured from the registry in this pass; they drift as entries
@@ -4552,38 +4582,40 @@ are reworded, so re-measure rather than quoting these numbers from memory.
   entry carries either specific prose or a statement derived mechanically from
   registry facts (runtime status, cited test count, resolvable evidence paths)
   (`"See the implementation matrix and Phase 5 report ..."`).
-- **27** carry specific remaining work. Four were closed or decided in this
-  pass: `DDR-02` and `DDR-05` are implemented and no longer carry open work,
-  `D11` is complete now that the review panel exists, and `DDR-07` keeps a
-  specific residual for ownership intelligence and minimum-harm planning even
-  though live state-changing approval is implemented. The remaining **305**
-  carry a derived statement assembled from verifiable registry facts instead of
-  the retired shared sentence.
+- **27** carry specific remaining work. Closed or decided items such as
+  `DDR-02`, `DDR-05`, `D11` and `DDR-07` keep their residual notes only where
+  open; the remaining **305** carry a derived statement assembled from verifiable
+  registry facts instead of the retired shared sentence.
 - **4** `PARTIAL` entries cite no test at all; the rest cite at least one.
 
-So the useful backlog was 30 items, not 335; two were decided and
-implemented this pass, leaving 28. This note records what they are and
-why they are open, so planning does not mistake label count for work.
+So the useful backlog is 27 specific items, not 332; this note records what they
+are and why they are open, so planning does not mistake label count for work.
 
 ## The 27 specific items
 
-**13 adapters (`ADP-01` … `ADP-13`)** — every one requires a live external
-integration: live engagement/gateway isolation review, resolver and egress
-review, browser process isolation, IMAP credentials, external provisioner,
-provider secrets, external research privacy, source licensing, external MCP
-approval, storage key custody, platform API approval workflow, submission
-credentials. Eleven are `DISABLED`; `ADP-01` is active after the reviewed live
-safety design (still gated by token/scope/policy/permit/approval), and `ADP-05`
-is `SYNTHETIC_OR_MOCK` with external provisioner integration remaining. (The
-registry-wide `DISABLED` count is 12 — 11 adapters plus `DDR-03` and
-`RA21.03` — so do not use it as an adapter count.)
+**13 adapters (`ADP-01` … `ADP-13`)** — each concerns an external or platform
+integration: live engagement/gateway isolation, resolver and egress review,
+browser process isolation, IMAP credentials, an external provisioner, provider
+secrets, external research privacy, source licensing, external MCP approval,
+storage key custody, platform API onboarding, or submission credentials.
+`ADP-01` is active after the reviewed live safety design and remains gated by
+token/scope/policy/permit/approval; `ADP-03` has an opt-in read-only MCP browser
+adapter with active browser DAST still disabled; `ADP-05` remains
+`SYNTHETIC_OR_MOCK` with external provisioner integration remaining; the other
+adapters are contracts or local-only paths with their external integrations
+absent or deliberately disabled. Do not treat the registry-wide `DISABLED`
+count as an adapter count.
 
 **10 class-runtime entries (`CLS-*`)** — `CLS-INJ`, `CLS-XSS`, `CLS-SSRF`,
 `CLS-XXE`, `CLS-TRAV`, `CLS-DESER`, `CLS-BRW`, `CLS-CACHE`, `CLS-MIS`,
-`CLS-CLOUD`. All are `SYNTHETIC_OR_MOCK`. Each wants live semantics: a real
-parser, a browser engine, egress mediation and callback evidence, transport
-differential design, provider metadata. Mock fixtures exercise the control plane
-and prove nothing about real application behaviour.
+`CLS-CLOUD`. Most remain `SYNTHETIC_OR_MOCK` and want live semantics such as a
+real parser, browser engine, egress mediation, callback evidence, transport
+differential design or provider metadata. `CLS-SSRF` has moved to a local real
+read-only path: an explicit OAST receiver yields correlated callback Evidence
+for the deterministic SSRF verifier, but it still requires per-engagement setup
+and does not cover body-based XXE. `CLS-XXE` has a verifier that can consume
+correlated callback/file Evidence, while automatic live XML body probes remain
+gated.
 
 **2 researcher-owned decisions with open work (`DDR-03`, `DDR-07`)** — both are
 now decided. `DDR-03`'s governance machinery (sanitisation, source registry,
@@ -4608,12 +4640,10 @@ egress broker and live permit/transport effect boundary
 the ownership-intelligence and autonomous minimum-harm planning the decision
 also requires are not built yet.
 
-**2 requirement entries (`D07`, `D12`)** — these carried the shared
-placeholder until this session gave them specific `remaining_work` text, so they
-are counted in the 28 rather than the 305: `D07` needs the investigation state
-machine to consume the finding qualification, `D11` needs CriticEngine ownership,
-Evidence binding, and a review panel, and `D12` needs
-`CONFIRMED_VULNERABILITY` to require a verified finding.
+**2 requirement entries (`D07`, `D12`)** — their specific residual notes cover
+making the investigation state machine consume finding qualification and
+requiring verified Evidence for `CONFIRMED_VULNERABILITY`; the Critic ownership,
+Evidence binding and review panel closed with `D11`.
 
 Totals: 13 + 10 + 2 + 2 = 27.
 
@@ -4630,14 +4660,14 @@ That is why the current build effort is concentrated on the live transport and
 its safeguards rather than on adding more mock fixtures. Adding mock breadth now
 would increase the label count without increasing real capability.
 
-## Registry placeholder is itself a defect
+## Derived descriptions are not a substitute for engineering decisions
 
-305 entries (measured in this pass) suppress their real state behind a shared
-string. A registry whose "remaining work" column cannot distinguish "needs a live
-browser engine" from "needs a researcher decision" cannot drive planning.
-Populating those 305 is worth doing, but only after the live boundary work,
-because the live work determines what the correct text is.
-
+305 entries carry mechanically derived statements assembled from registry facts.
+They no longer share one placeholder sentence, but they still distinguish only
+runtime status, cited tests and resolvable evidence paths; a derived description
+is not a judgement that the remaining live semantics are implemented. Keep the
+27 specific items and the per-requirement evidence fields as the engineering
+backlog, and re-measure after each capability increment.
 
 ## Feature implementation matrix
 
@@ -4945,10 +4975,10 @@ registry is the index; the classification below is derived by the
 rules in the generator, not copied from the registry status.
 
 - Entries: **353**
-- Named tests verified to exist: **334**
+- Named tests verified to exist: **338**
 - Entries citing at least one missing test: **0**
-- Entries with no test reference: **19**
-- Entries with weak/self-referential evidence: **19**
+- Entries with no test reference: **15**
+- Entries with weak/self-referential evidence: **15**
 
 Classification rules:
 
@@ -4964,13 +4994,13 @@ Classification rules:
 
 ## Entries with no test reference
 
-ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, D06, DDR-02, DDR-03, DDR-05, DDR-07
+ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, D06
 
 | ID | Requirement | Declared | Runtime | Tests | Evidence | Class |
 |---|---|---|---|---|---|---|
-| ADP-01 | Target HTTP transport adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
+| ADP-01 | Target HTTP transport adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 14 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-02 | DNS and infrastructure intelligence adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
-| ADP-03 | Browser automation and network-event capture adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
+| ADP-03 | Browser automation and network-event capture adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 1 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-04 | Researcher mailbox and IMAP adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-05 | Test-account and authentication provider adapter | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-06 | LLM/model provider adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
@@ -4979,7 +5009,7 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | ADP-09 | External research source and public report intelligence adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-10 | MCP and shared-tool adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-11 | External Evidence and artifact storage adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
-| ADP-12 | Program onboarding and Rules of Engagement ingestion adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
+| ADP-12 | Program onboarding and Rules of Engagement ingestion adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 13 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-13 | Report export and submission adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADR-001 | Python 3.12 modular monolith with SQLite | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
 | ADR-002 | Mock-only execution boundary | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
@@ -5008,9 +5038,9 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | CLS-CACHE | Cache and request-smuggling runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-CLOUD | Cloud and infrastructure web-security runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-DESER | Deserialization runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-INJ | Injection class runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-INJ | Injection class runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-MIS | Security misconfiguration runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-SSRF | SSRF runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-SSRF | SSRF runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-TRAV | Path traversal runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-XSS | XSS and DOM/client-side runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-XXE | XXE and parser runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
@@ -5025,22 +5055,22 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | D04 | Autonomous execution within code-enforced boundaries and approval gate | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D05 | Hybrid discovery/hypothesis-driven intelligence | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D06 | Black-box, authenticated, source-assisted, external intelligence sourc | MISSING | BLOCKED | 0 | weak | MISSING |
-| D07 | Adaptive, non-linear investigation state machine; confirmed/disproven/ | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
+| D07 | Adaptive, non-linear investigation state machine; confirmed/disproven/ | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 8 | strong | PARTIALLY_IMPLEMENTED |
 | D08 | Parallel/dynamic specialist agents under central orchestrator | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | D09 | Evidence-driven dynamic scheduling | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | D10 | Provider/model agnostic; start with current setup through OpenCode; To | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
-| D11 | Shared structured knowledge/events; independent Critic; separate deter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
-| D12 | Multi-layer memory and Lead Intelligence; preserve verified Leads; pro | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
+| D11 | Shared structured knowledge/events; independent Critic; separate deter | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 17 | strong | FULLY_IMPLEMENTED |
+| D12 | Multi-layer memory and Lead Intelligence; preserve verified Leads; pro | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | DA01 | Structured Data Registry | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | DA02 | Evidence Storage and Provenance | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | DA03 | Relationship Graph | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | DA04 | Search and Retrieval | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | DA05 | Event and Audit Store | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | DA06 | Engagement Isolation and Data Governance | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 6 | strong | PARTIALLY_IMPLEMENTED |
-| DDR-02 | Taxonomy ownership in a future multi-user deployment. | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 0 | weak | BLOCKED_OR_DEFERRED |
-| DDR-03 | Activation of external research sources. | PARTIAL | DISABLED | 0 | weak | BLOCKED_OR_DEFERRED |
-| DDR-05 | Composite-chain aggregate conclusion semantics. | PARTIAL | DISABLED | 0 | weak | BLOCKED_OR_DEFERRED |
-| DDR-07 | Live state-changing execution approval model. | PARTIAL | DISABLED | 0 | weak | BLOCKED_OR_DEFERRED |
+| DDR-02 | Taxonomy ownership in a future multi-user deployment. | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 10 | strong | FULLY_IMPLEMENTED |
+| DDR-03 | Activation of external research sources. | PARTIAL | DISABLED | 18 | strong | BLOCKED_OR_DEFERRED |
+| DDR-05 | Composite-chain aggregate conclusion semantics. | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 8 | strong | FULLY_IMPLEMENTED |
+| DDR-07 | Live state-changing execution approval model. | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 21 | strong | PARTIALLY_IMPLEMENTED |
 | EA01 | Full Raw Evidence retention | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
 | EA02 | Immutable Evidence Records | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | EA03 | Scope & Authorization Policy Engine | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
@@ -5333,116 +5363,163 @@ Generated by `scripts/phase10_audit.py`. `Wired` is a weak signal
 (the module name appears in `factory.py`); reachability of a real
 entry point is recorded per requirement in the ledger.
 
-- Modules: **117**
-- Source lines: **67239**
+- Modules: **165**
+- Source lines: **105898**
 
 | Module | Lines | Classes | Functions | Wired | Test files |
 |---|---|---|---|---|---|
-| __init__.py | 3 | 0 | 0 | no | 10 |
-| __main__.py | 3 | 0 | 0 | no | 91 |
+| __init__.py | 3 | 0 | 0 | no | 20 |
+| __main__.py | 3 | 0 | 0 | no | 126 |
 | _sandbox_worker.py | 146 | 0 | 8 | no | 0 |
-| access_control.py | 91 | 3 | 0 | yes | 6 |
-| adapters.py | 597 | 12 | 6 | yes | 6 |
-| adaptive.py | 295 | 1 | 0 | yes | 7 |
+| access_control.py | 91 | 3 | 0 | yes | 8 |
+| access_verifiers.py | 1809 | 0 | 49 | no | 0 |
+| adapters.py | 1441 | 15 | 9 | yes | 11 |
+| adaptive.py | 295 | 1 | 0 | yes | 10 |
+| agent_control.py | 293 | 4 | 0 | no | 2 |
+| agent_ecosystem.py | 292 | 3 | 1 | no | 1 |
+| agent_models.py | 331 | 3 | 0 | yes | 2 |
+| agent_pages.py | 756 | 0 | 14 | no | 1 |
 | agent_runtime.py | 252 | 3 | 0 | yes | 3 |
-| agents.py | 73 | 3 | 0 | yes | 2 |
-| app_pages.py | 1593 | 1 | 6 | no | 2 |
+| agents.py | 107 | 3 | 0 | yes | 8 |
+| anomaly.py | 229 | 0 | 5 | no | 1 |
+| app_pages.py | 3197 | 1 | 12 | no | 4 |
 | approval_center.py | 71 | 1 | 0 | yes | 1 |
-| architecture_registry.py | 1345 | 0 | 12 | no | 1 |
+| architecture_registry.py | 2559 | 0 | 17 | no | 1 |
+| assessment_phases.py | 309 | 1 | 5 | no | 35 |
 | auth_mock.py | 943 | 1 | 5 | yes | 4 |
-| authority.py | 127 | 3 | 1 | yes | 29 |
-| broker_client.py | 223 | 3 | 3 | no | 1 |
-| broker_process.py | 192 | 0 | 4 | no | 1 |
-| browser.py | 131 | 2 | 0 | yes | 9 |
-| campaign.py | 1140 | 2 | 3 | yes | 13 |
-| campaign_loop.py | 403 | 1 | 2 | yes | 3 |
+| authority.py | 134 | 3 | 1 | yes | 44 |
+| broker_client.py | 228 | 3 | 3 | no | 2 |
+| broker_process.py | 265 | 0 | 6 | no | 2 |
+| browser.py | 131 | 2 | 0 | yes | 27 |
+| campaign.py | 1140 | 2 | 3 | yes | 15 |
+| campaign_loop.py | 403 | 1 | 2 | yes | 4 |
 | cancellation.py | 30 | 1 | 2 | no | 7 |
-| capabilities.py | 36 | 0 | 2 | yes | 19 |
-| capability_matrix.py | 266 | 3 | 0 | yes | 4 |
-| checkpoint.py | 564 | 2 | 0 | no | 6 |
-| claim_integrity.py | 2189 | 1 | 21 | yes | 30 |
+| capabilities.py | 38 | 0 | 2 | yes | 22 |
+| capability_matrix.py | 280 | 3 | 0 | yes | 4 |
+| case_board.py | 780 | 1 | 3 | no | 1 |
+| checkpoint.py | 877 | 3 | 0 | no | 8 |
+| claim_integrity.py | 2499 | 1 | 23 | yes | 35 |
 | class_coverage.py | 252 | 1 | 1 | yes | 10 |
 | class_mock.py | 477 | 2 | 1 | yes | 13 |
-| class_readiness.py | 488 | 3 | 1 | yes | 12 |
-| cli.py | 2302 | 0 | 47 | no | 24 |
+| class_readiness.py | 550 | 3 | 1 | yes | 13 |
+| class_verifiers.py | 1006 | 1 | 29 | no | 6 |
+| cli.py | 5289 | 0 | 78 | yes | 56 |
 | cloud_observation.py | 205 | 2 | 3 | yes | 1 |
-| console.py | 178 | 1 | 0 | yes | 6 |
-| coverage.py | 1018 | 2 | 2 | yes | 44 |
+| console.py | 178 | 1 | 0 | yes | 13 |
+| content_decode.py | 232 | 2 | 7 | no | 2 |
+| coverage.py | 1018 | 2 | 2 | yes | 62 |
 | coverage_evidence.py | 410 | 1 | 1 | yes | 7 |
-| crawler.py | 195 | 2 | 2 | yes | 2 |
-| critic_evidence.py | 186 | 0 | 2 | yes | 1 |
-| dashboard.py | 1085 | 1 | 0 | yes | 14 |
-| discovery.py | 99 | 2 | 0 | yes | 7 |
-| dispatch.py | 63 | 1 | 4 | yes | 15 |
-| domain.py | 623 | 12 | 11 | yes | 76 |
-| egress.py | 195 | 3 | 1 | yes | 19 |
+| crawler.py | 195 | 2 | 2 | yes | 3 |
+| critic_evidence.py | 238 | 0 | 2 | yes | 1 |
+| cvss.py | 168 | 1 | 4 | no | 3 |
+| dashboard.py | 1158 | 1 | 2 | yes | 24 |
+| demo_fixture.py | 216 | 0 | 5 | no | 1 |
+| discovery.py | 99 | 2 | 0 | yes | 17 |
+| dispatch.py | 63 | 1 | 4 | yes | 25 |
+| dom_xss_verification.py | 242 | 2 | 5 | no | 2 |
+| domain.py | 634 | 12 | 11 | yes | 128 |
+| effect_authorisation.py | 674 | 7 | 2 | no | 2 |
+| effect_execution.py | 329 | 2 | 2 | no | 1 |
+| egress.py | 230 | 3 | 1 | yes | 29 |
 | engagement_console.py | 294 | 2 | 0 | yes | 2 |
-| entities.py | 261 | 27 | 0 | yes | 53 |
-| events.py | 161 | 2 | 0 | yes | 30 |
+| entities.py | 275 | 28 | 0 | yes | 64 |
+| environment_discovery.py | 466 | 8 | 6 | yes | 2 |
+| events.py | 161 | 2 | 0 | yes | 42 |
 | evidence_backup.py | 221 | 1 | 1 | yes | 2 |
-| evidence_crypto.py | 197 | 3 | 0 | yes | 1 |
-| evidence_hypothesis.py | 525 | 1 | 0 | yes | 1 |
+| evidence_crypto.py | 197 | 3 | 0 | yes | 2 |
+| evidence_hypothesis.py | 604 | 1 | 0 | yes | 3 |
 | evidence_lifecycle.py | 154 | 1 | 0 | yes | 3 |
 | evidence_manifest.py | 42 | 1 | 0 | yes | 2 |
 | evidence_viewer.py | 139 | 1 | 1 | yes | 1 |
-| execution.py | 1151 | 13 | 1 | yes | 54 |
-| factory.py | 594 | 0 | 1 | yes | 70 |
+| execution.py | 1628 | 13 | 10 | yes | 75 |
+| factory.py | 674 | 0 | 1 | yes | 100 |
 | feature_review.py | 735 | 1 | 1 | yes | 5 |
 | graphql_protocol.py | 537 | 5 | 9 | no | 2 |
-| handoff.py | 229 | 1 | 2 | yes | 10 |
-| health.py | 76 | 1 | 0 | yes | 9 |
-| hunting.py | 1955 | 2 | 2 | yes | 38 |
-| hypothesis_evolution.py | 606 | 1 | 0 | yes | 1 |
-| identity.py | 146 | 4 | 0 | yes | 21 |
+| handoff.py | 246 | 1 | 2 | yes | 11 |
+| health.py | 87 | 1 | 0 | yes | 13 |
+| hunting.py | 2425 | 2 | 6 | yes | 44 |
+| hypothesis_evolution.py | 606 | 1 | 0 | yes | 2 |
+| identity.py | 146 | 4 | 0 | yes | 38 |
+| injection_verification.py | 298 | 2 | 7 | no | 1 |
 | intervention.py | 207 | 1 | 0 | yes | 2 |
+| investigation_board.py | 1314 | 0 | 0 | no | 0 |
+| investigation_graph.py | 651 | 3 | 2 | no | 1 |
 | investigation_loop.py | 92 | 1 | 0 | no | 1 |
-| lead_intelligence.py | 332 | 2 | 0 | yes | 1 |
-| learning.py | 683 | 4 | 0 | yes | 7 |
-| live_resolver.py | 710 | 3 | 7 | no | 1 |
-| live_runtime.py | 238 | 2 | 2 | no | 3 |
-| live_transport.py | 1556 | 15 | 25 | no | 4 |
+| investigation_planner.py | 183 | 3 | 0 | no | 1 |
+| lead_intelligence.py | 354 | 2 | 0 | yes | 1 |
+| learning.py | 683 | 4 | 0 | yes | 9 |
+| live_class_attempt.py | 887 | 3 | 3 | no | 3 |
+| live_client.py | 264 | 0 | 3 | no | 1 |
+| live_engine.py | 561 | 3 | 1 | no | 3 |
+| live_recon.py | 2431 | 3 | 9 | no | 7 |
+| live_recovery.py | 198 | 2 | 0 | no | 1 |
+| live_request.py | 247 | 0 | 5 | no | 5 |
+| live_resolver.py | 710 | 3 | 7 | yes | 10 |
+| live_runtime.py | 371 | 3 | 4 | no | 5 |
+| live_sender.py | 457 | 3 | 5 | no | 10 |
+| live_stack.py | 390 | 3 | 5 | no | 9 |
+| live_transport.py | 1970 | 15 | 30 | no | 19 |
 | mailbox.py | 560 | 7 | 5 | yes | 7 |
+| mcp_client.py | 334 | 5 | 0 | yes | 3 |
 | methodology_research.py | 482 | 3 | 0 | no | 2 |
 | mock_targets.py | 389 | 5 | 2 | yes | 3 |
-| orchestrator.py | 1771 | 2 | 0 | yes | 28 |
+| model_catalogue.py | 446 | 4 | 2 | no | 2 |
+| oast.py | 572 | 3 | 5 | no | 4 |
+| opencode_bridge.py | 483 | 5 | 2 | yes | 2 |
+| orchestrator.py | 2501 | 2 | 1 | yes | 38 |
+| origin_policy.py | 109 | 0 | 5 | no | 3 |
+| parameter_intel.py | 238 | 0 | 7 | no | 1 |
 | playbook_steps.py | 306 | 0 | 5 | no | 2 |
-| playbooks.py | 1378 | 1 | 9 | yes | 21 |
-| policy.py | 340 | 2 | 0 | yes | 31 |
+| playbooks.py | 1559 | 1 | 9 | yes | 21 |
+| policy.py | 371 | 2 | 1 | yes | 56 |
+| policy_enforcement.py | 252 | 3 | 1 | no | 2 |
 | prioritization.py | 67 | 1 | 0 | no | 2 |
-| provenance.py | 540 | 3 | 3 | yes | 20 |
-| provider_readiness.py | 234 | 8 | 0 | yes | 3 |
-| providers.py | 183 | 5 | 0 | yes | 4 |
-| readiness.py | 54 | 1 | 0 | yes | 20 |
+| program_discovery.py | 488 | 2 | 8 | no | 1 |
+| program_policy.py | 787 | 6 | 4 | no | 15 |
+| provenance.py | 540 | 3 | 3 | yes | 29 |
+| provider_readiness.py | 253 | 8 | 1 | yes | 5 |
+| providers.py | 234 | 5 | 0 | yes | 6 |
+| readiness.py | 54 | 1 | 0 | yes | 25 |
 | reasoning_contract.py | 334 | 5 | 3 | yes | 3 |
-| recon.py | 219 | 2 | 0 | yes | 53 |
+| recon.py | 219 | 2 | 0 | yes | 73 |
 | recon_planner.py | 208 | 3 | 2 | yes | 1 |
-| recovery.py | 43 | 2 | 0 | no | 4 |
+| recovery.py | 43 | 2 | 0 | no | 9 |
 | report_library.py | 151 | 1 | 0 | yes | 2 |
 | report_profiles.py | 58 | 1 | 2 | no | 1 |
-| reporting.py | 526 | 1 | 0 | yes | 13 |
+| report_render.py | 100 | 0 | 2 | no | 1 |
+| reporting.py | 705 | 1 | 1 | yes | 17 |
 | research_agents.py | 134 | 2 | 0 | yes | 0 |
-| research_schema.py | 1459 | 0 | 0 | no | 0 |
-| research_store.py | 6504 | 1 | 5 | no | 6 |
+| research_governance.py | 587 | 10 | 1 | no | 2 |
+| research_schema.py | 1750 | 0 | 0 | no | 0 |
+| research_store.py | 7815 | 1 | 5 | no | 9 |
 | research_synthesis.py | 289 | 2 | 0 | yes | 0 |
 | research_workflow.py | 425 | 1 | 2 | yes | 2 |
 | researcher_handoff.py | 579 | 1 | 0 | yes | 3 |
-| researcher_session.py | 208 | 1 | 0 | yes | 3 |
+| researcher_session.py | 208 | 1 | 0 | yes | 6 |
 | rest_graphql_mock.py | 879 | 4 | 3 | yes | 3 |
 | review_agent.py | 65 | 1 | 0 | yes | 1 |
-| sandbox.py | 203 | 3 | 3 | yes | 3 |
-| scheduler.py | 148 | 3 | 0 | yes | 5 |
+| review_panel.py | 618 | 9 | 2 | no | 2 |
+| risk.py | 186 | 1 | 6 | no | 155 |
+| runtime_commands.py | 280 | 3 | 0 | no | 3 |
+| sandbox.py | 218 | 3 | 3 | yes | 4 |
+| scheduler.py | 148 | 3 | 0 | yes | 6 |
 | scheduler_service.py | 283 | 2 | 0 | yes | 0 |
 | scope_candidates.py | 1682 | 6 | 31 | no | 1 |
-| semantic.py | 96 | 1 | 0 | yes | 11 |
-| sensitive_data.py | 343 | 1 | 4 | yes | 3 |
+| semantic.py | 96 | 1 | 0 | yes | 14 |
+| sensitive_data.py | 414 | 1 | 5 | yes | 4 |
+| session_profile.py | 177 | 0 | 4 | no | 1 |
+| skill_assessment.py | 291 | 5 | 2 | no | 1 |
 | sourced_playbooks.py | 3400 | 2 | 3 | yes | 7 |
 | specialists.py | 574 | 2 | 1 | yes | 1 |
-| stateful_mock.py | 1591 | 1 | 6 | yes | 1 |
-| store.py | 1708 | 2 | 2 | yes | 85 |
+| sql_verification.py | 222 | 2 | 4 | no | 1 |
+| stateful_mock.py | 1591 | 1 | 6 | yes | 2 |
+| store.py | 1827 | 2 | 2 | yes | 138 |
 | structured_provider.py | 111 | 2 | 0 | yes | 2 |
+| surface_import.py | 2008 | 3 | 47 | no | 1 |
 | synthetic_data.py | 71 | 1 | 0 | yes | 1 |
 | task_orchestrator.py | 131 | 2 | 0 | yes | 2 |
-| taxonomy.py | 495 | 1 | 1 | yes | 14 |
+| taxonomy.py | 505 | 1 | 1 | yes | 21 |
+| taxonomy_intelligence.py | 554 | 2 | 1 | no | 1 |
 | technique_discovery.py | 513 | 3 | 10 | no | 3 |
 | technique_feedback.py | 850 | 5 | 8 | no | 2 |
 | technique_hypotheses.py | 730 | 4 | 14 | no | 8 |
@@ -5451,20 +5528,21 @@ entry point is recorded per requirement in the ledger.
 | tiered_analysis.py | 67 | 1 | 0 | yes | 1 |
 | token_optimizer.py | 76 | 2 | 0 | yes | 1 |
 | tool_authority.py | 584 | 6 | 3 | yes | 3 |
-| tool_catalog.py | 774 | 8 | 4 | yes | 4 |
-| traffic_analysis.py | 120 | 1 | 1 | yes | 1 |
-| verification.py | 531 | 3 | 0 | yes | 37 |
-| web_ui.py | 2442 | 1 | 1 | no | 8 |
+| tool_catalog.py | 838 | 8 | 4 | yes | 6 |
+| traffic_analysis.py | 195 | 1 | 2 | yes | 2 |
+| verification.py | 882 | 3 | 0 | yes | 51 |
+| verification_writer.py | 98 | 1 | 3 | no | 15 |
+| web_ui.py | 3403 | 2 | 3 | no | 13 |
 
 ## Classification summary
 
 | Class | Count |
 |---|---|
-| FULLY_IMPLEMENTED | 3 |
-| PARTIALLY_IMPLEMENTED | 316 |
+| FULLY_IMPLEMENTED | 6 |
+| PARTIALLY_IMPLEMENTED | 319 |
 | IMPLEMENTED_BUT_INEFFECTIVE | 0 |
 | IMPLEMENTED_BUT_UNTESTED | 14 |
 | MISSING | 1 |
-| BLOCKED_OR_DEFERRED | 19 |
+| BLOCKED_OR_DEFERRED | 13 |
 
-Denominator: 353 registry entries. 19 have no test reference; 19 have weak/self-referential evidence.
+Denominator: 353 registry entries. 15 have no test reference; 15 have weak/self-referential evidence.

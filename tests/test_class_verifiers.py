@@ -503,6 +503,22 @@ class SsrfTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, VULNERABLE)
 
+    def test_a_correlated_oast_callback_evidence_record_is_vulnerable(self) -> None:
+        verdict = verify(
+            "SRF-01",
+            {"dimensions": {}},
+            {
+                **_mapping(
+                    baseline=[_record("https://a.test/fetch?url=http://127.0.0.1/oast/t")],
+                ),
+                "oast_callbacks": [
+                    {"callback_id": "cb-1", "token_id": "tok-1", "valid": True}
+                ],
+            },
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+        self.assertEqual(verdict.detail.get("callback_id"), "cb-1")
+
     def test_an_echoed_internal_url_is_not_evidence(self) -> None:
         """The application may simply have printed the input back."""
         verdict = verify(
@@ -545,6 +561,33 @@ class XxeTests(unittest.TestCase):
             _mapping(baseline=[_record("https://a.test/parse", body="{}")]),
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_an_xxe_oast_callback_confirms_only_when_an_entity_was_sent(self) -> None:
+        record = _record("https://a.test/parse", body="{}")
+        record["_payload"]["request"]["body"] = (
+            '<!DOCTYPE r [<!ENTITY e SYSTEM "http://127.0.0.1/oast/t">]><r>&e;</r>'
+        )
+        mapping = {
+            **_mapping(baseline=[record]),
+            "oast_callbacks": [
+                {"callback_id": "cb-xxe", "token_id": "tok-xxe", "valid": True}
+            ],
+        }
+        verdict = verify("SRF-02", {"dimensions": {}}, mapping)
+        self.assertEqual(verdict.verdict, VULNERABLE)
+        self.assertEqual(verdict.detail.get("callback_id"), "cb-xxe")
+
+        no_entity = _record("https://a.test/parse", body="{}")
+        mapping_without_entity = {
+            **_mapping(baseline=[no_entity]),
+            "oast_callbacks": [
+                {"callback_id": "cb-xxe", "token_id": "tok-xxe", "valid": True}
+            ],
+        }
+        self.assertEqual(
+            verify("SRF-02", {"dimensions": {}}, mapping_without_entity).verdict,
+            INCONCLUSIVE,
+        )
 
 
 class BackupExposureTests(unittest.TestCase):

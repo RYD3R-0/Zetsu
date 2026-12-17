@@ -62,6 +62,13 @@ class LiveSession:
     hosts: frozenset[str] = frozenset()
 
 
+# Common query parameter names an SSRF sink may read. The same governed callback
+# URL is supplied under each name in the alternate probe; this does not create a
+# request to the callback from Zetsu itself, only gives the target one inert URL
+# that can produce a verifiable callback if it fetches user-supplied locations.
+SSRF_CALLBACK_PARAMS: tuple[str, ...] = ("url", "uri", "target")
+
+
 
 def _session_credentials(
     headers: tuple[tuple[str, str], ...],
@@ -277,6 +284,7 @@ class LiveClassAttemptService:
             "INJ-07",
             "INJ-05",
             "BRW-08",
+            "SRF-01",
             "SRF-03",
             "SRF-05",
         }
@@ -289,6 +297,8 @@ class LiveClassAttemptService:
         execution_engine: ExecutionEngine,
         *,
         enabled_subclasses: object | None = None,
+        oast_service: object | None = None,
+        oast_callback_timeout: float = 5.0,
     ):
         self.store = store
         self.evidence_store = evidence_store
@@ -296,6 +306,14 @@ class LiveClassAttemptService:
         self.enabled_subclasses = frozenset(
             enabled_subclasses or self.DEFAULT_ENABLED_SUBCLASSES
         )
+        if (
+            isinstance(oast_callback_timeout, bool)
+            or not isinstance(oast_callback_timeout, (int, float))
+            or not 0.1 <= float(oast_callback_timeout) <= 60.0
+        ):
+            raise ValueError("oast_callback_timeout must be between 0.1 and 60 seconds")
+        self.oast_service = oast_service
+        self.oast_callback_timeout_seconds = float(oast_callback_timeout)
 
     def execute(
         self,
@@ -514,9 +532,51 @@ class LiveClassAttemptService:
                     "session headers without a host binding are lab-only",
                 )
 
+        oast_token: dict[str, object] | None = None
+        callback_url = ""
+        if subclass_id == "SRF-01":
+            if self.oast_service is None or not str(
+                getattr(self.oast_service, "base_url", "") or ""
+            ).strip():
+                return self._inconclusive(
+                    subclass_id,
+                    "SSRF live probing requires an explicitly configured OAST "
+                    "callback base URL and receiver",
+                )
+            if not callable(getattr(self.oast_service, "issue_token", None)) or not callable(
+                getattr(self.oast_service, "wait_for_callback", None)
+            ):
+                return self._inconclusive(
+                    subclass_id, "the configured OAST service is not usable"
+                )
+            try:
+                oast_token = self.oast_service.issue_token(
+                    engagement_id,
+                    label=f"live-{subclass_id}-{attempt_id}",
+                    ttl_seconds=max(
+                        60, int(self.oast_callback_timeout_seconds * 2) + 30
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001 - fail closed without sending
+                return self._inconclusive(
+                    subclass_id,
+                    "the OAST callback token could not be issued: "
+                    f"{type(exc).__name__}",
+                )
+            callback_url = str(oast_token.get("callback_url") or "").strip()
+            if not callback_url.startswith(("http://", "https://")):
+                return self._inconclusive(
+                    subclass_id,
+                    "the OAST callback token has no absolute callback URL",
+                )
+
         evidence_ids: list[str] = []
         for probe in self._probes_for(
-            subclass_id, path_template, attempt_id, control_path
+            subclass_id,
+            path_template,
+            attempt_id,
+            control_path,
+            callback_url=callback_url,
         ):
             suffix = f"?{probe.query}" if probe.query else ""
             probe_url = origin.rstrip("/") + probe.path
@@ -549,6 +609,19 @@ class LiveClassAttemptService:
                     f"{result.message or result.status}",
                 )
             evidence_ids.append(str(result.evidence_id))
+
+        if subclass_id == "SRF-01" and oast_token is not None:
+            try:
+                callback = self.oast_service.wait_for_callback(
+                    str(oast_token.get("token_id") or ""),
+                    timeout_seconds=self.oast_callback_timeout_seconds,
+                )
+            except Exception:  # noqa: BLE001 - no callback means inconclusive
+                callback = None
+            if isinstance(callback, dict) and callback.get("evidence_id"):
+                callback_id = str(callback["evidence_id"])
+                if callback_id not in evidence_ids:
+                    evidence_ids.append(callback_id)
 
         mapping = map_attempt_evidence(
             self.store,
@@ -584,6 +657,8 @@ class LiveClassAttemptService:
         path: str,
         cache_buster: str = "",
         control_path: str = "",
+        *,
+        callback_url: str = "",
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
@@ -630,7 +705,15 @@ class LiveClassAttemptService:
                     use_session=False,
                 ),
             )
-        if subclass_id == "BRW-02":
+        if subclass_id == "SRF-01":
+            if callback_url:
+                alternate = replace(
+                    alternate,
+                    query=urlencode(
+                        {name: callback_url for name in SSRF_CALLBACK_PARAMS}
+                    ),
+                )
+        elif subclass_id == "BRW-02":
             alternate = replace(
                 alternate,
                 headers=(("Origin", "https://zetsu.invalid"),),

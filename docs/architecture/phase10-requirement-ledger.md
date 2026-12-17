@@ -6,10 +6,10 @@ registry is the index; the classification below is derived by the
 rules in the generator, not copied from the registry status.
 
 - Entries: **353**
-- Named tests verified to exist: **334**
+- Named tests verified to exist: **338**
 - Entries citing at least one missing test: **0**
-- Entries with no test reference: **19**
-- Entries with weak/self-referential evidence: **19**
+- Entries with no test reference: **15**
+- Entries with weak/self-referential evidence: **15**
 
 Classification rules:
 
@@ -25,13 +25,13 @@ Classification rules:
 
 ## Entries with no test reference
 
-ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, D06, DDR-02, DDR-03, DDR-05, DDR-07
+ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, D06
 
 | ID | Requirement | Declared | Runtime | Tests | Evidence | Class |
 |---|---|---|---|---|---|---|
-| ADP-01 | Target HTTP transport adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
+| ADP-01 | Target HTTP transport adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 14 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-02 | DNS and infrastructure intelligence adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
-| ADP-03 | Browser automation and network-event capture adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
+| ADP-03 | Browser automation and network-event capture adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 1 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-04 | Researcher mailbox and IMAP adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-05 | Test-account and authentication provider adapter | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-06 | LLM/model provider adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
@@ -40,7 +40,7 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | ADP-09 | External research source and public report intelligence adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-10 | MCP and shared-tool adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-11 | External Evidence and artifact storage adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
-| ADP-12 | Program onboarding and Rules of Engagement ingestion adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
+| ADP-12 | Program onboarding and Rules of Engagement ingestion adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 13 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-13 | Report export and submission adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADR-001 | Python 3.12 modular monolith with SQLite | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
 | ADR-002 | Mock-only execution boundary | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 0 | weak | IMPLEMENTED_BUT_UNTESTED |
@@ -69,9 +69,9 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | CLS-CACHE | Cache and request-smuggling runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-CLOUD | Cloud and infrastructure web-security runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-DESER | Deserialization runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-INJ | Injection class runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-INJ | Injection class runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-MIS | Security misconfiguration runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-SSRF | SSRF runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-SSRF | SSRF runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-TRAV | Path traversal runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-XSS | XSS and DOM/client-side runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-XXE | XXE and parser runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
@@ -86,22 +86,22 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | D04 | Autonomous execution within code-enforced boundaries and approval gate | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D05 | Hybrid discovery/hypothesis-driven intelligence | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D06 | Black-box, authenticated, source-assisted, external intelligence sourc | MISSING | BLOCKED | 0 | weak | MISSING |
-| D07 | Adaptive, non-linear investigation state machine; confirmed/disproven/ | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
+| D07 | Adaptive, non-linear investigation state machine; confirmed/disproven/ | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 8 | strong | PARTIALLY_IMPLEMENTED |
 | D08 | Parallel/dynamic specialist agents under central orchestrator | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | D09 | Evidence-driven dynamic scheduling | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | D10 | Provider/model agnostic; start with current setup through OpenCode; To | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
-| D11 | Shared structured knowledge/events; independent Critic; separate deter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
-| D12 | Multi-layer memory and Lead Intelligence; preserve verified Leads; pro | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
+| D11 | Shared structured knowledge/events; independent Critic; separate deter | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 17 | strong | FULLY_IMPLEMENTED |
+| D12 | Multi-layer memory and Lead Intelligence; preserve verified Leads; pro | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | DA01 | Structured Data Registry | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | DA02 | Evidence Storage and Provenance | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 5 | strong | PARTIALLY_IMPLEMENTED |
 | DA03 | Relationship Graph | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | DA04 | Search and Retrieval | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | DA05 | Event and Audit Store | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | DA06 | Engagement Isolation and Data Governance | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 6 | strong | PARTIALLY_IMPLEMENTED |
-| DDR-02 | Taxonomy ownership in a future multi-user deployment. | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 0 | weak | BLOCKED_OR_DEFERRED |
-| DDR-03 | Activation of external research sources. | PARTIAL | DISABLED | 0 | weak | BLOCKED_OR_DEFERRED |
-| DDR-05 | Composite-chain aggregate conclusion semantics. | PARTIAL | DISABLED | 0 | weak | BLOCKED_OR_DEFERRED |
-| DDR-07 | Live state-changing execution approval model. | PARTIAL | DISABLED | 0 | weak | BLOCKED_OR_DEFERRED |
+| DDR-02 | Taxonomy ownership in a future multi-user deployment. | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 10 | strong | FULLY_IMPLEMENTED |
+| DDR-03 | Activation of external research sources. | PARTIAL | DISABLED | 18 | strong | BLOCKED_OR_DEFERRED |
+| DDR-05 | Composite-chain aggregate conclusion semantics. | COMPLETE | LOCAL_REAL_IMPLEMENTATION | 8 | strong | FULLY_IMPLEMENTED |
+| DDR-07 | Live state-changing execution approval model. | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 21 | strong | PARTIALLY_IMPLEMENTED |
 | EA01 | Full Raw Evidence retention | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
 | EA02 | Immutable Evidence Records | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 7 | strong | PARTIALLY_IMPLEMENTED |
 | EA03 | Scope & Authorization Policy Engine | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |

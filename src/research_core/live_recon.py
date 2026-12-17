@@ -41,8 +41,10 @@ permitted by the read-only live path.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import secrets
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
 
@@ -134,6 +136,34 @@ _GENERATOR = re.compile(
 _LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.IGNORECASE)
 
 _MAX_BODY_CHARS = 200_000
+
+
+def _wordlist_response_signature(response: dict, path: str) -> tuple[int, str, str]:
+    """Fingerprint a response for catch-all/soft-404 calibration.
+
+    The requested path is normalised to ``{path}`` so an error page that echoes the
+    path still matches the random-missing-path baseline. Status, media type and a
+    bounded body hash are compared; anything distinct is left to normal discovery.
+    """
+    status = int(response.get("status") or 0)
+    body = response.get("body")
+    if isinstance(body, bytes):
+        text = body[:_MAX_BODY_CHARS].decode("utf-8", errors="replace")
+    elif isinstance(body, str):
+        text = body[:_MAX_BODY_CHARS]
+    else:
+        text = ""
+    if path:
+        text = text.replace(path, "{path}")
+    content_type = ""
+    headers = response.get("headers")
+    if isinstance(headers, dict):
+        for key, value in headers.items():
+            if str(key).lower() == "content-type":
+                content_type = str(value).split(";", 1)[0].strip().lower()
+                break
+    digest = hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+    return (status, content_type, digest)
 
 # Same-origin links, extracted from markup. Only absolute-path or same-host links are
 # returned: a crawl that follows a link to another host leaves the engagement's scope,
@@ -409,6 +439,7 @@ class LiveReconEngine:
             "traffic_requests": 0,
             "browser_pages": 0,
             "wordlist_paths": 0,
+            "wordlist_calibration": 0,
         }
         # Paths already declared by any bundle in this run. Without this, two shells
         # that import the same chunk create duplicate leads and probes.
@@ -698,8 +729,10 @@ class LiveReconEngine:
             "traffic_requests": 0,
             "browser_pages": 0,
             "wordlist_paths": 0,
+            "wordlist_calibration": 0,
         }
         self._api_paths = set()
+        self._wordlist_suppressed = 0
         baseline = self._count(engagement_id)
         requests_made = 0
         refused: list[str] = []
@@ -943,6 +976,15 @@ class LiveReconEngine:
                 "are not read.",
                 "SPA bundles are read for declared API paths, but the bundle body is not "
                 "stored. Extracted paths are leads; only an observed response is a feature.",
+                *(
+                    [
+                        "Wordlist probes matching a random missing-path calibration "
+                        "response (soft-404/catch-all) were discarded rather than "
+                        "recorded as features."
+                    ]
+                    if getattr(self, "_wordlist_suppressed", 0)
+                    else []
+                ),
                 *extra_limitations,
             ],
         }
@@ -1258,6 +1300,18 @@ class LiveReconEngine:
         wordlist_limit = min(
             len(self.wordlist_paths), _WORDLIST_DEPTH_LIMITS[depth]
         )
+        calibration_signature: tuple[int, str, str] | None = None
+        if wordlist_limit > 0:
+            calibration_path = f"/__zetsu_missing_{secrets.token_hex(8)}__"
+            calibration_response = self._fetch(
+                engagement_id, run_id, origin + calibration_path
+            )
+            requests_made += 1
+            self._usage["wordlist_calibration"] += 1
+            if calibration_response is not None:
+                calibration_signature = _wordlist_response_signature(
+                    calibration_response, calibration_path
+                )
         for path in self.wordlist_paths:
             if self._usage["wordlist_paths"] >= wordlist_limit:
                 break
@@ -1272,6 +1326,13 @@ class LiveReconEngine:
             if status < 200 or status >= 300:
                 if status not in {401, 403, 405}:
                     continue
+            if (
+                calibration_signature is not None
+                and _wordlist_response_signature(response, path)
+                == calibration_signature
+            ):
+                self._wordlist_suppressed += 1
+                continue
             if self._discover_feature(
                 engagement_id,
                 run_id,

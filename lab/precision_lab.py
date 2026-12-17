@@ -1,4 +1,4 @@
-"""Deterministic 33-seed / 33-control precision conformance lab.
+"""Deterministic 34-seed / 34-control precision conformance lab.
 
 Declared-seed and secure-control fixtures for every enabled live class, served
 over loopback only. The fixture map is data (`SEED_CASES`, `CONTROL_CASES`) so
@@ -17,6 +17,7 @@ not become an accidental seed for another.
 from __future__ import annotations
 
 import html
+import http.client
 import json
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
@@ -35,6 +36,7 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("INJ-06", "/matrix/cmd/seed"),
     ("INJ-08", "/matrix/ldap/seed"),
     ("INJ-05", "/matrix/doc/inj05"),
+    ("SRF-01", "/matrix/ssrf/seed"),
     ("BRW-07", "/matrix/doc/brw07"),
     ("BRW-08", "/matrix/doc/brw08"),
     ("MIS-02", "/matrix/debug/seed"),
@@ -70,6 +72,7 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("INJ-06", "/matrix/cmd/safe"),
     ("INJ-08", "/matrix/ldap/safe"),
     ("INJ-05", "/matrix/doc/safe"),
+    ("SRF-01", "/matrix/ssrf/safe"),
     ("BRW-07", "/matrix/doc/safe"),
     ("BRW-08", "/matrix/doc/safe"),
     ("MIS-04", "/matrix/doc/safe-b"),
@@ -313,6 +316,45 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
             return
         if path == "/matrix/file/safe":
             self._plain(200, "safe file viewer")
+            return
+        if path == "/matrix/ssrf/seed":
+            # Deterministic blind-SSRF seed: fetch ONLY a loopback callback URL
+            # supplied by the probe, never an arbitrary remote destination.
+            target = query.get("url", [""])[0]
+            if not target:
+                self._json(200, {"seed": True, "fetched": False})
+                return
+            target_parts = urlsplit(target)
+            if (
+                target_parts.scheme == "http"
+                and target_parts.hostname in {"127.0.0.1", "localhost"}
+                and target_parts.path.startswith("/oast/")
+            ):
+                try:
+                    connection = http.client.HTTPConnection(
+                        target_parts.hostname,
+                        target_parts.port or 80,
+                        timeout=2,
+                    )
+                    try:
+                        connection.request(
+                            "GET",
+                            target_parts.path
+                            + (f"?{target_parts.query}" if target_parts.query else ""),
+                        )
+                        response = connection.getresponse()
+                        response.read()
+                        status = response.status
+                    finally:
+                        connection.close()
+                except Exception:
+                    status = 0
+                self._json(200, {"fetched": True, "callback_status": status})
+            else:
+                self._plain(400, "callback target refused")
+            return
+        if path == "/matrix/ssrf/safe":
+            self._json(200, {"fetched": False, "safe": True})
             return
         if path in {
             "/matrix/orders/7001",

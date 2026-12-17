@@ -55,13 +55,14 @@ The following was reviewed and decided:
 | Kill switch / cancellation / stale state | Re-read active engagement, approved policy, kill switch and cancellation at effect boundary | `live_transport._validate_store_state` |
 | Uncertain effect | State-changing timeout/malformed response poisons the transport and marks the operation `RECOVERY_REQUIRED` | `live_transport._record_uncertainty`, `execution.py`, `live_recovery.py` |
 | Credential leakage | Forbidden headers, owner-only session files, redaction of request headers and Evidence scrubbing | `cli.py`, `execution.py`, `live_runtime.py` |
+| Blind callback attribution | Explicitly started receiver + base URL, per-attempt unguessable token with bounded TTL, redacted callback Evidence, and token-to-request correlation before confirmation | `oast.py`, `live_class_attempt.py`, `claim_integrity.py`, `class_verifiers.py`, `tests/test_live_oast.py` |
 | Fabricated findings | Mock runtimes refused on live assets; live findings require deterministic verifier + Evidence | `execution.py`, `orchestrator.py`, `verification.py` |
 
 ---
 
 ## 3. Explicit live surface
 
-- **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: 22
+- **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: 23
   read-only classes using `GET`/`HEAD` probes through the existing policy,
   permit, transport, Evidence and verifier path.
 - **Single exact operation (`zetsu live request` and the dashboard `/live`
@@ -76,21 +77,31 @@ The following was reviewed and decided:
   absolute paths; query strings, fragments, credentials, traversal and
   state-changing path words are refused or filtered before any request. Probes
   remain read-only `GET` requests through the policy gateway and permit path;
-  observations create features/Evidence only, never automatic findings.
-- **Controlled OAST callback receiver (`zetsu oast`)**: an explicitly created
-  local receiver issues unguessable per-Engagement callback tokens with a
-  bounded TTL and records callbacks to those tokens only. It binds loopback by
-  default and refuses non-loopback bind unless `--allow-non-loopback` is given.
-  Captured callbacks are target-controlled input: sensitive headers are
-  redacted, header values/body are bounded, and the observation is stored as
-  encrypted `OAST_CALLBACK` Evidence when an Evidence store is configured.
-  Callback receipt proves a request arrived; it does not by itself attribute
-  the server-side cause.
+  observations create features/Evidence only, never automatic findings. A
+  random missing-path calibration request fingerprints catch-all/soft-404
+  responses; wordlist entries matching that signature are discarded rather
+  than recorded as features.
+- **Controlled OAST callback receiver (`zetsu oast`) and OAST-backed SSRF
+  (`zetsu live hunt --oast-base-url ...`)**: an explicitly created local
+  receiver issues unguessable per-Engagement callback tokens with a bounded TTL
+  and records callbacks to those tokens only. It binds loopback by default and
+  refuses non-loopback bind unless `--allow-non-loopback` is given. Captured
+  callbacks are target-controlled input: sensitive headers are redacted, header
+  values/body are bounded, and the observation is stored as encrypted
+  `OAST_CALLBACK` Evidence when an Evidence store is configured. The SSRF live
+  class is disabled unless the caller explicitly supplies an OAST base URL; it
+  issues a per-attempt token, supplies that callback URL to the target through
+  the read-only probe, waits up to the bounded timeout, correlates the callback
+  token/evidence to the exact probe request, and only then can the registered
+  verifier confirm. Without that explicit configuration the probe fails closed
+  and sends nothing. Callback receipt proves a request arrived and correlates to
+  the probe; it does not by itself prove the server-side cause beyond that scope.
 - **Not enabled automatically**: autonomous state-changing class sweeps,
-  exploit chains, shell/scanner execution, OOB callback infrastructure,
-  external research providers, and active browser DAST. A `GET` on a path that
-  itself mutates target state remains a residual risk mitigated by path/query
-  filters, scope and rate limits.
+  exploit chains, shell/scanner execution, autonomous/public OOB callback
+  infrastructure without an explicitly configured receiver, external research
+  providers, and active browser DAST. A `GET` on a path that itself mutates
+  target state remains a residual risk mitigated by path/query filters, scope
+  and rate limits.
 
 ---
 
@@ -112,7 +123,11 @@ The following was reviewed and decided:
 - [x] Loopback end-to-end tests cover approval creation, body delivery,
       Content-Length ownership, Evidence capture, replay refusal, policy method
       allowlist, rate limiting, timeout recovery and the CLI flow.
-- [x] Wordlist filtering, bounding and read-only content discovery tests pass.
+- [x] Wordlist filtering, bounding, soft-404 calibration and read-only content
+      discovery tests pass.
 - [x] OAST token/TTL/redaction/Evidence/loopback-bind enforcement tests pass.
+- [x] Live SSRF OAST tests prove no-OAST fail-closed behavior, callback-to-request
+      correlation, encrypted callback Evidence, negative control behavior and a
+      34/34 precision matrix with zero false positives.
 - [x] `AGENTS.md`, README, architecture documentation and the generated registry
       describe the enabled state accurately.

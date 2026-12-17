@@ -5,6 +5,7 @@ The documentation is intentionally compact. Start with the primary Zetsu v1.0 do
 - [README.md](../README.md) — public overview, quick start, dashboard, live path, safety and status.
 - [ZETSU_v1.0_ARCHITECTURE.md](ZETSU_v1.0_ARCHITECTURE.md) — the single consolidated Zetsu v1.0 architecture reference: implemented system, original v0.7/v0.8 specifications, ADRs and technology decisions, researcher decisions, live safety review and reference ledgers.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — stable compatibility pointer to the consolidated v1.0 architecture file.
+- [competitor-capability-acquisition-final-report.md](../reports/competitor-capability-acquisition-final-report.md) — four-project capability audit, integration work, benchmarks and verification results.
 
 ## Preserved specifications, registry inputs and analyses
 

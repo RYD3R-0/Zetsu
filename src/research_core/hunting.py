@@ -110,10 +110,11 @@ VULNERABILITY_CLASS_TO_SUBCLASS: dict[str, str] = _vulnerability_class_to_subcla
 #   caller; it does not deposit into this mailbox. Both model the same synthetic
 #   recovery-secret lifecycle, and neither is a real mail account.
 #
-# Deliberately absent because no code provides them: ``browser_context`` (no
-# browser engine), ``oob_listener`` (no out-of-band callback receiver),
-# ``cache_probe`` (no shared-cache model), and ``oauth_client_fixture`` (no
-# authorization-server or registered-client model).
+# Deliberately absent from this mock-only technique-capability table:
+# ``browser_context`` (no browser technique provider), ``oob_listener`` (the
+# explicit live SSRF path uses the controlled `oast.py` receiver, not a generic
+# mock technique provider), ``cache_probe`` (no shared-cache model), and
+# ``oauth_client_fixture`` (no authorization-server or registered-client model).
 TECHNIQUE_CAPABILITIES: tuple[str, ...] = (
     "read_only_execution",
     "two_account_contexts",
@@ -251,6 +252,10 @@ _LIVE_OBJECT_PATH = re.compile(
     r"(?:\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
     r"[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)"
 )
+_LIVE_SSRF_PATH = re.compile(
+    r"(?i)(?:^|/)(?:ssrf|fetch|fetch-url|proxy|url|url-preview|webhook|"
+    r"webhooks|callback|callbacks|remote-fetch)(?:/|$|[-_.])"
+)
 
 
 def _live_auth_control_path(path: str) -> str:
@@ -297,6 +302,20 @@ def _live_class_rules(
         return ()
     lower = unquote(str(path or "")).lower().split("?", 1)[0]
     rules: list[tuple[str, str, str, str, str]] = []
+    # SSRF sinks are parameter-driven; this path rule is intentionally narrow so
+    # every document/API endpoint does not generate an OAST-dependent probe.
+    # The attempt service refuses to send it until an explicit OAST receiver is
+    # configured.
+    if _LIVE_SSRF_PATH.search(lower):
+        rules.append(
+            (
+                "SRF-01",
+                "SSRF",
+                "generated-live-ssrf",
+                "Server-side request forgery",
+                "should not fetch an untrusted callback URL supplied as input.",
+            )
+        )
     if is_document:
         rules.append(
             (

@@ -175,7 +175,7 @@ class LiveEngineUnitTests(unittest.TestCase):
         orchestrator = _StubOrchestrator(self.store, sweeps=sweeps)
         result = MethodologyLiveEngine(self.store, orchestrator).run(
             self.engagement_id,
-            phases=(1, 7, 8, 13, 20, 21, 22),
+            phases=(1, 9, 8, 13, 20, 21, 22),
             plan=False,
             max_hypotheses=3,
         )
@@ -194,8 +194,8 @@ class LiveEngineUnitTests(unittest.TestCase):
         outcomes = {item["phase"]: item for item in result["phases"]}
         self.assertEqual(outcomes[1]["status"], "COMPLETED")
         self.assertEqual(outcomes[1]["findings"], 1)
-        self.assertEqual(outcomes[7]["status"], "SKIPPED")
-        self.assertIn("live-enabled", outcomes[7]["reason"])
+        self.assertEqual(outcomes[9]["status"], "SKIPPED")
+        self.assertIn("live-enabled", outcomes[9]["reason"])
         self.assertEqual(outcomes[8]["status"], "COMPLETED")
         self.assertEqual(outcomes[13]["status"], "SKIPPED")
         self.assertIn("No Zetsu subclass", outcomes[13]["reason"])
