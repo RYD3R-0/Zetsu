@@ -122,6 +122,14 @@ observed responses. Path policy refuses traversal sequences and
 state-changing path/query words (`logout`, `delete`, `reset`, `confirm`, etc.)
 for crawled links, sitemap entries and class candidates.
 
+`traffic_analysis.py` analyzes captured browser traffic without sending
+requests: it normalizes endpoint templates, computes a per-template response
+baseline, flags status/content-type/length/redirect outliers as advisory
+anomalies, and classifies parameter values by type without retaining raw values.
+`anomaly.py` holds the deterministic baseline comparison and `parameter_intel.py`
+the semantic parameter classifier/probe-strategy hints. The CLI exposes the
+analysis as `zetsu traffic analyze <engagement-id>`.
+
 `surface_import.py` adds an offline input path for real authenticated surface:
 operator-supplied HAR, OpenAPI JSON, Postman JSON, Burp XML, raw HTTP request,
 cURL command and URL-list artefacts are parsed into endpoint shapes and mapped
@@ -413,6 +421,10 @@ two-identity classes, read once per run. Credentials never enter Evidence,
 state, logs or exports. Account labels, role assumptions and the optional
 tenant labels are researcher assertions and recorded as such; a tenant label is
 local exchange metadata and is never added to the outgoing HTTP request.
+`session_profile.py` lets the CLI load one or two session declarations from a
+small JSON profile whose `headers_file` references resolve to those same
+owner-only files; unknown keys, symlinks, oversized files and loose permissions
+are refused, and no profile entry can carry a credential inline.
 
 ### 4.6 Boundaries and non-goals
 
@@ -472,7 +484,12 @@ credential-shaped values.
 evidence crypto/views, verifiers per class, access verifiers, critic/panel,
 reporting, console/dashboard HTTP security, live recon/transport/stack,
 live-engine unit + integration, fuzz, soak, lab fixtures, registry honesty and
-documentation links. `./scripts/test.sh` runs discovery.
+documentation links. `./scripts/test.sh` runs `scripts/run_tests.py`, which
+discovers the suite and runs test classes in parallel worker processes
+(shared-setup classes stay in one job; `ZETSU_TEST_JOBS` overrides worker
+count). Store initialisation uses a serialized empty-schema template and a
+per-thread SQLite connection, and playbook seeding uses batch transactions, so
+the suite and mock system builds avoid repeated schema/connection overhead.
 
 ### 6.2 Deterministic labs and precision matrix
 
@@ -570,7 +587,8 @@ transport enabled and evaluates growth only with at least two cycles.
 |---|---|
 | CLI / console | `cli.py`, `web_ui.py`, `app_pages.py`, `agent_pages.py`, `case_board.py`, `live_client.py`, `console.py`, `runtime_commands.py` |
 | Orchestration | `orchestrator.py`, `campaign.py`, `campaign_loop.py`, `handoff.py`, `factory.py` |
-| Recon / map | `recon.py`, `live_recon.py`, `surface_import.py`, `crawler.py`, `discovery.py`, `browser.py`, `environment_discovery.py`, `investigation_graph.py` |
+| Recon / map | `recon.py`, `live_recon.py`, `surface_import.py`, `traffic_analysis.py`, `anomaly.py`, `parameter_intel.py`, `crawler.py`, `discovery.py`, `browser.py`, `environment_discovery.py`, `investigation_graph.py` |
+| Session profiles | `session_profile.py` |
 | Hunting / planning | `hunting.py`, `hypothesis_evolution.py`, `investigation_planner.py`, `prioritization.py`, `playbooks.py`, `sourced_playbooks.py`, `methodology_research.py`, `assessment_phases.py` |
 | Taxonomy / coverage | `taxonomy.py`, `taxonomy_intelligence.py`, `coverage.py`, `class_readiness.py`, `capability_matrix.py`, `class_coverage.py` |
 | Authority / safety | `policy.py`, `policy_enforcement.py`, `effect_authorisation.py`, `effect_execution.py`, `egress.py`, `origin_policy.py`, `identity.py`, `researcher_session.py`, `approval_center.py` |
@@ -579,7 +597,7 @@ transport enabled and evaluates growth only with at least two cycles.
 | Reporting / learning | `reporting.py`, `report_render.py`, `report_library.py`, `report_profiles.py`, `cvss.py`, `learning.py`, `technique_knowledge.py`, `technique_discovery.py`, `technique_feedback.py`, `knowledge_workflow.py` |
 | Agents / providers | `agents.py`, `specialists.py`, `agent_runtime.py`, `agent_control.py`, `agent_ecosystem.py`, `task_orchestrator.py`, `provider_readiness.py`, `providers.py`, `model_catalogue.py` |
 | Persistence | `store.py`, `research_store.py`, `research_schema.py`, `domain.py`, `entities.py`, `events.py`, `checkpoint.py`, `recovery.py` |
-| Labs / scripts | `lab/security_lab.py`, `lab/precision_lab.py`, `scripts/test.sh`, `scripts/release_check.sh`, `scripts/soak.py`, `scripts/architecture_registry.py`, `scripts/phase10_audit.py` |
+| Labs / scripts | `lab/security_lab.py`, `lab/precision_lab.py`, `scripts/test.sh`, `scripts/run_tests.py`, `scripts/release_check.sh`, `scripts/soak.py`, `scripts/architecture_registry.py`, `scripts/phase10_audit.py` |
 
 ---
 

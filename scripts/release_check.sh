@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 echo "== full suite =="
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+./scripts/test.sh
 
 echo "== architecture registry =="
 PYTHONPATH=src python3 scripts/architecture_registry.py --check

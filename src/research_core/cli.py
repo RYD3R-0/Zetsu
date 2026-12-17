@@ -312,6 +312,17 @@ def main(argv: list[str] | None = None) -> int:
     coverage_parser.add_argument("engagement_id")
     _add_data_dir(coverage_parser)
 
+    traffic_parser = subparsers.add_parser(
+        "traffic",
+        help="analyze captured browser traffic for endpoint templates, anomalies and parameter types",
+    )
+    traffic_commands = traffic_parser.add_subparsers(
+        dest="traffic_action", required=True
+    )
+    traffic_analyze = traffic_commands.add_parser("analyze")
+    traffic_analyze.add_argument("engagement_id")
+    _add_data_dir(traffic_analyze)
+
     class_coverage_parser = subparsers.add_parser(
         "class-coverage", help="drive every representable subclass through the runtime"
     )
@@ -974,6 +985,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     live_hunt.add_argument(
+        "--session-profile",
+        default="",
+        help=(
+            "JSON profile declaring one or two researcher sessions (label, role, "
+            "hosts, owner-only headers_file). Replaces the --session-file/-host/"
+            "-label/-tenant flags; header values stay in the referenced files."
+        ),
+    )
+    live_hunt.add_argument(
         "--resume",
         action="store_true",
         help=(
@@ -1487,6 +1507,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_checkpoints_command(store, args)
         if args.command == "assets":
             return _run_assets_command(store, args)
+        if args.command == "traffic":
+            return _run_traffic_command(store, args)
         if args.command == "coverage":
             return _run_coverage_command(store, args)
         if args.command == "class-coverage":
@@ -1993,6 +2015,15 @@ def _run_approvals_command(store: Store, args: argparse.Namespace) -> int:
             "decided_by": approval.get("decided_by"),
         }
     )
+    return 0
+
+
+def _run_traffic_command(store: Store, args: argparse.Namespace) -> int:
+    if args.traffic_action != "analyze":
+        return 2
+    system = build_mock_system(store, args.data_dir)
+    report = system["traffic_analysis"].analyze(args.engagement_id)
+    _print_json(report)
     return 0
 
 
@@ -3031,6 +3062,7 @@ def _record_research_session(
     engagement_id: str,
     label: str,
     *,
+    role: str = "USER",
     tenant: str = "",
 ) -> None:
     """Record that a researcher-supplied session was used, without its secret.
@@ -3047,7 +3079,7 @@ def _record_research_session(
         store.create_account_session(
             engagement_id,
             label=label,
-            role="USER",
+            role=str(role or "USER"),
             tenant=declared_tenant,
             auth_state="AUTHENTICATED",
             permissions=[],
@@ -3518,51 +3550,101 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
         )
         _print_json({"error": "allowlist required"})
         return 2
-    session_headers, auth_hosts = _session_arguments(args)
-    if session_headers is None:
-        return 2
-    alternate_headers, alternate_hosts = _session_arguments(
-        args, suffix="_b"
+    profile_path = str(getattr(args, "session_profile", "") or "").strip()
+    session_flag_names = (
+        "session_file", "session_host", "session_label", "session_tenant",
+        "session_file_b", "session_host_b", "session_label_b", "session_tenant_b",
     )
-    if alternate_headers is None:
+    if profile_path and any(
+        bool(getattr(args, name, "") or "") for name in session_flag_names
+    ):
+        print(
+            "error: --session-profile cannot be combined with individual session "
+            "flags",
+            file=sys.stderr,
+        )
+        _print_json({"error": "conflicting session options"})
         return 2
-    label_a = str(getattr(args, "session_label", "") or "").strip()
-    label_b = str(getattr(args, "session_label_b", "") or "").strip()
-    if alternate_headers:
-        if (
-            not label_a
-            or not label_b
-            or label_a.casefold() == label_b.casefold()
-        ):
+    role_a = "USER"
+    role_b = "USER"
+    if profile_path:
+        from research_core.session_profile import load_session_profile
+
+        try:
+            loaded_sessions = load_session_profile(
+                Path(profile_path), header_reader=_read_session_headers
+            )
+        except (OSError, ValueError, PermissionError) as exc:
             print(
-                "error: two identities require distinct --session-label and "
+                f"error: session profile refused ({type(exc).__name__}: {exc})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "session profile refused"})
+            return 2
+        first = loaded_sessions[0]
+        second = loaded_sessions[1] if len(loaded_sessions) > 1 else None
+        session_headers = tuple(first["headers"])
+        auth_hosts = tuple(first["hosts"])
+        label_a = str(first["label"])
+        role_a = str(first["role"])
+        tenant_a = str(first["tenant"])
+        if second is not None:
+            alternate_headers = tuple(second["headers"])
+            alternate_hosts = tuple(second["hosts"])
+            label_b = str(second["label"])
+            role_b = str(second["role"])
+            tenant_b = str(second["tenant"])
+        else:
+            alternate_headers = ()
+            alternate_hosts = ()
+            label_b = ""
+            tenant_b = ""
+    else:
+        session_headers, auth_hosts = _session_arguments(args)
+        if session_headers is None:
+            return 2
+        alternate_headers, alternate_hosts = _session_arguments(
+            args, suffix="_b"
+        )
+        if alternate_headers is None:
+            return 2
+        label_a = str(getattr(args, "session_label", "") or "").strip()
+        label_b = str(getattr(args, "session_label_b", "") or "").strip()
+        if alternate_headers:
+            if (
+                not label_a
+                or not label_b
+                or label_a.casefold() == label_b.casefold()
+            ):
+                print(
+                    "error: two identities require distinct --session-label and "
+                    "--session-label-b",
+                    file=sys.stderr,
+                )
+                _print_json({"error": "distinct identity labels required"})
+                return 2
+        try:
+            tenant_a = _session_tenant(args)
+            tenant_b = _session_tenant(args, suffix="_b")
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            _print_json({"error": "invalid session tenant label"})
+            return 2
+        if tenant_a and (not session_headers or not label_a):
+            print(
+                "error: --session-tenant requires --session-file and --session-label",
+                file=sys.stderr,
+            )
+            _print_json({"error": "session tenant requires a labelled session"})
+            return 2
+        if tenant_b and (not alternate_headers or not label_b):
+            print(
+                "error: --session-tenant-b requires --session-file-b and "
                 "--session-label-b",
                 file=sys.stderr,
             )
-            _print_json({"error": "distinct identity labels required"})
+            _print_json({"error": "second session tenant requires a labelled session"})
             return 2
-    try:
-        tenant_a = _session_tenant(args)
-        tenant_b = _session_tenant(args, suffix="_b")
-    except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        _print_json({"error": "invalid session tenant label"})
-        return 2
-    if tenant_a and (not session_headers or not label_a):
-        print(
-            "error: --session-tenant requires --session-file and --session-label",
-            file=sys.stderr,
-        )
-        _print_json({"error": "session tenant requires a labelled session"})
-        return 2
-    if tenant_b and (not alternate_headers or not label_b):
-        print(
-            "error: --session-tenant-b requires --session-file-b and "
-            "--session-label-b",
-            file=sys.stderr,
-        )
-        _print_json({"error": "second session tenant requires a labelled session"})
-        return 2
     for host in auth_hosts + alternate_hosts:
         if not _host_covered(host, allowlist):
             print(
@@ -3722,11 +3804,11 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     orchestrator.live_alternate_auth_hosts = tuple(alternate_hosts)
     if session_headers and label_a:
         _record_research_session(
-            store, engagement_id, label_a, tenant=tenant_a
+            store, engagement_id, label_a, role=role_a, tenant=tenant_a
         )
     if alternate_headers and label_b:
         _record_research_session(
-            store, engagement_id, label_b, tenant=tenant_b
+            store, engagement_id, label_b, role=role_b, tenant=tenant_b
         )
     summary = orchestrator.run_mock_engagement(engagement_id)
     if not bool(args.resume):

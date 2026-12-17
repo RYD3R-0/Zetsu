@@ -28,6 +28,7 @@ import json
 import re
 import shlex
 import xml.etree.ElementTree as ET
+import xml.parsers.expat as expat
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -801,9 +802,26 @@ def _query_param_names(raw_url: str) -> list[str]:
 
 
 def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
-    prefix = data[:8192].upper()
-    if b"<!DOCTYPE" in prefix or b"<!ENTITY" in prefix:
-        raise ValueError("Burp XML with a DTD or entity declaration is not supported")
+    if data[:4] in {b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff", b"\xff\xfe", b"\xfe\xff"}:
+        raise ValueError("UTF-16/UTF-32 XML is not supported; export UTF-8 Burp XML")
+    if b"\x00" in data[:4096]:
+        raise ValueError("XML contains NUL bytes; export UTF-8 Burp XML")
+    try:
+        probe = expat.ParserCreate()
+        probe.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+
+        def refuse(*_args: object) -> None:
+            raise ValueError(
+                "Burp XML with a DTD or entity declaration is not supported"
+            )
+
+        probe.StartDoctypeDeclHandler = refuse
+        probe.EntityDeclHandler = refuse
+        probe.UnparsedEntityDeclHandler = refuse
+        probe.ExternalEntityRefHandler = refuse
+        probe.Parse(bytes(data), True)
+    except expat.ExpatError as exc:
+        raise ValueError("artefact is not valid Burp XML") from exc
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
@@ -927,6 +945,55 @@ def _curl_data_param_names(data: str, content_type: str) -> list[str]:
     return []
 
 
+_CURL_NO_VALUE = frozenset(
+    {
+        "-s", "-S", "-k", "-i", "-I", "-L", "-v", "-f",
+        "--silent", "--show-error", "--insecure", "--include", "--head",
+        "--location", "--fail", "--fail-with-body", "--compressed",
+        "--path-as-is", "--raw", "--http1.0", "--http1.1", "--http2",
+        "--http2-prior-knowledge", "--http3", "--tlsv1.0", "--tlsv1.1",
+        "--tlsv1.2", "--tlsv1.3",
+    }
+)
+_CURL_AUTH_VALUE = frozenset(
+    {
+        "-b", "--cookie", "-u", "--user", "--oauth2-bearer",
+        "--proxy-user", "--proxy-basic", "--proxy-digest",
+    }
+)
+_CURL_DATA_VALUE = frozenset(
+    {
+        "-d", "--data", "--data-raw", "--data-binary",
+        "--data-urlencode", "--data-ascii", "--json",
+    }
+)
+_CURL_HEADER_VALUE = frozenset({"-H", "--header"})
+_CURL_URL_VALUE = frozenset({"--url"})
+_CURL_IGNORE_VALUE = frozenset(
+    {
+        "-A", "--user-agent", "-e", "--referer", "-o", "--output",
+        "-w", "--write-out", "-c", "--cookie-jar", "-x", "--proxy",
+        "--cert", "--key", "--cacert", "--capath", "--key-type",
+        "--cert-type", "--pass", "--ciphers", "--tls-max", "--pinnedpubkey",
+        "--resolve", "--connect-to", "--url-query", "-m", "--max-time",
+        "--connect-timeout", "--retry", "--retry-delay", "--retry-max-time",
+        "--interface", "--dns-servers", "--limit-rate", "--max-filesize",
+        "--unix-socket", "--abstract-unix-socket", "--socks5",
+        "--socks5-hostname", "--preproxy", "--proxy-header",
+        "-D", "--dump-header", "-T", "--upload-file", "-F", "--form",
+        "--form-string", "-K", "--config", "--trace", "--trace-ascii",
+        "--stderr", "--variable", "--expand-url", "--aws-sigv4",
+    }
+)
+_CURL_VALUE_OPTIONS = (
+    _CURL_AUTH_VALUE
+    | _CURL_DATA_VALUE
+    | _CURL_HEADER_VALUE
+    | _CURL_URL_VALUE
+    | _CURL_IGNORE_VALUE
+)
+
+
 def _parse_curl(text: str, parsed: ParsedSurface) -> None:
     normalized = text.replace("\\\r\n", " ").replace("\\\n", " ")
     commands: list[str] = []
@@ -960,75 +1027,92 @@ def _parse_curl(text: str, parsed: ParsedSurface) -> None:
         data_parts: list[str] = []
         get_mode = False
         auth_seen = False
+        invalid_command = False
+        options_done = False
+
+        def apply_value(option: str, value: str) -> None:
+            nonlocal method, url, auth_seen, get_mode
+            if option in {"-X", "--request"}:
+                method = value
+            elif option in _CURL_AUTH_VALUE:
+                auth_seen = True
+            elif option in _CURL_DATA_VALUE:
+                data_parts.append(value)
+            elif option in _CURL_HEADER_VALUE:
+                headers.append((value, ""))
+            elif option in _CURL_URL_VALUE:
+                url = value
+            elif option == "-G" or option == "--get":
+                get_mode = True
+            # Every other known value-taking option is intentionally ignored:
+            # proxy, TLS, output, timing and upload flags are not target URLs
+            # and their values are never stored.
+
         index = 1
         while index < len(tokens):
             token = tokens[index]
-            lowered = token.lower()
-            if token.startswith("-"):
-                if token in {"-s", "-S", "-k", "-i", "-I", "-L", "-v", "--silent", "--insecure", "--include", "--location"}:
-                    if token in {"-I", "--head"}:
-                        method = method or "HEAD"
-                    index += 1
-                    continue
-                if token in {"-X", "--request"} and index + 1 < len(tokens):
-                    method = tokens[index + 1]
-                    index += 2
-                    continue
-                if token.startswith("-X") and len(token) > 2:
-                    method = token[2:]
-                    index += 1
-                    continue
-                if token in {"--url"} and index + 1 < len(tokens):
-                    url = tokens[index + 1]
-                    index += 2
-                    continue
-                if token.startswith("--url="):
-                    url = token.split("=", 1)[1]
-                    index += 1
-                    continue
-                if token in {"-H", "--header"} and index + 1 < len(tokens):
-                    headers.append((tokens[index + 1], ""))
-                    index += 2
-                    continue
-                if token.startswith("--header="):
-                    headers.append((token.split("=", 1)[1], ""))
-                    index += 1
-                    continue
-                if token.startswith("-H") and len(token) > 2:
-                    headers.append((token[2:], ""))
-                    index += 1
-                    continue
-                if token in {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode"} and index + 1 < len(tokens):
-                    data_parts.append(tokens[index + 1])
-                    index += 2
-                    continue
-                if token.startswith("--data") and "=" in token:
-                    data_parts.append(token.split("=", 1)[1])
-                    index += 1
-                    continue
+            lowered = token.lower() if token.startswith("--") else token
+            if token == "--" and not options_done:
+                options_done = True
+                index += 1
+                continue
+            if not options_done and token.startswith("-"):
                 if token in {"-G", "--get"}:
                     get_mode = True
                     index += 1
                     continue
-                if token in {"-b", "--cookie", "-u", "--user"} and index + 1 < len(tokens):
-                    auth_seen = True
-                    index += 2
-                    continue
-                if token.startswith("--cookie=") or token.startswith("--user="):
-                    auth_seen = True
+                if token in {"-I", "--head"}:
+                    method = method or "HEAD"
                     index += 1
                     continue
-                if token in {"-A", "--user-agent", "-e", "--referer", "-o", "--output", "-w", "--write-out", "-c", "--cookie-jar"} and index + 1 < len(tokens):
-                    index += 2
-                    continue
-                if token in {"--compressed"}:
+                if lowered in _CURL_NO_VALUE:
                     index += 1
                     continue
-                index += 1
-                continue
+                if token.startswith("--") and "=" in token:
+                    option, value = token.split("=", 1)
+                    lowered_option = option.lower()
+                    if lowered_option in _CURL_VALUE_OPTIONS:
+                        apply_value(lowered_option, value)
+                        index += 1
+                        continue
+                    invalid_command = True
+                    break
+                if token in {"-X", "--request"}:
+                    if index + 1 >= len(tokens):
+                        invalid_command = True
+                        break
+                    apply_value(lowered, tokens[index + 1])
+                    index += 2
+                    continue
+                if lowered in _CURL_VALUE_OPTIONS:
+                    if index + 1 >= len(tokens):
+                        invalid_command = True
+                        break
+                    apply_value(lowered, tokens[index + 1])
+                    index += 2
+                    continue
+                if token.startswith("-") and not token.startswith("--") and len(token) > 2:
+                    head = token[:2].lower()
+                    if head in _CURL_VALUE_OPTIONS:
+                        apply_value(head, token[2:])
+                        index += 1
+                        continue
+                    if all(("-" + char) in _CURL_NO_VALUE for char in token[1:]):
+                        if "I" in token[1:]:
+                            method = method or "HEAD"
+                        index += 1
+                        continue
+                # Unknown or malformed option: fail closed for this command rather
+                # than treating an option value (for example a proxy URL) as the
+                # target URL.
+                invalid_command = True
+                break
             if not url:
                 url = token
             index += 1
+        if invalid_command:
+            parsed.counts["invalid"] += 1
+            continue
         if auth_seen:
             parsed.counts["auth_material_withheld"] += 1
         header_names = [name.split(":", 1)[0] for name, _value in headers]

@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 
 from research_core.store import Store
-from research_core.taxonomy import TaxonomyRegistry
+from research_core.taxonomy import TAXONOMY_VERSION, TaxonomyRegistry
 
 PLAYBOOK_STATUSES = {
     "DRAFT", "PROPOSED", "REVIEWED", "APPROVED", "DEPRECATED", "SUPERSEDED"
@@ -287,7 +287,68 @@ class PlaybookRegistry:
             ],
         }
 
-    def _validate(self, content: dict[str, object]) -> None:
+    def _validation_context(self, connection) -> dict[str, object]:
+        """Load the lookup sets validation needs in one connection.
+
+        Bulk seeding used to open a fresh SQLite connection for every taxonomy
+        reference and source check — hundreds of connects per system build.
+        Loading the small reference tables once makes the same checks cheap
+        without changing their results.
+        """
+        taxonomy_entries = {
+            str(row["entry_id"]): dict(row)
+            for row in connection.execute(
+                "SELECT * FROM taxonomy_entries WHERE taxonomy_version = ?",
+                (TAXONOMY_VERSION,),
+            ).fetchall()
+        }
+        migrations: dict[str, str] = {}
+        for row in connection.execute(
+            "SELECT old_id, new_id FROM taxonomy_migrations "
+            "WHERE taxonomy_version = ? ORDER BY created_at ASC",
+            (TAXONOMY_VERSION,),
+        ).fetchall():
+            migrations[str(row["old_id"])] = str(row["new_id"])
+        return {
+            "taxonomy_entries": taxonomy_entries,
+            "migrations": migrations,
+            "known_sources": {
+                str(row["source_id"])
+                for row in connection.execute(
+                    "SELECT source_id FROM playbook_sources"
+                ).fetchall()
+            },
+            "known_snapshots": {
+                str(row["content_sha256"])
+                for row in connection.execute(
+                    "SELECT content_sha256 FROM playbook_source_snapshots"
+                ).fetchall()
+            },
+        }
+
+    def _resolve_with_context(
+        self, entry_id: str, context: dict[str, object]
+    ) -> dict[str, object] | None:
+        entries = context["taxonomy_entries"]
+        direct = entries.get(str(entry_id))
+        if direct is not None:
+            alias = direct.get("alias_of")
+            if alias and str(direct.get("lifecycle_status", "ACTIVE")) != "ACTIVE":
+                canonical = entries.get(str(alias))
+                if canonical is not None:
+                    return {**canonical, "resolved_from": entry_id}
+            return direct
+        new_id = context["migrations"].get(str(entry_id))
+        if not new_id:
+            return None
+        resolved = entries.get(new_id)
+        if resolved is None:
+            return None
+        return {**resolved, "resolved_from": entry_id}
+
+    def _validate(
+        self, content: dict[str, object], *, context: dict[str, object] | None = None
+    ) -> None:
         missing = [key for key in CONTENT_FIELDS if key not in content]
         if missing:
             raise ValueError("Playbook missing fields: " + ", ".join(missing))
@@ -305,7 +366,11 @@ class PlaybookRegistry:
             if not isinstance(values, list):
                 raise ValueError(f"{key} must be a list")
             for entry_id in values:
-                entry = self.taxonomy.resolve_entry(str(entry_id))
+                entry = (
+                    self._resolve_with_context(str(entry_id), context)
+                    if context is not None
+                    else self.taxonomy.resolve_entry(str(entry_id))
+                )
                 if entry is None or entry["dimension"] != dimension:
                     raise ValueError(f"Invalid {key} taxonomy reference: {entry_id}")
         if not isinstance(content.get("applicability"), dict):
@@ -318,6 +383,23 @@ class PlaybookRegistry:
         sources = content.get("sources")
         if not isinstance(sources, list):
             raise ValueError("Playbook sources must be a list")
+        if context is not None:
+            known_sources = context["known_sources"]
+            known_snapshots = context["known_snapshots"]
+            for source in sources:
+                if not isinstance(source, dict) or not source.get("reference"):
+                    raise ValueError("Every Playbook source requires a reference")
+                source_id = str(source.get("source_id", "")).strip()
+                if source_id and source_id not in known_sources:
+                    raise ValueError(
+                        f"Playbook source is not registered: {source_id}"
+                    )
+                snapshot_hash = str(source.get("content_sha256", "")).strip()
+                if snapshot_hash and snapshot_hash not in known_snapshots:
+                    raise ValueError(
+                        "Playbook source snapshot hash is not present locally"
+                    )
+            return
         with self.store._connect() as connection:
             known_sources = {
                 row["source_id"]
@@ -344,6 +426,56 @@ class PlaybookRegistry:
                 raise ValueError(
                     "Playbook source snapshot hash is not present locally"
                 )
+
+    def _create_candidates(self, candidates, *, actor: str) -> list[str]:
+        """Create a batch of initial DRAFT playbooks on one transaction.
+
+        Semantics match calling ``create`` for each candidate: an existing
+        playbook id is skipped, a duplicate content hash is refused, and the
+        same structural/source/taxonomy validation applies.
+        """
+        created: list[str] = []
+        with self.store._connect(immediate=True) as connection:
+            context = self._validation_context(connection)
+            existing_ids = {
+                str(row["playbook_id"])
+                for row in connection.execute(
+                    "SELECT playbook_id FROM playbooks"
+                ).fetchall()
+            }
+            existing_hashes = {
+                str(row["content_hash"]): (str(row["playbook_id"]), row["version"])
+                for row in connection.execute(
+                    "SELECT playbook_id, version, content_hash "
+                    "FROM playbook_versions"
+                ).fetchall()
+            }
+            for playbook_id, content in candidates:
+                if playbook_id in existing_ids:
+                    continue
+                if not str(playbook_id).strip() or not actor.strip():
+                    raise ValueError("Playbook ID and actor are required")
+                self._validate(content, context=context)
+                digest = content_hash(content)
+                if digest in existing_hashes:
+                    duplicate_id, duplicate_version = existing_hashes[digest]
+                    raise ValueError(
+                        "Duplicate Playbook content already exists at "
+                        f"{duplicate_id} v{duplicate_version}"
+                    )
+                now = _now()
+                connection.execute(
+                    "INSERT INTO playbooks (playbook_id, created_at, updated_at) "
+                    "VALUES (?, ?, ?)",
+                    (playbook_id, now, now),
+                )
+                self._insert_version(
+                    connection, playbook_id, 1, "DRAFT", content, digest, now
+                )
+                existing_ids.add(playbook_id)
+                existing_hashes[digest] = (playbook_id, 1)
+                created.append(playbook_id)
+        return created
 
     def _reject_duplicate_content(self, digest: str, *, playbook_id: str | None = None) -> None:
         with self.store._connect() as connection:
@@ -525,14 +657,19 @@ class PlaybookRegistry:
     def list_playbooks(self) -> list[dict[str, object]]:
         with self.store._connect() as connection:
             rows = connection.execute(
-                "SELECT playbook_id FROM playbooks ORDER BY playbook_id"
+                """
+                SELECT version.*
+                FROM playbook_versions AS version
+                JOIN (
+                    SELECT playbook_id, MAX(version) AS version
+                    FROM playbook_versions GROUP BY playbook_id
+                ) AS latest
+                  ON version.playbook_id = latest.playbook_id
+                 AND version.version = latest.version
+                ORDER BY version.playbook_id
+                """
             ).fetchall()
-        result = []
-        for row in rows:
-            latest = self.latest_version(str(row["playbook_id"]))
-            if latest is not None:
-                result.append(latest)
-        return result
+        return [self._decode(row) for row in rows]
 
     def transition(
         self,
@@ -975,23 +1112,8 @@ class PlaybookRegistry:
                 },
             ),
         ]
-        created = []
-        for playbook_id, content in candidates:
-            try:
-                self.create(playbook_id, content, actor="phase0-seed", status="DRAFT")
-                created.append(playbook_id)
-            except ValueError as exc:
-                if "already exists" in str(exc):
-                    continue
-                raise
-        for playbook_id, content in class_seed_candidates():
-            try:
-                self.create(playbook_id, content, actor="phase14-seed", status="DRAFT")
-                created.append(playbook_id)
-            except ValueError as exc:
-                if "already exists" in str(exc):
-                    continue
-                raise
+        self._create_candidates(candidates, actor="phase0-seed")
+        self._create_candidates(class_seed_candidates(), actor="phase14-seed")
         return self.search(status="DRAFT")
 
     def import_sourced_playbooks(self, *, actor: str = "sourced-import") -> dict[str, object]:
@@ -1020,46 +1142,105 @@ class PlaybookRegistry:
         self.seed_sources()  # every citation must reference a registered source
         created: list[str] = []
         skipped: list[str] = []
-        for entry in sourced_playbooks():
-            if self.get_version(entry.playbook_id, 1) is not None:
-                skipped.append(entry.playbook_id)
-                continue
-            sources: list[dict[str, object]] = []
-            for citation in entry.citations:
-                snapshot = self.add_source_snapshot(
-                    source_id=citation.source_id,
-                    version="authored-summary-v1",
-                    section=citation.reference,
-                    content=citation_snapshot_content(citation),
-                    review_state="UNREVIEWED",
-                    provenance=(
-                        "AUTHORED SUMMARY of the cited public methodology, not a "
-                        f"captured page. Source to verify: {citation.url}"
-                    ),
-                )
-                sources.append(
-                    {
-                        "source_id": citation.source_id,
-                        "reference": citation.reference,
-                        "url": citation.url,
-                        "content_sha256": snapshot["content_sha256"],
-                        "snapshot_id": snapshot["snapshot_id"],
-                        # This is a local authored note, not a fetched artifact.
-                        "artifact_kind": "AUTHORED_SUMMARY",
-                        "source_review_state": "UNREVIEWED",
-                        "external_access": False,
-                    }
-                )
-            content = playbook_content(entry)
-            content["sources"] = sources
-            try:
-                self.create(entry.playbook_id, content, actor=actor, status="DRAFT")
-                created.append(entry.playbook_id)
-            except ValueError as exc:
-                if "already exists" in str(exc):
+        with self.store._connect(immediate=True) as connection:
+            context = self._validation_context(connection)
+            existing_ids = {
+                str(row["playbook_id"])
+                for row in connection.execute(
+                    "SELECT playbook_id FROM playbook_versions WHERE version = 1"
+                ).fetchall()
+            }
+            existing_hashes = {
+                str(row["content_hash"]): (str(row["playbook_id"]), row["version"])
+                for row in connection.execute(
+                    "SELECT playbook_id, version, content_hash "
+                    "FROM playbook_versions"
+                ).fetchall()
+            }
+            for entry in sourced_playbooks():
+                if entry.playbook_id in existing_ids:
                     skipped.append(entry.playbook_id)
                     continue
-                raise
+                sources: list[dict[str, object]] = []
+                for citation in entry.citations:
+                    snapshot_text = citation_snapshot_content(citation)
+                    snapshot_digest = hashlib.sha256(
+                        snapshot_text.encode("utf-8")
+                    ).hexdigest()
+                    snapshot_id = str(uuid.uuid4())
+                    now = _now()
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO playbook_source_snapshots
+                            (snapshot_id, source_id, version, section, content,
+                             content_sha256, retrieved_at, review_state, provenance,
+                             created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            snapshot_id,
+                            citation.source_id,
+                            "authored-summary-v1",
+                            citation.reference,
+                            snapshot_text,
+                            snapshot_digest,
+                            now,
+                            "UNREVIEWED",
+                            (
+                                "AUTHORED SUMMARY of the cited public methodology, "
+                                "not a captured page. Source to verify: "
+                                f"{citation.url}"
+                            ),
+                            now,
+                        ),
+                    )
+                    snapshot = connection.execute(
+                        "SELECT * FROM playbook_source_snapshots "
+                        "WHERE source_id = ? AND version = ? AND section = ? "
+                        "AND content_sha256 = ?",
+                        (
+                            citation.source_id,
+                            "authored-summary-v1",
+                            citation.reference,
+                            snapshot_digest,
+                        ),
+                    ).fetchone()
+                    context["known_snapshots"].add(snapshot_digest)
+                    sources.append(
+                        {
+                            "source_id": citation.source_id,
+                            "reference": citation.reference,
+                            "url": citation.url,
+                            "content_sha256": snapshot["content_sha256"],
+                            "snapshot_id": snapshot["snapshot_id"],
+                            # This is a local authored note, not a fetched artifact.
+                            "artifact_kind": "AUTHORED_SUMMARY",
+                            "source_review_state": "UNREVIEWED",
+                            "external_access": False,
+                        }
+                    )
+                content = playbook_content(entry)
+                content["sources"] = sources
+                self._validate(content, context=context)
+                digest = content_hash(content)
+                if digest in existing_hashes:
+                    duplicate_id, duplicate_version = existing_hashes[digest]
+                    raise ValueError(
+                        "Duplicate Playbook content already exists at "
+                        f"{duplicate_id} v{duplicate_version}"
+                    )
+                now = _now()
+                connection.execute(
+                    "INSERT INTO playbooks (playbook_id, created_at, updated_at) "
+                    "VALUES (?, ?, ?)",
+                    (entry.playbook_id, now, now),
+                )
+                self._insert_version(
+                    connection, entry.playbook_id, 1, "DRAFT", content, digest, now
+                )
+                existing_ids.add(entry.playbook_id)
+                existing_hashes[digest] = (entry.playbook_id, 1)
+                created.append(entry.playbook_id)
         return {"created": created, "skipped": skipped}
 
 

@@ -20,6 +20,7 @@ import zlib
 from dataclasses import dataclass
 
 MAX_DECODED_BYTES = 1_048_576
+MAX_CONTENT_CODINGS = 4
 
 
 class ContentDecodeError(ValueError):
@@ -169,6 +170,25 @@ def decode_content_encoding(
             coding=normalized,
             decoded=False,
         )
+    if not raw:
+        # HEAD/204/304 responses can declare a coding while carrying no body.
+        return ContentDecodeResult(
+            body=raw,
+            applied=(),
+            coding=normalized,
+            decoded=False,
+        )
+    if len(codings) > MAX_CONTENT_CODINGS:
+        return ContentDecodeResult(
+            body=raw,
+            applied=(),
+            coding=normalized,
+            decoded=False,
+            error_code="TOO_MANY_CONTENT_CODINGS",
+            error_detail=(
+                f"content-coding layers exceed the {MAX_CONTENT_CODINGS}-layer limit"
+            ),
+        )
     if "identity" in codings:
         return ContentDecodeResult(
             body=raw,
@@ -204,6 +224,7 @@ def decode_content_encoding(
 __all__ = [
     "ContentDecodeError",
     "ContentDecodeResult",
+    "MAX_CONTENT_CODINGS",
     "MAX_DECODED_BYTES",
     "decode_content_encoding",
     "normalize_coding",

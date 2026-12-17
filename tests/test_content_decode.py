@@ -6,6 +6,7 @@ import unittest
 import zlib
 
 from research_core.content_decode import (
+    MAX_CONTENT_CODINGS,
     MAX_DECODED_BYTES,
     decode_content_encoding,
     normalize_coding,
@@ -68,6 +69,22 @@ class ContentDecodeTests(unittest.TestCase):
         self.assertFalse(result.decoded)
         self.assertEqual(result.body, compressed)
         self.assertEqual(result.error_code, "DECODED_TOO_LARGE")
+
+    def test_too_many_coding_layers_and_empty_body_are_bounded_noops(self) -> None:
+        body = b"payload"
+        compressed = body
+        for _ in range(MAX_CONTENT_CODINGS + 1):
+            compressed = gzip.compress(compressed)
+        too_many = decode_content_encoding(
+            ",".join(["gzip"] * (MAX_CONTENT_CODINGS + 1)), compressed
+        )
+        self.assertFalse(too_many.decoded)
+        self.assertEqual(too_many.body, compressed)
+        self.assertEqual(too_many.error_code, "TOO_MANY_CONTENT_CODINGS")
+        empty = decode_content_encoding("gzip", b"")
+        self.assertFalse(empty.decoded)
+        self.assertEqual(empty.body, b"")
+        self.assertEqual(empty.error_code, "")
 
     def test_coding_normalization_helpers(self) -> None:
         self.assertEqual(normalize_coding(" GZip , deflate "), "gzip,deflate")

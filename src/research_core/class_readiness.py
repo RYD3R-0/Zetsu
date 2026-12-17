@@ -430,9 +430,12 @@ class ClassReadinessRegistry:
             return "AZ-01"
         return None
 
-    def status(self, subclass_id: str) -> dict[str, object]:
+    def status(
+        self, subclass_id: str, *, taxonomy_ids: set[str] | None = None
+    ) -> dict[str, object]:
         identifier = subclass_id.strip().upper()
-        taxonomy_ids = self._taxonomy_ids()
+        if taxonomy_ids is None:
+            taxonomy_ids = self._taxonomy_ids()
         if taxonomy_ids and identifier not in taxonomy_ids:
             raise UnknownVulnerabilityClass(
                 f"{identifier} is not an approved taxonomy subclass"
@@ -511,8 +514,12 @@ class ClassReadinessRegistry:
         return statuses
 
     def all_statuses(self) -> list[dict[str, object]]:
-        identifiers = self._taxonomy_ids() or set(_SUPPORTED)
-        return [self.status(identifier) for identifier in sorted(identifiers)]
+        taxonomy_ids = self._taxonomy_ids()
+        identifiers = taxonomy_ids or set(_SUPPORTED)
+        return [
+            self.status(identifier, taxonomy_ids=taxonomy_ids)
+            for identifier in sorted(identifiers)
+        ]
 
     def summary(self) -> dict[str, object]:
         statuses = self.all_statuses()

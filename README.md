@@ -239,6 +239,7 @@ zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
 zetsu context import <engagement-id> capture.har      # offline surface import
+zetsu traffic analyze <engagement-id>                # templates, anomalies, parameter types
 zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
 zetsu live recon <engagement-id> --depth DEEP
 zetsu live hunt <engagement-id> --resume --phases 1,4,8
@@ -264,7 +265,9 @@ report's Severity section.
 engagement, and runs the assessment-phase engine. Boundary classes use
 `--session-file` / `--session-file-b` plus `--session-host` / `--session-host-b`;
 `AZ-04` additionally accepts researcher-declared `--session-tenant` and
-`--session-tenant-b` labels. The committed tree has
+`--session-tenant-b` labels. `--session-profile` can declare one or two
+identities (label, role, tenant, hosts, owner-only header file) in one reviewed
+JSON file while header values remain in the separate 0600 files. The committed tree has
 `LIVE_TRANSPORT_ENABLED = False`; activating live egress is a deliberate source
 change plus an explicit activation review.
 
@@ -303,8 +306,11 @@ change plus an explicit activation review.
   matrix runs against the loopback lab only; its tenant labels are declared by
   the test harness, not independently verified against a target.
 - **Test suite.** The repository runs the full unittest suite via
-  `./scripts/test.sh` (over 2,400 tests, including policy, transport, verifier,
-  evidence, dashboard, live-engine, fuzz, soak and lab conformance suites).
+  `./scripts/test.sh`, which uses a parallel per-class worker runner
+  (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
+  `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. Over 2,400
+  tests cover policy, transport, verifier, evidence, dashboard, live-engine,
+  fuzz, soak and lab conformance suites.
 - **Requirement registry.** The generated registry contains 353 entries:
   `20` complete, `332` partial and `1` missing. Most `partial` entries describe
   capabilities implemented and tested for the local/mock scope whose live or
@@ -364,7 +370,7 @@ src/research_core/     Research core: policy, engines, evidence, verifiers,
                        live stack, dashboard, CLI, reporting
 tests/                 Unit, integration, live-lab, fuzz, soak, precision matrix
 lab/                   Deterministic loopback labs (security lab, precision lab)
-scripts/               test.sh, release_check.sh, soak.py, registry tools
+scripts/               test.sh, run_tests.py, release_check.sh, soak.py, registry tools
 docs/                  Architecture and machine-checked reference artifacts
 ```
 
@@ -378,7 +384,8 @@ map and investigations; hypothesis/planning
 with claim scopes; mock + read-only live execution; encrypted Evidence;
 deterministic verification, critic and review panel; report drafting and
 readiness; 16 live read-only classes; assessment-phase live engine; risk bands
-and researcher-assigned CVSS 3.1 triage; dashboard and CLI;
+and researcher-assigned CVSS 3.1 triage; browser-traffic baseline anomaly and
+parameter-type analysis; multi-identity session profiles; dashboard and CLI;
 precision/fuzz/soak/release tooling.
 
 **Explicitly gated or open:**

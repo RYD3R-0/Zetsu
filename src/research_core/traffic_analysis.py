@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
-from urllib.parse import urlsplit
+from collections import Counter, defaultdict
+from urllib.parse import parse_qsl, urlsplit
 
+from research_core.anomaly import detect_response_anomalies
+from research_core.parameter_intel import classify_parameter
 from research_core.store import Store
 
 _UUID = re.compile(
@@ -45,6 +47,15 @@ def normalize_endpoint(url: str) -> str:
     return normalized
 
 
+def _sanitized_sample_url(request_url: str, template: str) -> str:
+    """Keep the origin and normalized template, never query values."""
+    split = urlsplit(str(request_url or ""))
+    origin = f"{split.scheme}://{split.netloc}" if split.scheme and split.netloc else ""
+    if not template.startswith("/"):
+        template = "/" + template
+    return origin + template if origin else template
+
+
 class TrafficAnalysis:
     def __init__(self, store: Store):
         self.store = store
@@ -57,6 +68,8 @@ class TrafficAnalysis:
         statuses: Counter[str] = Counter()
         initiators: Counter[str] = Counter()
         templates: dict[tuple[str, str], dict[str, object]] = {}
+        anomaly_records: list[dict[str, object]] = []
+        parameter_profiles: dict[tuple[str, str], dict[str, dict[str, object]]] = defaultdict(dict)
         for session in sessions:
             events = self.store.list_browser_traffic(str(session["session_id"]))
             for event in events:
@@ -71,15 +84,70 @@ class TrafficAnalysis:
                         engagement_id,
                         method=method,
                         template=template,
-                        sample_url=str(event["request_url"]),
+                        sample_url=_sanitized_sample_url(
+                            str(event["request_url"]), template
+                        ),
                     )
                 else:
                     templates[key] = self.store.upsert_endpoint_template(
                         engagement_id,
                         method=method,
                         template=template,
-                        sample_url=str(event["request_url"]),
+                        sample_url=_sanitized_sample_url(
+                            str(event["request_url"]), template
+                        ),
                     )
+                try:
+                    request = json.loads(str(event["request_json"]))
+                    response = json.loads(str(event["response_json"]))
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    request, response = {}, {}
+                if isinstance(request, dict):
+                    pairs: list[tuple[str, object]] = []
+                    split = urlsplit(str(event["request_url"]))
+                    pairs.extend(parse_qsl(split.query, keep_blank_values=True))
+                    raw_params = request.get("params") or request.get("parameters")
+                    if isinstance(raw_params, dict):
+                        pairs.extend(raw_params.items())
+                    elif isinstance(raw_params, list):
+                        for item in raw_params:
+                            if isinstance(item, dict) and item.get("name"):
+                                pairs.append(
+                                    (str(item["name"]), item.get("value", ""))
+                                )
+                    profile = parameter_profiles[key]
+                    for name, value in pairs:
+                        name_text = str(name or "").strip()
+                        if not name_text:
+                            continue
+                        entry = classify_parameter(
+                            name_text, str(value)[:256]
+                        )
+                        if name_text not in profile or (
+                            entry["value_present"]
+                            and not profile[name_text]["value_present"]
+                        ):
+                            profile[name_text] = entry
+                anomaly_records.append(
+                    {
+                        "key": key,
+                        "event_id": str(event["event_id"]),
+                        "method": method,
+                        "template": template,
+                        "response": response,
+                    }
+                )
+        anomaly_report = detect_response_anomalies(anomaly_records)
+        parameter_rows = [
+            {
+                "method": method,
+                "template": template,
+                "parameters": [
+                    profile[name] for name in sorted(profile)
+                ],
+            }
+            for (method, template), profile in sorted(parameter_profiles.items())
+        ]
         self.store.publish_event(
             engagement_id,
             event_type="BROWSER_TRAFFIC_ANALYZED",
@@ -89,6 +157,8 @@ class TrafficAnalysis:
                 "records": records,
                 "templates": len(templates),
                 "sessions": len(sessions),
+                "anomaly_count": anomaly_report["anomaly_count"],
+                "parameter_templates": len(parameter_rows),
             },
         )
         return {
@@ -101,8 +171,13 @@ class TrafficAnalysis:
             )),
             "statuses": dict(statuses),
             "initiators": dict(initiators),
+            "anomalies": anomaly_report["anomalies"],
+            "anomaly_count": anomaly_report["anomaly_count"],
+            "baselined_groups": anomaly_report["baselined_groups"],
+            "parameters": parameter_rows,
             "parsing": "deterministic-baseline",
             "original_preserved": True,
+            "advisory_only": True,
         }
 
     @staticmethod

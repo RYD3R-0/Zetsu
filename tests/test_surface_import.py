@@ -610,6 +610,48 @@ class SurfaceImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_surface_artifact(xml, name="burp.xml")
 
+    def test_curl_option_values_never_become_the_target_url(self) -> None:
+        proxy_command = (
+            "curl --proxy http://user:pass@corp-proxy:8080 "
+            "https://app.example.test/api/orders"
+        )
+        parsed = parse_surface_artifact(proxy_command.encode("utf-8"))
+        self.assertEqual(len(parsed.endpoints), 1)
+        self.assertEqual(parsed.endpoints[0].origin, "https://app.example.test")
+        self.assertEqual(parsed.endpoints[0].path, "/api/orders")
+        bearer = parse_surface_artifact(
+            b"curl --oauth2-bearer SECRET_TOKEN https://app.example.test/api/orders"
+        )
+        self.assertEqual(bearer.endpoints[0].path, "/api/orders")
+        self.assertEqual(bearer.counts["auth_material_withheld"], 1)
+        unknown = parse_surface_artifact(
+            b"curl --unknown-option value https://app.example.test/api/orders"
+        )
+        self.assertEqual(unknown.endpoints, [])
+        self.assertEqual(unknown.counts["invalid"], 1)
+
+    def test_url_list_refuses_userinfo_and_never_persists_query_values(self) -> None:
+        text = (
+            "https://user:pass@app.example.test/api/orders?token=QUERY_SECRET&page=1\n"
+            "https://user:pass@app.example.test/api/private\n"
+            "https://app.example.test/api/orders?token=QUERY_SECRET&page=1\n"
+        )
+        parsed = parse_surface_artifact(text.encode("utf-8"), name="urls.txt")
+        self.assertEqual(len(parsed.endpoints), 1)
+        endpoint = parsed.endpoints[0]
+        self.assertEqual(endpoint.url, "https://app.example.test/api/orders")
+        self.assertEqual(endpoint.params, ("page", "token"))
+        self.assertEqual(parsed.counts["invalid"], 2)
+        self.assertNotIn("QUERY_SECRET", repr(endpoint))
+
+    def test_burp_xml_with_utf16_dtd_is_refused(self) -> None:
+        xml = '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><items></items>'.encode("utf-16")
+        with self.assertRaises(ValueError):
+            parse_surface_artifact(xml, name="burp.xml")
+        valid_utf16 = '<items><item><url>https://app.example.test/x</url><method>GET</method></item></items>'.encode("utf-16")
+        with self.assertRaises(ValueError):
+            parse_surface_artifact(valid_utf16, name="burp.xml")
+
     def test_openapi_without_absolute_server_requires_base_url(self) -> None:
         spec = {
             "openapi": "3.0.0",

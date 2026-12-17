@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import stat
+import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -46,14 +47,86 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+_TEMPLATE_SCHEMA_BYTES: bytes | None = None
+_TEMPLATE_SCHEMA_LOCK = threading.Lock()
+
+
 class Store(ResearchStoreMixin):
+    @classmethod
+    def _template_schema_bytes(cls) -> bytes | None:
+        """Serialize the empty schema once per process.
+
+        Every fresh Zetsu database starts from the same schema and migration
+        state. Executing the schema script for every Store construction cost
+        hundreds of milliseconds per test and system build. Building it once
+        in memory and copying the resulting bytes keeps the exact schema while
+        making new local databases effectively instant. Existing databases
+        still take the original migration path, and any error in template
+        construction falls back to that path as well.
+        """
+        global _TEMPLATE_SCHEMA_BYTES
+        if _TEMPLATE_SCHEMA_BYTES is not None:
+            return _TEMPLATE_SCHEMA_BYTES
+        with _TEMPLATE_SCHEMA_LOCK:
+            if _TEMPLATE_SCHEMA_BYTES is not None:
+                return _TEMPLATE_SCHEMA_BYTES
+            connection: sqlite3.Connection | None = None
+            try:
+                connection = sqlite3.connect(":memory:")
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA foreign_keys = ON")
+                connection.executescript(_SCHEMA)
+                connection.executescript(_RESEARCH_SCHEMA)
+                helper = object.__new__(cls)
+                helper._ensure_execution_schema(connection)
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO schema_metadata (component, version)
+                    VALUES ('research_entities', 1)
+                    """
+                )
+                helper._ensure_research_migrations(connection)
+                connection.commit()
+                serializer = getattr(connection, "serialize", None)
+                if serializer is None:
+                    return None
+                _TEMPLATE_SCHEMA_BYTES = bytes(serializer())
+                return _TEMPLATE_SCHEMA_BYTES
+            except Exception:
+                return None
+            finally:
+                if connection is not None:
+                    connection.close()
+
     def __init__(self, database_path: Path):
         self.database_path = Path(database_path).expanduser().resolve()
+        self._local = threading.local()
         self.database_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         _require_private_path(self.database_path.parent, "Database directory", directory=True)
         is_new = not self.database_path.exists()
         if not is_new:
             _require_private_path(self.database_path, "Database file", directory=False)
+        if is_new:
+            template = type(self)._template_schema_bytes()
+            if template is not None:
+                try:
+                    descriptor = os.open(
+                        self.database_path,
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                        0o600,
+                    )
+                except FileExistsError:
+                    is_new = False
+                else:
+                    with os.fdopen(descriptor, "wb") as stream:
+                        stream.write(template)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.chmod(self.database_path, 0o600)
+                    _require_private_path(
+                        self.database_path, "Database file", directory=False
+                    )
+                    return
         with self._connect() as connection:
             connection.executescript(_SCHEMA)
             connection.executescript(_RESEARCH_SCHEMA)
@@ -69,21 +142,67 @@ class Store(ResearchStoreMixin):
             os.chmod(self.database_path, 0o600)
             _require_private_path(self.database_path, "Database file", directory=False)
 
-    @contextmanager
-    def _connect(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.database_path, timeout=5.0)
-        try:
+    def _thread_state(self) -> dict[str, object]:
+        state = getattr(self._local, "state", None)
+        if state is None:
+            connection = sqlite3.connect(self.database_path, timeout=5.0)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
+            state = {"connection": connection, "depth": 0}
+            self._local.state = state
+        return state
+
+    @contextmanager
+    def _connect(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+        """Yield the thread's SQLite connection inside a transaction scope.
+
+        A Store previously opened and closed a fresh SQLite connection for every
+        read and write. On ordinary local storage that dominated the research
+        pipeline: a single live-orchestration run opened tens of thousands of
+        connections, and connection setup/teardown was most of its wall time.
+        The connection is now kept per thread (SQLite connections are not safe
+        to share across threads) and every top-level context still commits or
+        rolls back exactly as before. Nested contexts use savepoints so an
+        inner failure undoes only the inner work, preserving the previous
+        independent-transaction behaviour without opening a second connection.
+        """
+        state = self._thread_state()
+        connection = state["connection"]  # type: ignore[assignment]
+        depth = int(state["depth"])
+        outer = depth == 0
+        savepoint = ""
+        if outer:
             if immediate:
                 connection.execute("BEGIN IMMEDIATE")
+        else:
+            savepoint = f"zetsu_sp_{depth}"
+            if immediate and not connection.in_transaction:
+                # A nested immediate scope with no active transaction starts one
+                # at the outer level; the outer context will commit or roll back.
+                connection.execute("BEGIN IMMEDIATE")
+            connection.execute(f"SAVEPOINT {savepoint}")
+        state["depth"] = depth + 1
+        try:
             yield connection
-            connection.commit()
         except Exception:
-            connection.rollback()
+            state["depth"] = depth
+            try:
+                if outer:
+                    connection.rollback()
+                elif savepoint:
+                    connection.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+                    connection.execute(f"RELEASE SAVEPOINT {savepoint}")
+            except sqlite3.Error:
+                pass
             raise
+        else:
+            state["depth"] = depth
+            if outer:
+                connection.commit()
+            elif savepoint:
+                connection.execute(f"RELEASE SAVEPOINT {savepoint}")
         finally:
-            connection.close()
+            state["depth"] = depth
 
     def _ensure_research_migrations(self, connection: sqlite3.Connection) -> None:
         approval_columns = {
