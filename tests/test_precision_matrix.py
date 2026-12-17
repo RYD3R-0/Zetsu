@@ -1,4 +1,4 @@
-"""Precision conformance matrix: 22 seeded issues and 22 controls.
+"""Precision conformance matrix: 33 seeded issues and 33 controls.
 
 Runs the real live pipeline (deep live recon → hypotheses → methodology live
 engine → live class probes → policy gateway/permit/transport → Evidence →
@@ -7,7 +7,7 @@ findings against the intended seed/control map:
 
 * no confirmed finding may be a false positive;
 * the Definition-of-Ready threshold is at least 80% recall; this deterministic
-  fixture asserts the stronger all-22 result and reports any missing seed or
+  fixture asserts the stronger all-33 result and reports any missing seed or
   confirmed control in the failure message.
 """
 from __future__ import annotations
@@ -160,10 +160,10 @@ class PrecisionMatrixTests(unittest.TestCase):
     def test_ten_sets_and_classes_are_distinct(self) -> None:
         seeds = set(SEED_CASES)
         controls = set(CONTROL_CASES)
-        self.assertEqual(len(SEED_CASES), 22)
-        self.assertEqual(len(CONTROL_CASES), 22)
-        self.assertEqual(len(seeds), 22)
-        self.assertEqual(len(controls), 22)
+        self.assertEqual(len(SEED_CASES), 33)
+        self.assertEqual(len(CONTROL_CASES), 33)
+        self.assertEqual(len(seeds), 33)
+        self.assertEqual(len(controls), 33)
         self.assertEqual(seeds & controls, set())
         by_class = {subclass for subclass, _path in SEED_CASES}
         control_classes = {subclass for subclass, _path in CONTROL_CASES}
@@ -207,7 +207,7 @@ class PrecisionMatrixTests(unittest.TestCase):
             self.engagement_id,
             plan=True,
             draft_reports=False,
-            max_per_feature=16,
+            max_per_feature=22,
             max_hypotheses=800,
         )
         self.assertEqual(result["status"], "COMPLETED", result.get("reason"))

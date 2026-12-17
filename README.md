@@ -139,7 +139,7 @@ Every selected phase receives a recorded outcome (`COMPLETED`, `SKIPPED`,
 
 ## Live capability
 
-Zetsu enables **sixteen read-only live classes** (all requests are `GET`/`HEAD`
+Zetsu enables **twenty-two read-only live classes** (all requests are `GET`/`HEAD`
 through the policy gateway, scope validation, single-use permit and read-only
 transport; `LIVE_TRANSPORT_ENABLED = False` in the committed tree until an
 operator activates a reviewed run):
@@ -154,13 +154,19 @@ operator activates a reviewed run):
 | `BRW-06` | Host-header injection into redirects/links |
 | `BRW-07` | Cache poisoning (loopback-only lab pending shared-cache review) |
 | `BRW-08` | Cache deception of authenticated content |
+| `INJ-01` | Reflected XSS marker in an executing response context |
+| `INJ-04` | SQL injection via boolean-predicate differential |
 | `INJ-05` | NoSQL operator injection differential |
+| `INJ-06` | Command injection via shell-output signature absent from control |
 | `INJ-07` | Server-side template injection |
+| `INJ-08` | LDAP/XPath injection via driver-specific parser exception |
 | `INJ-09` | HTML injection (markup rendered unescaped) |
 | `SRF-03` | Path traversal returning file content |
 | `AZ-01` | Object-level authorization (IDOR/BOLA) with two identities |
 | `AZ-02` | Function-level authorization (BFLA) with privileged/lower/anonymous probes |
 | `AZ-04` | Tenant isolation with two sessions and researcher-declared tenant labels (`--session-tenant` / `--session-tenant-b`) |
+| `AZ-06` | Object/principal boundary comparison with two identities and anonymous control |
+| `SRF-05` | Stored-file/file-record ownership boundary comparison with two identities |
 | `AUTH-01` | Authentication bypass on a nested protected path |
 
 `AZ-04` is decided only when both sessions carry different, researcher-declared
@@ -303,11 +309,11 @@ change plus an explicit activation review.
 
 ## Quality and verification
 
-- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 22
-  seeded issues and 22 controls covering all 16 live classes. The matrix test
+- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 33
+  seeded issues and 33 controls covering all 22 live classes. The matrix test
   runs the real live pipeline against that loopback lab (deep recon → planning →
-  live engine → probes → verification) and observes **22/22 seeded issues
-  confirmed and 0 false positives across this curated 22-case fixture matrix**
+  live engine → probes → verification) and observes **33/33 seeded issues
+  confirmed and 0 false positives across this curated 33-case fixture matrix**
   (precision on a controlled fixture set, not a population estimate; the
   Definition-of-Ready threshold is ≥80% recall with no false positives). The
   matrix runs against the loopback lab only; its tenant labels are declared by
@@ -324,15 +330,18 @@ change plus an explicit activation review.
   external portion remains intentionally gated.
 - **Additional hardening.** Seeded parser fuzzing for links/sitemap/URLs/headers;
   a mock-only soak harness (`scripts/soak.py`); architecture-registry validation;
-  and revert-style security tests.
+  an engine verification smoke (`scripts/verify_engines.py`) covering store,
+  policy/scope, mock pipeline + Evidence, surface import, verifier fail-closed
+  behavior, CVSS/triage/report export, traffic/parameter intelligence, session
+  profiles and the closed live gate; and revert-style security tests.
 
 ### Numbers at a glance
 
-- **53** taxonomy classes total; **48** verifier-backed; **16** enabled for the
+- **53** taxonomy classes total; **48** verifier-backed; **22** enabled for the
   read-only live path (BRW-07 loopback-only); the remainder are mock-only,
   observation-only, or not representable without extra runtime capability.
-- **22 seeds + 22 controls** in the precision fixture matrix, covering those
-  **16** live classes.
+- **33 seeds + 33 controls** in the precision fixture matrix, covering those
+  **22** live classes.
 - **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
@@ -377,7 +386,7 @@ src/research_core/     Research core: policy, engines, evidence, verifiers,
                        live stack, dashboard, CLI, reporting
 tests/                 Unit, integration, live-lab, fuzz, soak, precision matrix
 lab/                   Deterministic loopback labs (security lab, precision lab)
-scripts/               test.sh, run_tests.py, release_check.sh, soak.py, registry tools
+scripts/               test.sh, run_tests.py, release_check.sh, soak.py, verify_engines.py, registry tools
 docs/                  Architecture and machine-checked reference artifacts
 ```
 
@@ -390,7 +399,7 @@ read-only live recon; offline HAR/OpenAPI/Postman surface import; application
 map and investigations; hypothesis/planning
 with claim scopes; mock + read-only live execution; encrypted Evidence;
 deterministic verification, critic and review panel; report drafting and
-readiness; 16 live read-only classes; assessment-phase live engine; risk bands
+readiness; 22 live read-only classes; assessment-phase live engine; risk bands
 and researcher-assigned CVSS 3.1 triage; browser-traffic baseline anomaly and
 parameter-type analysis; multi-identity session profiles; dashboard and CLI;
 precision/fuzz/soak/release tooling.

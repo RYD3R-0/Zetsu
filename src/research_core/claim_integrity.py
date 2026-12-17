@@ -206,6 +206,22 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-host-header",
         "vulnerability_class": "BROWSER_SECURITY",
     },
+    "INJ-01": {
+        "source": "generated-live-reflected-xss",
+        "vulnerability_class": "INJECTION",
+    },
+    "INJ-04": {
+        "source": "generated-live-sql-injection",
+        "vulnerability_class": "INJECTION",
+    },
+    "INJ-06": {
+        "source": "generated-live-command-injection",
+        "vulnerability_class": "INJECTION",
+    },
+    "INJ-08": {
+        "source": "generated-live-ldap-xpath",
+        "vulnerability_class": "INJECTION",
+    },
     "INJ-09": {
         "source": "generated-live-html-injection",
         "vulnerability_class": "INJECTION",
@@ -234,6 +250,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-tenant-isolation",
         "vulnerability_class": "BROKEN_ACCESS_CONTROL",
     },
+    "AZ-06": {
+        "source": "generated-live-object-boundary",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
     "BRW-07": {
         "source": "generated-live-cache-poisoning",
         "vulnerability_class": "CACHE_POISONING",
@@ -246,6 +266,10 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-path-traversal",
         "vulnerability_class": "PATH_TRAVERSAL",
     },
+    "SRF-05": {
+        "source": "generated-live-file-ownership",
+        "vulnerability_class": "FILE_HANDLING",
+    },
 }
 
 # Inert markers shared by the hypothesis scope and the live probe. The verifier reads
@@ -253,6 +277,7 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
 LIVE_CLASS_MARKERS: dict[str, str] = {
     "BRW-07": "zetsu-cache-probe",
     "BRW-06": "zetsu-host-probe.invalid",
+    "INJ-01": "zetsu-rxss-probe<i>x</i>",
     "INJ-09": "<b>zetsu-inj-probe</b>",
     "INJ-07": "{{7*7}}",
 }

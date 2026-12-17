@@ -105,6 +105,153 @@ def _credential_values(pairs: list[tuple[str, str]]) -> set[str]:
     return values
 
 
+def _verify_live_injection(
+    subclass_id: str,
+    scope: dict,
+    mapping: dict,
+    path_template: str,
+) -> dict[str, object] | None:
+    """Apply the existing injection verifiers to a recorded live mapping.
+
+    Reflected XSS and SQL injection have dedicated verifiers in
+    ``injection_verification`` and ``sql_verification``. The class verifier
+    registry handles the other families; these two need their own evidence
+    shapes (a reflection context and a boolean differential) and are routed here
+    so a live attempt still requires the full recorded Evidence.
+    """
+    def records(role: str) -> list[dict]:
+        value = mapping.get(role)
+        return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+    def payloads() -> list[dict]:
+        out: list[dict] = []
+        for role in ("baseline", "alternate", "control", "mapped"):
+            for item in records(role):
+                payload = item.get("_payload")
+                if isinstance(payload, dict):
+                    out.append(payload)
+        return out
+
+    if subclass_id == "INJ-01":
+        from research_core.injection_verification import (
+            InjectionVerificationRefused,
+            verify_exchange,
+        )
+
+        dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+        marker = str(
+            dimensions.get("marker")
+            or dimensions.get("synthetic_payload")
+            or ""
+        )
+        if not marker:
+            return {
+                "subclass": "INJ-01",
+                "verdict": "INCONCLUSIVE",
+                "confirms": False,
+                "reason": "the claim does not record the reflection marker that was sent",
+            }
+        findings = []
+        for payload in payloads():
+            request = payload.get("request") if isinstance(payload.get("request"), dict) else {}
+            response = payload.get("response") if isinstance(payload.get("response"), dict) else {}
+            try:
+                findings.append(
+                    verify_exchange(
+                        marker=marker,
+                        request_url=str(request.get("url", "")),
+                        response=response,
+                        expected_path=path_template,
+                    )
+                )
+            except InjectionVerificationRefused:
+                continue
+        if not findings:
+            return {
+                "subclass": "INJ-01",
+                "verdict": "INCONCLUSIVE",
+                "confirms": False,
+                "reason": "no recorded response could be evaluated for the marker",
+            }
+        vulnerable = next(
+            (item for item in findings if item.verdict == "VULNERABLE"), None
+        )
+        if vulnerable is not None:
+            return {
+                "subclass": "INJ-01",
+                "verdict": "VULNERABLE",
+                "confirms": True,
+                "reason": vulnerable.reason,
+                "context": vulnerable.context,
+                "marker": marker,
+            }
+        inconclusive = next(
+            (item for item in findings if item.verdict == "INCONCLUSIVE"), None
+        )
+        if inconclusive is not None:
+            return {
+                "subclass": "INJ-01",
+                "verdict": "INCONCLUSIVE",
+                "confirms": False,
+                "reason": inconclusive.reason,
+            }
+        return {
+            "subclass": "INJ-01",
+            "verdict": "NOT_VULNERABLE",
+            "confirms": False,
+            "reason": findings[0].reason,
+        }
+
+    if subclass_id == "INJ-04":
+        from research_core.sql_verification import verify_boolean_differential
+
+        def body(role: str) -> str:
+            for item in records(role):
+                payload = item.get("_payload")
+                response = (
+                    payload.get("response")
+                    if isinstance(payload, dict)
+                    else None
+                )
+                if isinstance(response, dict):
+                    value = response.get("body")
+                    if isinstance(value, bytes):
+                        value = value.decode("utf-8", errors="replace")
+                    if isinstance(value, str):
+                        return value
+            return ""
+
+        baseline = body("baseline")
+        true_body = body("alternate")
+        false_body = body("control")
+        if not baseline and not true_body and not false_body:
+            return None
+        if not baseline or not true_body or not false_body:
+            return {
+                "subclass": "INJ-04",
+                "verdict": "INCONCLUSIVE",
+                "confirms": False,
+                "reason": (
+                    "the differential requires baseline, true-predicate and "
+                    "false-predicate responses; at least one was not recorded"
+                ),
+            }
+        finding = verify_boolean_differential(
+            baseline=baseline,
+            true_response=true_body,
+            false_response=false_body,
+        )
+        return {
+            "subclass": "INJ-04",
+            "verdict": finding.verdict,
+            "confirms": finding.verdict == "VULNERABLE",
+            "reason": finding.reason,
+            "predicate_dependent": finding.predicate_dependent,
+            "true_differs_from_false": finding.true_differs_from_false,
+        }
+    return None
+
+
 class LiveClassAttemptService:
     """Execute only the live classes that have been explicitly enabled."""
 
@@ -117,15 +264,21 @@ class LiveClassAttemptService:
             "AZ-01",
             "AZ-02",
             "AZ-04",
+            "AZ-06",
             "BRW-02",
             "BRW-04",
             "BRW-06",
             "BRW-07",
+            "INJ-01",
+            "INJ-04",
+            "INJ-06",
+            "INJ-08",
             "INJ-09",
             "INJ-07",
             "INJ-05",
             "BRW-08",
             "SRF-03",
+            "SRF-05",
         }
     )
 
@@ -294,7 +447,7 @@ class LiveClassAttemptService:
                     "an authenticated baseline session is required",
                 )
 
-        boundary = subclass_id in {"AZ-01", "AZ-02", "AZ-04", "AZ-06"}
+        boundary = subclass_id in {"AZ-01", "AZ-02", "AZ-04", "AZ-06", "SRF-05"}
         use_alternate = bool(alternate_request_headers)
         sessions = {
             "account-a": LiveSession(
@@ -405,11 +558,19 @@ class LiveClassAttemptService:
             attempt={"evidence_ids_json": json.dumps(evidence_ids)},
         )
         verdict = verify_class(subclass_id, scope, mapping)
-        if verdict is None:
+        if verdict is not None:
+            verdict_payload = verdict.to_dict()
+        elif subclass_id in {"INJ-01", "INJ-04"}:
+            verdict_payload = _verify_live_injection(
+                subclass_id, scope, mapping, path_template
+            )
+            if verdict_payload is None:
+                return None
+        else:
             return None
         return {
             "subclass_id": subclass_id,
-            "verdict": verdict.to_dict(),
+            "verdict": verdict_payload,
             "evidence_ids": evidence_ids,
             "mapping": {
                 "coverage_complete": mapping.get("coverage_complete"),
@@ -455,7 +616,7 @@ class LiveClassAttemptService:
                     use_session=False,
                 ),
             )
-        if subclass_id in {"AZ-01", "AZ-04", "AZ-06"}:
+        if subclass_id in {"AZ-01", "AZ-04", "AZ-06", "SRF-05"}:
             # The anonymous control proves the object is protected. Without it, a
             # public JSON object read by both identities would look like IDOR.
             return (
@@ -532,6 +693,64 @@ class LiveClassAttemptService:
                         "download": traversal,
                         "doc": traversal,
                     }
+                ),
+            )
+        elif subclass_id == "INJ-01":
+            marker = LIVE_CLASS_MARKERS["INJ-01"]
+            return (
+                replace(baseline, query=urlencode({"q": "zetsu-probe"})),
+                replace(alternate, query=urlencode({"q": marker})),
+                LiveProbe(
+                    "secure-control",
+                    "account-a",
+                    "GET",
+                    path,
+                    query=urlencode({"q": "zetsu-probe"}),
+                ),
+            )
+        elif subclass_id == "INJ-04":
+            return (
+                replace(baseline, query=urlencode({"q": "alpha"})),
+                replace(
+                    alternate,
+                    query=urlencode({"q": "alpha' AND '1'='1"}),
+                ),
+                LiveProbe(
+                    "secure-control",
+                    "account-a",
+                    "GET",
+                    path,
+                    query=urlencode({"q": "alpha' AND '1'='2"}),
+                ),
+            )
+        elif subclass_id == "INJ-06":
+            return (
+                replace(baseline, query=urlencode({"q": "zetsu-probe"})),
+                replace(
+                    alternate,
+                    query=urlencode({"q": "zetsu-probe;id"}),
+                ),
+                LiveProbe(
+                    "secure-control",
+                    "account-a",
+                    "GET",
+                    path,
+                    query=urlencode({"q": "zetsu-probe"}),
+                ),
+            )
+        elif subclass_id == "INJ-08":
+            return (
+                replace(baseline, query=urlencode({"q": "zetsu-probe"})),
+                replace(
+                    alternate,
+                    query=urlencode({"q": "*)(uid=*))(|(uid=*"}),
+                ),
+                LiveProbe(
+                    "secure-control",
+                    "account-a",
+                    "GET",
+                    path,
+                    query=urlencode({"q": "zetsu-probe"}),
                 ),
             )
         return (baseline, alternate)

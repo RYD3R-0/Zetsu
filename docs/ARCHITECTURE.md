@@ -288,7 +288,7 @@ The 22 assessment phases live in `assessment_phases.py` as an additive overlay
 mapped onto the 53 taxonomy subclasses. It does not modify or replace the
 original WSTG-sourced playbook methodology or `methodology_research.py`; the
 dashboard labels it "Phases" and says so explicitly. Thirteen phases map to
-Zetsu classes (8 contain live classes); nine are shown as unmapped with a
+Zetsu classes (9 contain live classes); nine are shown as unmapped with a
 reason.
 
 ### 3.8 Evidence and storage
@@ -501,14 +501,16 @@ the suite and mock system builds avoid repeated schema/connection overhead.
 
 - `lab/security_lab.py`: class-oriented vulnerable/secure endpoints used across
   live class tests.
-- `lab/precision_lab.py`: 22 seeded issues and 22 controls across all 16 live
+- `lab/precision_lab.py`: 33 seeded issues and 33 controls across all 22 live
   classes, with root links and a `/sitemap.xml` so bounded discovery reaches
   every endpoint. The seed BRW-07 reflects any query into a cacheable response
   (no probe-token coupling); controls exercise every class. The AZ-04 cases
   declare tenant-a/tenant-b for the two sessions; its dedicated control endpoint
-  refuses the second tenant.
+  refuses the second tenant. INJ-01 reuses the unescaped HTML reflection
+  endpoint, and INJ-04/06/08 have dedicated boolean-differential, command-output
+  and parser-error fixtures.
 - `tests/test_precision_matrix.py` runs the real live pipeline and asserts:
-  zero false positives over confirmed findings, 22/22 recall (threshold ≥80%),
+  zero false positives over confirmed findings, 33/33 recall (threshold ≥80%),
   every lab path hypothesised, every control pair attempted, budget neither
   exhausted nor overrun, and no wildcard/template paths in confirmed findings.
   The matrix runs against the loopback lab only; its tenant labels are declared
@@ -603,7 +605,7 @@ transport enabled and evaluates growth only with at least two cycles.
 | Reporting / learning | `reporting.py`, `report_render.py`, `report_library.py`, `report_profiles.py`, `cvss.py`, `learning.py`, `technique_knowledge.py`, `technique_discovery.py`, `technique_feedback.py`, `knowledge_workflow.py` |
 | Agents / providers | `agents.py`, `specialists.py`, `agent_runtime.py`, `agent_control.py`, `agent_ecosystem.py`, `task_orchestrator.py`, `provider_readiness.py`, `providers.py`, `model_catalogue.py` |
 | Persistence | `store.py`, `research_store.py`, `research_schema.py`, `domain.py`, `entities.py`, `events.py`, `checkpoint.py`, `recovery.py` |
-| Labs / scripts | `lab/security_lab.py`, `lab/precision_lab.py`, `scripts/test.sh`, `scripts/run_tests.py`, `scripts/release_check.sh`, `scripts/soak.py`, `scripts/architecture_registry.py`, `scripts/phase10_audit.py` |
+| Labs / scripts | `lab/security_lab.py`, `lab/precision_lab.py`, `scripts/test.sh`, `scripts/run_tests.py`, `scripts/release_check.sh`, `scripts/soak.py`, `scripts/verify_engines.py`, `scripts/architecture_registry.py`, `scripts/phase10_audit.py` |
 
 ---
 
@@ -614,12 +616,12 @@ mock and read-only live recon with bounded crawl/sitemap/bundle/DNS behavior;
 offline HAR/OpenAPI JSON/Postman surface import; application map and
 investigations; hypothesis generation and planning; policy
 gateway; mock + read-only live execution; encrypted evidence; 48 verifier-backed
-classes; critic/review panel; report readiness/drafts/rendering; 16 live
+classes; critic/review panel; report readiness/drafts/rendering; 22 live
 read-only classes; methodology live engine with phase dispositions, budgets,
 telemetry, kill switch and resume; console pages (Overview, Phases, Case board,
 Findings, Evidence, Reports, Coverage, Governance, Agents, Settings, Audit);
 risk triage bands and researcher-assigned CVSS 3.1 triage; precision matrix
-(22/22, 0 FP), parser fuzzing, soak harness and release gate.
+(33/33, 0 FP), parser fuzzing, soak harness and release gate.
 
 **Open / gated by design or decision:**
 

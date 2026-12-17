@@ -327,6 +327,15 @@ def _live_class_rules(
         )
         rules.append(
             (
+                "INJ-01",
+                "INJECTION",
+                "generated-live-reflected-xss",
+                "Reflected XSS",
+                "should not reflect untrusted input into an executing response context.",
+            )
+        )
+        rules.append(
+            (
                 "INJ-07",
                 "INJECTION",
                 "generated-live-ssti",
@@ -419,6 +428,25 @@ def _live_class_rules(
                 "should not return a tenant's object to a different tenant.",
             )
         )
+        rules.append(
+            (
+                "AZ-06",
+                "BROKEN_ACCESS_CONTROL",
+                "generated-live-object-boundary",
+                "Object boundary",
+                "should not cross the tested object or principal boundary.",
+            )
+        )
+        if _LIVE_TRAVERSAL_PATH.search(lower):
+            rules.append(
+                (
+                    "SRF-05",
+                    "FILE_HANDLING",
+                    "generated-live-file-ownership",
+                    "File ownership",
+                    "should not return a stored file or file record to a different identity.",
+                )
+            )
     if _LIVE_DEBUG_PATH.search(lower):
         rules.append(
             (
@@ -467,6 +495,34 @@ def _live_class_rules(
                 "generated-live-open-redirect",
                 "Open redirect",
                 "should not redirect to a different origin from a request parameter.",
+            )
+        )
+    if is_document:
+        rules.append(
+            (
+                "INJ-04",
+                "INJECTION",
+                "generated-live-sql-injection",
+                "SQL injection",
+                "should not evaluate boolean SQL predicates supplied as input.",
+            )
+        )
+        rules.append(
+            (
+                "INJ-06",
+                "INJECTION",
+                "generated-live-command-injection",
+                "Command injection",
+                "should not execute shell command syntax supplied as input.",
+            )
+        )
+        rules.append(
+            (
+                "INJ-08",
+                "INJECTION",
+                "generated-live-ldap-xpath",
+                "LDAP/XPath injection",
+                "should not pass input into a directory or XML query parser as syntax.",
             )
         )
     return tuple(rules)

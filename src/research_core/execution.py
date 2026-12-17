@@ -748,7 +748,9 @@ def _project_exchange(
             f"[backup body omitted: {len(raw)} bytes, "
             f"sha256 {hashlib.sha256(raw).hexdigest()}]"
         )
-    elif projection in {"INJ-09", "BRW-06", "INJ-07"}:
+    elif projection in {
+        "INJ-01", "INJ-04", "INJ-06", "INJ-08", "INJ-09", "BRW-06", "INJ-07"
+    }:
         # The verifier must see the marker in context. Centre the bounded excerpt on
         # the marker when the probe injected one; a reflection far down a long page
         # must not be lost to a leading 4 KB window. A bounded, credential-scrubbed
@@ -786,7 +788,7 @@ def _project_exchange(
         # length, never the body: the verifier does not need the documents.
         record["body"] = ""
         record["body_length"] = len(text)
-    elif projection in {"AZ-01", "AZ-02", "AZ-04", "AZ-06", "AUTH-01"}:
+    elif projection in {"AZ-01", "AZ-02", "AZ-04", "AZ-06", "SRF-05", "AUTH-01"}:
         # The cross-identity verifier needs the object identifier both responses
         # returned, not the record itself. Keep a bounded set of id-shaped values
         # and a non-secret marker; never the owner, tenant, or other fields.

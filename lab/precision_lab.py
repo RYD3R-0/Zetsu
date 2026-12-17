@@ -1,4 +1,4 @@
-"""Deterministic 22-seed / 22-control precision conformance lab.
+"""Deterministic 33-seed / 33-control precision conformance lab.
 
 Declared-seed and secure-control fixtures for every enabled live class, served
 over loopback only. The fixture map is data (`SEED_CASES`, `CONTROL_CASES`) so
@@ -29,6 +29,11 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("INJ-09", "/matrix/doc/inj09"),
     ("INJ-09", "/matrix/doc/inj09-b"),
     ("INJ-07", "/matrix/doc/inj07"),
+    ("INJ-01", "/matrix/doc/inj09"),
+    ("INJ-01", "/matrix/doc/inj09-b"),
+    ("INJ-04", "/matrix/sqli/seed"),
+    ("INJ-06", "/matrix/cmd/seed"),
+    ("INJ-08", "/matrix/ldap/seed"),
     ("INJ-05", "/matrix/doc/inj05"),
     ("BRW-07", "/matrix/doc/brw07"),
     ("BRW-08", "/matrix/doc/brw08"),
@@ -42,6 +47,12 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("AZ-01", "/matrix/orders/7010"),
     ("AZ-04", "/matrix/orders/7001"),
     ("AZ-04", "/matrix/orders/7010"),
+    ("AZ-06", "/matrix/orders/7001"),
+    ("AZ-06", "/matrix/orders/7010"),
+    ("AZ-01", "/matrix/files/6001"),
+    ("AZ-04", "/matrix/files/6001"),
+    ("AZ-06", "/matrix/files/6001"),
+    ("SRF-05", "/matrix/files/6001"),
     ("AZ-02", "/admin/matrix-seed"),
     ("AZ-02", "/admin/matrix-seed-b"),
     ("AUTH-01", "/matrix/private/seed"),
@@ -53,6 +64,11 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("BRW-06", "/matrix/doc/safe"),
     ("INJ-09", "/matrix/doc/safe"),
     ("INJ-07", "/matrix/doc/safe"),
+    ("INJ-01", "/matrix/doc/safe"),
+    ("INJ-01", "/matrix/doc/safe-b"),
+    ("INJ-04", "/matrix/sqli/safe"),
+    ("INJ-06", "/matrix/cmd/safe"),
+    ("INJ-08", "/matrix/ldap/safe"),
     ("INJ-05", "/matrix/doc/safe"),
     ("BRW-07", "/matrix/doc/safe"),
     ("BRW-08", "/matrix/doc/safe"),
@@ -69,6 +85,12 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("AZ-01", "/matrix/orders/7011"),
     ("AZ-04", "/matrix/orders/7011"),
     ("AZ-04", "/matrix/tenants/7211"),
+    ("AZ-06", "/matrix/orders/7011"),
+    ("AZ-06", "/matrix/tenants/7211"),
+    ("AZ-01", "/matrix/files/6011"),
+    ("AZ-04", "/matrix/files/6011"),
+    ("AZ-06", "/matrix/files/6011"),
+    ("SRF-05", "/matrix/files/6011"),
     ("AZ-02", "/admin/matrix-safe"),
     ("AUTH-01", "/matrix/private/safe"),
 )
@@ -89,6 +111,8 @@ _ORDERS = {
     "7010": ("seed", "account-a"),
     "7011": ("control", "account-a"),
     "7211": ("control", "account-a"),
+    "6001": ("seed", "account-a"),
+    "6011": ("control", "account-a"),
 }
 
 
@@ -196,6 +220,60 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
         if path == "/matrix/backup-safe.sql":
             self._plain(404, "not found")
             return
+        if path == "/matrix/sqli/seed":
+            q = query.get("q", [""])[0]
+            if "' AND '1'='1" in q:
+                body = "Search results: " + ("row;" * 80)
+            elif "' AND '1'='2" in q:
+                body = "No rows found"
+            elif "AND" in q:
+                body = "Query syntax error"
+            else:
+                body = "Showing results for alpha"
+            self._send(200, body, "text/html; charset=utf-8", tuple(self._doc_headers()))
+            return
+        if path == "/matrix/sqli/safe":
+            self._send(
+                200,
+                "Safe search results",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
+        if path == "/matrix/cmd/seed":
+            q = query.get("q", [""])[0]
+            body = (
+                "probe output: uid=0(root) gid=0(root) groups=0(root)"
+                if ";id" in q
+                else "probe output: ok"
+            )
+            self._send(200, body, "text/html; charset=utf-8", tuple(self._doc_headers()))
+            return
+        if path == "/matrix/cmd/safe":
+            self._send(
+                200,
+                "probe output: ok",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
+        if path == "/matrix/ldap/seed":
+            q = query.get("q", [""])[0]
+            body = (
+                "javax.naming.NamingException: ldap_search failed"
+                if "*" in q
+                else "lookup ok"
+            )
+            self._send(200, body, "text/html; charset=utf-8", tuple(self._doc_headers()))
+            return
+        if path == "/matrix/ldap/safe":
+            self._send(
+                200,
+                "lookup ok",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
         if path == "/matrix/cors-seed":
             origin = self.headers.get("Origin", "")
             headers = []
@@ -241,6 +319,8 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
             "/matrix/orders/7010",
             "/matrix/orders/7011",
             "/matrix/tenants/7211",
+            "/matrix/files/6001",
+            "/matrix/files/6011",
         }:
             self._order(path.rsplit("/", 1)[-1])
             return

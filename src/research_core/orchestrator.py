@@ -100,6 +100,21 @@ _LIVE_CLASS_IMPACTS: dict[str, str] = {
     "INJ-07": (
         "The injected template expression was observed evaluated in the response."
     ),
+    "INJ-01": (
+        "The injected marker was observed reflected unescaped in an executing "
+        "response context."
+    ),
+    "INJ-04": (
+        "The true and false SQL predicates produced materially different results "
+        "while the baseline matched neither."
+    ),
+    "INJ-06": (
+        "The response contained shell command output that the control did not."
+    ),
+    "INJ-08": (
+        "A directory or XML query parser returned a driver-specific exception "
+        "for injected syntax."
+    ),
     "INJ-05": (
         "The NoSQL true and false probes were observed returning different "
         "response lengths."
@@ -1501,7 +1516,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 16,
+        max_per_feature: int = 22,
         max_hypotheses: int = 100,
         phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
@@ -1571,6 +1586,12 @@ class MockOrchestrator:
             "AZ-04": 13,
             "AUTH-01": 14,
             "AZ-02": 15,
+            "INJ-01": 16,
+            "INJ-04": 17,
+            "INJ-06": 18,
+            "INJ-08": 19,
+            "AZ-06": 20,
+            "SRF-05": 21,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         from research_core.assessment_phases import phase_for_subclass
