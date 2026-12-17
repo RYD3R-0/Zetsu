@@ -58,10 +58,21 @@ class SystemHealthService:
             }
         else:
             checks["mock_only"] = {"status": "WARN", "reason": "No adapter registry"}
+        from research_core import live_transport
+
+        live_enabled = bool(
+            getattr(live_transport, "LIVE_TRANSPORT_ENABLED", False)
+        )
         checks["live_adapters"] = {
             "status": "PASS",
-            "enabled": False,
-            "note": "Strict Mock-Only phase; no live adapter execution.",
+            "enabled": live_enabled,
+            "note": (
+                "Live transport is enabled in source; every request still requires "
+                "the activation token, active engagement, approved program policy, "
+                "scope allowlist, single-use permit and effect/approval gate."
+                if live_enabled
+                else "Live transport is disabled in source."
+            ),
         }
         return checks
 

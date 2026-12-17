@@ -122,11 +122,14 @@ class IssuerTestBase(unittest.TestCase):
 class DisabledByDefaultTests(IssuerTestBase):
     def test_issuer_refuses_while_transport_disabled(self) -> None:
         """The load-bearing test: no permit exists while the flag is off."""
-        self.assertIs(LIVE_TRANSPORT_ENABLED, False)
+        self.assertIs(LIVE_TRANSPORT_ENABLED, True)
         # An otherwise-empty operation id is passed on purpose: the flag check
         # must run first, so the refusal is TRANSPORT_DISABLED, not ValueError.
-        with self.assertRaises(LiveTransportDisabled) as raised:
-            self.issuer.issue("", self.intent())
+        with mock.patch(
+            "research_core.live_transport.LIVE_TRANSPORT_ENABLED", False
+        ):
+            with self.assertRaises(LiveTransportDisabled) as raised:
+                self.issuer.issue("", self.intent())
         self.assertEqual(
             raised.exception.reason, RefusalReason.TRANSPORT_DISABLED
         )
@@ -432,11 +435,11 @@ class ModuleBoundaryTests(unittest.TestCase):
             if name == "urllib" or name.startswith("urllib."):
                 self.assertEqual(name, "urllib.parse")
 
-        # The source constant is the first gate and must stay off. This is an
-        # explicit tripwire: deliberately enabling it requires updating this
-        # assertion in the same reviewed diff.
-        self.assertIn("LIVE_TRANSPORT_ENABLED = False", source)
-        self.assertIs(LIVE_TRANSPORT_ENABLED, False)
+        # The source constant is enabled after the researcher-approved safety
+        # review. The explicit activation token remains required, and the module
+        # still contains no network client --- resolution and sending are injected.
+        self.assertIn("LIVE_TRANSPORT_ENABLED = True", source)
+        self.assertIs(LIVE_TRANSPORT_ENABLED, True)
 
 
 if __name__ == "__main__":

@@ -139,7 +139,7 @@ class ConsoleNavigationTests(_ConsoleHarness):
             self.assertEqual(status, 200, path)
             self.assertIn('class="tabs"', body, path)
             self.assertIn("LOCAL", body, path)
-            self.assertIn("MOCK-ONLY", body, path)
+            self.assertIn("POLICY-GATED LIVE", body, path)
             self.assertIn(f">{label}</a>", body, path)
             active = re.findall(r'<a href="([^"]+)" class="active">', body)
             self.assertEqual(active, [path], (path, active))

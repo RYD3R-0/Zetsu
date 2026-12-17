@@ -2,7 +2,7 @@
 
 This is the single architecture document for Zetsu. It describes the
 implemented system, how its engines fit together, the authority and safety
-model, the data and evidence architecture, the console, the live read-only
+model, the data and evidence architecture, the console, the policy-gated live
 engine, and the validation/operations gates.
 
 - [README](../README.md) — public overview and quick start.
@@ -35,14 +35,19 @@ engine, and the validation/operations gates.
 5. **Honest states.** Lifecycle, qualification, verification and engine
    disposition are separate state dimensions with explicit values. A skipped or
    inconclusive check is labelled as such.
-6. **Read-only by default.** The live transport accepts only `GET`/`HEAD`.
-   The committed tree has `LIVE_TRANSPORT_ENABLED = False`: unless an operator
-   explicitly activates the reviewed read-only path, the runtime is mock-only.
-   This document describes the read-only live classes as an activatable
-   capability for an authorized target; the automated tests exercise them
-   against loopback labs, not external targets. State-changing and
-   external-tool capabilities are gated behind separate safety design and
-   review.
+6. **Policy-gated live by default.** The live path is enabled in source
+   (`LIVE_TRANSPORT_ENABLED = True`) after the researcher-approved review in
+   [live-capability-design-and-review.md](architecture/live-capability-design-and-review.md),
+   and every request still requires the explicit activation token, an ACTIVE
+   policy-approved Engagement, a reviewed program policy, an explicit
+   allowlist, scope validation and a single-use permit. `GET`/`HEAD` class
+   probes are read-only; `POST`/`PUT`/`PATCH`/`DELETE` require `STATE_CHANGING`,
+   a stated recovery plan, exact researcher approval bound to the operation
+   fingerprint (including the body digest), and an effect-tier match, with the
+   approval consumed at the effect boundary. Automated tests exercise the real
+   transport against loopback labs; no external target is contacted by the
+   suite. Scanners, shell tools, exploit automation, OAST callbacks and active
+   browser DAST remain outside this boundary.
 7. **Human gate.** Reports are drafts for researcher review. Nothing is
    auto-submitted, and report readiness is computed from persisted state.
 8. **Reproducible verification.** Deterministic loopback labs and a precision
@@ -65,7 +70,7 @@ flowchart TB
     Recon --> Hunting["Hypotheses & test plans"]
     Hunting --> Execution["Execution engine"]
     Execution --> Policy["Policy gateway<br/>scope · ROE · approvals · rate limit"]
-    Policy -->|allow| Runtime["Runtime<br/>mock fixtures or read-only live"]
+    Policy -->|allow| Runtime["Runtime<br/>mock fixtures or policy-gated live"]
     Policy -->|deny| Audit["Refusal + audit event"]
     Runtime --> Evidence["Encrypted Evidence + events"]
     Evidence --> Verification["Deterministic verifiers"]
@@ -179,40 +184,57 @@ assessment-phase overlay.
 ### 3.5 Execution engine
 
 `execution.py` is the single dispatch point for test operations. It accepts an
-`OperationIntent` (engagement, method, URL, operation class, purpose,
-account context, variation, headers) and:
+`OperationIntent` (engagement, method, URL, operation class, purpose, account
+context, variation, headers, rollback plan, bounded request body) and:
 
 1. asks the request policy gateway for a decision;
-2. refuses when the operation is not permitted or requires approval;
+2. refuses when the operation is not permitted or requires approval, creating a
+   pending approval for state-changing operations when no approval is supplied;
 3. dispatches through a configured runtime (mock fixture runtime or live
-   read-only runtime);
-4. records the operation lifecycle, Evidence and minimized event metadata.
+   policy-gated runtime);
+4. records the operation lifecycle, Evidence and minimized event metadata,
+   marking an uncertain state-changing runtime failure `RECOVERY_REQUIRED`.
 
 Scripted mock runtimes are structurally detected and refused on engagements
 holding live-discovered assets, preventing fabricated findings against a real
 surface.
 
-### 3.6 Live read-only path
+### 3.6 Live policy-gated path
 
-The live path is composed by `live_stack.py` and enforced by `live_transport.py`:
+The live path is composed by `live_stack.py` and enforced by
+`live_transport.py`:
 
-- `LIVE_TRANSPORT_ENABLED = False` in the committed source; activation requires
-  an explicit source change and the activation token (no default).
-- One request at a time, single-use permit, exact destination allowlist,
-  scope validation, pinned DNS resolution, private-address policy, TLS
-  validation, credential-safe header validation, response scrubbing.
-- Strictly `GET`/`HEAD`; mutating verbs are refused by transport construction.
+- `LIVE_TRANSPORT_ENABLED = True` in source after the reviewed safety design;
+  construction still requires the explicit activation token (no default), and
+  fetch re-checks the flag and token at the effect boundary.
+- One request at a time, single-use permit, exact destination allowlist, scope
+  validation, reviewed program-policy scope/header/rate enforcement, pinned DNS
+  resolution, private-address policy, TLS validation, credential-safe header
+  validation, response scrubbing. The transport advances the durable rate-limit
+  window before dispatch, so configured limits govern real live traffic.
+- `GET`/`HEAD` require `READ_ONLY`. `POST`/`PUT`/`PATCH`/`DELETE` require
+  `STATE_CHANGING`, a reviewed program policy allowing the method, a stated
+  recovery plan, an effect tier matching the permit, and an explicit researcher
+  approval bound to the exact operation fingerprint. The body is bounded to
+  256 KiB, hashed into the fingerprint and emitted with a sender-owned
+  `Content-Length`. The approval is consumed at the effect boundary; permits are
+  single-use per permit and operation.
 - Redirect containment and host-bound session headers: credentials go only to
   exact hosts declared by the researcher.
 - RFC 9112 chunked response decoding in the sender, plus bounded gzip/deflate
   content-coding decoding in the runtime before UTF-8 projection; unsupported or
   corrupt codings (including brotli/zstd without a runtime dependency) are
   surfaced as non-secret decode errors and leave the raw body unchanged.
+- An uncertain state-changing outcome (timeout or malformed response after a
+  possible send) poisons the transport and records the operation as
+  `RECOVERY_REQUIRED` rather than retrying.
 
 `sender.py`/`live_sender.py`, `live_resolver.py`, `live_permit_issuer`,
 `live_runtime.py`, `live_recovery.py` and `broker_client.py`/`broker_process.py`
 provide the socket sender, strict resolver, permit issuance, runtime adapter,
-recovery sequence and the isolated broker boundary.
+recovery sequence and the isolated broker boundary. `zetsu live request` is the
+operator command for one explicit live request; read-only class sweeps remain on
+`zetsu live hunt`.
 
 ### 3.7 Live class attempts and the methodology live engine
 
@@ -384,7 +406,9 @@ the current policy snapshot:
 
 - exactly one active engagement; active/eligible scope rule; exact origin/path
   matching; excluded-path enforcement;
-- method rules (only read-only methods for the current slice);
+- method rules (`GET`/`HEAD` require `READ_ONLY`; `POST`/`PUT`/`PATCH`/`DELETE`
+  require `STATE_CHANGING` and produce `REQUIRE_APPROVAL`; `TRACE`/`CONNECT`/
+  `OPTIONS` and read-only-class writes are denied);
 - program policy/ROE rate limits and prohibited actions;
 - approval requirement for state-changing effects;
 - refusal outcomes are recorded as events without executing anything.
@@ -394,10 +418,12 @@ the current policy snapshot:
 `effect_authorisation.py` (DDR-07) classifies operation effects independently
 of HTTP verb into `READ_ONLY`, `STATE_CHANGING` or `DESTRUCTIVE`; unknown effect
 is refused. State-changing/destructive operations require a stated recovery
-plan and, when risk escalates, researcher approval bound to the exact operation
-fingerprint. Consent never overrides scope/ROE/prohibition. `egress.py`
-issues single-use, fingerprint-bound permits; `live_transport.py` consumes and
-burns them.
+plan; on the live path every state-changing/destructive operation additionally
+requires explicit researcher approval bound to the exact operation fingerprint
+(including the request body SHA-256 and size). Consent never overrides
+scope/ROE/prohibition. `egress.py` issues single-use, fingerprint-bound permits;
+`live_transport.py` consumes and burns permits and the bound approval at the
+effect boundary.
 
 ### 4.3 Approvals, kill switch, recovery
 
@@ -416,8 +442,10 @@ kill-switch and engagement-state gates, strict action/resource binding and
 approval matching, atomic approval consumption + `STARTED` row with pre-effect
 hash, synthetic action, fixture reset, semantic-hash restoration verification,
 duplicate-fingerprint refusal and `RECOVERY_REQUIRED` on uncertain outcomes.
-It does not add a live state-changing capability; that still requires the
-separate safety review.
+The live state-changing path is separate: `zetsu live request` executes one
+explicit operation through the same policy, effect-authorisation, permit and
+Evidence gates with a researcher approval consumed at send. The lab executor is
+still only the synthetic workflow fixture.
 
 ### 4.5 Session custody
 
@@ -437,8 +465,10 @@ are refused, and no profile entry can carry a credential inline.
 No external scanners, shell/terminal tool execution, exploit re-execution
 against targets, active browser DAST, OOB callbacks, LLM agent tool loops,
 provider keys, runtime toolchain installation or external notification webhooks
-are enabled. `MOCK-ONLY` remains the default execution posture in source;
-read-only live execution is an explicit, reviewed activation.
+are enabled. Live execution is policy-gated and enabled in source after the
+reviewed safety design; a live request still requires explicit scope, reviewed
+program policy, allowlist, activation token and (for writes) exact researcher
+approval.
 
 ---
 
@@ -522,9 +552,11 @@ the suite and mock system builds avoid repeated schema/connection overhead.
 - `tests/test_parser_fuzz.py` seeded fuzzing for link extraction, sitemap XML,
   target URL parsing and header validation (no crashes, no off-origin,
   traversal or state-changing paths).
-- `scripts/soak.py` and `tests/test_soak_harness.py`: mock-only repeated
-  pipeline soak measuring time, state, live allocations and RSS; refuses to run
-  while the live transport is enabled; growth thresholds require ≥2 cycles.
+- `scripts/soak.py` and `tests/test_soak_harness.py`: local-only repeated mock
+  pipeline soak measuring time, state, live allocations and RSS; never composes
+  the live stack even when the transport flag is enabled and asserts each cycle
+  sent no network request; growth thresholds require ≥2 cycles. Approved live
+  state-changing loopback tests live in `tests/test_live_state_changing.py`.
 - Revert-style security tests demonstrate guards fail when removed; invariant
   checks pin fail-closed behavior across policy, transport, evidence, session
   and reporting.
@@ -536,8 +568,8 @@ the suite and mock system builds avoid repeated schema/connection overhead.
 specifications, feature matrix, technology decisions, ADRs, decision review and
 code/test inventory. `scripts/architecture_registry.py --check` validates the
 committed registry. Current counts: 353 entries — 20 complete, 332 partial,
-1 missing; runtime split includes 207 local real implementations, 131
-synthetic/mock, 14 disabled and 1 blocked.
+1 missing; runtime split includes 209 local real implementations, 131
+synthetic/mock, 12 disabled and 1 blocked.
 
 ---
 
@@ -548,24 +580,27 @@ synthetic/mock, 14 disabled and 1 blocked.
 ```bash
 ./scripts/test.sh                                   # full test suite
 PYTHONPATH=src python3 scripts/architecture_registry.py --check
-PYTHONPATH=src python3 scripts/soak.py --cycles 3   # mock-only soak
+PYTHONPATH=src python3 scripts/soak.py --cycles 3   # local-only mock soak
 ./scripts/release_check.sh --with-soak              # full gate
 ```
 
 `scripts/release_check.sh` runs the full suite, validates the registry, imports
-`LIVE_TRANSPORT_ENABLED` to assert it is truly `False` (not a text grep), and
-optionally runs a two-cycle mock soak. The soak refuses to run with live
-transport enabled and evaluates growth only with at least two cycles.
+the live transport flag/token gate to assert the flag is enabled but a wrong or
+missing activation token still refuses, and optionally runs a two-cycle
+local-only soak. The soak never composes live I/O and evaluates growth only with
+at least two cycles.
 
 ### 7.2 Release checklist
 
-1. Working tree clean; `LIVE_TRANSPORT_ENABLED = False`; no credential or
-   evidence in Git.
+1. Working tree clean; live transport flag enabled with activation token gate
+   intact; no credential or evidence in Git.
 2. Scope/ROE loaded; engagement ACTIVE; kill-switch state known.
 3. `./scripts/release_check.sh --with-soak` prints `release check: OK`.
 4. Sessions supplied only in owner-only host-bound files; rotated after runs.
 5. Live hunt with explicit `--resume`; phase dispositions and class verdicts
-   reviewed; drafts remain researcher-gated.
+   reviewed; drafts remain researcher-gated. State-changing live requests use
+   `zetsu live request`, an explicit recovery plan and an approved
+   `--approval-id`.
 6. Stop via global kill switch; in-flight state reconciled by a human, never
    replayed; findings human-reviewed before export; raw evidence stays outside
    Git.
@@ -573,8 +608,11 @@ transport enabled and evaluates growth only with at least two cycles.
 ### 7.3 Residual risks
 
 - A target that changes state in response to a `GET` cannot be fully prevented
-  by a read-only transport; the path/query filter reduces exposure but
-  well-known fixed probes remain outside link filtering.
+  by a read-only probe; the path/query filter reduces exposure but well-known
+  fixed probes remain outside link filtering.
+- A live state-changing operation's recovery plan is researcher-stated, not a
+  guarantee that the remote application can be restored; uncertain effects are
+  marked `RECOVERY_REQUIRED` for human reconciliation.
 - Two-identity classes rely on researcher-asserted identity labels and shared
   object-id evidence; a legitimately shared object or coincident per-user id can
   resemble IDOR/BFLA.
@@ -582,8 +620,8 @@ transport enabled and evaluates growth only with at least two cycles.
 - Lab rollback in the P5 executor is a fixture reset, not restoration of a real
   target.
 - Fuzzing mutates curated fragments; it is not a proof of parser correctness.
-- State-changing/exploit/external-tool capabilities remain out of scope pending
-  separate safety review.
+- Exploit automation, scanners, OOB callbacks, active browser DAST and external
+  tools remain out of scope pending separate design and safety review.
 - `docs/architecture/remaining-work-analysis.md` records the registry-derived
   remaining-work itemisation.
 
@@ -612,21 +650,24 @@ transport enabled and evaluates growth only with at least two cycles.
 ## 9. Status and roadmap
 
 **Implemented and tested:** local engagement/scope/policy/ROE lifecycle;
-mock and read-only live recon with bounded crawl/sitemap/bundle/DNS behavior;
+mock and live policy-gated recon with bounded crawl/sitemap/bundle/DNS behavior;
 offline HAR/OpenAPI JSON/Postman surface import; application map and
-investigations; hypothesis generation and planning; policy
-gateway; mock + read-only live execution; encrypted evidence; 48 verifier-backed
-classes; critic/review panel; report readiness/drafts/rendering; 22 live
-read-only classes; methodology live engine with phase dispositions, budgets,
-telemetry, kill switch and resume; console pages (Overview, Phases, Case board,
-Findings, Evidence, Reports, Coverage, Governance, Agents, Settings, Audit);
-risk triage bands and researcher-assigned CVSS 3.1 triage; precision matrix
-(33/33, 0 FP), parser fuzzing, soak harness and release gate.
+investigations; hypothesis generation and planning; policy gateway; mock +
+live policy-gated execution including approval-bound state-changing
+`zetsu live request`; encrypted evidence; 48 verifier-backed classes;
+critic/review panel; report readiness/drafts/rendering; 22 live read-only
+classes; methodology live engine with phase dispositions, budgets, telemetry,
+kill switch and resume; console pages (Overview, Phases, Case board, Findings,
+Evidence, Reports, Coverage, Governance, Agents, Settings, Audit); risk triage
+bands and researcher-assigned CVSS 3.1 triage; precision matrix (33/33, 0 FP),
+parser fuzzing, soak harness and release gate.
 
 **Open / gated by design or decision:**
 
-- State-changing and business-logic live classes need the separate safety
-  review; only the lab-only execution control plane exists.
+- Automatic state-changing class probes, business-logic class automation,
+  exploit automation, OOB callbacks and active browser DAST remain out of
+  scope; state-changing testing is explicit per operation with researcher
+  approval, recovery plan and Evidence.
 - `AUTH-05` still requires a session-lifecycle/state flow outside the current
   read-only session contract. `AZ-04` runs with two labelled sessions, but its
   tenant labels remain researcher assertions rather than target-verified tenant

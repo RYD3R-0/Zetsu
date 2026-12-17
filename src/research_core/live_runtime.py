@@ -38,13 +38,14 @@ operation record the transport requires; that is written by
 this runtime outside the engine will still be refused by the transport at
 ``OPERATION_NOT_RECORDED``.
 
-While ``live_transport.LIVE_TRANSPORT_ENABLED`` is ``False`` this class cannot
-reach a live path at all: the shipped authority raises on ``issue`` before it
-mints anything, and the transport re-checks the same flag at the effect
-boundary.
+The live transport is enabled in source after the reviewed safety design. This
+adapter still requires a dispatch grant, operation identity, the permit issuer's
+scope/policy/effect checks and the transport's effect-boundary checks; disabling
+the source flag still refuses issuance and fetch.
 """
 from __future__ import annotations
 
+import hashlib
 from typing import Callable
 
 from research_core.dispatch import current_operation_id, require_dispatch_grant
@@ -182,6 +183,7 @@ class LiveHttpRuntime(ExecutionRuntime):
             if redirect_location is not None:
                 redirect_location = self.redactor(redirect_location)
 
+        request_body = bytes(getattr(intent, "request_body", b"") or b"")
         return RuntimeExchange(
             request={
                 "method": intent.method.upper(),
@@ -196,6 +198,9 @@ class LiveHttpRuntime(ExecutionRuntime):
                     if result.network_request_sent
                     else "capability_not_exercised"
                 ),
+                "request_body_sha256": hashlib.sha256(request_body).hexdigest(),
+                "request_body_bytes": len(request_body),
+                "rollback_plan": str(getattr(intent, "rollback_plan", "") or ""),
             },
             response={
                 "status": int(result.status),

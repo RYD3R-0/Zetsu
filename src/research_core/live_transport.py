@@ -1,61 +1,42 @@
-"""Deny-by-default live HTTP transport: interface, refusals, and no wiring.
+"""Policy-gated live HTTP transport: validation, permits, and effect boundary.
 
-This module is **not** imported by any product path. It exists to define the
-boundary a future live runtime must pass through, with every refusal expressed
-as code that can be tested offline. It contains no HTTP client, no DNS lookup,
-and no socket code; both resolution and sending are injected dependencies, and
-both default to ``None``.
-
-Enablement is deliberately not configurable. No environment variable, config
-file, store value, or constructor default can enable this module. There are two
-independent switches, and both must be deliberately satisfied:
-
-1. a source edit of ``LIVE_TRANSPORT_ENABLED`` from ``False`` to the boolean
-   ``True`` in this file, which is reviewable as a one-line diff; and
-2. the exact ``activate`` string, whose only default is "no default": omitting
-   it raises ``TypeError`` before any gate runs.
-
-Flipping the flag does not make a request possible. ``fetch`` additionally
-requires an injected resolver, an explicit resolution allowlist, an injected
-sender, and a permit authority, and re-checks the flag itself at the effect
-boundary. Construction-time wiring alone still cannot send.
+This module is the gate every live request passes through. It contains no HTTP
+client, no DNS lookup, and no socket code; resolution and sending are injected
+dependencies and both default to ``None``. Enablement is expressed in source by
+``LIVE_TRANSPORT_ENABLED = True`` after the reviewed safety design, and still
+requires the exact ``activate`` acknowledgement string (no default) plus an
+injected resolver, explicit resolution allowlist, injected sender and permit
+authority at fetch time.
 
 Design guarantees enforced here:
 
-- no send unless the source flag is exactly ``True`` and every effect-time
-  check passes;
+- no send unless the source flag is exactly ``True``, the activation token
+  matched at construction, and every effect-time check passes;
 - a real ``EgressPermit`` instance, bound to the exact intent by engagement,
-  method, origin, expiry, and fingerprint, and single use per permit *and* per
-  operation;
+  method, origin, expiry, effect tier and fingerprint, single use per permit and
+  per operation;
+- ``GET``/``HEAD`` require ``READ_ONLY`` with no request body; ``POST``/``PUT``/
+  ``PATCH``/``DELETE`` require ``STATE_CHANGING``, a bounded body (<=256 KiB),
+  a stated recovery plan, a matching effect tier and an explicit researcher
+  approval id; the approval is consumed at the effect boundary;
 - a durable ``PREPARED`` operation record for the permit's operation id, so a
   live request is never authorized for a bare identifier;
-- read-only ``GET``/``HEAD`` only, with ``READ_ONLY`` operation class;
 - current store state re-read at the effect boundary: active Engagement,
   approved policy, kill switch off, no cancellation;
 - no redirect following: a 3xx is returned as a result with ``Location`` so a
   caller must obtain a new permit for the next hop;
-- explicit resolution allowlist with globally routable addresses only, so
-  loopback, private, link-local, metadata, reserved, and IPv4-embedded IPv6
-  transition addresses cannot be reached even if named in the allowlist;
+- explicit resolution allowlist with globally routable addresses only; loopback,
+  private, link-local, metadata, reserved, and IPv4-embedded IPv6 transition
+  addresses are refused unless the explicit local-integration mode admits the
+  private range (metadata/link-local/reserved stay refused);
 - one request per call and per transport, bounded header/body/time budgets, and
-  a poisoned instance after any uncertain effect (timeout or malformed
-  response) so nothing silently retries.
+  a poisoned instance after any uncertain state-changing effect so nothing
+  silently retries.
 
-What this module does NOT yet guarantee, and must not be read as providing:
-DNS pinning enforcement inside the sender (the sender receives the pinned
-addresses and must connect to them and preserve TLS SNI/Host), TLS
-verification policy, OS/network-namespace isolation, durable audit/evidence
-binding, or uncertain-effect reconciliation (it refuses to retry, but no
-``RECOVERY_REQUIRED`` record is written).
-
-Permit issuance exists only as the inert ``LivePermitIssuer`` seam at the end of
-this file. It is not wired to the product path, performs no store writes, and
-refuses before every other check while ``LIVE_TRANSPORT_ENABLED`` is off. It
-does not create the durable ``PREPARED`` operation record the transport requires
-as provenance, and no caller supplies it the ``operation_id`` that
-``ExecutionEngine`` currently keeps internal, so an honest end-to-end live path
-still does not exist. This module remains an interface with refusals, not a
-live-capability authorization.
+Permit issuance is implemented by ``LivePermitIssuer`` below and wired through
+``live_stack``. It checks scope, reviewed program policy, effect classification,
+and explicit approval before minting; the transport re-checks store state and
+consumes the permit and approval at the effect boundary.
 """
 from __future__ import annotations
 
@@ -92,8 +73,11 @@ __all__ = [
     "MAX_RESOLVED_ADDRESSES",
     "MAX_REQUEST_HEADERS",
     "MAX_REQUEST_HEADER_BYTES",
+    "ALLOWED_METHODS",
+    "MAX_REQUEST_BODY_BYTES",
     "READ_ONLY_METHODS",
     "REQUEST_TIMEOUT_SECONDS",
+    "STATE_CHANGING_METHODS",
     "LivePermitIssuer",
     "LiveTransport",
     "LiveTransportDisabled",
@@ -110,9 +94,10 @@ __all__ = [
     "resolve_and_validate",
 ]
 
-# The single enablement switch. Changing this line is the only way to enable
-# the module, and the change is reviewable as a one-line diff.
-LIVE_TRANSPORT_ENABLED = False
+# The single enablement switch. The researcher-authorized safety review paved
+# the live path; the independent activation token, allowlist, scope, policy and
+# effect/approval gates below still apply to every request.
+LIVE_TRANSPORT_ENABLED = True
 
 # The second, independent activation gate. This is not a secret; it is a
 # deliberate acknowledgement that the safety review was completed. It cannot be
@@ -128,8 +113,15 @@ MAX_RESPONSE_HEADER_BYTES = 65_536
 MAX_RESOLVED_ADDRESSES = 64
 MAX_REQUEST_HEADERS = 64
 MAX_REQUEST_HEADER_BYTES = 8_192
+MAX_REQUEST_BODY_BYTES = 262_144
 
 READ_ONLY_METHODS = frozenset({"GET", "HEAD"})
+# State-changing methods are accepted only with OperationClass.STATE_CHANGING,
+# a reviewed program policy that permits the method, a stated recovery plan and an
+# explicit researcher approval bound to the exact operation fingerprint. The
+# approval is consumed at the effect boundary.
+STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+ALLOWED_METHODS = READ_ONLY_METHODS | STATE_CHANGING_METHODS
 _SCHEMES = frozenset({"http", "https"})
 # The caller never chooses the authority for the connection. Hop-by-hop and
 # framing headers are refused so a request cannot redirect its own routing.
@@ -157,7 +149,15 @@ class RefusalReason(StrEnum):
     TRANSPORT_DISABLED = "TRANSPORT_DISABLED"
     INVALID_INTENT = "INVALID_INTENT"
     METHOD_NOT_READ_ONLY = "METHOD_NOT_READ_ONLY"
+    METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     OPERATION_CLASS_NOT_READ_ONLY = "OPERATION_CLASS_NOT_READ_ONLY"
+    REQUEST_BODY_INVALID = "REQUEST_BODY_INVALID"
+    REQUEST_BODY_NOT_ALLOWED = "REQUEST_BODY_NOT_ALLOWED"
+    REQUEST_BODY_TOO_LARGE = "REQUEST_BODY_TOO_LARGE"
+    EFFECT_TIER_MISMATCH = "EFFECT_TIER_MISMATCH"
+    ROLLBACK_PLAN_MISSING = "ROLLBACK_PLAN_MISSING"
+    APPROVAL_MISSING = "APPROVAL_MISSING"
+    APPROVAL_REJECTED = "APPROVAL_REJECTED"
     DESTINATION_MALFORMED = "DESTINATION_MALFORMED"
     USERINFO_PRESENT = "USERINFO_PRESENT"
     FRAGMENT_PRESENT = "FRAGMENT_PRESENT"
@@ -268,6 +268,7 @@ class TransportRequest:
     pinned_addresses: tuple[str, ...]
     timeout_seconds: float
     follow_redirects: bool = False
+    body: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -394,6 +395,7 @@ class LiveTransport:
         sender: Sender | None = None,
         clock: Callable[[], float] = time.monotonic,
         allow_private_addresses: bool = False,
+        policy_enforcer: object | None = None,
     ):
         flag_ok = LIVE_TRANSPORT_ENABLED is True
         token_ok = isinstance(activate, str) and activate == ACTIVATION_TOKEN
@@ -417,10 +419,15 @@ class LiveTransport:
             raise TypeError("resolver must be callable or None")
         if sender is not None and not callable(sender):
             raise TypeError("sender must be callable or None")
+        if policy_enforcer is not None and not callable(
+            getattr(policy_enforcer, "record_request", None)
+        ):
+            raise TypeError("policy_enforcer must expose record_request(...) or be None")
         self.store = store
         self.permit_authority = permit_authority
         self.resolver = resolver
         self.sender = sender
+        self.policy_enforcer = policy_enforcer
         self.allowed_cidrs_or_hosts = _freeze_allowlist_input(allowed_cidrs_or_hosts)
         self.allow_private_addresses = bool(allow_private_addresses)
         self.clock = clock
@@ -478,14 +485,16 @@ class LiveTransport:
                 RefusalReason.INVALID_INTENT,
                 f"expected OperationIntent, got {type(intent).__name__}",
             )
-        method = _require_read_only(intent)
+        method = _require_allowed_operation(intent)
+        body = _validate_request_body(intent, method)
         target = _validate_destination(
             intent.url,
             allow_private_addresses=self.allow_private_addresses,
         )
         headers = _validate_request_headers(intent.request_headers)
         _validate_permit(self.clock, permit, intent, target, method)
-        _validate_store_state(self.store, intent, permit)
+        engagement = _validate_store_state(self.store, intent, permit)
+        assessment = _validate_effect_boundary(intent, permit, target, method)
         self._require_configuration()
 
         if permit.permit_id in self._consumed_permit_ids:
@@ -518,6 +527,9 @@ class LiveTransport:
             resolver=self.resolver,
             allow_private_addresses=self.allow_private_addresses,
         )
+        if assessment.tier.value != "READ_ONLY":
+            _consume_effect_approval(self.store, permit, intent, engagement)
+        self._record_policy_dispatch(intent, target)
         request = TransportRequest(
             method=method,
             url=intent.url,
@@ -528,8 +540,28 @@ class LiveTransport:
             pinned_addresses=pinned,
             timeout_seconds=REQUEST_TIMEOUT_SECONDS,
             follow_redirects=False,
+            body=body,
         )
-        raw, elapsed = self._invoke_sender(request, intent)
+        try:
+            raw, elapsed = self._invoke_sender(request, intent)
+        except LiveTransportError:
+            raise
+        except Exception as exc:
+            if intent.operation_class is not OperationClass.READ_ONLY:
+                # The sender was invoked for a state-changing operation and
+                # failed; whether the write reached the target is unknown. Treat
+                # it as an uncertain effect and poison the transport rather than
+                # reporting a plain error that looks retryable.
+                self._record_uncertainty(
+                    intent,
+                    f"a previous state-changing send failed after dispatch "
+                    f"({type(exc).__name__}); effect state is uncertain",
+                )
+                raise LiveTransportResponseError(
+                    RefusalReason.INVALID_RESPONSE,
+                    f"sender failed after dispatch: {type(exc).__name__}",
+                ) from exc
+            raise
         try:
             return _build_result(raw, request, permit, target, elapsed)
         except LiveTransportResponseError as exc:
@@ -540,6 +572,21 @@ class LiveTransport:
                 f"({exc.reason.value}); effect state is uncertain",
             )
             raise
+
+    def _record_policy_dispatch(self, intent: OperationIntent, target: ParsedTarget) -> None:
+        enforcer = self.policy_enforcer
+        if enforcer is None:
+            return
+        try:
+            enforcer.record_request(
+                intent.engagement_id,
+                origin=f"{target.scheme}://{target.host}:{target.port}",
+            )
+        except Exception as exc:  # noqa: BLE001 - fail closed before send
+            raise LiveTransportRefused(
+                RefusalReason.PERMIT_REJECTED,
+                f"policy rate accounting failed: {type(exc).__name__}",
+            ) from exc
 
     def _require_configuration(self) -> None:
         if self.resolver is None:
@@ -790,23 +837,140 @@ def _freeze_allowlist_input(
     return tuple(allowed_cidrs_or_hosts)
 
 
-def _require_read_only(intent: OperationIntent) -> str:
-    if not isinstance(intent.method, str):
+def _require_allowed_operation(intent: OperationIntent) -> str:
+    if not isinstance(intent.method, str) or not intent.method.strip():
         raise LiveTransportRefused(
             RefusalReason.INVALID_INTENT, "intent method must be a string"
         )
     method = intent.method.upper()
-    if method not in READ_ONLY_METHODS:
+    if not isinstance(intent.operation_class, OperationClass):
         raise LiveTransportRefused(
-            RefusalReason.METHOD_NOT_READ_ONLY,
-            f"{intent.method!r} is not in {sorted(READ_ONLY_METHODS)}",
+            RefusalReason.INVALID_INTENT, "intent operation_class is invalid"
         )
-    if intent.operation_class is not OperationClass.READ_ONLY:
+    if method in READ_ONLY_METHODS:
+        if intent.operation_class is not OperationClass.READ_ONLY:
+            raise LiveTransportRefused(
+                RefusalReason.OPERATION_CLASS_NOT_READ_ONLY,
+                "GET/HEAD live operations must declare READ_ONLY",
+            )
+        return method
+    if method in STATE_CHANGING_METHODS:
+        if intent.operation_class is not OperationClass.STATE_CHANGING:
+            raise LiveTransportRefused(
+                RefusalReason.METHOD_NOT_READ_ONLY,
+                f"{method} requires the STATE_CHANGING operation class",
+            )
+        return method
+    raise LiveTransportRefused(
+        RefusalReason.METHOD_NOT_ALLOWED,
+        f"{method!r} is not one of {sorted(ALLOWED_METHODS)}",
+    )
+
+
+def _validate_request_body(intent: OperationIntent, method: str) -> bytes:
+    raw = getattr(intent, "request_body", b"") or b""
+    if not isinstance(raw, (bytes, bytearray)):
         raise LiveTransportRefused(
-            RefusalReason.OPERATION_CLASS_NOT_READ_ONLY,
-            "live transport only performs explicitly READ_ONLY operations",
+            RefusalReason.REQUEST_BODY_INVALID,
+            "request_body must be bytes",
         )
-    return method
+    body = bytes(raw)
+    if len(body) > MAX_REQUEST_BODY_BYTES:
+        raise LiveTransportRefused(
+            RefusalReason.REQUEST_BODY_TOO_LARGE,
+            f"request body exceeds {MAX_REQUEST_BODY_BYTES} bytes",
+        )
+    if method in READ_ONLY_METHODS and body:
+        raise LiveTransportRefused(
+            RefusalReason.REQUEST_BODY_NOT_ALLOWED,
+            "GET/HEAD live requests must not carry a request body",
+        )
+    return body
+
+
+def _validate_effect_boundary(
+    intent: OperationIntent,
+    permit: EgressPermit,
+    target: ParsedTarget,
+    method: str,
+):
+    from research_core.effect_authorisation import (
+        EffectConfidence,
+        EffectTier,
+        classify_effect,
+    )
+
+    assessment = classify_effect(
+        method=method,
+        resource=target.path,
+        declared_intent=str(getattr(intent, "purpose", "") or ""),
+        rollback_plan=str(getattr(intent, "rollback_plan", "") or ""),
+    )
+    if assessment.confidence is EffectConfidence.UNKNOWN:
+        raise LiveTransportRefused(
+            RefusalReason.EFFECT_TIER_MISMATCH,
+            "operation effect could not be established; refusing to send",
+        )
+    if intent.operation_class is OperationClass.READ_ONLY:
+        if assessment.tier is not EffectTier.READ_ONLY:
+            raise LiveTransportRefused(
+                RefusalReason.EFFECT_TIER_MISMATCH,
+                "READ_ONLY intent names a mutating effect; refusing to send",
+            )
+        if permit.effect_tier and permit.effect_tier != EffectTier.READ_ONLY.value:
+            raise LiveTransportRefused(
+                RefusalReason.EFFECT_TIER_MISMATCH,
+                "permit effect tier does not match a read-only request",
+            )
+        return assessment
+    if assessment.tier is not EffectTier.STATE_CHANGING and assessment.tier is not EffectTier.DESTRUCTIVE:
+        raise LiveTransportRefused(
+            RefusalReason.EFFECT_TIER_MISMATCH,
+            "state-changing live operation was classified as read-only",
+        )
+    if permit.effect_tier != assessment.tier.value:
+        raise LiveTransportRefused(
+            RefusalReason.EFFECT_TIER_MISMATCH,
+            "permit effect tier does not match the operation classification",
+        )
+    if not str(getattr(intent, "rollback_plan", "") or "").strip():
+        raise LiveTransportRefused(
+            RefusalReason.ROLLBACK_PLAN_MISSING,
+            "a state-changing live operation requires a stated recovery plan",
+        )
+    if not isinstance(permit.approval_id, str) or not permit.approval_id.strip():
+        raise LiveTransportRefused(
+            RefusalReason.APPROVAL_MISSING,
+            "a state-changing live operation requires an approved permit bound "
+            "to a researcher approval",
+        )
+    return assessment
+
+
+def _consume_effect_approval(
+    store: TransportStore,
+    permit: EgressPermit,
+    intent: OperationIntent,
+    engagement: Engagement,
+) -> None:
+    consume = getattr(store, "consume_approval", None)
+    if not callable(consume):
+        raise LiveTransportRefused(
+            RefusalReason.APPROVAL_REJECTED,
+            "store cannot consume the bound approval; refusing to send",
+        )
+    try:
+        consume(
+            permit.approval_id,
+            operation_fingerprint=operation_fingerprint(intent),
+            policy_version=int(engagement.policy_version),
+            engagement_id=intent.engagement_id,
+        )
+    except (KeyError, ValueError) as exc:
+        raise LiveTransportRefused(
+            RefusalReason.APPROVAL_REJECTED,
+            f"bound approval was rejected: {exc}",
+        ) from exc
 
 
 def _validate_destination(
@@ -1097,6 +1261,7 @@ def _validate_store_state(
             f"operation is already {status}; a live request requires a "
             "PREPARED operation",
         )
+    return engagement
 
 
 def _is_safe_header_value(character: str) -> bool:
@@ -1616,7 +1781,8 @@ class LivePermitIssuer:
                 RefusalReason.INVALID_INTENT,
                 f"expected OperationIntent, got {type(intent).__name__}",
             )
-        method = _require_read_only(intent)
+        method = _require_allowed_operation(intent)
+        _validate_request_body(intent, method)
         target = _validate_destination(
             intent.url,
             allow_private_addresses=self.allow_private_addresses,
@@ -1655,17 +1821,42 @@ class LivePermitIssuer:
                 ) from exc
         # Effect tier, before the permit exists. Scope answers "may we touch this
         # destination"; this answers "may we do this to it". An operation whose
-        # effect cannot be established is refused rather than assumed safe, and a
-        # tier that needs approval is refused when none is bound to this request.
-        if self.effect_authoriser is not None:
-            from research_core.effect_authorisation import classify_effect
+        # effect cannot be established is refused rather than assumed safe. A
+        # live state-changing or destructive operation always requires explicit
+        # researcher approval bound to the exact fingerprint; the approval is
+        # consumed later at the transport's effect boundary.
+        from research_core.effect_authorisation import (
+            EffectConfidence,
+            EffectTier,
+            classify_effect,
+        )
 
-            assessment = classify_effect(
-                method=method,
-                resource=target.path,
-                declared_intent=str(getattr(intent, "purpose", "") or ""),
-                rollback_plan=str(getattr(intent, "rollback_plan", "") or ""),
+        assessment = classify_effect(
+            method=method,
+            resource=target.path,
+            declared_intent=str(getattr(intent, "purpose", "") or ""),
+            rollback_plan=str(getattr(intent, "rollback_plan", "") or ""),
+        )
+        approval_id = ""
+        if assessment.confidence is EffectConfidence.UNKNOWN:
+            raise LiveTransportRefused(
+                RefusalReason.PERMIT_REJECTED,
+                "effect_authorisation refused: effect could not be established",
             )
+        if (
+            intent.operation_class is OperationClass.STATE_CHANGING
+            or assessment.tier is not EffectTier.READ_ONLY
+        ):
+            if self.effect_authoriser is None:
+                raise LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    "effect_authorisation required: no effect authoriser is wired",
+                )
+            if not str(getattr(intent, "rollback_plan", "") or "").strip():
+                raise LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    "effect authorisation refused: rollback_plan_missing",
+                )
             decision = self.effect_authoriser.authorise(
                 engagement_id=intent.engagement_id,
                 operation_fingerprint=operation_fingerprint(intent),
@@ -1674,12 +1865,25 @@ class LivePermitIssuer:
                 policy_reason="",
                 requester=self.requester,
                 requested_at=self.requested_at,
+                require_explicit_approval=True,
             )
             if not decision.permitted:
                 raise LiveTransportRefused(
                     RefusalReason.PERMIT_REJECTED,
                     f"effect authorisation refused: {decision.reason}",
                 )
+            if not decision.approvals_recorded:
+                raise LiveTransportRefused(
+                    RefusalReason.PERMIT_REJECTED,
+                    "explicit researcher approval is required for every live "
+                    "state-changing operation",
+                )
+            if not decision.approval_ids:
+                raise LiveTransportRefused(
+                    RefusalReason.APPROVAL_MISSING,
+                    "effect authorisation carried no approval identifier",
+                )
+            approval_id = decision.approval_ids[0]
         self._require_issuable_engagement(intent.engagement_id)
         permit = EgressPermit(
             permit_id=str(uuid.uuid4()),
@@ -1690,6 +1894,8 @@ class LivePermitIssuer:
             issued_at=time.monotonic(),
             ttl_seconds=self.ttl_seconds,
             fingerprint=operation_fingerprint(intent),
+            effect_tier=assessment.tier.value,
+            approval_id=approval_id,
         )
         with self._lock:
             if permit.permit_id in self._permits:

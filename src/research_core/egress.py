@@ -35,6 +35,7 @@ class EgressPermit:
     ttl_seconds: float
     fingerprint: str = ""
     effect_tier: str = ""
+    approval_id: str = ""
 
 
 class EgressDenied(RuntimeError):

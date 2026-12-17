@@ -226,6 +226,11 @@ class OperationIntent:
     # the live path could never approve a state change even when the researcher
     # had described how to undo it.
     rollback_plan: str = ""
+    # Bounded request body for state-changing live methods. Read-only GET/HEAD
+    # operations must not carry a body; the transport refuses one if supplied.
+    # The body is part of the operation fingerprint (by SHA-256), so approval of
+    # one exact request cannot authorise a different payload.
+    request_body: bytes = b""
 
 
 @dataclass(frozen=True)

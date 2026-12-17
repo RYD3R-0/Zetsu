@@ -10,8 +10,9 @@ encrypted Evidence, verify findings deterministically, and draft reports behind
 a human review gate.
 
 It is built around three rules: **nothing is reported without evidence**,
-**every external action is policy-gated and read-only by default**, and **the
-system never invents findings or pretends a check ran**.
+**every external action is policy-gated** (read-only probes run autonomously
+under scope; state-changing requests require an exact researcher approval), and
+**the system never invents findings or pretends a check ran**.
 
 ---
 
@@ -21,10 +22,10 @@ system never invents findings or pretends a check ran**.
 |---|---|
 | **Evidence first** | Each finding is backed by encrypted, hash-chained Evidence and a class-specific verifier. A `200` is never treated as proof. |
 | **Policy-gated execution** | Scope, Rules of Engagement, approvals, per-request permits, host-bound sessions, rate limits and a global kill switch gate what may run. |
-| **Read-only live path** | Fifteen live read-only classes are wired to run `GET`/`HEAD` probes through the policy gateway and permit/transport when an operator activates live mode for an authorized target. The committed tree has `LIVE_TRANSPORT_ENABLED = False`; the default runtime is mock-only, and the test labs run on loopback. State-changing and exploit capabilities are disabled until a separate safety review. |
+| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **22 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
 | **Honest states** | `INCONCLUSIVE`, `UNSUPPORTED`, `NOT_VULNERABLE` and `BLOCKED` are first-class outcomes; a missing check is never dressed as a pass. |
 | **Human gate** | Findings move from deterministic verification through critic review and a role-separated panel; reports are drafts until a researcher approves. |
-| **Reproducible lab** | Deterministic loopback labs and a 20-seed / 20-control precision matrix make class correctness testable offline. |
+| **Reproducible lab** | Deterministic loopback labs and a 33-seed / 33-control precision matrix make class correctness testable offline. |
 | **Local & private** | State is SQLite + encrypted local Evidence. No telemetry, no external service calls, no provider keys required. |
 | **Extensible** | A 53-class taxonomy, 48 verifier-backed classes, playbook library (WSTG-sourced), live engine, and adapter contracts with explicit modes. |
 
@@ -63,7 +64,7 @@ flowchart TB
 
     subgraph Core["Research core"]
         ORCH["Orchestrator<br/>pipeline & hand-offs"]
-        RECON["Recon Engine<br/>mock fixtures · live read-only"]
+        RECON["Recon Engine<br/>mock fixtures · live policy-gated"]
         HUNT["Hunting & Hypothesis engines"]
         PLAN["Investigation planner<br/>test plans & claim scopes"]
         ADAPT["Adaptive research<br/>critic · synthesis · learning"]
@@ -80,7 +81,7 @@ flowchart TB
     subgraph Execution["Execution"]
         ENGINE["Execution engine"]
         MOCK["Mock runtimes<br/>deterministic fixtures"]
-        LIVE["Live read-only transport<br/>GET/HEAD · pinned address · TLS"]
+        LIVE["Live transport<br/>GET/HEAD · approved writes · pinned · TLS"]
         LIVEENG["Methodology live engine<br/>22-phase assessment overlay"]
     end
 
@@ -124,7 +125,7 @@ flowchart LR
     Q -->|no| D["Explicit disposition<br/>SKIPPED / DEFERRED"]
     Q -->|yes| S["run_live_class_sweep<br/>phase filter"]
     S --> A["Live class attempt service<br/>probe plan per class"]
-    A --> T["Policy gateway → permit →<br/>read-only transport"]
+    A --> T["Policy gateway → permit →<br/>live transport (read-only sweep)"]
     T --> EV["Evidence → verifier → finding"]
     EV --> R["Optional critic/panel report draft"]
     PH --> K{"Kill switch?"}
@@ -139,10 +140,12 @@ Every selected phase receives a recorded outcome (`COMPLETED`, `SKIPPED`,
 
 ## Live capability
 
-Zetsu enables **twenty-two read-only live classes** (all requests are `GET`/`HEAD`
-through the policy gateway, scope validation, single-use permit and read-only
-transport; `LIVE_TRANSPORT_ENABLED = False` in the committed tree until an
-operator activates a reviewed run):
+Zetsu enables **twenty-two read-only live classes** (all class-sweep requests
+are `GET`/`HEAD` through the policy gateway, scope validation, reviewed program
+policy, single-use permit and live transport; `LIVE_TRANSPORT_ENABLED = True`
+after the reviewed safety design in
+[docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md)). The same transport also supports
+explicitly approved `POST`/`PUT`/`PATCH`/`DELETE` through `zetsu live request`:
 
 | Class | Detects |
 |---|---|
@@ -251,6 +254,8 @@ zetsu reports export <report-id> --format html --output report.html
 zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
 zetsu live recon <engagement-id> --depth DEEP
 zetsu live hunt <engagement-id> --resume --phases 1,4,8
+zetsu live request <engagement-id> --method POST --url https://target.example/api/items \
+  --purpose "create researcher test item" --rollback-plan "delete the created item"
 zetsu coverage / class-coverage / capability
 zetsu reports / evidence / panel / approvals
 zetsu web serve                              # local dashboard
@@ -274,15 +279,25 @@ report's Severity section. `zetsu reports export` writes a report as Markdown,
 structured JSON or self-contained safe HTML; the HTML renderer escapes all
 report text and includes the stored CVSS triage when present.
 
-`zetsu live hunt` is read-only, requires explicit `--resume` for a non-active
-engagement, and runs the assessment-phase engine. Boundary classes use
-`--session-file` / `--session-file-b` plus `--session-host` / `--session-host-b`;
-`AZ-04` additionally accepts researcher-declared `--session-tenant` and
-`--session-tenant-b` labels. `--session-profile` can declare one or two
-identities (label, role, tenant, hosts, owner-only header file) in one reviewed
-JSON file while header values remain in the separate 0600 files. The committed tree has
-`LIVE_TRANSPORT_ENABLED = False`; activating live egress is a deliberate source
-change plus an explicit activation review.
+`zetsu live hunt` runs read-only class probes, requires explicit `--resume` for
+a non-active engagement, and runs the assessment-phase engine. Boundary classes
+use `--session-file` / `--session-file-b` plus `--session-host` /
+`--session-host-b`; `AZ-04` additionally accepts researcher-declared
+`--session-tenant` and `--session-tenant-b` labels. `--session-profile` can
+declare one or two identities (label, role, tenant, hosts, owner-only header
+file) in one reviewed JSON file while header values remain in the separate 0600
+files.
+
+`zetsu live request` sends one exact policy-gated HTTP request. For
+`POST`/`PUT`/`PATCH`/`DELETE`, the first run without `--approval-id` creates a
+pending approval and exits with `AWAITING_APPROVAL`; after
+`zetsu approvals approve <id>`, re-running with the same arguments plus
+`--approval-id <id>` sends once and consumes the approval at the transport effect
+boundary. Recovery plan (`--rollback-plan`), reviewed program-policy method
+allowance, scope/allowlist, effect-tier match, single-use permit, rate accounting
+and encrypted Evidence all apply. Request bodies are bounded (256 KiB) and bound
+into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
+`RECOVERY_REQUIRED` rather than retrying.
 
 ---
 
@@ -291,13 +306,17 @@ change plus an explicit activation review.
 - **Use only with explicit written authorization.** Zetsu records scope, program
   policy and Rules of Engagement; it refuses out-of-scope actions and does not
   infer authorization.
-- **Read-only by construction.** The live transport accepts only `GET`/`HEAD`.
-  State-changing and exploit capabilities are not enabled; a lab-only
-  approval-bound executor demonstrates the planned control plane against the
-  synthetic domain.
+- **Methods and approvals.** `GET`/`HEAD` operations are read-only and run
+  autonomously under scope. `POST`/`PUT`/`PATCH`/`DELETE` require
+  `STATE_CHANGING`, a stated recovery plan, reviewed program-policy method
+  allowance, and explicit researcher approval bound to the exact operation
+  fingerprint; the approval is consumed at the effect boundary and one permit
+  cannot be replayed. Policy, scope and eligibility are checked before consent,
+  so approval never overrides a prohibition.
 - **No external scanners or shell tools.** Zetsu ships no `nmap`, `nuclei`,
-  `sqlmap`, browser automation or terminal-execution loop. Those are outside the
-  read-only boundary and require a separate safety review.
+  `sqlmap`, autonomous exploit chains, OOB callback infrastructure, browser DAST
+  or terminal-execution loop. Those remain outside the reviewed live path and
+  need their own design and safety review.
 - **Credential hygiene.** Session headers are researcher-supplied, host-bound,
   owner-only files outside Git; credentials are never written to Evidence, state
   or logs.
@@ -321,9 +340,10 @@ change plus an explicit activation review.
 - **Test suite.** The repository runs the full unittest suite via
   `./scripts/test.sh`, which uses a parallel per-class worker runner
   (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
-  `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. Over 2,400
-  tests cover policy, transport, verifier, evidence, dashboard, live-engine,
-  fuzz, soak and lab conformance suites.
+  `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. Over 2,500
+  tests cover policy, transport (read-only and approved state-changing),
+  verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
+  suites.
 - **Requirement registry.** The generated registry contains 353 entries:
   `20` complete, `332` partial and `1` missing. Most `partial` entries describe
   capabilities implemented and tested for the local/mock scope whose live or
@@ -333,19 +353,22 @@ change plus an explicit activation review.
   an engine verification smoke (`scripts/verify_engines.py`) covering store,
   policy/scope, mock pipeline + Evidence, surface import, verifier fail-closed
   behavior, CVSS/triage/report export, traffic/parameter intelligence, session
-  profiles and the closed live gate; and revert-style security tests.
+  profiles, and the enabled live gate with token/allowlist refusals; plus
+  real-loopback approval-bound state-changing tests (`tests/test_live_state_changing.py`);
+  and revert-style security tests.
 
 ### Numbers at a glance
 
 - **53** taxonomy classes total; **48** verifier-backed; **22** enabled for the
-  read-only live path (BRW-07 loopback-only); the remainder are mock-only,
-  observation-only, or not representable without extra runtime capability.
+  read-only live class sweep (BRW-07 loopback-only), plus an explicit
+  approval-gated `live request` path for other live HTTP operations; the
+  remainder are mock-only, observation-only, or need extra runtime capability.
 - **33 seeds + 33 controls** in the precision fixture matrix, covering those
   **22** live classes.
 - **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
-- **Over 2,400** unittest tests via `./scripts/test.sh`.
+- **Over 2,500** unittest tests via `./scripts/test.sh`.
 
 ---
 
@@ -365,6 +388,7 @@ Reference and machine-checked artifacts retained for traceability:
 - [docs/architecture/feature-implementation-matrix.md](docs/architecture/feature-implementation-matrix.md) — requirement matrix
 - [docs/architecture/adr/](docs/architecture/adr/) — implementation ADRs
 - [docs/development/technology-decisions.md](docs/development/technology-decisions.md) — technology decisions
+- [docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md) — reviewed live-capability design and controls
 - [docs/architecture/decisions/phase0-ddr-review.md](docs/architecture/decisions/phase0-ddr-review.md) — researcher decision review
 - [docs/README.md](docs/README.md) — documentation map
 
@@ -395,27 +419,30 @@ docs/                  Architecture and machine-checked reference artifacts
 ## Status and limitations
 
 **Working and tested:** engagement/scope/policy lifecycle; deterministic and
-read-only live recon; offline HAR/OpenAPI/Postman surface import; application
-map and investigations; hypothesis/planning
-with claim scopes; mock + read-only live execution; encrypted Evidence;
-deterministic verification, critic and review panel; report drafting and
-readiness; 22 live read-only classes; assessment-phase live engine; risk bands
-and researcher-assigned CVSS 3.1 triage; browser-traffic baseline anomaly and
-parameter-type analysis; multi-identity session profiles; dashboard and CLI;
+live policy-gated recon; offline HAR/OpenAPI/Postman surface import; application
+map and investigations; hypothesis/planning with claim scopes; live read-only
+class execution plus approval-gated state-changing `live request`; encrypted
+Evidence; deterministic verification, critic and review panel; report drafting
+and readiness; 22 live read-only classes; assessment-phase live engine; risk
+bands and researcher-assigned CVSS 3.1 triage; browser-traffic baseline anomaly
+and parameter-type analysis; multi-identity session profiles; dashboard and CLI;
 precision/fuzz/soak/release tooling.
 
 **Explicitly gated or open:**
 
-- State-changing and business-logic live classes need the separate safety
-  review; only the lab-only approval executor exists today.
-- `AUTH-05` still needs a session-lifecycle/state flow that the current
-  read-only session contract does not provide. AZ-04 runs with two labelled
-  researcher sessions, but the tenant labels remain researcher assertions
-  rather than target-verified tenant identity.
+- Automatic state-changing class sweeps, business-logic class probes, exploit
+  chains, OOB callback infrastructure and active browser DAST are not enabled.
+  State-changing testing is explicit per operation through `zetsu live request`
+  with researcher approval, recovery plan and Evidence.
+- `AUTH-05` still needs a session-lifecycle/state flow that the current session
+  contract does not fully automate. AZ-04 runs with two labelled researcher
+  sessions, but the tenant labels remain researcher assertions rather than
+  target-verified tenant identity.
 - Adapter integrations that need external services or credentials remain
   contracts/disabled by design.
 - Higher-impact validation against a real authorized target requires fresh
-  researcher sessions and an API-observable surface.
+  researcher sessions and an API-observable surface; the pipeline remains
+  evidence-gated rather than fabricating findings.
 - The reference docs `v0.7_architecture.md`, `v0.8_architecture_addendum.md`
   describe the original vision and cumulative addenda; this README and
   `docs/ARCHITECTURE.md` describe the implemented system.

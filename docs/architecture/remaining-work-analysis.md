@@ -15,7 +15,8 @@ are reworded, so re-measure rather than quoting these numbers from memory.
 - **27** carry specific remaining work. Four were closed or decided in this
   pass: `DDR-02` and `DDR-05` are implemented and no longer carry open work,
   `D11` is complete now that the review panel exists, and `DDR-07` keeps a
-  specific residual because live transport is disabled. The remaining **305**
+  specific residual for ownership intelligence and minimum-harm planning even
+  though live state-changing approval is implemented. The remaining **305**
   carry a derived statement assembled from verifiable registry facts instead of
   the retired shared sentence.
 - **4** `PARTIAL` entries cite no test at all; the rest cite at least one.
@@ -31,10 +32,11 @@ integration: live engagement/gateway isolation review, resolver and egress
 review, browser process isolation, IMAP credentials, external provisioner,
 provider secrets, external research privacy, source licensing, external MCP
 approval, storage key custody, platform API approval workflow, submission
-credentials. Twelve are `DISABLED`; `ADP-05` is `SYNTHETIC_OR_MOCK` and its
-remaining work is external provisioner integration. None can close in
-mock-only scope. (The registry-wide `DISABLED` count is 16 — 12 adapters plus
-`DDR-03/05/07` and `RA21.03` — so do not use 16 as an adapter count.)
+credentials. Eleven are `DISABLED`; `ADP-01` is active after the reviewed live
+safety design (still gated by token/scope/policy/permit/approval), and `ADP-05`
+is `SYNTHETIC_OR_MOCK` with external provisioner integration remaining. (The
+registry-wide `DISABLED` count is 12 — 11 adapters plus `DDR-03` and
+`RA21.03` — so do not use it as an adapter count.)
 
 **10 class-runtime entries (`CLS-*`)** — `CLS-INJ`, `CLS-XSS`, `CLS-SSRF`,
 `CLS-XXE`, `CLS-TRAV`, `CLS-DESER`, `CLS-BRW`, `CLS-CACHE`, `CLS-MIS`,
@@ -47,10 +49,11 @@ and prove nothing about real application behaviour.
 now decided. `DDR-03`'s governance machinery (sanitisation, source registry,
 knowledge lifecycle) is implemented, and external egress is still disabled by
 explicit decision, so what remains is the provider, controlled practice, and the
-separate safety review. `DDR-07`'s classification and escalation model is
-implemented, but it stays open because the live transport it governs is disabled
-and the ownership intelligence and autonomous minimum-harm planning the decision
-also requires are not built.
+separate safety review. `DDR-07`'s classification, escalation and live
+state-changing approval model is implemented and enforced at the permit and
+transport effect boundary; it remains `PARTIAL` because the ownership
+intelligence and autonomous minimum-harm planning the decision also requires
+are not built.
 
 `DDR-02` (taxonomy ownership), `DDR-05` (composite-chain conclusion semantics)
 and `DDR-07` (live state-changing approval model) were decided. DDR-02 and DDR-05
@@ -58,11 +61,12 @@ are implemented: subclass IDs are now a permanent, APPROVER-gated, append-only
 identity with a retired-entry rule and an adaptive proposal engine
 (`taxonomy_intelligence.py`), and chains aggregate by weakest link across
 `SUPPORTED` / `NEGATED` / `UNTESTED` steps instead of collapsing "tested and
-negated" into "never tested". DDR-07's classification and escalation model is
-implemented and enforced at the mock egress broker
-(`effect_authorisation.py`), but it stays `PARTIAL` because the live transport it
-governs is still disabled and the ownership-intelligence and autonomous
-minimum-harm planning the decision also requires are not built yet.
+negated" into "never tested". DDR-07's classification, escalation and
+live state-changing approval model is implemented and enforced at the mock
+egress broker and live permit/transport effect boundary
+(`effect_authorisation.py`, `live_transport.py`), but it stays `PARTIAL` because
+the ownership-intelligence and autonomous minimum-harm planning the decision
+also requires are not built yet.
 
 **2 requirement entries (`D07`, `D12`)** — these carried the shared
 placeholder until this session gave them specific `remaining_work` text, so they
@@ -76,8 +80,8 @@ Totals: 13 + 10 + 2 + 2 = 27.
 ## Conclusion
 
 Apart from those 27, the remaining `PARTIAL` labels reflect requirements whose
-mock-scope portion is implemented and tested, with the live portion unavailable
-by design. The honest statement is:
+local/mock portion is implemented and tested, with the remaining external or
+broader live capability unavailable by design. The honest statement is:
 
 > Mock-only scope is nearly exhausted. The remaining work is the live boundary
 > and the researcher decisions that gate it.

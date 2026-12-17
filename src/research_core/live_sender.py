@@ -36,11 +36,11 @@ The contract, in full
 Activation
 ----------
 
-This module is inert in the shipped configuration. It is not imported by
-`factory.py`, and `LiveTransport` refuses before any sender is invoked while
-`LIVE_TRANSPORT_ENABLED` is not the boolean `True` in source. Writing the sender
-is not the same act as enabling it, and the two are deliberately separated so
-that the second is a reviewable one-line change by whoever owns the risk.
+Live transport is enabled in source after the reviewed safety design, but the
+sender is still only reachable through the explicit `live_stack` composition and
+the transport's activation token, allowlist, scope, policy, permit and
+effect/approval gates. It is not imported by `factory.py`, so the default local
+system build never opens a socket.
 """
 from __future__ import annotations
 
@@ -57,6 +57,7 @@ from typing import Any
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_RESPONSE_HEADERS = 256
 MAX_RESPONSE_HEADER_BYTES = 65_536
+MAX_REQUEST_BODY_BYTES = 262_144
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -100,12 +101,14 @@ def _require_pinned(request: Any) -> tuple[str, ...]:
     return addresses
 
 
-def _build_request_head(request: Any) -> bytes:
+def _build_request_head(request: Any, body: bytes = b"") -> bytes:
     """Assemble the request line and headers.
 
-    The sender owns framing. `Content-Length` and `Transfer-Encoding` are never
-    emitted for a read-only request, which is what makes request smuggling
-    structurally impossible from this side rather than merely filtered.
+    The sender owns framing. `Transfer-Encoding` is never emitted; a state-changing
+    request gets an exact `Content-Length` computed from the validated body, and a
+    read-only request emits neither. Caller-supplied framing headers are dropped
+    before this function, so request smuggling remains structurally impossible from
+    this side rather than merely filtered.
     """
     method = str(request.method)
     host = str(request.host)
@@ -134,6 +137,8 @@ def _build_request_head(request: Any) -> bytes:
         f"Host: {host_header}",
         "Connection: close",
     ]
+    if method.upper() not in {"GET", "HEAD"}:
+        lines.append(f"Content-Length: {len(body)}")
     if "user-agent" not in supplied:
         # Identify the client. Measured: a target's edge returned 406 to a request with no
         # User-Agent and 200 to the same request with one; omitting it made an ordinary page
@@ -402,7 +407,18 @@ class SocketSender:
         if timeout <= 0:
             raise SenderRefused("a positive timeout is required")
 
-        head = _build_request_head(request)
+        method = str(request.method).upper()
+        raw_body = getattr(request, "body", b"") or b""
+        if not isinstance(raw_body, (bytes, bytearray)):
+            raise SenderRefused("request body must be bytes")
+        body = bytes(raw_body)
+        if len(body) > MAX_REQUEST_BODY_BYTES:
+            raise SenderRefused(
+                f"request body exceeds {MAX_REQUEST_BODY_BYTES} bytes"
+            )
+        if method in {"GET", "HEAD"} and body:
+            raise SenderRefused("GET/HEAD requests must not carry a body")
+        head = _build_request_head(request, body)
         port = int(request.port)
         host = str(request.host)
 
@@ -418,9 +434,9 @@ class SocketSender:
                     # address: certificate validation must be against the name
                     # the operator authorised.
                     sock = self._context().wrap_socket(sock, server_hostname=host)
-                sock.sendall(head)
-                status, headers, body, discarded = _read_response(sock)
-                return status, headers, body
+                sock.sendall(head + body)
+                status, headers, response_body, discarded = _read_response(sock)
+                return status, headers, response_body
             except (OSError, ssl.SSLError) as exc:
                 last_error = exc
                 try:

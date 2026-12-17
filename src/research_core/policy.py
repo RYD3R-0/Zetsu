@@ -221,10 +221,10 @@ class PolicyEngine:
 
         eligibility = TestingEligibility.ELIGIBLE_FOR_ACTIVE_TESTING
         method = intent.method.upper()
-        if method in {"DELETE", "PUT", "PATCH", "TRACE", "CONNECT"}:
+        if method in {"TRACE", "CONNECT", "OPTIONS"}:
             return self._decision(
                 PolicyOutcome.DENY,
-                f"{method} is not supported by the mock-only first slice.",
+                f"{method} is not an allowed live operation method.",
                 scope_status,
                 eligibility,
                 engagement.policy_version,
@@ -249,8 +249,9 @@ class PolicyEngine:
                 return self._decision(
                     PolicyOutcome.REQUIRE_APPROVAL,
                     (
-                        "GraphQL mutation requires operation-specific approval; "
-                        f"parsed operation {descriptor.operation_type.value} "
+                        "GraphQL mutation requires operation-specific researcher "
+                        f"approval bound to this request; parsed operation "
+                        f"{descriptor.operation_type.value} "
                         f"{descriptor.root_field}."
                     ),
                     scope_status,
@@ -269,28 +270,48 @@ class PolicyEngine:
                 engagement.policy_version,
                 str(snapshot["snapshot_id"]),
             )
-        if method == "POST" and intent.operation_class is OperationClass.STATE_CHANGING:
+        if method in {"GET", "HEAD"}:
+            if intent.operation_class is not OperationClass.READ_ONLY:
+                return self._decision(
+                    PolicyOutcome.DENY,
+                    "GET/HEAD live operations must declare the READ_ONLY class.",
+                    scope_status,
+                    eligibility,
+                    engagement.policy_version,
+                    str(snapshot["snapshot_id"]),
+                )
             return self._decision(
-                PolicyOutcome.REQUIRE_APPROVAL,
-                "State-changing operation requires operation-specific approval; no approval executor exists.",
+                PolicyOutcome.ALLOW,
+                "Exact scope match and a read-only GET/HEAD intent.",
                 scope_status,
                 eligibility,
                 engagement.policy_version,
                 str(snapshot["snapshot_id"]),
             )
-        if method not in {"GET", "HEAD"} or intent.operation_class is not OperationClass.READ_ONLY:
+        if method not in {"POST", "PUT", "PATCH", "DELETE"}:
             return self._decision(
                 PolicyOutcome.DENY,
-                "Only explicitly read-only GET/HEAD operations are allowed in this slice.",
+                f"{method} is not an allowed live operation method.",
                 scope_status,
                 eligibility,
                 engagement.policy_version,
                 str(snapshot["snapshot_id"]),
             )
-
+        if intent.operation_class is not OperationClass.STATE_CHANGING:
+            return self._decision(
+                PolicyOutcome.DENY,
+                f"{method} requires the STATE_CHANGING operation class.",
+                scope_status,
+                eligibility,
+                engagement.policy_version,
+                str(snapshot["snapshot_id"]),
+            )
         return self._decision(
-            PolicyOutcome.ALLOW,
-            "Exact scope match and a read-only GET/HEAD intent.",
+            PolicyOutcome.REQUIRE_APPROVAL,
+            (
+                "State-changing live operation requires a stated recovery plan "
+                "and operation-specific researcher approval bound to this request."
+            ),
             scope_status,
             eligibility,
             engagement.policy_version,

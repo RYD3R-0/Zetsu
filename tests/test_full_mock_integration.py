@@ -3347,7 +3347,7 @@ class FullMockIntegrationTests(unittest.TestCase):
             # registered, so that claim would be false. What it must still say is that
             # nothing external runs without an explicit, permitted request.
             self.assertIn("Zetsu loopback research console", html_body)
-            self.assertIn("LIVE_TRANSPORT_ENABLED = False", html_body)
+            self.assertIn("LIVE_TRANSPORT_ENABLED = True", html_body)
             self.assertNotIn("ZETSENC", html_body)
             csrf_match = re.search(r'name="csrf" value="([^"]+)"', html_body)
             self.assertIsNotNone(csrf_match)

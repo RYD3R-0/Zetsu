@@ -414,10 +414,10 @@ class InertnessTests(unittest.TestCase):
         )
         self.assertNotIn("SocketSender", factory)
 
-    def test_the_transport_flag_is_still_false(self) -> None:
+    def test_the_transport_flag_is_enabled_after_safety_review(self) -> None:
         from research_core.live_transport import LIVE_TRANSPORT_ENABLED
 
-        self.assertFalse(LIVE_TRANSPORT_ENABLED)
+        self.assertTrue(LIVE_TRANSPORT_ENABLED)
 
 
 if __name__ == "__main__":

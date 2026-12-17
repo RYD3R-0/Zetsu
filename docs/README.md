@@ -22,6 +22,7 @@ analyses/specifications.
 | [architecture/feature-implementation-matrix.md](architecture/feature-implementation-matrix.md) | Requirement matrix used by the registry |
 | [architecture/remaining-work-analysis.md](architecture/remaining-work-analysis.md) | Registry-derived remaining-work analysis |
 | [architecture/adr/](architecture/adr/) | Implementation decision records |
+| [architecture/live-capability-design-and-review.md](architecture/live-capability-design-and-review.md) | Reviewed live-capability design, controls and sign-off |
 | [architecture/decisions/phase0-ddr-review.md](architecture/decisions/phase0-ddr-review.md) | Researcher decision review |
 | [development/technology-decisions.md](development/technology-decisions.md) | Approved technology decisions |
 | [architecture/phase10-requirement-ledger.md](architecture/phase10-requirement-ledger.md), [phase10-requirement-ledger.csv](architecture/phase10-requirement-ledger.csv), [phase10-component-inventory.md](architecture/phase10-component-inventory.md) | Inputs for the `scripts/phase10_audit.py` audit utility |

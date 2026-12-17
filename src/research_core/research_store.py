@@ -2736,6 +2736,36 @@ class ResearchStoreMixin:
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def validate_approval(
+        self,
+        approval_id: str,
+        *,
+        operation_fingerprint: str,
+        policy_version: int,
+        engagement_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Check an approval without consuming it.
+
+        The live execution path defers consumption to the transport's effect
+        boundary, so the engine still has to check that the approval the operator
+        supplied exists, is approved and unexpired, belongs to this Engagement and
+        is bound to the exact operation fingerprint before any permit is requested.
+        """
+        row = self.get_approval(approval_id)
+        if row is None:
+            raise KeyError("Approval does not exist")
+        if engagement_id is not None and row["engagement_id"] != engagement_id:
+            raise ValueError("Approval belongs to another Engagement")
+        if row["state"] != "APPROVED":
+            raise ValueError("Approval is not approved")
+        if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
+            raise ValueError("Approval has expired")
+        if row["operation_fingerprint"] != operation_fingerprint:
+            raise ValueError("Approval does not match this operation")
+        if int(row["policy_version"]) != int(policy_version):
+            raise ValueError("Approval is stale for the current policy version")
+        return row
+
     def decide_approval(
         self, approval_id: str, *, approved: bool, approver: str = "local-researcher"
     ) -> dict[str, Any]:
@@ -2777,6 +2807,7 @@ class ResearchStoreMixin:
         *,
         operation_fingerprint: str,
         policy_version: int,
+        engagement_id: str | None = None,
     ) -> dict[str, Any]:
         with self._connect(immediate=True) as connection:
             row = connection.execute(
@@ -2784,6 +2815,8 @@ class ResearchStoreMixin:
             ).fetchone()
             if row is None:
                 raise KeyError("Approval does not exist")
+            if engagement_id is not None and row["engagement_id"] != engagement_id:
+                raise ValueError("Approval belongs to another Engagement")
             if row["state"] != "APPROVED":
                 raise ValueError("Approval is not approved")
             if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):

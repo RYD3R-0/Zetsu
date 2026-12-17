@@ -1047,11 +1047,25 @@ class ExecutionEngine:
                     ExecutionStatus.AWAITING_APPROVAL,
                 )
             try:
-                self.store.consume_approval(
-                    approval_id,
-                    operation_fingerprint=fingerprint,
-                    policy_version=int(decision.policy_version or 0),
-                )
+                if bool(
+                    getattr(self.egress_broker, "defers_approval_consumption", False)
+                ):
+                    # The live path burns the approval at the transport's effect
+                    # boundary, after the permit is issued and just before send.
+                    # Consuming it here would make the issuer see a spent approval
+                    # and refuse every live state change.
+                    self.store.validate_approval(
+                        approval_id,
+                        operation_fingerprint=fingerprint,
+                        policy_version=int(decision.policy_version or 0),
+                        engagement_id=intent.engagement_id,
+                    )
+                else:
+                    self.store.consume_approval(
+                        approval_id,
+                        operation_fingerprint=fingerprint,
+                        policy_version=int(decision.policy_version or 0),
+                    )
             except (KeyError, ValueError) as exc:
                 return self._record_blocked(
                     operation_id,
@@ -1408,6 +1422,17 @@ class ExecutionEngine:
             is_mock_runtime = _labels_as_mock(runtime)
             evidence_type = "MOCK_EXECUTION_ERROR" if is_mock_runtime else "RUNTIME_EXECUTION_ERROR"
             runtime_status = ExecutionStatus.EXECUTION_ERROR
+            # A state-changing request that may have been sent but whose outcome
+            # could not be established must not be reported as a plain error:
+            # its effect on the target is unknown and requires human
+            # reconciliation rather than an automatic retry.
+            if intent.operation_class is OperationClass.STATE_CHANGING:
+                probe: BaseException | None = exc
+                while probe is not None:
+                    if bool(getattr(probe, "network_request_sent", False)):
+                        runtime_status = ExecutionStatus.RECOVERY_REQUIRED
+                        break
+                    probe = probe.__cause__
             # The cause is named, not just recorded. "Runtime failed" sent an operator to
             # the evidence store to find out why, and recon could only report the generic
             # phrase. Only the exception class and a stable refusal code are included:
@@ -1581,6 +1606,9 @@ class ExecutionEngine:
 
 
 def _intent_record(intent: OperationIntent) -> dict[str, object]:
+    import hashlib
+
+    body = bytes(getattr(intent, "request_body", b"") or b"")
     return {
         "engagement_id": intent.engagement_id,
         "method": intent.method.upper(),
@@ -1594,4 +1622,7 @@ def _intent_record(intent: OperationIntent) -> dict[str, object]:
         "idempotency_key": intent.idempotency_key,
         "request_headers": [list(item) for item in intent.request_headers],
         "protocol": intent.protocol,
+        "rollback_plan": str(getattr(intent, "rollback_plan", "") or ""),
+        "request_body_sha256": hashlib.sha256(body).hexdigest(),
+        "request_body_bytes": len(body),
     }

@@ -2,8 +2,9 @@
 # The release gate: everything an operator must see green before a live run.
 #
 # This runs the full suite, the architecture-registry check, the live-transport
-# assertion, and (with --with-soak) a two-cycle mock soak. It never starts a
-# server, enables the live transport, or contacts a target.
+# safety assertion, and (with --with-soak) a two-cycle local soak. It never
+# starts a server or contacts a target; live transport is enabled in source but
+# still requires an explicit token, allowlist, reviewed policy and approval.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -13,15 +14,30 @@ echo "== full suite =="
 echo "== architecture registry =="
 PYTHONPATH=src python3 scripts/architecture_registry.py --check
 
-echo "== live transport must be disabled =="
-# Import the constant rather than grepping the source: this fails on a second
-# assignment, a type annotation, or a matching line inside a docstring.
+echo "== live transport enabled, activation token still required =="
+# Import the constants rather than grepping the source. The flag must be the
+# boolean True; a missing/wrong activation token must still refuse.
 PYTHONPATH=src python3 -c '
-from research_core.live_transport import LIVE_TRANSPORT_ENABLED
+from research_core.live_transport import (
+    LIVE_TRANSPORT_ENABLED, LiveTransport, LiveTransportDisabled,
+)
 
-raise SystemExit(0 if LIVE_TRANSPORT_ENABLED is False else 1)
+if LIVE_TRANSPORT_ENABLED is not True:
+    raise SystemExit(1)
+try:
+    LiveTransport(store=object())  # activate is missing -> TypeError expected first
+except TypeError:
+    pass
+except Exception:
+    raise SystemExit(1)
+try:
+    LiveTransport(store=object(), activate="wrong")
+except LiveTransportDisabled:
+    pass
+except Exception:
+    raise SystemExit(1)
 '
-echo "live transport: disabled"
+echo "live transport: enabled with activation token gate"
 
 if [ "${1:-}" = "--with-soak" ]; then
     echo "== mock soak (two cycles; growth evaluated) =="

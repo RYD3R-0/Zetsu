@@ -582,10 +582,10 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(result.policy_decision.outcome, PolicyOutcome.REQUIRE_APPROVAL)
         self.assertEqual(self.runtime.calls, 0)
 
-    def test_unsupported_destructive_method_is_denied(self) -> None:
+    def test_unsupported_method_is_denied(self) -> None:
         self.activate()
         result = self.engine.execute(
-            self.intent(method="DELETE", operation_class=OperationClass.STATE_CHANGING)
+            self.intent(method="TRACE", operation_class=OperationClass.READ_ONLY)
         )
         self.assertEqual(result.status, ExecutionStatus.BLOCKED_BY_POLICY)
         self.assertEqual(result.policy_decision.outcome, PolicyOutcome.DENY)

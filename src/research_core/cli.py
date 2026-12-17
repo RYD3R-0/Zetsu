@@ -843,8 +843,8 @@ def main(argv: list[str] | None = None) -> int:
     live_parser = subparsers.add_parser(
         "live",
         help=(
-            "compose the read-only live stack and reconnoitre an Engagement's own "
-            "in-scope origins (refuses unless live mode is activated in source)"
+            "compose the policy-gated live stack for recon, hunt and explicit "
+            "approval-gated live requests against an Engagement's own in-scope origins"
         ),
     )
     live_commands = live_parser.add_subparsers(dest="live_action", required=True)
@@ -1059,6 +1059,70 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     _add_data_dir(live_hunt)
+    live_request = live_commands.add_parser(
+        "request",
+        help=(
+            "send one exact policy-gated live HTTP request for an Engagement. "
+            "GET/HEAD run read-only; POST/PUT/PATCH/DELETE require STATE_CHANGING, "
+            "a recovery plan and explicit researcher approval consumed at send"
+        ),
+    )
+    live_request.add_argument("engagement_id")
+    live_request.add_argument(
+        "--method",
+        default="GET",
+        help="HTTP method: GET, HEAD, POST, PUT, PATCH or DELETE",
+    )
+    live_request.add_argument("--url", required=True, help="absolute destination URL")
+    live_request.add_argument(
+        "--purpose",
+        required=True,
+        help="why this exact operation is performed (bound into the fingerprint)",
+    )
+    live_request.add_argument(
+        "--header",
+        action="append",
+        default=[],
+        help="request header 'Name: value'; repeatable; values are not stored in logs",
+    )
+    live_request.add_argument(
+        "--header-file",
+        default="",
+        help="owner-only file of request headers, one 'Name: value' per line",
+    )
+    live_request.add_argument(
+        "--body", default="", help="UTF-8 request body for state-changing methods"
+    )
+    live_request.add_argument(
+        "--body-file",
+        default="",
+        help="path to a binary/text request body for state-changing methods",
+    )
+    live_request.add_argument(
+        "--rollback-plan",
+        default="",
+        help="stated recovery plan required for state-changing operations",
+    )
+    live_request.add_argument(
+        "--approval-id",
+        default="",
+        help=(
+            "approved researcher approval bound to this exact request; omit to "
+            "create a pending approval on the first call"
+        ),
+    )
+    live_request.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        help="narrow the destination allowlist; repeatable. Defaults to the scope rules.",
+    )
+    live_request.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="admit loopback and RFC 1918 destinations for local integration.",
+    )
+    _add_data_dir(live_request)
     live_browser = live_commands.add_parser(
         "browser",
         help=(
@@ -3405,7 +3469,7 @@ def _run_context_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _run_live_command(store: Store, args: argparse.Namespace) -> int:
-    """The researcher-facing entry point for the read-only live path.
+    """The researcher-facing entry point for the policy-gated live path.
 
     Before this existed, `live_stack` and `LiveReconEngine` were reachable only from
     tests: the capability was implemented and nothing could invoke it. That is the
@@ -3437,6 +3501,12 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
                 ),
                 "composed_by_this_process": False,
                 "read_only_methods": ["GET", "HEAD"],
+                "state_changing_methods": ["DELETE", "PATCH", "POST", "PUT"],
+                "state_changing_policy": (
+                    "explicit researcher approval bound to the exact fingerprint, "
+                    "stated recovery plan, program policy method allowance and "
+                    "single-use permit; approval consumed at the effect boundary"
+                ),
                 "note": (
                     "Composing a stack also requires an explicit destination "
                     "allowlist and a reviewed program policy for the Engagement."
@@ -3447,6 +3517,9 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
 
     if args.live_action == "browser":
         return _run_live_browser(store, args)
+
+    if args.live_action == "request":
+        return _run_live_request_command(store, args)
 
     if args.live_action == "hunt":
         return _run_live_hunt(store, args)
@@ -3566,6 +3639,206 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
         }
     )
     return 0
+
+
+def _parse_live_request_headers(
+    header_values: list[object] | None, header_file: str
+) -> tuple[tuple[str, str], ...]:
+    headers: list[tuple[str, str]] = []
+    if header_file:
+        headers.extend(_read_session_headers(Path(header_file)))
+    for raw in header_values or []:
+        text = str(raw)
+        name, separator, value = text.partition(":")
+        name = name.strip()
+        if not separator or not name:
+            raise ValueError("request header must be written 'Name: value'")
+        headers.append((name, value.strip()))
+    return tuple(headers)
+
+
+def _run_live_request_command(store: Store, args: argparse.Namespace) -> int:
+    """Send one exact live request through the policy/permit/evidence path.
+
+    Read-only methods proceed autonomously under scope and program policy.
+    State-changing methods need the STATE_CHANGING class, a recovery plan and an
+    explicit approval bound to the exact fingerprint. The first call without an
+    approval returns AWAITING_APPROVAL with the approval id; after the researcher
+    approves it, the same request with --approval-id sends once and consumes it at
+    the transport's effect boundary.
+    """
+    from research_core.domain import (
+        EngagementState,
+        OperationClass,
+        OperationIntent,
+    )
+    from research_core.live_resolver import StrictResolver
+    from research_core.live_sender import SocketSender
+    from research_core.live_stack import (
+        LiveStackRefused,
+        build_live_execution_engine,
+        build_live_stack,
+    )
+    from research_core.live_transport import (
+        MAX_REQUEST_BODY_BYTES,
+        READ_ONLY_METHODS,
+        STATE_CHANGING_METHODS,
+        LiveTransportDisabled,
+    )
+
+    engagement_id = str(args.engagement_id)
+    engagement = store.get_engagement(engagement_id)
+    if engagement is None:
+        print("error: unknown engagement", file=sys.stderr)
+        _print_json({"error": "unknown engagement"})
+        return 2
+    if engagement.state is not EngagementState.ACTIVE:
+        print(
+            "error: live request requires an ACTIVE engagement",
+            file=sys.stderr,
+        )
+        _print_json({"error": "engagement is not ACTIVE"})
+        return 2
+    method = str(getattr(args, "method", "") or "").strip().upper()
+    if method not in (READ_ONLY_METHODS | STATE_CHANGING_METHODS):
+        print(
+            "error: method must be GET, HEAD, POST, PUT, PATCH or DELETE",
+            file=sys.stderr,
+        )
+        _print_json({"error": "unsupported method"})
+        return 2
+    operation_class = (
+        OperationClass.STATE_CHANGING
+        if method in STATE_CHANGING_METHODS
+        else OperationClass.READ_ONLY
+    )
+    purpose = str(getattr(args, "purpose", "") or "").strip()
+    if not purpose:
+        print("error: --purpose is required", file=sys.stderr)
+        _print_json({"error": "purpose required"})
+        return 2
+    try:
+        headers = _parse_live_request_headers(
+            getattr(args, "header", []), str(getattr(args, "header_file", "") or "")
+        )
+    except (OSError, ValueError, PermissionError) as exc:
+        print("error: request headers refused", file=sys.stderr)
+        _print_json({"error": "invalid request headers", "detail": type(exc).__name__})
+        return 2
+    body_text = str(getattr(args, "body", "") or "")
+    body_file = str(getattr(args, "body_file", "") or "")
+    if body_text and body_file:
+        print("error: supply --body or --body-file, not both", file=sys.stderr)
+        _print_json({"error": "conflicting body options"})
+        return 2
+    try:
+        if body_file:
+            body = Path(body_file).expanduser().read_bytes()
+        elif body_text:
+            body = body_text.encode("utf-8")
+        else:
+            body = b""
+    except OSError as exc:
+        print(f"error: body file could not be read ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "body file unreadable"})
+        return 2
+    if len(body) > MAX_REQUEST_BODY_BYTES:
+        print("error: request body exceeds the live transport budget", file=sys.stderr)
+        _print_json({"error": "request body too large"})
+        return 2
+    if method in READ_ONLY_METHODS and body:
+        print("error: GET/HEAD live requests must not carry a body", file=sys.stderr)
+        _print_json({"error": "body not allowed for read-only method"})
+        return 2
+    scope_allowlist = _allowlist_from_scope(store, engagement_id)
+    try:
+        allowlist = _narrow_allowlist(
+            scope_allowlist, list(getattr(args, "allow_host", []) or [])
+        )
+    except ValueError:
+        print("error: requested allowlist is not covered by scope", file=sys.stderr)
+        _print_json({"error": "allowlist not covered by scope"})
+        return 2
+    if not allowlist:
+        print("error: no destination allowlist could be derived", file=sys.stderr)
+        _print_json({"error": "allowlist required"})
+        return 2
+    from research_core.factory import build_mock_system
+
+    system = build_mock_system(store, args.data_dir)
+    evidence = system["evidence"]
+    try:
+        stack = build_live_stack(
+            store,
+            engagement_id=engagement_id,
+            allowed_cidrs_or_hosts=allowlist,
+            allow_private_addresses=bool(args.local_lab),
+            resolver=StrictResolver(allow_private=bool(args.local_lab)),
+            sender=SocketSender(),
+        )
+    except LiveTransportDisabled as exc:
+        print(
+            f"error: live transport disabled ({_safe_error(exc)})", file=sys.stderr
+        )
+        _print_json({"error": "live transport disabled"})
+        return 2
+    except LiveStackRefused as exc:
+        print(f"error: live stack refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live stack refused"})
+        return 2
+    engine = build_live_execution_engine(
+        store, stack=stack, evidence_store=evidence
+    )
+    intent = OperationIntent(
+        engagement_id=engagement_id,
+        method=method,
+        url=str(args.url),
+        operation_class=operation_class,
+        purpose=purpose,
+        request_headers=headers,
+        rollback_plan=str(getattr(args, "rollback_plan", "") or ""),
+        request_body=body,
+        agent_role="EXECUTION",
+    )
+    approval_id = str(getattr(args, "approval_id", "") or "").strip() or None
+    result = engine.execute(intent, approval_id=approval_id)
+    pending_id = None
+    if result.status.value == "AWAITING_APPROVAL":
+        from research_core.authority import operation_fingerprint
+
+        fingerprint = operation_fingerprint(intent)
+        pending = [
+            item
+            for item in store.list_approvals(engagement_id)
+            if item["operation_fingerprint"] == fingerprint
+            and item["state"] == "PENDING"
+        ]
+        if pending:
+            pending_id = str(pending[-1]["approval_id"])
+    payload = {
+        "engagement_id": engagement_id,
+        "operation_id": result.operation_id,
+        "method": method,
+        "operation_class": operation_class.value,
+        "status": result.status.value,
+        "policy_outcome": result.policy_decision.outcome.value,
+        "policy_reason": result.policy_decision.reason,
+        "message": result.message,
+        "evidence_id": result.evidence_id,
+        "evidence_sha256": result.evidence_sha256,
+        "approval_id": pending_id or approval_id,
+        "state_changing": operation_class is OperationClass.STATE_CHANGING,
+        "network_request_sent": result.status.value == "COMPLETED",
+    }
+    if pending_id:
+        payload["next_step"] = (
+            "review and approve the request with `zetsu approvals approve "
+            f"{pending_id}`, then re-run with `--approval-id {pending_id}`"
+        )
+    _print_json(payload)
+    if result.status.value in {"COMPLETED", "AWAITING_APPROVAL"}:
+        return 0
+    return 2
 
 
 def _run_live_hunt(store: Store, args: argparse.Namespace) -> int:

@@ -352,6 +352,7 @@ class ExecutionAuthorisation:
     reason: str
     assessment: EffectAssessment
     approvals_recorded: tuple[str, ...] = field(default_factory=tuple)
+    approval_ids: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -359,6 +360,7 @@ class ExecutionAuthorisation:
             "reason": self.reason,
             "assessment": self.assessment.to_dict(),
             "approvals_recorded": list(self.approvals_recorded),
+            "approval_ids": list(self.approval_ids),
         }
 
 
@@ -400,6 +402,7 @@ class EffectAuthoriser:
         policy_reason: str = "",
         requester: str = "",
         requested_at: str = "",
+        require_explicit_approval: bool = False,
     ) -> ExecutionAuthorisation:
         if assessment.confidence is EffectConfidence.UNKNOWN:
             return ExecutionAuthorisation(
@@ -447,9 +450,14 @@ class EffectAuthoriser:
                 ),
                 assessment=assessment,
             )
-        if not assessment.requires_explicit_approval:
+        if (
+            not assessment.requires_explicit_approval
+            and not require_explicit_approval
+        ):
             # A state change that the risk assessment did not escalate. It still
-            # needed a recovery plan, which was checked above.
+            # needed a recovery plan, which was checked above. The live path sets
+            # require_explicit_approval=True so every real write has a researcher
+            # approval bound to its exact fingerprint.
             return ExecutionAuthorisation(
                 permitted=True,
                 reason=(
@@ -472,6 +480,13 @@ class EffectAuthoriser:
                 }
             )
         )
+        approval_ids = tuple(
+            sorted(
+                str(item["approval_id"])
+                for item in approvals
+                if str(item.get("approval_id") or "").strip()
+            )
+        )
         if not approvers:
             return ExecutionAuthorisation(
                 permitted=False,
@@ -482,6 +497,7 @@ class EffectAuthoriser:
                 ),
                 assessment=assessment,
                 approvals_recorded=approvers,
+                approval_ids=approval_ids,
             )
         return ExecutionAuthorisation(
             permitted=True,
@@ -492,6 +508,7 @@ class EffectAuthoriser:
             ),
             assessment=assessment,
             approvals_recorded=approvers,
+            approval_ids=approval_ids,
         )
 
     def _approvals_for(
@@ -520,6 +537,9 @@ class EffectAuthoriser:
         researcher as sole authority it would deadlock every operation the
         researcher initiates, which is most of them.
         """
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
         usable = []
         for item in self.store.list_approvals(engagement_id):
             if str(item["state"]) != "APPROVED":
@@ -528,6 +548,14 @@ class EffectAuthoriser:
                 continue
             if str(item.get("consumed_at") or "").strip():
                 continue
+            expires_at = str(item.get("expires_at") or "").strip()
+            if expires_at:
+                try:
+                    if datetime.fromisoformat(expires_at) < now:
+                        continue
+                except ValueError:
+                    # A malformed expiry cannot authorise anything.
+                    continue
             if requested_at and str(item.get("decided_at") or "") < requested_at:
                 continue
             usable.append(item)

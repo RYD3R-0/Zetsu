@@ -205,7 +205,7 @@ class AgentRoleEnforcementTests(unittest.TestCase):
                 "https://app.example.test/api/rest/accounts/account-a",
                 OperationClass.STATE_CHANGING,
                 "agent role capability probe",
-                agent_role=AgentRole.EXECUTION.value,
+                agent_role=AgentRole.RECON.value,
             )
         )
         self.assertEqual(denied.outcome, PolicyOutcome.DENY)
@@ -221,7 +221,7 @@ class AgentRoleEnforcementTests(unittest.TestCase):
                 "https://app.example.test/api/rest/accounts/account-a",
                 OperationClass.READ_ONLY,
                 "agent role capability probe",
-                agent_role=AgentRole.EXECUTION.value,
+                agent_role=AgentRole.RECON.value,
             )
         )
         self.assertEqual(allowed.outcome, PolicyOutcome.ALLOW)

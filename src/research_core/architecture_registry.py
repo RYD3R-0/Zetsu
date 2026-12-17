@@ -231,7 +231,7 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
     },
     "DDR-07": {
         "implementation_completeness": "PARTIAL",
-        "runtime_status": "DISABLED",
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
         "governance_status": "APPROVED",
         "tests": [
             "test_a_plain_read_is_read_only",
@@ -250,14 +250,23 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "test_a_refusal_is_recorded_not_only_returned",
             "test_safer_strategies_are_ranked_first",
             "test_a_state_changing_strategy_is_not_recommended_without_authority",
+            "test_state_changing_request_creates_pending_approval_and_sends_nothing",
+            "test_approved_post_delivers_exact_body_and_consumes_approval",
+            "test_body_substitution_after_approval_is_refused",
+            "test_state_change_without_recovery_plan_is_refused_before_send",
+            "test_transport_refuses_state_change_permit_without_bound_approval",
         ],
         "evidence": [
             "src/research_core/effect_authorisation.py",
             "src/research_core/live_recovery.py",
+            "src/research_core/live_transport.py",
+            "src/research_core/live_stack.py",
             "src/research_core/egress.py",
             "src/research_core/cli.py",
+            "docs/architecture/live-capability-design-and-review.md",
             "tests/test_effect_authorisation.py",
             "tests/test_live_recovery.py",
+            "tests/test_live_state_changing.py",
         ],
         "remaining_work": (
             "Decided: every operation is classified by its actual expected effect "
@@ -278,12 +287,14 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "authorisation -- permitted or refused -- is recorded with its tier, "
             "confidence, reasoning and approvers. The egress broker classifies "
             "before issuing a permit, and `zetsu effect classify|authorise|history` "
-            "exposes the model to an operator. The same policy is now enforced at "
+            "exposes the model to an operator. The same policy is enforced at "
             "the live permit boundary: `LivePermitIssuer` accepts an effect "
             "authoriser and refuses a permit when the tier or the approval state "
-            "forbids it, so the model is not mock-only. Remaining: LIVE transport "
-            "is still disabled by the researcher's decision, so no real target "
-            "operation has been authorised; the ownership and "
+            "forbids it. Live transport is now enabled after the researcher-approved "
+            "safety review: `zetsu live request` requires explicit researcher "
+            "approval bound to the exact operation fingerprint (including body "
+            "SHA-256) for every live state-changing operation, and the transport "
+            "consumes that approval at the effect boundary. Remaining: the ownership and "
             "authorization-boundary intelligence the decision also calls for "
             "(distinguishing researcher-controlled from third-party resources, and "
             "evidence-backed ownership graphs) is NOT implemented beyond the "
@@ -722,11 +733,17 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "behavior": "A real target HTTP transport adapter can be configured behind the central gateway, disabled by default and fail-closed.",
         "owner": "adapters",
         "implementation": "PARTIAL",
-        "runtime": "DISABLED",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/adapters.py", "tests/test_phase5_adapters.py"],
+        "evidence": [
+            "src/research_core/adapters.py",
+            "src/research_core/live_transport.py",
+            "src/research_core/live_stack.py",
+            "tests/test_phase5_adapters.py",
+            "tests/test_live_state_changing.py",
+        ],
         "dependencies": ["EE01", "EE10", "EA05"],
-        "remaining": "Enable only after an approved live Engagement and gateway isolation review.",
+        "remaining": "Enabled after the reviewed safety design; every request remains gated by token, active Engagement, reviewed program policy, allowlist, scope and permit, with explicit approval for state-changing operations.",
     },
     {
         "id": "ADP-02",
@@ -1613,20 +1630,23 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
     # redirect following, and no TLS downgrade; the transport refuses to construct
     # while the flag is False; the permit authority raises before minting.
     "ADP-01": {
-        "status": "INACTIVE_BY_APPROVED_DESIGN",
+        "status": "ACTIVE",
         "reason": (
-            "The read-only HTTP capability is implemented, composed by "
-            "`live_stack`, and exposed through a real `LiveTargetHttpAdapter` "
-            "verified against a local server. The activation gate is closed, so it "
-            "is not active in the shipped configuration."
+            "The live HTTP capability is implemented, composed by `live_stack`, "
+            "exposed through `LiveTargetHttpAdapter` and enabled after the "
+            "researcher-approved safety review; every request still requires the "
+            "activation token, active Engagement, reviewed program policy, allowlist, "
+            "scope, permit and effect/approval gates."
         ),
         "decision": (
-            "docs/architecture/live-capability-design-and-review.md (four open "
-            "researcher decisions) and live_transport.LIVE_TRANSPORT_ENABLED"
+            "docs/architecture/live-capability-design-and-review.md and "
+            "live_transport.LIVE_TRANSPORT_ENABLED = True"
         ),
         "restriction": (
-            "LiveTransport refuses to construct while the flag is False; the "
-            "permit authority raises before minting; non-GET/HEAD is unreachable."
+            "LiveTransport requires the exact activation token and fails closed on "
+            "missing allowlist, resolver, sender or permit; GET/HEAD are read-only, "
+            "and state-changing methods require exact researcher approval consumed "
+            "at the effect boundary."
         ),
         "evidence": [
             "src/research_core/live_sender.py",
@@ -1634,10 +1654,12 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
             "src/research_core/live_resolver.py",
             "src/research_core/live_stack.py",
             "src/research_core/adapters.py",
+            "docs/architecture/live-capability-design-and-review.md",
             "tests/test_live_sender.py",
             "tests/test_live_transport.py",
             "tests/test_live_stack.py",
             "tests/test_live_adapter.py",
+            "tests/test_live_state_changing.py",
         ],
     },
     "ADP-02": {
@@ -1711,18 +1733,25 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
         "evidence": ["docs/architecture/decisions/phase0-ddr-review.md"],
     },
     "DDR-07": {
-        "status": "DEFERRED_BY_APPROVED_DESIGN",
+        "status": "ACTIVE",
         "reason": (
-            "The live state-changing approval model is not designed; the live "
-            "path is read-only by construction."
+            "The state-changing approval model is implemented and enforced at the "
+            "live permit and transport effect boundary after the reviewed safety "
+            "design; the ownership-intelligence and autonomous planner remain partial."
         ),
-        "decision": "DDR-07 (UNRESOLVED - BLOCKED)",
+        "decision": "docs/architecture/live-capability-design-and-review.md",
         "restriction": (
-            "READ_ONLY_METHODS is frozenset({GET, HEAD}); a state-changing method "
-            "cannot reach the transport."
+            "Every live POST/PUT/PATCH/DELETE requires STATE_CHANGING, a stated "
+            "recovery plan, a policy-allowed method, an effect-tier-matched permit "
+            "and an explicit researcher approval bound to the exact fingerprint; "
+            "approval and permit are single-use and consumed at the effect boundary."
         ),
         "evidence": [
+            "src/research_core/effect_authorisation.py",
             "src/research_core/live_transport.py",
+            "src/research_core/research_store.py",
+            "docs/architecture/live-capability-design-and-review.md",
+            "tests/test_live_state_changing.py",
             "tests/test_live_transport.py",
         ],
     },

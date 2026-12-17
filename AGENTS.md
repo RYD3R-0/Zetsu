@@ -3,10 +3,26 @@
 - Read `docs/architecture/` before changing architecture-sensitive behavior.
 - The v0.7 and v0.8 specifications are cumulative; preserve both originals.
 - Keep policy decisions deterministic and enforced in application code.
-- The current execution runtime is mock-only. Do not add a live HTTP client,
-  browser egress, scanner, or target-testing workflow as an incidental change.
-- Any future external-effect capability requires a separate safety review,
-  explicit design, and enforcement tests before implementation.
+- The live path is enabled in source after the researcher-approved safety review
+  in `docs/architecture/live-capability-design-and-review.md`. Preserve every
+  fail-closed control on it:
+  - `GET`/`HEAD` operations run read-only only under an active, policy-approved
+    Engagement, reviewed program policy, explicit destination allowlist, scope
+    validation, pinned DNS resolution, single-use permit, kill-switch check and
+    encrypted Evidence.
+  - `POST`/`PUT`/`PATCH`/`DELETE` require `STATE_CHANGING`, a reviewed program
+    policy that permits the method, a stated recovery plan, an explicit
+    researcher approval bound to the exact operation fingerprint (including the
+    request body digest), and an effect-tier match. The approval is consumed at
+    the transport's effect boundary; permits remain single-use; an uncertain
+    state-changing outcome is recorded as `RECOVERY_REQUIRED` and poisons the
+    transport rather than retrying.
+  - No operation may bypass the policy gateway, permit issuer, effect
+    authoriser, scope/allowlist checks, activation token, or Evidence store.
+- Do not add unrequested exploit automation, scanners, shell/terminal runners,
+  OOB callback infrastructure, active browser DAST, or agent tool loops as an
+  incidental change. Any new external-effect capability requires explicit
+  design, a safety review update, and enforcement tests before implementation.
 - Keep raw evidence and local databases outside Git. Never add real credentials,
   cookies, tokens, or engagement evidence to fixtures or tests.
 - Preserve separate scope, eligibility, policy, execution, evidence, and

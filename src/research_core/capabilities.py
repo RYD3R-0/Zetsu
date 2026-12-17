@@ -12,7 +12,9 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
     AgentRole.RECON.value: frozenset({"GET", "HEAD"}),
     AgentRole.HUNTING.value: frozenset({"GET", "HEAD"}),
     AgentRole.HYPOTHESIS.value: frozenset({"GET", "HEAD"}),
-    AgentRole.EXECUTION.value: frozenset({"GET", "HEAD", "POST"}),
+    AgentRole.EXECUTION.value: frozenset(
+        {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
+    ),
     AgentRole.VERIFICATION.value: frozenset({"GET", "HEAD"}),
     AgentRole.CRITIC.value: frozenset({"GET", "HEAD"}),
     AgentRole.LEARNING.value: frozenset(),

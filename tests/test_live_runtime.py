@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import time
 import unittest
+from unittest import mock
 
 from research_core.dispatch import (
     DispatchDenied,
@@ -184,7 +185,16 @@ class ResponseShapeTests(AdapterTestCase):
         self.assertEqual(exchange.request["headers"], {})
         self.assertEqual(
             set(exchange.request),
-            {"method", "url", "operation_id", "headers", "network"},
+            {
+                "method",
+                "url",
+                "operation_id",
+                "headers",
+                "network",
+                "request_body_sha256",
+                "request_body_bytes",
+                "rollback_plan",
+            },
         )
 
         response = exchange.response
@@ -566,29 +576,32 @@ class ConstructionTests(unittest.TestCase):
 
 class DisabledPathTests(AdapterTestCase):
     def test_real_transport_still_cannot_be_constructed_while_disabled(self) -> None:
-        self.assertIs(LIVE_TRANSPORT_ENABLED, False)
+        self.assertIs(LIVE_TRANSPORT_ENABLED, True)
 
         class MinimalStore:
             def get_engagement(self, engagement_id):  # pragma: no cover
                 raise AssertionError("must not be reached while disabled")
 
-        with self.assertRaises(LiveTransportDisabled):
-            LiveTransport(
-                store=MinimalStore(),
-                activate=ACTIVATION_TOKEN,
-                allowed_cidrs_or_hosts=("93.184.216.0/24",),
+        with mock.patch(
+            "research_core.live_transport.LIVE_TRANSPORT_ENABLED", False
+        ):
+            with self.assertRaises(LiveTransportDisabled):
+                LiveTransport(
+                    store=MinimalStore(),
+                    activate=ACTIVATION_TOKEN,
+                    allowed_cidrs_or_hosts=("93.184.216.0/24",),
+                )
+
+            # The real issuer refuses before any other check too, so an adapter
+            # wired to production dependencies cannot obtain a permit.
+            issuer = LivePermitIssuer(
+                store=MinimalStore(), scope_validator=lambda intent, target: True
             )
+            transport = FakeTransport(populated_result())
+            runtime = LiveHttpRuntime(transport, permit_authority=issuer)
 
-        # The real issuer refuses before any other check too, so an adapter
-        # wired to production dependencies cannot obtain a permit.
-        issuer = LivePermitIssuer(
-            store=MinimalStore(), scope_validator=lambda intent, target: True
-        )
-        transport = FakeTransport(populated_result())
-        runtime = LiveHttpRuntime(transport, permit_authority=issuer)
-
-        with self.assertRaises(LiveRuntimeRefused) as caught:
-            self.run_execute(runtime)
+            with self.assertRaises(LiveRuntimeRefused) as caught:
+                self.run_execute(runtime)
 
         self.assertIn("LiveTransportDisabled", str(caught.exception))
         self.assertEqual(transport.fetch_calls, [])

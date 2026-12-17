@@ -8,9 +8,9 @@ assembled them, which is why the registry records the composed read-only path as
 This module is that assembly. Its whole job is wiring, and every decision it makes
 is a refusal by default:
 
-* **The activation gate is not bypassed.** `LiveTransport` still refuses to
-  construct while `LIVE_TRANSPORT_ENABLED` is false and the token does not match.
-  This assembler does not set either; it passes them through and lets the transport
+* **The activation gate is not bypassed.** `LiveTransport` requires both the
+  source flag and the exact activation token, and refuses otherwise. This
+  assembler does not set either; it passes them through and lets the transport
   decide.
 * **An allowlist is mandatory.** `resolve_and_validate` refuses without one, so
   composing a stack without one would produce an object that cannot fetch. That is
@@ -147,6 +147,11 @@ class LiveEgressBroker:
     event here would report one operation twice.
     """
 
+    # The live transport burns the approval at the effect boundary, not the
+    # engine before the permit exists. ExecutionEngine reads this marker so the
+    # mock path keeps consuming in-engine while the live path defers to the send.
+    defers_approval_consumption = True
+
     def __init__(self, issuer: object):
         if not callable(getattr(issuer, "issue", None)):
             raise TypeError("LiveEgressBroker requires a permit issuer")
@@ -279,7 +284,7 @@ def build_live_stack(
     resolver: object | None = None,
     envelope_redactor: Callable[[str], str] | None = None,
 ) -> LiveStack:
-    """Compose a read-only live stack for one Engagement, or refuse.
+    """Compose a policy-gated live stack for one Engagement, or refuse.
 
     Raises `LiveStackRefused` rather than returning a half-built object: a stack
     that cannot fetch is not a stack, and handing one back would let a caller
@@ -305,6 +310,10 @@ def build_live_stack(
         )
     if policy_enforcer is None:
         policy_enforcer = PolicyEnforcer(store)
+    if effect_authoriser is None:
+        from research_core.effect_authorisation import EffectAuthoriser
+
+        effect_authoriser = EffectAuthoriser(store)
 
     scope_validator = build_scope_validator(store, engagement_id)
 
@@ -324,6 +333,7 @@ def build_live_stack(
         allowed_cidrs_or_hosts=allowlisted,
         sender=sender,
         allow_private_addresses=bool(allow_private_addresses),
+        policy_enforcer=policy_enforcer,
     )
     # `LiveTransport` already refuses to construct while the gate is closed, but a
     # future refactor could reorder that check. Re-assert the composition invariant
@@ -332,7 +342,7 @@ def build_live_stack(
     if not LIVE_TRANSPORT_ENABLED and transport is not None:
         # Construction succeeded only if the module flag is True; if it is False the
         # constructor raised above. This branch documents the invariant.
-        pass
+        pass  # pragma: no cover - defensive invariant
 
     runtime = LiveHttpRuntime(
         transport, permit_authority=issuer, redactor=envelope_redactor

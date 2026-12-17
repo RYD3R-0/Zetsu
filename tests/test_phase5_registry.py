@@ -100,17 +100,17 @@ class ArchitectureRegistryTests(unittest.TestCase):
 
         registry = build_registry()
         entry = next(
-            item for item in registry["entries"] if item["id"] == "ADP-01"
+            item for item in registry["entries"] if item["id"] == "ADP-03"
         )
         entry["availability_decision"] = ""
         entry["availability_evidence"] = []
         issues = validate_registry(registry)
         self.assertTrue(
-            any("ADP-01" in issue and "availability_decision" in issue for issue in issues),
+            any("ADP-03" in issue and "availability_decision" in issue for issue in issues),
             issues[:5],
         )
         self.assertTrue(
-            any("ADP-01" in issue and "availability_evidence" in issue for issue in issues),
+            any("ADP-03" in issue and "availability_evidence" in issue for issue in issues),
             issues[:5],
         )
 
@@ -157,21 +157,26 @@ class ArchitectureRegistryTests(unittest.TestCase):
             sum(counts.values()), len(registry["entries"]), "every entry is classified"
         )
 
-    def test_a_dormant_but_implemented_capability_is_not_called_partial_only(self) -> None:
-        """ADP-01 has verified code and a closed gate, which is its own state."""
+    def test_a_reviewed_live_capability_is_active_with_its_enforced_controls(self) -> None:
+        """ADP-01 is enabled after the reviewed safety design, not a renamed gap."""
         from research_core.architecture_registry import build_registry
 
-        entry = next(
-            item
-            for item in build_registry()["entries"]
-            if item["id"] == "ADP-01"
-        )
-        self.assertEqual(
-            entry["operational_availability"], "INACTIVE_BY_APPROVED_DESIGN"
-        )
+        entries = {
+            item["id"]: item for item in build_registry()["entries"]
+        }
+        entry = entries["ADP-01"]
+        self.assertEqual(entry["operational_availability"], "ACTIVE")
+        self.assertTrue(entry["availability_reason"].strip())
         self.assertTrue(entry["availability_decision"].strip())
         self.assertTrue(entry["availability_restriction"].strip())
         self.assertTrue(entry["availability_evidence"])
+        dormant = entries["ADP-03"]
+        self.assertEqual(
+            dormant["operational_availability"],
+            "INACTIVE_BY_APPROVED_DESIGN",
+        )
+        self.assertTrue(dormant["availability_decision"].strip())
+        self.assertTrue(dormant["availability_evidence"])
 
     def test_a_missing_implementation_is_never_called_merely_inactive(self) -> None:
         """A contract with nothing behind it is absent, not switched off.

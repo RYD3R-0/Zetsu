@@ -15,6 +15,10 @@ from research_core.store import Store
 
 
 def operation_fingerprint(intent: OperationIntent) -> str:
+    body = getattr(intent, "request_body", b"") or b""
+    if not isinstance(body, (bytes, bytearray)):
+        raise ValueError("request_body must be bytes")
+    body_bytes = bytes(body)
     material = {
         "engagement_id": intent.engagement_id,
         "method": intent.method.upper(),
@@ -27,6 +31,9 @@ def operation_fingerprint(intent: OperationIntent) -> str:
         "agent_role": intent.agent_role,
         "idempotency_key": intent.idempotency_key,
         "request_headers": sorted(intent.request_headers),
+        "rollback_plan": str(getattr(intent, "rollback_plan", "") or ""),
+        "request_body_sha256": hashlib.sha256(body_bytes).hexdigest(),
+        "request_body_bytes": len(body_bytes),
     }
     if intent.protocol:
         material["protocol"] = intent.protocol

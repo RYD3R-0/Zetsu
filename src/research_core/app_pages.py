@@ -393,19 +393,20 @@ def layout(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_ESC(title)} — Zetsu</title><style>{_STYLE}{extra_style}</style></head><body>
 <header class="app-header">
-<div class="brand"><a href="/overview">Zetsu</a><span class="tag">LOCAL &middot; MOCK-ONLY</span></div>
+<div class="brand"><a href="/overview">Zetsu</a><span class="tag">LOCAL &middot; POLICY-GATED LIVE</span></div>
 <div class="eng">{eng_summary}</div>
 <div class="session">session {_ESC(session_id[:8])} &middot;
 <a href="/logout">Log out</a></div>
 </header>
 <nav class="tabs">{links}</nav>
 <main>{live_bar}{notice_html}{error_html}{body}</main>
-<footer>Zetsu loopback research console. Live execution is disabled in source
-(<code>LIVE_TRANSPORT_ENABLED = False</code>), no external target is configured, and no
-external operation runs without an explicit, permitted request. Real adapters may be
-registered; none is a default, and <code>/health</code> reports
-<code>execution_enabled</code>. Raw Evidence bytes are never rendered here; use the
-protected Evidence viewer.</footer>
+<footer>Zetsu loopback research console. Live transport is enabled in source
+(<code>LIVE_TRANSPORT_ENABLED = True</code>), but no operation runs without an
+explicitly permitted request: active Engagement, reviewed program policy, scope
+allowlist, single-use permit, and for state-changing methods an exact researcher
+approval consumed at send. Real adapters may be registered; none is a default, and
+<code>/health</code> reports <code>execution_enabled</code>. Raw Evidence bytes are
+never rendered here; use the protected Evidence viewer.</footer>
 </body></html>"""
 
 

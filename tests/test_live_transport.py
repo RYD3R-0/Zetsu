@@ -248,12 +248,15 @@ class LiveTransportTestBase(unittest.TestCase):
 
 
 class ModuleDefaultTests(LiveTransportTestBase):
-    def test_module_is_disabled_by_default(self) -> None:
-        self.assertIs(LIVE_TRANSPORT_ENABLED, False)
+    def test_module_is_enabled_but_still_requires_explicit_activation(self) -> None:
+        # The reviewed live path is enabled in source, but construction still
+        # requires the explicit activation token plus resolver/sender/allowlist
+        # supplied at fetch time.
+        self.assertIs(LIVE_TRANSPORT_ENABLED, True)
         with self.assertRaises(LiveTransportDisabled) as raised:
             LiveTransport(
                 self.store,
-                activate=ACTIVATION_TOKEN,
+                activate="not-the-review-acknowledgement",
                 permit_authority=self.live_broker,
                 resolver=self.resolver,
                 allowed_cidrs_or_hosts=ALLOWLIST,
@@ -456,9 +459,9 @@ class ConfigurationGateTests(LiveTransportTestBase):
 
 
 class MethodGateTests(LiveTransportTestBase):
-    def test_read_only_methods_only(self) -> None:
+    def test_state_changing_methods_require_the_state_changing_class(self) -> None:
         transport = self.enabled_transport()
-        for method in ("POST", "PUT", "PATCH", "DELETE", "TRACE", "CONNECT"):
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
             with self.subTest(method=method):
                 intent = self.intent(method=method)
                 permit = self.synthetic_permit(intent)
@@ -466,6 +469,19 @@ class MethodGateTests(LiveTransportTestBase):
                     transport.fetch(intent, permit=permit)
                 self.assertEqual(
                     raised.exception.reason, RefusalReason.METHOD_NOT_READ_ONLY
+                )
+        self.assertEqual(self.sender.calls, 0)
+
+    def test_unknown_methods_are_refused(self) -> None:
+        transport = self.enabled_transport()
+        for method in ("TRACE", "CONNECT", "OPTIONS", "PURGE"):
+            with self.subTest(method=method):
+                intent = self.intent(method=method)
+                permit = self.synthetic_permit(intent)
+                with self.assertRaises(LiveTransportRefused) as raised:
+                    transport.fetch(intent, permit=permit)
+                self.assertEqual(
+                    raised.exception.reason, RefusalReason.METHOD_NOT_ALLOWED
                 )
         self.assertEqual(self.sender.calls, 0)
 

@@ -209,7 +209,7 @@ class Phase7IntegrationTests(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(output.getvalue())
         self.assertEqual(payload["status"], "PASS")
-        self.assertFalse(payload["checks"]["live_adapters"]["enabled"])
+        self.assertTrue(payload["checks"]["live_adapters"]["enabled"])
 
     def test_new_class_fixtures_are_readiness_supported(self) -> None:
         from research_core.class_mock import CLASS_FIXTURES

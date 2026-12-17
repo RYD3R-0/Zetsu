@@ -20,9 +20,10 @@ It is **read-only** and preserves every existing boundary:
 * refuses an inactive/kill-switched or unapproved Engagement;
 * refuses a mock execution engine;
 * refuses a non-ACTIVE Engagement unless the caller passes ``resume=True``;
-* every request still goes through the policy gateway, scope validation, permit
-  issue and the read-only transport; no new request path, scanner, tool runner or
-  state-changing capability is added.
+* every class probe still goes through the policy gateway, scope validation,
+  permit issue and read-only GET/HEAD transport semantics. State-changing live
+  operations are explicit single requests through ``zetsu live request`` with
+  researcher approval; this engine never self-approves a state change.
 
 The engine is intentionally deterministic and registry-driven. It does not
 import Xalgorix code or its Go agent loop; it adopts the structural ideas that

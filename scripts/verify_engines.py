@@ -3,9 +3,9 @@
 
 This script runs each major local engine against an isolated temporary state
 directory, reports a pass/fail row per engine, and leaves no repository state.
-It does not enable live transport, contact an external target, or mutate the
-source tree; the live read-only transport and precision matrix remain verified
-by ``tests/test_precision_matrix.py`` and the full suite.
+It contacts no external target and mutates no source tree; the live transport
+(including approved state-changing methods), precision matrix and real loopback
+paths remain verified by the test suite and ``tests/test_live_state_changing.py``.
 
 Usage:
     PYTHONPATH=src python3 scripts/verify_engines.py
@@ -361,22 +361,39 @@ def check_live_gate() -> str:
     from research_core.live_stack import LiveStackRefused, build_live_stack
     from research_core.live_transport import (
         LIVE_TRANSPORT_ENABLED,
+        LiveTransport,
         LiveTransportDisabled,
     )
 
     with tempfile.TemporaryDirectory() as temp:
         store, engagement_id, _system = _active_system(Path(temp))
-        assert LIVE_TRANSPORT_ENABLED is False
+        assert LIVE_TRANSPORT_ENABLED is True
+        try:
+            LiveTransport(store, activate="wrong")
+        except LiveTransportDisabled:
+            pass
+        else:
+            raise AssertionError("a wrong activation token composed the transport")
+        stack = build_live_stack(
+            store,
+            engagement_id=engagement_id,
+            allowed_cidrs_or_hosts=("app.example.test",),
+            allow_private_addresses=False,
+        )
+        assert stack.is_mock is False and stack.issuer is not None
         try:
             build_live_stack(
                 store,
                 engagement_id=engagement_id,
-                allowed_cidrs_or_hosts=("app.example.test",),
+                allowed_cidrs_or_hosts=(),
                 allow_private_addresses=False,
             )
-        except (LiveTransportDisabled, LiveStackRefused):
-            return "LIVE_TRANSPORT_ENABLED=False and live stack refuses to compose"
-        raise AssertionError("the live stack composed while the source gate is closed")
+        except LiveStackRefused:
+            return (
+                "LIVE_TRANSPORT_ENABLED=True; token/no-allowlist refusals hold "
+                "and the real stack composes"
+            )
+        raise AssertionError("the live stack composed without an allowlist")
 
 
 CHECKS = (
