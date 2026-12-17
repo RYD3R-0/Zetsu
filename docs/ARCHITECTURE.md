@@ -131,9 +131,13 @@ the semantic parameter classifier/probe-strategy hints. The CLI exposes the
 analysis as `zetsu traffic analyze <engagement-id>`.
 
 `surface_import.py` adds an offline input path for real authenticated surface:
-operator-supplied HAR, OpenAPI JSON, Postman JSON, Burp XML, raw HTTP request,
-cURL command and URL-list artefacts are parsed into endpoint shapes and mapped
-into the same Asset -> Application -> Feature -> Evidence model. Import makes no network request, filters every endpoint through
+operator-supplied HAR, OpenAPI JSON, Postman JSON, Burp XML, WSDL/SOAP XML,
+raw HTTP request, cURL command and URL-list artefacts are parsed into endpoint
+shapes and mapped into the same Asset -> Application -> Feature -> Evidence
+model. Postman URL variables can be supplied from a bounded local JSON file;
+OpenAPI schemas, request bodies and captured parameter values produce advisory
+`parameter_types` metadata (type names only, never raw values), and WSDL service
+addresses are imported as documented POST endpoints. Import makes no network request, filters every endpoint through
 active scope rules and any reviewed program policy, normalises away query
 values and static assets, and never stores request headers, cookies, bodies or
 query values. Secret-shaped path segments (long opaque tokens, token-like
@@ -316,7 +320,9 @@ reason.
   `report_render.py` compute report readiness from persisted state, support
   revisions/profiles, render safe Markdown, and keep reports as drafts until
   researcher review. `report_render.py` escapes all report text and provides a
-  printable view (`@media print`).
+  printable view (`@media print`). `zetsu reports export` writes a report as
+  Markdown, structured JSON metadata, or a self-contained escaped HTML bundle
+  with the stored CVSS triage when present.
 - `risk.py` provides deterministic finding triage bands
   (`CRITICAL`/`HIGH`/`MEDIUM`/`LOW`/`INFO`) for display/filtering only; it is
   explicitly not a CVSS score and never affects qualification, readiness or

@@ -229,6 +229,17 @@ def main(argv: list[str] | None = None) -> int:
     _add_data_dir(reports_show)
     reports_profiles = reports_commands.add_parser("profiles")
     _add_data_dir(reports_profiles)
+    reports_export = reports_commands.add_parser(
+        "export", help="export a stored report as markdown, JSON or self-contained HTML"
+    )
+    reports_export.add_argument("report_id")
+    reports_export.add_argument(
+        "--format",
+        choices=["markdown", "json", "html"],
+        default="markdown",
+    )
+    reports_export.add_argument("--output", type=Path, default=None)
+    _add_data_dir(reports_export)
 
     triage_parser = subparsers.add_parser(
         "triage",
@@ -817,6 +828,15 @@ def main(argv: list[str] | None = None) -> int:
         "--label",
         default="",
         help="researcher-facing label recorded with the imported Evidence",
+    )
+    context_import.add_argument(
+        "--variables",
+        type=Path,
+        default=None,
+        help=(
+            "JSON object of Postman URL variables (bounded strings); used only "
+            "to resolve {{placeholders}} during import and never stored"
+        ),
     )
     _add_data_dir(context_import)
 
@@ -2027,7 +2047,107 @@ def _run_traffic_command(store: Store, args: argparse.Namespace) -> int:
     return 0
 
 
+def _render_report_html(report: dict[str, object], triage: dict[str, object] | None) -> str:
+    import html
+
+    from research_core.report_render import render_markdown
+
+    title = html.escape(str(report.get("title") or "Zetsu report"))
+    body = render_markdown(str(report.get("body_markdown") or ""))
+    triage_line = ""
+    if triage:
+        triage_line = (
+            "<p class=\"triage\">CVSS "
+            + html.escape(str(triage.get("cvss_version") or ""))
+            + " "
+            + html.escape(f"{float(triage.get('cvss_base_score') or 0):.1f}")
+            + " ("
+            + html.escape(str(triage.get("cvss_severity") or ""))
+            + ") &middot; "
+            + html.escape(str(triage.get("cvss_vector") or ""))
+            + "</p>"
+        )
+    return (
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        f"<title>{title}</title>"
+        "<style>body{font-family:system-ui,sans-serif;max-width:920px;"
+        "margin:2rem auto;padding:0 1rem;line-height:1.55;color:#111}"
+        "pre{background:#f4f4f4;padding:.7rem;overflow:auto}"
+        "code{background:#f4f4f4;padding:.05rem .25rem}"
+        "table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.3rem}"
+        "@media print{body{margin:0;max-width:none}}</style></head><body>"
+        f"<h1>{title}</h1>"
+        f"<p class=\"meta\">Report {html.escape(str(report.get('report_id') or ''))} "
+        f"&middot; {html.escape(str(report.get('lifecycle') or ''))} "
+        f"&middot; profile {html.escape(str(report.get('profile') or 'default'))}</p>"
+        f"{triage_line}<hr><div class=\"report-body\">{body}</div></body></html>"
+    )
+
+
 def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
+    if args.reports_action == "export":
+        report = store.get_report(args.report_id)
+        if report is None:
+            _print_json({"error": "Report does not exist"})
+            return 2
+        finding = store.get_finding(str(report.get("finding_id") or "")) or {}
+        triage = store.get_finding_triage(str(report.get("finding_id") or ""))
+        output_format = args.format
+        if output_format == "markdown":
+            content = str(report.get("body_markdown") or "")
+        elif output_format == "json":
+            content = json.dumps(
+                {
+                    "report_id": report["report_id"],
+                    "engagement_id": report["engagement_id"],
+                    "finding_id": report["finding_id"],
+                    "title": report["title"],
+                    "lifecycle": report["lifecycle"],
+                    "profile": report.get("profile", "default"),
+                    "body_markdown": report["body_markdown"],
+                    "finding": {
+                        "vulnerability_class": finding.get("vulnerability_class"),
+                        "qualification": finding.get("qualification"),
+                        "impact": finding.get("impact"),
+                    },
+                    "triage": (
+                        {
+                            "cvss_version": triage.get("cvss_version"),
+                            "cvss_vector": triage.get("cvss_vector"),
+                            "cvss_base_score": triage.get("cvss_base_score"),
+                            "cvss_severity": triage.get("cvss_severity"),
+                            "assessed_by": triage.get("assessed_by"),
+                        }
+                        if triage is not None
+                        else None
+                    ),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        else:
+            content = _render_report_html(report, triage)
+        if args.output is not None:
+            target = Path(args.output).expanduser()
+            try:
+                target.write_text(content, encoding="utf-8")
+            except OSError as exc:
+                raise ValueError(
+                    f"report export could not be written: {type(exc).__name__}"
+                ) from exc
+            _print_json(
+                {
+                    "report_id": report["report_id"],
+                    "format": output_format,
+                    "exported": str(target),
+                    "bytes": len(content.encode("utf-8")),
+                }
+            )
+            return 0
+        sys.stdout.write(content)
+        if content and not content.endswith("\n"):
+            sys.stdout.write("\n")
+        return 0
     if args.reports_action == "profiles":
         from research_core.report_profiles import PROFILES
 
@@ -3262,8 +3382,15 @@ def _best_effort_await_researcher(
 def _run_context_command(store: Store, args: argparse.Namespace) -> int:
     if args.context_action != "import":
         return 2
-    from research_core.surface_import import SurfaceImportService
+    from research_core.surface_import import (
+        SurfaceImportService,
+        load_variables_file,
+    )
 
+    variables_path = getattr(args, "variables", None)
+    variables = (
+        load_variables_file(variables_path) if variables_path is not None else None
+    )
     system = build_mock_system(store, args.data_dir)
     service = SurfaceImportService(store, system["evidence"])
     summary = service.import_artifact(
@@ -3271,6 +3398,7 @@ def _run_context_command(store: Store, args: argparse.Namespace) -> int:
         path=args.file,
         base_url=str(getattr(args, "base_url", "") or ""),
         label=str(getattr(args, "label", "") or ""),
+        variables=variables,
     )
     _print_json(summary)
     return 0

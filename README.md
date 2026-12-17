@@ -239,7 +239,9 @@ zetsu engagement create --name "ACME" --scope-file scope.txt
 zetsu engagement activate <engagement-id>
 zetsu program-policy ingest --engagement <id> --file program.md
 zetsu context import <engagement-id> capture.har      # offline surface import
+zetsu context import <engagement-id> api.json --variables vars.json  # Postman variables
 zetsu traffic analyze <engagement-id>                # templates, anomalies, parameter types
+zetsu reports export <report-id> --format html --output report.html
 zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
 zetsu live recon <engagement-id> --depth DEEP
 zetsu live hunt <engagement-id> --resume --phases 1,4,8
@@ -250,16 +252,21 @@ zetsu health
 ```
 
 `zetsu context import` maps in-scope endpoints from an operator-supplied HAR,
-OpenAPI JSON, Postman collection, Burp XML export, raw HTTP request, cURL
-command or URL list into the engagement's application map. It makes no network
-request, never executes a shell token, respects active scope rules and any
-reviewed program policy, and withholds request credentials, bodies and query
-values rather than storing them; secret-shaped path segments are skipped.
+OpenAPI JSON, Postman collection, Burp XML export, WSDL/SOAP XML, raw HTTP
+request, cURL command or URL list into the engagement's application map. It
+makes no network request, never executes a shell token, respects active scope
+rules and any reviewed program policy, and withholds request credentials, bodies
+and query values rather than storing them; secret-shaped path segments are
+skipped. Parameter type hints derived from names/schemas/values are stored
+without the values themselves; `--variables` resolves bounded Postman
+`{{placeholders}}` from a local JSON variables file without storing it.
 
 `zetsu triage set` validates and stores a researcher-supplied CVSS 3.1/3.0 base
 vector for a finding. No score is inferred from the class or title; the
 validated score, vector and assessor appear on the finding page and in the
-report's Severity section.
+report's Severity section. `zetsu reports export` writes a report as Markdown,
+structured JSON or self-contained safe HTML; the HTML renderer escapes all
+report text and includes the stored CVSS triage when present.
 
 `zetsu live hunt` is read-only, requires explicit `--resume` for a non-active
 engagement, and runs the assessment-phase engine. Boundary classes use

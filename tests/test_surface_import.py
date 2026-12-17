@@ -652,6 +652,189 @@ class SurfaceImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_surface_artifact(valid_utf16, name="burp.xml")
 
+    def test_postman_variables_resolve_without_storing_variable_values(self) -> None:
+        collection = {
+            "info": {"name": "Vars", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [
+                {
+                    "name": "tasks",
+                    "request": {
+                        "method": "GET",
+                        "url": (
+                            "{{baseUrl}}/api/tasks?token={{token}}&page=2"
+                        ),
+                    },
+                },
+                {
+                    "name": "unresolved",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/api/missing/{{unknown}}",
+                    },
+                },
+            ],
+        }
+        path = self._write("vars.json", collection)
+        variables = {
+            "baseUrl": "https://app.example.test",
+            "token": "VARIABLE_SECRET_VALUE",
+        }
+        summary = self.service.import_artifact(
+            self.engagement_id,
+            path=path,
+            variables=variables,
+        )
+        self.assertEqual(summary["formats"], ["postman"])
+        self.assertEqual(summary["endpoints_imported"], 1)
+        self.assertEqual(summary["skipped"]["unresolved"], 1)
+        feature = self.store.list_features(self.engagement_id)[0]
+        self.assertEqual(feature["name"], "GET /api/tasks")
+        raw = json.loads(
+            self.system["evidence"].read_verified(
+                str(feature["evidence_id"]),
+                accessor="test",
+                purpose="surface import variables test",
+            )
+        )
+        endpoint = raw["endpoints"][0]
+        self.assertEqual(
+            endpoint["parameter_types"],
+            {"page": "integer", "token": "secret"},
+        )
+        serialized = json.dumps(self._evidence_payloads(), sort_keys=True)
+        self.assertNotIn("VARIABLE_SECRET_VALUE", serialized)
+
+    def test_wsdl_import_maps_service_addresses_and_respects_scope(self) -> None:
+        wsdl = (
+            '<?xml version="1.0"?>'
+            '<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" '
+            'xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" '
+            'targetNamespace="urn:example">'
+            '<service name="Orders"><port name="OrdersPort" '
+            'binding="tns:OrdersBinding">'
+            '<soap:address location="https://app.example.test/soap/orders"/>'
+            '</port></service>'
+            '<service name="Other"><port name="OtherPort" binding="tns:OtherBinding">'
+            '<soap:address location="https://other.example.net/soap/orders"/>'
+            '</port></service>'
+            '</definitions>'
+        ).encode("utf-8")
+        parsed = parse_surface_artifact(wsdl, name="service.wsdl")
+        self.assertEqual(parsed.formats, ["wsdl"])
+        self.assertEqual(len(parsed.endpoints), 2)
+        for endpoint in parsed.endpoints:
+            self.assertEqual(endpoint.method, "POST")
+            self.assertEqual(endpoint.content_type, "text/xml")
+            self.assertEqual(endpoint.basis, "documented")
+        path = self.root / "service.wsdl"
+        path.write_bytes(wsdl)
+        summary = self.service.import_artifact(self.engagement_id, path=path)
+        self.assertEqual(summary["formats"], ["wsdl"])
+        self.assertEqual(summary["endpoints_imported"], 1)
+        self.assertEqual(summary["skipped"]["out_of_scope"], 1)
+        feature = self.store.list_features(self.engagement_id)[0]
+        self.assertEqual(feature["name"], "POST /soap/orders")
+        with self.assertRaises(ValueError):
+            parse_surface_artifact(
+                b'<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]>'
+                b'<definitions></definitions>',
+                name="bad.wsdl",
+            )
+
+    def test_openapi_schema_types_are_stored_without_values(self) -> None:
+        spec = {
+            "openapi": "3.0.0",
+            "servers": [{"url": "https://app.example.test"}],
+            "paths": {
+                "/api/users": {
+                    "post": {
+                        "parameters": [
+                            {"name": "limit", "in": "query", "schema": {"type": "integer"}},
+                            {"name": "email", "in": "query", "schema": {"type": "string", "format": "email"}},
+                        ],
+                        "requestBody": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "properties": {
+                                            "user_id": {"type": "string", "format": "uuid"}
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "responses": {"200": {"description": "ok"}},
+                    }
+                }
+            },
+        }
+        path = self._write("typed.json", spec)
+        self.service.import_artifact(self.engagement_id, path=path)
+        feature = self.store.list_features(self.engagement_id)[0]
+        raw = json.loads(
+            self.system["evidence"].read_verified(
+                str(feature["evidence_id"]),
+                accessor="test",
+                purpose="surface schema type test",
+            )
+        )
+        self.assertEqual(
+            raw["endpoints"][0]["parameter_types"],
+            {"email": "email", "limit": "integer", "user_id": "uuid"},
+        )
+
+    def test_variables_file_loader_and_cli_import(self) -> None:
+        from research_core.surface_import import load_variables_file
+
+        vars_path = self.root / "vars.json"
+        vars_path.write_text(
+            json.dumps({"baseUrl": "https://app.example.test"}), encoding="utf-8"
+        )
+        self.assertEqual(
+            load_variables_file(vars_path),
+            {"baseUrl": "https://app.example.test"},
+        )
+        for content in ("[]", "{}", '{"a": 1}', '{"a": "x"}' * 0):
+            bad = self.root / "bad-vars.json"
+            bad.write_text(content, encoding="utf-8")
+            with self.subTest(content=content):
+                with self.assertRaises(ValueError):
+                    load_variables_file(bad)
+
+        collection = {
+            "info": {"name": "CLI vars", "schema": "x"},
+            "item": [
+                {
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/api/orders",
+                    }
+                }
+            ],
+        }
+        col_path = self._write("cli-vars.json", collection)
+        import contextlib
+        import io
+
+        from research_core.cli import main
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(
+                [
+                    "context",
+                    "import",
+                    self.engagement_id,
+                    str(col_path),
+                    "--variables",
+                    str(vars_path),
+                    "--data-dir",
+                    str(self.root),
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue())["endpoints_imported"], 1)
+
     def test_openapi_without_absolute_server_requires_base_url(self) -> None:
         spec = {
             "openapi": "3.0.0",

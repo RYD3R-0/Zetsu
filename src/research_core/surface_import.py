@@ -37,6 +37,7 @@ from urllib.parse import parse_qsl, urlsplit
 from research_core.domain import ScopeStatus, parse_target_url
 from research_core.entities import AssetEligibility, AssetKind, AssetScopeStatus
 from research_core.policy import classify_scope_status
+from research_core.parameter_intel import classify_parameter
 from research_core.program_policy import ProgramPolicyIngestor
 from research_core.store import EvidenceStore, Store
 
@@ -47,6 +48,8 @@ MAX_PARAMS = 64
 MAX_PATH_CHARS = 2048
 MAX_LABEL_CHARS = 160
 MAX_BODY_INSPECT_BYTES = 256 * 1024
+MAX_VARIABLES_BYTES = 256 * 1024
+MAX_VARIABLES = 200
 
 _STATIC_EXTENSIONS = (
     ".css",
@@ -122,6 +125,7 @@ class SurfaceEndpoint:
     status: int = 0
     content_type: str = ""
     basis: str = "documented"
+    parameter_types: tuple[tuple[str, str], ...] = ()
 
     @property
     def url(self) -> str:
@@ -208,6 +212,9 @@ def _merge_endpoint(
         status=endpoint.status or existing.status,
         content_type=endpoint.content_type or existing.content_type,
         basis=existing.basis,
+        parameter_types=_merge_parameter_types(
+            existing.parameter_types, endpoint.parameter_types
+        ),
     )
 
 
@@ -220,6 +227,7 @@ def _endpoint_from_url(
     status: int = 0,
     content_type: str = "",
     basis: str = "documented",
+    parameter_types: tuple[tuple[str, str], ...] = (),
 ) -> SurfaceEndpoint:
     parsed = parse_target_url(raw_url)
     path = _normalise_path(parsed.path or "/")
@@ -234,6 +242,7 @@ def _endpoint_from_url(
             status=status,
             content_type=content_type,
             basis=basis,
+            parameter_types=parameter_types,
         )
     )
 
@@ -247,6 +256,17 @@ def _dedupe_params(endpoint: SurfaceEndpoint) -> SurfaceEndpoint:
         if len(cleaned) >= MAX_PARAMS:
             break
     cleaned.sort()
+    supplied = {
+        _clean_token(name, limit=64): _clean_token(type_name, limit=32).lower()
+        for name, type_name in endpoint.parameter_types
+        if _clean_token(name, limit=64)
+    }
+    derived: list[tuple[str, str]] = []
+    for name in cleaned:
+        type_name = supplied.get(name)
+        if not type_name:
+            type_name = str(classify_parameter(name, "")["type"])
+        derived.append((name, type_name or "string"))
     return SurfaceEndpoint(
         source=endpoint.source,
         origin=endpoint.origin,
@@ -256,6 +276,7 @@ def _dedupe_params(endpoint: SurfaceEndpoint) -> SurfaceEndpoint:
         status=endpoint.status,
         content_type=endpoint.content_type,
         basis=endpoint.basis,
+        parameter_types=tuple(derived),
     )
 
 
@@ -312,6 +333,68 @@ def _clean_media_type(value: object) -> str:
     ).strip().lower()
 
 
+def _merge_parameter_types(
+    first: tuple[tuple[str, str], ...],
+    second: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    merged: dict[str, str] = {}
+    for group in (first, second):
+        for name, type_name in group:
+            key = _clean_token(name, limit=64)
+            value = _clean_token(type_name, limit=32).lower() or "string"
+            if not key:
+                continue
+            if key not in merged:
+                merged[key] = value
+            elif merged[key] != value:
+                merged[key] = "mixed"
+    return tuple(sorted(merged.items())[:MAX_PARAMS])
+
+
+def _parameter_types_from_pairs(
+    pairs: list[tuple[object, object]],
+) -> tuple[tuple[str, str], ...]:
+    """Classify parameter values into type names, never retaining values."""
+    collected: list[tuple[str, str]] = []
+    for name, value in pairs:
+        key = _clean_token(name, limit=64)
+        if not key:
+            continue
+        text = str(value if value is not None else "")[:256]
+        entry = classify_parameter(key, text)
+        collected.append((key, str(entry["type"])))
+    return _merge_parameter_types((), tuple(collected))
+
+
+def _url_param_pairs(raw_url: str) -> list[tuple[str, str]]:
+    split = urlsplit(raw_url)
+    return [
+        (name, value)
+        for name, value in parse_qsl(split.query, keep_blank_values=True)
+    ]
+
+
+def _json_body_pairs(text: object) -> list[tuple[str, object]]:
+    if not isinstance(text, str) or not text.strip():
+        return []
+    if len(text.encode("utf-8", errors="ignore")) > MAX_BODY_INSPECT_BYTES:
+        return []
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(parsed, dict):
+        return []
+    pairs: list[tuple[str, object]] = []
+    for key, value in parsed.items():
+        token = _clean_token(key)
+        if token:
+            pairs.append((token, value))
+        if len(pairs) >= MAX_PARAMS:
+            break
+    return pairs
+
+
 def _header_pairs(value: object) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
     if isinstance(value, dict):
@@ -341,21 +424,7 @@ def _has_auth_material(headers: object, cookies: object = None) -> bool:
 
 
 def _json_body_keys(text: object) -> list[str]:
-    if not isinstance(text, str) or not text.strip():
-        return []
-    if len(text.encode("utf-8", errors="ignore")) > MAX_BODY_INSPECT_BYTES:
-        return []
-    try:
-        parsed = json.loads(text)
-    except (TypeError, ValueError):
-        return []
-    if not isinstance(parsed, dict):
-        return []
-    return [
-        _clean_token(key)
-        for key in parsed.keys()
-        if _clean_token(key)
-    ][:MAX_PARAMS]
+    return [name for name, _value in _json_body_pairs(text)]
 
 
 def _content_type_from_headers(headers: object) -> str:
@@ -408,23 +477,28 @@ def _parse_har(log: object, parsed: ParsedSurface) -> None:
         if _is_sensitive_path(path):
             parsed.counts["sensitive_path_skipped"] += 1
             continue
-        params: list[str] = []
-        split = urlsplit(raw_url)
-        for name, _value in parse_qsl(split.query, keep_blank_values=True):
-            params.append(name)
+        param_pairs: list[tuple[object, object]] = list(
+            _url_param_pairs(raw_url)
+        )
         query_string = request.get("queryString")
         if isinstance(query_string, list):
             for item in query_string:
                 if isinstance(item, dict):
-                    params.append(str(item.get("name") or ""))
+                    param_pairs.append(
+                        (str(item.get("name") or ""), item.get("value", ""))
+                    )
         post_data = request.get("postData")
         if isinstance(post_data, dict):
             post_params = post_data.get("params")
             if isinstance(post_params, list):
                 for item in post_params:
                     if isinstance(item, dict):
-                        params.append(str(item.get("name") or ""))
-            params.extend(_json_body_keys(post_data.get("text")))
+                        param_pairs.append(
+                            (str(item.get("name") or ""), item.get("value", ""))
+                        )
+            param_pairs.extend(_json_body_pairs(post_data.get("text")))
+        params = [str(name) for name, _value in param_pairs if str(name).strip()]
+        parameter_types = _parameter_types_from_pairs(param_pairs)
         response = entry.get("response")
         status = 0
         content_type = ""
@@ -450,6 +524,7 @@ def _parse_har(log: object, parsed: ParsedSurface) -> None:
                 status=status,
                 content_type=content_type,
                 basis="captured",
+                parameter_types=parameter_types,
             )
         except ValueError:
             parsed.counts["invalid"] += 1
@@ -509,40 +584,89 @@ def _openapi_base(spec: dict, base_url: str) -> tuple[str, str]:
     return _origin_for(parsed.scheme, parsed.host, parsed.port), base_path
 
 
-def _schema_properties(schema: object) -> list[str]:
+def _schema_value_type(schema: object) -> str:
+    if not isinstance(schema, dict):
+        return ""
+    schema_type = str(schema.get("type") or "").strip().lower()
+    fmt = str(schema.get("format") or "").strip().lower()
+    if schema_type == "integer":
+        return "integer"
+    if schema_type == "number":
+        return "number"
+    if schema_type == "boolean":
+        return "boolean"
+    if schema_type == "object":
+        return "json"
+    if schema_type == "array":
+        return "string"
+    if schema_type == "string":
+        if fmt == "uuid":
+            return "uuid"
+        if fmt == "email":
+            return "email"
+        if fmt in {"uri", "url", "uri-reference"}:
+            return "url"
+        if fmt in {"date", "date-time"}:
+            return "date"
+        if schema.get("enum"):
+            return "enum"
+        return "string"
+    return ""
+
+
+def _schema_property_entries(schema: object) -> list[tuple[str, str]]:
     if not isinstance(schema, dict):
         return []
     properties = schema.get("properties")
     if not isinstance(properties, dict):
         return []
-    names: list[str] = []
-    for key in properties.keys():
+    entries: list[tuple[str, str]] = []
+    for key, prop_schema in properties.items():
         token = _clean_token(key)
-        if token and token not in names:
-            names.append(token)
-        if len(names) >= MAX_PARAMS:
+        if not token:
+            continue
+        explicit = _schema_value_type(prop_schema)
+        if not explicit:
+            explicit = str(classify_parameter(token, "")["type"])
+        entries.append((token, explicit))
+        if len(entries) >= MAX_PARAMS:
             break
-    return names
+    return entries
 
 
-def _parameter_names(parameters: object) -> list[str]:
-    names: list[str] = []
+def _schema_properties(schema: object) -> list[str]:
+    return [name for name, _type in _schema_property_entries(schema)]
+
+
+def _parameter_entries(parameters: object) -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
+    seen: set[str] = set()
     if not isinstance(parameters, list):
-        return names
+        return entries
     for parameter in parameters:
         if not isinstance(parameter, dict):
             continue
         token = _clean_token(parameter.get("name"))
-        if token and token not in names:
-            names.append(token)
         schema = parameter.get("schema")
-        if not token:
-            for property_name in _schema_properties(schema):
-                if property_name not in names:
-                    names.append(property_name)
-        if len(names) >= MAX_PARAMS:
+        explicit = _schema_value_type(schema if isinstance(schema, dict) else parameter)
+        if token:
+            if token not in seen:
+                if not explicit:
+                    explicit = str(classify_parameter(token, "")["type"])
+                entries.append((token, explicit))
+                seen.add(token)
+        else:
+            for property_name, property_type in _schema_property_entries(schema):
+                if property_name not in seen:
+                    entries.append((property_name, property_type))
+                    seen.add(property_name)
+        if len(entries) >= MAX_PARAMS:
             break
-    return names
+    return entries[:MAX_PARAMS]
+
+
+def _parameter_names(parameters: object) -> list[str]:
+    return [name for name, _type in _parameter_entries(parameters)]
 
 
 def _openapi_response(operation: dict, spec: dict) -> tuple[int, str]:
@@ -605,7 +729,7 @@ def _parse_openapi(spec: dict, parsed: ParsedSurface, base_url: str) -> None:
         if _is_sensitive_path(full_path):
             parsed.counts["sensitive_path_skipped"] += 1
             continue
-        path_parameters = _parameter_names(path_item.get("parameters"))
+        path_parameters = _parameter_entries(path_item.get("parameters"))
         for raw_method, operation in path_item.items():
             method = str(raw_method or "").strip().upper()
             if method.lower() not in {"get", "head", "post", "put", "patch", "delete", "options", "trace"}:
@@ -615,19 +739,25 @@ def _parse_openapi(spec: dict, parsed: ParsedSurface, base_url: str) -> None:
             method = _valid_method(method)
             if not method:
                 continue
-            params = list(path_parameters)
-            for name in _parameter_names(operation.get("parameters")):
-                if name not in params:
-                    params.append(name)
+            entries = list(path_parameters)
+            entry_names = {name for name, _type in entries}
+            for name, type_name in _parameter_entries(operation.get("parameters")):
+                if name not in entry_names:
+                    entries.append((name, type_name))
+                    entry_names.add(name)
             request_body = operation.get("requestBody")
             if isinstance(request_body, dict):
                 content = request_body.get("content")
                 if isinstance(content, dict):
                     for media in content.values():
                         if isinstance(media, dict):
-                            for name in _schema_properties(media.get("schema")):
-                                if name not in params:
-                                    params.append(name)
+                            for name, type_name in _schema_property_entries(
+                                media.get("schema")
+                            ):
+                                if name not in entry_names:
+                                    entries.append((name, type_name))
+                                    entry_names.add(name)
+            params = [name for name, _type in entries][:MAX_PARAMS]
             status, content_type = _openapi_response(operation, spec)
             try:
                 endpoint = _endpoint_from_url(
@@ -637,6 +767,7 @@ def _parse_openapi(spec: dict, parsed: ParsedSurface, base_url: str) -> None:
                     params=params,
                     status=status,
                     content_type=content_type,
+                    parameter_types=tuple(entries[:MAX_PARAMS]),
                 )
             except ValueError:
                 parsed.counts["invalid"] += 1
@@ -672,6 +803,41 @@ def _postman_url(value: object) -> str:
     return f"{protocol}://{host_text}" + (f"/{path_text}" if path_text else "")
 
 
+_POSTMAN_VARIABLE = re.compile(r"\{\{\s*([^{}]{1,120}?)\s*\}\}")
+
+
+def _resolve_postman_variables(value: str, variables: dict[str, str]) -> str:
+    if not variables or "{{" not in value:
+        return value
+    return _POSTMAN_VARIABLE.sub(
+        lambda match: variables.get(match.group(1).strip(), match.group(0)),
+        value,
+    )
+
+
+def _postman_body_pairs(body: object) -> list[tuple[str, object]]:
+    if not isinstance(body, dict):
+        return []
+    mode = str(body.get("mode") or "").strip().lower()
+    if mode == "urlencoded":
+        entries = body.get("urlencoded")
+        if isinstance(entries, list):
+            pairs: list[tuple[str, object]] = []
+            for item in entries:
+                if not isinstance(item, dict):
+                    continue
+                key = _clean_token(item.get("key"))
+                if key:
+                    pairs.append((key, item.get("value", "")))
+                if len(pairs) >= MAX_PARAMS:
+                    break
+            return pairs
+    raw = body.get("raw")
+    if isinstance(raw, str) and mode == "raw":
+        return _json_body_pairs(raw)
+    return []
+
+
 def _postman_body_params(body: object) -> list[str]:
     if not isinstance(body, dict):
         return []
@@ -694,7 +860,9 @@ def _parse_postman(
     collection: dict,
     parsed: ParsedSurface,
     base_url: str,
+    variables: dict[str, str] | None = None,
 ) -> None:
+    variables = variables or {}
     items = collection.get("item")
     if not isinstance(items, list):
         raise ValueError("Postman collection must contain an item array")
@@ -736,6 +904,7 @@ def _parse_postman(
             if not raw_url:
                 parsed.counts["invalid"] += 1
                 continue
+            raw_url = _resolve_postman_variables(raw_url, variables)
             if "{{" in raw_url or "}}" in raw_url:
                 parsed.counts["unresolved"] += 1
                 continue
@@ -767,11 +936,14 @@ def _parse_postman(
             if _is_sensitive_path(path):
                 parsed.counts["sensitive_path_skipped"] += 1
                 continue
-            params: list[str] = []
-            split = urlsplit(raw_url)
-            for name, _value in parse_qsl(split.query, keep_blank_values=True):
-                params.append(name)
-            params.extend(_postman_body_params(request.get("body")))
+            param_pairs: list[tuple[object, object]] = list(
+                _url_param_pairs(raw_url)
+            )
+            param_pairs.extend(_postman_body_pairs(request.get("body")))
+            params = [
+                str(name) for name, _value in param_pairs if str(name).strip()
+            ]
+            parameter_types = _parameter_types_from_pairs(param_pairs)
             try:
                 endpoint = _endpoint_from_url(
                     source="postman",
@@ -783,6 +955,7 @@ def _parse_postman(
                     )
                     + path,
                     params=params,
+                    parameter_types=parameter_types,
                 )
             except ValueError:
                 parsed.counts["invalid"] += 1
@@ -801,18 +974,18 @@ def _query_param_names(raw_url: str) -> list[str]:
     return [name for name, _value in parse_qsl(split.query, keep_blank_values=True)]
 
 
-def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
+def _parse_xml_root(data: bytes) -> ET.Element:
     if data[:4] in {b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff", b"\xff\xfe", b"\xfe\xff"}:
-        raise ValueError("UTF-16/UTF-32 XML is not supported; export UTF-8 Burp XML")
+        raise ValueError("UTF-16/UTF-32 XML is not supported; export UTF-8 XML")
     if b"\x00" in data[:4096]:
-        raise ValueError("XML contains NUL bytes; export UTF-8 Burp XML")
+        raise ValueError("XML contains NUL bytes; export UTF-8 XML")
     try:
         probe = expat.ParserCreate()
         probe.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
 
         def refuse(*_args: object) -> None:
             raise ValueError(
-                "Burp XML with a DTD or entity declaration is not supported"
+                "XML with a DTD or entity declaration is not supported"
             )
 
         probe.StartDoctypeDeclHandler = refuse
@@ -821,12 +994,19 @@ def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
         probe.ExternalEntityRefHandler = refuse
         probe.Parse(bytes(data), True)
     except expat.ExpatError as exc:
-        raise ValueError("artefact is not valid Burp XML") from exc
+        raise ValueError("artefact is not valid XML") from exc
     try:
-        root = ET.fromstring(data)
+        return ET.fromstring(data)
     except ET.ParseError as exc:
-        raise ValueError("artefact is not valid Burp XML") from exc
-    items = [node for node in root.iter() if str(node.tag).lower() == "item"]
+        raise ValueError("artefact is not valid XML") from exc
+
+
+def _local_tag(value: object) -> str:
+    return str(value or "").rsplit("}", 1)[-1].lower()
+
+
+def _parse_burp_xml_root(root: ET.Element, parsed: ParsedSurface) -> None:
+    items = [node for node in root.iter() if _local_tag(node.tag) == "item"]
     if not items:
         raise ValueError("Burp XML contains no item elements")
     parsed.formats.append("burp-xml")
@@ -834,7 +1014,7 @@ def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
     for node in items:
         parsed.counts["entries_seen"] += 1
         fields = {
-            str(child.tag).lower(): str(child.text or "").strip()
+            _local_tag(child.tag): str(child.text or "").strip()
             for child in list(node)
         }
         raw_url = fields.get("url", "")
@@ -862,7 +1042,9 @@ def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
         if _is_sensitive_path(path):
             parsed.counts["sensitive_path_skipped"] += 1
             continue
-        params = _query_param_names(raw_url)
+        param_pairs = _url_param_pairs(raw_url)
+        params = [name for name, _value in param_pairs]
+        parameter_types = _parameter_types_from_pairs(param_pairs)
         try:
             endpoint = _endpoint_from_url(
                 source="burp-xml",
@@ -873,6 +1055,7 @@ def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
                 + path,
                 params=params,
                 basis="documented",
+                parameter_types=parameter_types,
             )
         except ValueError:
             parsed.counts["invalid"] += 1
@@ -882,6 +1065,61 @@ def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
             continue
         _merge_endpoint(accumulator, endpoint)
     parsed.endpoints.extend(accumulator.values())
+
+
+def _parse_wsdl_root(root: ET.Element, parsed: ParsedSurface) -> None:
+    locations: list[str] = []
+    for element in root.iter():
+        tag = _local_tag(element.tag)
+        candidate = ""
+        if tag == "address":
+            candidate = str(element.attrib.get("location") or "").strip()
+        elif tag == "endpoint":
+            candidate = str(element.attrib.get("address") or "").strip()
+        if candidate and candidate not in locations:
+            locations.append(candidate)
+    if not locations:
+        raise ValueError("WSDL contains no service address")
+    parsed.formats.append("wsdl")
+    accumulator: dict[tuple[str, str, str], SurfaceEndpoint] = {}
+    for location in locations:
+        parsed.counts["entries_seen"] += 1
+        try:
+            parsed_target = parse_target_url(location)
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        path = _normalise_path(parsed_target.path or "/")
+        if _is_static_asset(path):
+            parsed.counts["static_skipped"] += 1
+            continue
+        if _is_sensitive_path(path):
+            parsed.counts["sensitive_path_skipped"] += 1
+            continue
+        try:
+            endpoint = _endpoint_from_url(
+                source="wsdl",
+                method="POST",
+                raw_url=_origin_for(
+                    parsed_target.scheme, parsed_target.host, parsed_target.port
+                )
+                + path,
+                params=(),
+                content_type="text/xml",
+                basis="documented",
+            )
+        except ValueError:
+            parsed.counts["invalid"] += 1
+            continue
+        if endpoint.key not in accumulator and len(accumulator) >= MAX_ENDPOINTS:
+            parsed.counts["truncated"] += 1
+            continue
+        _merge_endpoint(accumulator, endpoint)
+    parsed.endpoints.extend(accumulator.values())
+
+
+def _parse_burp_xml(data: bytes, parsed: ParsedSurface) -> None:
+    _parse_burp_xml_root(_parse_xml_root(data), parsed)
 
 
 def _url_list_lines(text: str) -> list[str]:
@@ -912,7 +1150,9 @@ def _parse_url_list(text: str, parsed: ParsedSurface) -> None:
         if _is_sensitive_path(path):
             parsed.counts["sensitive_path_skipped"] += 1
             continue
-        params = _query_param_names(line)
+        param_pairs = _url_param_pairs(line)
+        params = [name for name, _value in param_pairs]
+        parameter_types = _parameter_types_from_pairs(param_pairs)
         try:
             endpoint = _endpoint_from_url(
                 source="url-list",
@@ -923,6 +1163,7 @@ def _parse_url_list(text: str, parsed: ParsedSurface) -> None:
                 + path,
                 params=params,
                 basis="documented",
+                parameter_types=parameter_types,
             )
         except ValueError:
             parsed.counts["invalid"] += 1
@@ -934,15 +1175,24 @@ def _parse_url_list(text: str, parsed: ParsedSurface) -> None:
     parsed.endpoints.extend(accumulator.values())
 
 
-def _curl_data_param_names(data: str, content_type: str) -> list[str]:
+def _curl_data_param_pairs(
+    data: str, content_type: str
+) -> list[tuple[str, object]]:
     if "@" in data and not data.startswith("{"):
         return []
     media = content_type.split(";", 1)[0].strip().lower()
     if "json" in media or data.lstrip().startswith("{"):
-        return _json_body_keys(data)
+        return _json_body_pairs(data)
     if "application/x-www-form-urlencoded" in media or "=" in data:
-        return [name for name, _value in parse_qsl(data, keep_blank_values=True)]
+        return [
+            (name, value)
+            for name, value in parse_qsl(data, keep_blank_values=True)
+        ]
     return []
+
+
+def _curl_data_param_names(data: str, content_type: str) -> list[str]:
+    return [name for name, _value in _curl_data_param_pairs(data, content_type)]
 
 
 _CURL_NO_VALUE = frozenset(
@@ -1145,11 +1395,11 @@ def _parse_curl(text: str, parsed: ParsedSurface) -> None:
         if _is_sensitive_path(path):
             parsed.counts["sensitive_path_skipped"] += 1
             continue
-        params = _query_param_names(url)
+        param_pairs: list[tuple[object, object]] = list(_url_param_pairs(url))
         for data in data_parts:
-            for name in _curl_data_param_names(data, content_type):
-                if name not in params:
-                    params.append(name)
+            param_pairs.extend(_curl_data_param_pairs(data, content_type))
+        params = [str(name) for name, _value in param_pairs if str(name).strip()]
+        parameter_types = _parameter_types_from_pairs(param_pairs)
         try:
             endpoint = _endpoint_from_url(
                 source="curl",
@@ -1161,6 +1411,7 @@ def _parse_curl(text: str, parsed: ParsedSurface) -> None:
                 params=params,
                 content_type=content_type,
                 basis="documented",
+                parameter_types=parameter_types,
             )
         except ValueError:
             parsed.counts["invalid"] += 1
@@ -1274,13 +1525,17 @@ def _parse_burp_raw(text: str, parsed: ParsedSurface, base_url: str) -> None:
         if _is_sensitive_path(path):
             parsed.counts["sensitive_path_skipped"] += 1
             continue
-        params = _query_param_names(raw_url)
+        param_pairs: list[tuple[object, object]] = list(
+            _url_param_pairs(raw_url)
+        )
         content_type = _clean_media_type(header_map.get("content-type", ""))
         body_text = "\n".join(body_lines)
         if body_text.strip():
-            for name in _curl_data_param_names(body_text.strip(), content_type):
-                if name not in params:
-                    params.append(name)
+            param_pairs.extend(
+                _curl_data_param_pairs(body_text.strip(), content_type)
+            )
+        params = [str(name) for name, _value in param_pairs if str(name).strip()]
+        parameter_types = _parameter_types_from_pairs(param_pairs)
         try:
             endpoint = _endpoint_from_url(
                 source="burp-raw",
@@ -1292,6 +1547,7 @@ def _parse_burp_raw(text: str, parsed: ParsedSurface, base_url: str) -> None:
                 params=params,
                 content_type=content_type,
                 basis="documented",
+                parameter_types=parameter_types,
             )
         except ValueError:
             parsed.counts["invalid"] += 1
@@ -1303,18 +1559,59 @@ def _parse_burp_raw(text: str, parsed: ParsedSurface, base_url: str) -> None:
     parsed.endpoints.extend(accumulator.values())
 
 
+def load_variables_file(path: Path | str) -> dict[str, str]:
+    """Load bounded string substitution variables for Postman collections.
+
+    Only values used to resolve URL placeholders are kept in memory for the
+    import; they are never written to Evidence or returned in the summary.
+    """
+    variable_path = Path(path).expanduser()
+    if variable_path.is_symlink():
+        raise PermissionError("variables file must not be a symlink")
+    if not variable_path.is_file():
+        raise ValueError("variables file does not exist or is not a regular file")
+    if variable_path.stat().st_size > MAX_VARIABLES_BYTES:
+        raise ValueError(
+            f"variables file exceeds the {MAX_VARIABLES_BYTES}-byte limit"
+        )
+    try:
+        document = json.loads(variable_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"variables file is not valid JSON ({type(exc).__name__})"
+        ) from exc
+    if not isinstance(document, dict) or not document:
+        raise ValueError("variables file must be a non-empty JSON object")
+    if len(document) > MAX_VARIABLES:
+        raise ValueError(
+            f"variables file exceeds the {MAX_VARIABLES}-variable limit"
+        )
+    values: dict[str, str] = {}
+    for key, value in document.items():
+        name = str(key or "").strip()
+        if not name or len(name) > 128 or any(ord(c) < 32 for c in name):
+            raise ValueError("variables file contains an invalid variable name")
+        if not isinstance(value, str) or len(value) > 2048:
+            raise ValueError(
+                f"variable {name!r} must be a string of at most 2048 characters"
+            )
+        values[name] = value
+    return values
+
+
 def parse_surface_artifact(
     data: bytes,
     *,
     base_url: str = "",
     name: str = "",
+    variables: dict[str, str] | None = None,
 ) -> ParsedSurface:
     """Parse an offline surface artefact into endpoint shapes.
 
     Supported formats: HAR, OpenAPI JSON, Postman collection JSON, Burp Suite
-    XML export, raw HTTP request text, cURL command text, and line-delimited
-    URL lists. The parser never follows a URL, executes a shell token or
-    dereferences a schema reference.
+    XML export, WSDL/SOAP XML, raw HTTP request text, cURL command text, and
+    line-delimited URL lists. The parser never follows a URL, executes a shell
+    token or dereferences a schema reference.
     """
     if not isinstance(data, (bytes, bytearray)):
         raise ValueError("artefact content must be bytes")
@@ -1349,14 +1646,18 @@ def parse_surface_artifact(
         elif isinstance(document.get("item"), list) and isinstance(
             document.get("info"), dict
         ):
-            _parse_postman(document, parsed, base_url)
+            _parse_postman(document, parsed, base_url, variables)
         else:
             raise ValueError(
                 "unsupported JSON artefact: expected HAR (log.entries), OpenAPI "
                 "(paths) or a Postman collection (info + item)"
             )
     elif stripped.startswith("<"):
-        _parse_burp_xml(bytes(data), parsed)
+        root = _parse_xml_root(bytes(data))
+        if _local_tag(root.tag) == "definitions":
+            _parse_wsdl_root(root, parsed)
+        else:
+            _parse_burp_xml_root(root, parsed)
     else:
         lines = _url_list_lines(stripped)
         lowered = stripped[:4096].lower()
@@ -1383,7 +1684,7 @@ def parse_surface_artifact(
         else:
             raise ValueError(
                 "unsupported artefact: expected HAR, OpenAPI JSON, Postman JSON, "
-                "Burp XML, raw HTTP request, cURL command or URL list"
+                "Burp XML, WSDL XML, raw HTTP request, cURL command or URL list"
             )
     if int(parsed.counts.get("truncated", 0)) > 0:
         parsed.notes.append(
@@ -1406,6 +1707,7 @@ class SurfaceImportService:
         path: Path | str,
         base_url: str = "",
         label: str = "",
+        variables: dict[str, str] | None = None,
     ) -> dict[str, object]:
         engagement = self.store.get_engagement(engagement_id)
         if engagement is None:
@@ -1437,7 +1739,10 @@ class SurfaceImportService:
         ) or "artifact"
         digest = hashlib.sha256(raw).hexdigest()
         parsed = parse_surface_artifact(
-            raw, base_url=base_url, name=source_path.name
+            raw,
+            base_url=base_url,
+            name=source_path.name,
+            variables=variables,
         )
         policy = ProgramPolicyIngestor(self.store)
         has_policy = policy.active_policy(engagement_id) is not None
@@ -1512,6 +1817,7 @@ class SurfaceImportService:
                         "content_type": item.content_type,
                         "basis": item.basis,
                         "parameters": list(item.params),
+                        "parameter_types": dict(item.parameter_types),
                     }
                     for item in endpoints
                 ],
@@ -1593,6 +1899,9 @@ class SurfaceImportService:
                                 "artefact; not observed through Zetsu transport."
                             ),
                             "parameters": list(endpoint.params),
+                            "parameter_types": dict(
+                                endpoint.parameter_types
+                            ),
                         }
                     ],
                     "security_notes": (
@@ -1689,8 +1998,11 @@ class SurfaceImportService:
 
 __all__ = [
     "MAX_ARTIFACT_BYTES",
+    "MAX_VARIABLES",
+    "MAX_VARIABLES_BYTES",
     "ParsedSurface",
     "SurfaceEndpoint",
     "SurfaceImportService",
+    "load_variables_file",
     "parse_surface_artifact",
 ]
