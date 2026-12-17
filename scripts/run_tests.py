@@ -38,6 +38,7 @@ _DETAIL = re.compile(r"(failures|errors|skipped|expected failures|unexpected suc
 def _discover(pattern: str) -> list[unittest.TestCase]:
     sys.path.insert(0, str(ROOT / "src"))
     sys.path.insert(0, str(TESTS_DIR))
+    sys.path.insert(0, str(ROOT))
     loader = unittest.defaultTestLoader
     suite = loader.discover(str(TESTS_DIR), pattern=pattern)
     found: list[unittest.TestCase] = []
