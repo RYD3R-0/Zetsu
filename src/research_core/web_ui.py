@@ -606,6 +606,79 @@ class WebControlCenter:
                         200, json.dumps(summary, default=str), "application/json"
                     )
                     return
+                if path == "/api/live":
+                    if session is None:
+                        self._send(
+                            401, '{"error":"authentication required"}', "application/json"
+                        )
+                        return
+                    record = center.store.get_researcher_session(
+                        str(session["session_id"])
+                    )
+                    if record is None or record["state"] != "ACTIVE":
+                        self._send(
+                            401, '{"error":"session unavailable"}', "application/json"
+                        )
+                        return
+                    from research_core import live_transport
+                    from research_core.program_policy import ProgramPolicyIngestor
+
+                    engagement_id = str(record["engagement_id"])
+                    active_policy = ProgramPolicyIngestor(center.store).active_policy(
+                        engagement_id
+                    )
+                    pending = center.system["dashboard"].pending_approvals(
+                        engagement_id
+                    )
+                    operations = list(
+                        reversed(
+                            center.store.list_execution_operations(engagement_id)
+                        )
+                    )[:25]
+                    self._send(
+                        200,
+                        json.dumps(
+                            {
+                                "engagement_id": engagement_id,
+                                "live_transport_enabled": bool(
+                                    live_transport.LIVE_TRANSPORT_ENABLED
+                                ),
+                                "read_only_methods": sorted(
+                                    live_transport.READ_ONLY_METHODS
+                                ),
+                                "state_changing_methods": sorted(
+                                    live_transport.STATE_CHANGING_METHODS
+                                ),
+                                "program_policy_active": active_policy is not None,
+                                "program_policy_name": str(
+                                    (active_policy or {}).get("program_name") or ""
+                                ),
+                                "pending_approvals": len(pending),
+                                "recent_operations": [
+                                    {
+                                        "operation_id": str(item.get("operation_id") or ""),
+                                        "method": str(item.get("method") or ""),
+                                        "operation_class": str(
+                                            item.get("operation_class") or ""
+                                        ),
+                                        "execution_status": str(
+                                            item.get("execution_status") or ""
+                                        ),
+                                        "policy_outcome": str(
+                                            item.get("policy_outcome") or ""
+                                        ),
+                                        "evidence_id": item.get("evidence_id"),
+                                        "created_at": str(item.get("created_at") or ""),
+                                    }
+                                    for item in operations
+                                ],
+                            },
+                            default=str,
+                            sort_keys=True,
+                        ),
+                        "application/json",
+                    )
+                    return
                 if path == "/api/findings":
                     # Read-only, engagement-scoped finding metadata for local
                     # automation. Unlike /api/state it is bounded to findings and
@@ -800,6 +873,28 @@ class WebControlCenter:
                     return summary
 
                 try:
+                    if path == "/search":
+                        self._send(
+                            200,
+                            pages.search(
+                                current_summary(),
+                                query=query.get("q", ""),
+                                session_id=session_id,
+                            ),
+                        )
+                        return
+                    if path == "/live":
+                        self._send(
+                            200,
+                            pages.live(
+                                current_summary(),
+                                csrf=csrf,
+                                session_id=session_id,
+                                notice=notice,
+                                error=error,
+                            ),
+                        )
+                        return
                     if path == "/overview":
                         self._send(
                             200,
@@ -1136,7 +1231,7 @@ class WebControlCenter:
                         303,
                         "",
                         extra={
-                            "Location": "/",
+                            "Location": "/overview",
                             "Set-Cookie": "zetsu_browser="
                             + cookie_value
                             + "; Max-Age="
@@ -1354,26 +1449,30 @@ class WebControlCenter:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zetsu — open from your session</title>
 <style>
-html{{background:#06090d;color:#c9d6e2;
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}}
-.card{{max-width:560px;padding:2rem;border:1px solid #26333f;border-radius:4px;
-  background:linear-gradient(180deg,#111821,#0d131a)}}
-h1{{font-size:1rem;letter-spacing:.1em;text-transform:uppercase;color:#e7f2ef;
-  margin:0 0 .3rem}}
-h1::before{{content:"";display:inline-block;width:8px;height:8px;margin-right:.55rem;
-  border-radius:50%;background:#e0b050;box-shadow:0 0 10px #e0b050}}
-p{{font-size:.8rem;line-height:1.6;color:#7d8c9b}}
-code{{color:#38e1c6;background:#0a0f15;padding:.1rem .3rem;border-radius:2px}}
-details{{margin-top:1.4rem;border-top:1px solid #1c2733;padding-top:.9rem}}
-summary{{cursor:pointer;font-size:.72rem;color:#5a6875;
-  letter-spacing:.06em;text-transform:uppercase}}
-input{{display:block;width:100%;box-sizing:border-box;margin:.35rem 0;padding:.4rem .5rem;
-  font:inherit;font-size:.75rem;background:#0a0f15;color:#c9d6e2;
-  border:1px solid #26333f;border-radius:3px}}
-button{{margin-top:.5rem;font:inherit;font-size:.72rem;text-transform:uppercase;
-  letter-spacing:.08em;padding:.4rem .8rem;cursor:pointer;border-radius:3px;
-  border:1px solid rgba(56,225,198,.45);background:rgba(56,225,198,.1);color:#38e1c6}}
+*{{box-sizing:border-box}}
+html{{background:#030507;color:#e9f2fa;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;
+  background-image:radial-gradient(900px 500px at 20% 0%,rgba(48,230,196,.10),transparent 62%),
+    radial-gradient(700px 400px at 90% 100%,rgba(154,134,255,.10),transparent 60%)}}
+.card{{width:min(560px,calc(100vw - 2rem));padding:2.2rem;border:1px solid #18222f;border-radius:16px;
+  background:linear-gradient(180deg,#0e151f,#080c12);box-shadow:0 24px 70px rgba(0,0,0,.55)}}
+h1{{font-size:1.15rem;letter-spacing:.01em;color:#f4fbff;margin:0 0 .55rem;font-weight:750}}
+p{{font-size:.84rem;line-height:1.65;color:#96a8ba}}
+code{{color:#8af3df;background:#070b11;border:1px solid #18222f;padding:.12rem .34rem;border-radius:6px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}}
+details{{margin-top:1.5rem;border-top:1px solid #18222f;padding-top:1rem}}
+summary{{cursor:pointer;font-size:.72rem;color:#96a8ba;letter-spacing:.08em;text-transform:uppercase;font-weight:650}}
+summary:hover{{color:#f4fbff}}
+label{{display:block;color:#96a8ba;font-size:.74rem;margin-top:.6rem}}
+input{{display:block;width:100%;box-sizing:border-box;margin:.35rem 0;padding:.55rem .65rem;
+  font:inherit;font-size:.8rem;background:#060a10;color:#e9f2fa;
+  border:1px solid #243244;border-radius:9px}}
+input:focus{{outline:none;border-color:#20b8a2;box-shadow:0 0 0 3px rgba(48,230,196,.13)}}
+button{{margin-top:.65rem;font:inherit;font-size:.76rem;font-weight:700;letter-spacing:.03em;
+  padding:.5rem .9rem;cursor:pointer;border-radius:9px;
+  border:1px solid rgba(48,230,196,.45);background:rgba(48,230,196,.12);color:#8af3df}}
+button:hover{{background:rgba(48,230,196,.2);border-color:#30e6c4}}
 </style></head><body><div class="card">
 {static_notice()}
 <h1>Open Zetsu from its own session</h1>
@@ -1407,7 +1506,65 @@ minutes. Start the console again for a fresh one.</p>
                 token=token,
                 approved=action == "approve",
             )
-            return
+            return_to = str(form.get("return_to") or "/governance").strip()
+            if return_to not in {"/live", "/governance"}:
+                return_to = "/governance"
+            return return_to + "?notice=Decision+recorded"
+        if action == "live-request":
+            from research_core.live_request import (
+                execute_live_request,
+                parse_header_lines,
+            )
+
+            claims = self.system["identity_authority"].verify(token)
+            if claims.role not in {"RESEARCHER", "APPROVER"}:
+                raise PermissionError("Identity lacks researcher privileges")
+            headers = parse_header_lines(form.get("headers", ""))
+            body = str(form.get("body", "") or "").encode("utf-8")
+            try:
+                payload = execute_live_request(
+                    store=self.store,
+                    evidence_store=self.system["evidence"],
+                    engagement_id=engagement_id,
+                    method=str(form.get("method", "") or ""),
+                    url=str(form.get("url", "") or ""),
+                    purpose=str(form.get("purpose", "") or ""),
+                    headers=headers,
+                    body=body,
+                    rollback_plan=str(form.get("rollback_plan", "") or ""),
+                    approval_id=str(form.get("approval_id", "") or ""),
+                    local_lab=form.get("local_lab") == "yes",
+                )
+            except Exception as exc:  # noqa: BLE001 - shown as a researcher-facing refusal
+                return "/live?error=" + quote(
+                    f"{type(exc).__name__}: {str(exc)[:220]}"
+                )
+            status = str(payload.get("status") or "")
+            if status == "AWAITING_APPROVAL":
+                notice = (
+                    "Request awaiting researcher approval: "
+                    + str(payload.get("approval_id") or "")
+                )
+                return (
+                    "/live?notice="
+                    + quote(notice)
+                    + "&approval_id="
+                    + quote(str(payload.get("approval_id") or ""))
+                )
+            if status == "COMPLETED":
+                notice = (
+                    "Live request completed; Evidence "
+                    + str(payload.get("evidence_id") or "")[:8]
+                )
+                return (
+                    "/live?notice="
+                    + quote(notice)
+                    + "&operation_id="
+                    + quote(str(payload.get("operation_id") or ""))
+                )
+            return "/live?error=" + quote(
+                f"Live request {status}: {payload.get('message')}"
+            )
         if action == "runtime-command":
             # A command for the *running* Zetsu process. This records a request; it
             # does not claim to have performed it. The response says PENDING, and only
@@ -2409,6 +2566,9 @@ minutes. Start the console again for a fresh one.</p>
             )
         tree_html = "".join(tree_parts) or "<p>No investigations.</p>"
         body = f"""
+<div class="hero"><div class="hero-copy"><p class="page-note">Complete
+all-recorded-state fallback. For daily work use the <a href="/overview">Research overview</a>,
+<a href="/live">Live operations</a> and the focused pages in the sidebar.</p></div></div>
 <h1>All recorded state</h1>
 <p class="muted">Aggregate view of every section for this Engagement. Focused
 views are in the navigation above; this page remains the single-page fallback.

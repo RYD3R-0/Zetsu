@@ -64,10 +64,12 @@ The following was reviewed and decided:
 - **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: 22
   read-only classes using `GET`/`HEAD` probes through the existing policy,
   permit, transport, Evidence and verifier path.
-- **Single exact operation (`zetsu live request`)**: sends one request through
-  the full stack. State-changing methods create a pending approval on the first
-  call; after `zetsu approvals approve <id>`, re-running with `--approval-id`
-  sends once and consumes the approval at the transport's effect boundary.
+- **Single exact operation (`zetsu live request` and the dashboard `/live`
+  page)**: both call the shared `live_request.execute_live_request` service and
+  send one request through the full stack. State-changing methods create a
+  pending approval on the first call; after approval (`approvals approve` or the
+  dashboard decision form), re-running with the approval ID sends once and
+  consumes the approval at the transport's effect boundary.
 - **Not enabled automatically**: autonomous state-changing class sweeps,
   exploit chains, shell/scanner execution, OOB callback infrastructure,
   external research providers, and active browser DAST. A `GET` on a path that

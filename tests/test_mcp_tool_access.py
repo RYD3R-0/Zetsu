@@ -354,7 +354,14 @@ class McpRegistrationViaBuilderTests(unittest.TestCase):
             self.assertIsNone(catalog.mcp_executor)
             self.assertEqual(
                 [item["tool_name"] for item in catalog.catalog()],
-                ["coverage_lookup", "evidence_digest", "feature_lookup", "mcp:external"],
+                [
+                    "coverage_lookup",
+                    "evidence_digest",
+                    "feature_lookup",
+                    "finding_lookup",
+                    "mcp:external",
+                    "research_search",
+                ],
             )
             report = catalog.assert_mock_only()
             self.assertIs(report["external_mcp_execution_enabled"], False)

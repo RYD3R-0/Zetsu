@@ -194,6 +194,17 @@ LIVE_CLIENT = """
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") { refresh().catch(function () {}); }
   });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) { return; }
+    var active = document.activeElement;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName || "")) { return; }
+    var input = document.querySelector('.searchbox input[name="q"]');
+    if (input) {
+      event.preventDefault();
+      input.focus();
+      if (input.select) { input.select(); }
+    }
+  });
 })();
 </script>
 """

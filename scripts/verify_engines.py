@@ -357,6 +357,92 @@ def check_session_profile() -> str:
         return "two identities, relative header files, validated schema"
 
 
+def check_dashboard_and_search() -> str:
+    from research_core.app_pages import AppPages
+    from research_core.domain import ScopeRule
+    from research_core.factory import build_mock_system
+    from research_core.program_policy import ProgramPolicyIngestor
+    from research_core.store import Store
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        store = Store(root / "state.sqlite3")
+        engagement = store.create_engagement(
+            "dashboard-check",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="v")],
+        )
+        engagement_id = engagement.engagement_id
+        store.activate_engagement(
+            engagement_id, f"ACTIVATE {engagement_id}"
+        )
+        system = build_mock_system(store, root)
+        ingestor = ProgramPolicyIngestor(store)
+        policy = ingestor.ingest(
+            engagement_id=engagement_id,
+            program_name="Verify",
+            source_reference="verify",
+            text="# Verify\n## In scope\n- app.example.test\n"
+            "## Rules\n- GET requests are permitted\n- 60 requests per minute\n",
+        )
+        ingestor.review(
+            policy["policy_id"],
+            reviewer="verify-engines",
+            role="RESEARCHER",
+            rationale="engine verification",
+        )
+        store.create_finding(
+            engagement_id,
+            hypothesis_id=None,
+            test_attempt_id=None,
+            title="Verify finding",
+            vulnerability_class="MISCONFIGURATION",
+            impact="verification fixture",
+        )
+        summary = system["dashboard"].summary(engagement_id)
+        pages = AppPages(system, store)
+        overview = pages.overview(summary, csrf="csrf", session_id="verify")
+        live = pages.live(summary, csrf="csrf", session_id="verify")
+        search = pages.search(summary, query="Verify", session_id="verify")
+        assert 'class="sidebar"' in overview and "--bg:#030507" in overview
+        assert "Live operations" in live and "live-request" in live
+        assert "Verify finding" in search
+        return "dark sidebar shell, live operations page, global search"
+
+def check_tool_catalog() -> str:
+    from research_core.domain import ScopeRule
+    from research_core.factory import build_mock_system
+    from research_core.store import Store
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        store = Store(root / "state.sqlite3")
+        engagement = store.create_engagement(
+            "tools-check",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="v")],
+        )
+        store.activate_engagement(
+            engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+        )
+        system = build_mock_system(store, root)
+        catalog = system["tool_catalog"]
+        names = {item["tool_name"] for item in catalog.catalog()}
+        expected = {
+            "coverage_lookup",
+            "evidence_digest",
+            "feature_lookup",
+            "finding_lookup",
+            "research_search",
+            "mcp:external",
+        }
+        assert expected <= names, sorted(names)
+        report = catalog.assert_mock_only()
+        assert report["mock_only"] is True
+        assert report["external_tools_without_executor"] == ["mcp:external"]
+        return (
+            "six catalog entries, local read-only tools executable, external MCP "
+            "still disabled"
+        )
+
 def check_live_gate() -> str:
     from research_core.live_stack import LiveStackRefused, build_live_stack
     from research_core.live_transport import (
@@ -405,6 +491,8 @@ CHECKS = (
     ("cvss_triage_report_export", check_triage_and_report_export),
     ("traffic_parameter_intel", check_traffic_and_parameter_intel),
     ("session_profile", check_session_profile),
+    ("dashboard_search", check_dashboard_and_search),
+    ("tool_catalog", check_tool_catalog),
     ("live_gate", check_live_gate),
 )
 

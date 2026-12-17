@@ -77,6 +77,31 @@ class IndexLinkTests(unittest.TestCase):
                 broken[str(document.relative_to(_ROOT))] = missing
         self.assertEqual(broken, {}, f"broken documentation links: {broken}")
 
+    def test_consolidated_v1_architecture_is_complete_and_linked(self) -> None:
+        path = _DOCS / "ZETSU_v1.0_ARCHITECTURE.md"
+        self.assertTrue(path.is_file(), "Zetsu v1.0 consolidated architecture missing")
+        text = path.read_text(encoding="utf-8")
+        for marker in (
+            "# Zetsu v1.0 — Consolidated Architecture",
+            "Part I — Implemented Zetsu v1.0 Architecture",
+            "Part II — Original v0.7 Architecture Specification",
+            "Part III — v0.8 Architecture Addendum",
+            "Part IV — Technology Decisions and Implementation ADRs",
+            "Part V — Researcher Decisions and Live-Capability Safety Review",
+            "Part VI — Reference Ledgers and Analyses",
+            "ADR-001",
+            "ADR-014",
+            "DDR-07",
+            "Live Capability Design and Safety Review",
+            "Phase 10 component inventory",
+        ):
+            self.assertIn(marker, text)
+        readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/ZETSU_v1.0_ARCHITECTURE.md", readme)
+        self.assertIn("Zetsu v1.0", readme)
+        pointer = (_DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        self.assertIn("ZETSU_v1.0_ARCHITECTURE.md", pointer)
+
     def test_the_readme_does_not_overstate_coverage(self) -> None:
         """The status section must agree with the registry, not with optimism."""
         import json

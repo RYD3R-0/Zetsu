@@ -1,6 +1,6 @@
-# Zetsu
+# Zetsu v1.0
 
-**Local-first, evidence-driven web & API security research platform.**
+**Zetsu v1.0 — Local-first, evidence-driven web & API security research platform.**
 
 Zetsu is a self-hosted security research system for authorized bug-bounty,
 penetration-testing and security-research work. It turns an authorized scope
@@ -22,7 +22,7 @@ under scope; state-changing requests require an exact researcher approval), and
 |---|---|
 | **Evidence first** | Each finding is backed by encrypted, hash-chained Evidence and a class-specific verifier. A `200` is never treated as proof. |
 | **Policy-gated execution** | Scope, Rules of Engagement, approvals, per-request permits, host-bound sessions, rate limits and a global kill switch gate what may run. |
-| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **22 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
+| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **22 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` or the dashboard **Live** page only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
 | **Honest states** | `INCONCLUSIVE`, `UNSUPPORTED`, `NOT_VULNERABLE` and `BLOCKED` are first-class outcomes; a missing check is never dressed as a pass. |
 | **Human gate** | Findings move from deterministic verification through critic review and a role-separated panel; reports are drafts until a researcher approves. |
 | **Reproducible lab** | Deterministic loopback labs and a 33-seed / 33-control precision matrix make class correctness testable offline. |
@@ -191,7 +191,9 @@ starts a signed-in demo against synthetic data.
 
 | Page | What it shows |
 |---|---|
-| **Overview** | Action queue, risk distribution, workflow funnel, assessment-phase progress, recent activity |
+| **Overview** | Hero actions, action queue, risk distribution, workflow funnel, assessment-phase progress, recent activity |
+| **Live** | Live transport/method/policy status, approval-bound live request form, pending approvals, recent operations |
+| **Search** | Global search across features, hypotheses, findings, leads, knowledge, assets, applications, evidence and reports |
 | **Phases** | 22-phase assessment overlay mapped to Zetsu's taxonomy, live/mock classes, per-engagement progress, last live-engine run |
 | **Engagements** | Onboard / activate / pause / resume engagements |
 | **Case board** | 3D graph of persisted records and their traced relationships, plus a script-free layered view |
@@ -203,15 +205,21 @@ starts a signed-in demo against synthetic data.
 | **Agents** | Specialist roster, tasks and controls |
 | **Operations / Settings / Audit** | Runtime controls, read-only effective configuration, event log |
 
-The console uses a server-rendered HTML/CSS design in a local monospace/teal
-theme, with graceful no-script fallbacks. Live updates arrive over
-`/api/events` (Server-Sent Events) backed by the persisted event table; page
-shells use CSP nonces, same-site session cookies, CSRF tokens and signed
-single-use login links. Read-only local automation can use `/api/state`,
-`/api/graph` and the engagement-scoped `/api/findings` JSON endpoint (filterable
-by risk band and class; an unknown risk band returns 400); reports can be
-downloaded as raw Markdown via `/report?report_id=...&download=markdown` (open
-downloaded Markdown in a renderer with raw HTML disabled).
+The console uses a redesigned **very dark, sidebar-driven control-center theme**
+(system UI typography with monospaced data, grouped navigation, responsive mobile
+tabs, sticky table headers, focus rings and print styles) with graceful
+no-script fallbacks. The **Live** page drives the same policy/permit/approval
+path as `zetsu live request`: read-only GET/HEAD runs directly, state-changing
+requests create a pending approval, and an approved request consumes its approval
+at send. The header search box (`/`) searches persisted records via `/search`.
+Live updates arrive over `/api/events` (Server-Sent Events) backed by the
+persisted event table; page shells use CSP nonces, same-site session cookies,
+CSRF tokens and signed single-use login links. Local automation can use
+`/api/state`, `/api/graph`, `/api/live` and the engagement-scoped `/api/findings`
+JSON endpoint (filterable by risk band and class; an unknown risk band returns
+400); reports can be downloaded as raw Markdown via
+`/report?report_id=...&download=markdown` (open downloaded Markdown in a renderer
+with raw HTML disabled).
 
 ---
 
@@ -234,7 +242,7 @@ python3 -m research_core.cli web demo --data-dir /tmp/zetsu-demo
 # Run the test suite (unittest discovery, same as CI)
 ./scripts/test.sh
 
-# Run the release gate (suite + registry + disabled-transport assertion)
+# Run the release gate (suite + registry + live flag/token gate + soak)
 ./scripts/release_check.sh --with-soak
 ```
 
@@ -340,8 +348,9 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 - **Test suite.** The repository runs the full unittest suite via
   `./scripts/test.sh`, which uses a parallel per-class worker runner
   (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
-  `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. Over 2,500
-  tests cover policy, transport (read-only and approved state-changing),
+  `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. The current
+  suite has **2,513 tests** (1 skipped) covering policy, transport (read-only
+  and approved state-changing),
   verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
   suites.
 - **Requirement registry.** The generated registry contains 353 entries:
@@ -353,9 +362,11 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   an engine verification smoke (`scripts/verify_engines.py`) covering store,
   policy/scope, mock pipeline + Evidence, surface import, verifier fail-closed
   behavior, CVSS/triage/report export, traffic/parameter intelligence, session
-  profiles, and the enabled live gate with token/allowlist refusals; plus
-  real-loopback approval-bound state-changing tests (`tests/test_live_state_changing.py`);
-  and revert-style security tests.
+  profiles, dark dashboard/live-page/search rendering, shared tool catalog, and
+  the enabled live gate with token/allowlist refusals; plus real-loopback
+  approval-bound state-changing tests (`tests/test_live_state_changing.py`),
+  dashboard live-request tests (`tests/test_dashboard_redesign.py`) and
+  revert-style security tests.
 
 ### Numbers at a glance
 
@@ -368,7 +379,7 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 - **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
-- **Over 2,500** unittest tests via `./scripts/test.sh`.
+- **2,513** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
 
 ---
 
@@ -376,11 +387,17 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 
 Start with the single architecture document:
 
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — system architecture, engines,
-  authority model, live path, data model, dashboard, safety, testing, operations
-  and roadmap.
+- **[docs/ZETSU_v1.0_ARCHITECTURE.md](docs/ZETSU_v1.0_ARCHITECTURE.md)** — the
+  single consolidated **Zetsu v1.0** architecture reference: implemented
+  architecture, engines, authority/safety model, live path, data/evidence model,
+  dashboard, testing, operations and roadmap, plus the preserved v0.7/v0.8
+  specifications, technology decisions and ADRs, researcher decisions,
+  live-capability safety review and reference ledgers.
 
-Reference and machine-checked artifacts retained for traceability:
+`docs/ARCHITECTURE.md` remains as a stable compatibility pointer to the
+consolidated v1.0 document. The original cumulative specification files and
+machine-checked registry inputs are preserved because `architecture_registry.py`,
+`phase10_audit.py` and the test suite validate their paths and anchors:
 
 - [docs/architecture/architecture-requirement-registry.json](docs/architecture/architecture-requirement-registry.json) — generated requirement status (353 entries)
 - [docs/architecture/remaining-work-analysis.md](docs/architecture/remaining-work-analysis.md) — registry-derived remaining-work analysis
@@ -443,9 +460,11 @@ precision/fuzz/soak/release tooling.
 - Higher-impact validation against a real authorized target requires fresh
   researcher sessions and an API-observable surface; the pipeline remains
   evidence-gated rather than fabricating findings.
-- The reference docs `v0.7_architecture.md`, `v0.8_architecture_addendum.md`
-  describe the original vision and cumulative addenda; this README and
-  `docs/ARCHITECTURE.md` describe the implemented system.
+- The consolidated
+  [ZETSU_v1.0_ARCHITECTURE.md](docs/ZETSU_v1.0_ARCHITECTURE.md) describes the
+  implemented Zetsu v1.0 system together with the preserved v0.7/v0.8 lineage
+  and decision records. `v0.7_architecture.md` and
+  `v0.8_architecture_addendum.md` remain preserved cumulative sources.
 
 ---
 

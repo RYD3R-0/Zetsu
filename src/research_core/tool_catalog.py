@@ -668,6 +668,36 @@ class SharedToolCatalog:
             ),
         }
 
+    def _finding_lookup(self, call: ToolCall) -> dict[str, object]:
+        finding_id = str(call.arguments.get("finding_id", ""))
+        finding = self.store.get_finding(finding_id)
+        if finding is None or str(finding["engagement_id"]) != call.engagement_id:
+            raise ToolDenied("finding_lookup target is not in this Engagement")
+        return {
+            "finding_id": finding_id,
+            "title": str(finding["title"]),
+            "vulnerability_class": str(finding["vulnerability_class"]),
+            "qualification": str(finding["qualification"]),
+        }
+
+    def _research_search(self, call: ToolCall) -> dict[str, object]:
+        query = str(call.arguments.get("query", "")).strip()
+        if not query:
+            raise ToolDenied("research_search requires a non-empty query")
+        matches = self.store.search_research(call.engagement_id, query)[:20]
+        return {
+            "query": query,
+            "count": len(matches),
+            "results": [
+                {
+                    "kind": str(item.get("kind") or ""),
+                    "id": str(item.get("id") or ""),
+                    "title": str(item.get("title") or ""),
+                }
+                for item in matches
+            ],
+        }
+
     def _evidence_digest(self, call: ToolCall) -> dict[str, object]:
         if self.evidence_store is None:
             raise ToolDisabled("evidence_digest requires an Evidence store")
@@ -711,6 +741,40 @@ class SharedToolCatalog:
                 output_keys=("subclass_id", "mock_runtime_defined"),
             ),
             handler=self._coverage_lookup,
+        )
+        self.register(
+            ToolContract(
+                tool_name="finding_lookup",
+                kind=ToolKind.LOCAL,
+                risk=RiskClass.READ_ONLY,
+                description="Read a persisted finding's title, class and qualification.",
+                requires_network=False,
+                required_permissions=("research:read",),
+                input_keys=("finding_id",),
+                output_keys=(
+                    "finding_id",
+                    "title",
+                    "vulnerability_class",
+                    "qualification",
+                ),
+            ),
+            handler=self._finding_lookup,
+        )
+        self.register(
+            ToolContract(
+                tool_name="research_search",
+                kind=ToolKind.LOCAL,
+                risk=RiskClass.READ_ONLY,
+                description=(
+                    "Search local persisted research objects for this Engagement "
+                    "and return bounded id/title metadata (never Evidence content)."
+                ),
+                requires_network=False,
+                required_permissions=("research:read",),
+                input_keys=("query",),
+                output_keys=("query", "count", "results"),
+            ),
+            handler=self._research_search,
         )
         self.register(
             ToolContract(

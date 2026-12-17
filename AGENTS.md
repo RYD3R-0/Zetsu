@@ -1,6 +1,9 @@
 # Development boundaries
 
-- Read `docs/architecture/` before changing architecture-sensitive behavior.
+- Read `docs/ZETSU_v1.0_ARCHITECTURE.md` (the single consolidated Zetsu v1.0
+  architecture reference) before changing architecture-sensitive behavior. The
+  files under `docs/architecture/` and `docs/development/` remain preserved
+  machine-checked sources.
 - The v0.7 and v0.8 specifications are cumulative; preserve both originals.
 - Keep policy decisions deterministic and enforced in application code.
 - The live path is enabled in source after the researcher-approved safety review

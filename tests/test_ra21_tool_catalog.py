@@ -395,7 +395,15 @@ class SharedToolCatalogTests(unittest.TestCase):
         catalog = self.catalog.catalog()
         names = {item["tool_name"] for item in catalog}
         self.assertEqual(
-            names, {"feature_lookup", "coverage_lookup", "evidence_digest", "mcp:external"}
+            names,
+            {
+                "feature_lookup",
+                "finding_lookup",
+                "research_search",
+                "coverage_lookup",
+                "evidence_digest",
+                "mcp:external",
+            },
         )
         for item in catalog:
             self.assertFalse(item["requires_network"] and item["callable"])

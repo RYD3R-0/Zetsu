@@ -2,7 +2,7 @@
 
 Every page here is a view over persisted state and calls only existing service
 methods. Nothing is simulated: a button exists only if the backing operation
-exists and is allowed in the Strict Mock-Only phase.
+exists and is allowed by the active policy, engagement state and approval model.
 
 The module deliberately keeps rendering separate from routing. ``web_ui``
 resolves the session and authorization context; this module turns that context
@@ -20,6 +20,7 @@ _ESC = html.escape
 
 NAV: tuple[tuple[str, str, str], ...] = (
     ("overview", "Overview", "/overview"),
+    ("live", "Live", "/live"),
     ("phases", "Phases", "/phases"),
     ("engagements", "Engagements", "/engagements"),
     ("map", "Case board", "/investigation-map"),
@@ -37,226 +38,430 @@ NAV: tuple[tuple[str, str, str], ...] = (
     ("audit", "Audit", "/audit"),
 )
 
+NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Command", ("overview", "live", "phases", "engagements")),
+    (
+        "Research",
+        (
+            "map",
+            "investigations",
+            "features",
+            "hypotheses",
+            "findings",
+            "evidence",
+            "reports",
+        ),
+    ),
+    ("Operations", ("coverage", "governance", "agents")),
+    ("System", ("operations", "settings", "audit")),
+)
+
 _STYLE = """
 :root{
   color-scheme:dark;
-  --bg:#06090d; --bg-2:#0a0f15; --panel:#0d131a; --panel-2:#111821;
-  --line:#1c2733; --line-2:#26333f;
-  --fg:#c9d6e2; --fg-dim:#7d8c9b; --fg-faint:#5a6875;
-  --accent:#38e1c6; --accent-2:#2bb8a3; --warn:#e0b050; --bad:#e05c6e;
-  --ok:#4fd18b; --link:#6fd6ff;
+  --bg:#030507;
+  --bg-2:#06090e;
+  --panel:#0a0f16;
+  --panel-2:#0e151f;
+  --panel-3:#121b27;
+  --line:#18222f;
+  --line-2:#243244;
+  --fg:#e9f2fa;
+  --fg-dim:#96a8ba;
+  --fg-faint:#637486;
+  --accent:#30e6c4;
+  --accent-2:#20b8a2;
+  --accent-violet:#9a86ff;
+  --warn:#f2b65d;
+  --bad:#ff667f;
+  --ok:#45d695;
+  --link:#82d9ff;
+  --radius:12px;
+  --radius-sm:8px;
+  --sidebar-w:244px;
+  --shadow:0 18px 48px rgba(0,0,0,.42);
 }
 *{box-sizing:border-box}
-html{background:var(--bg)}
+html{background:var(--bg);scrollbar-color:#2a394c var(--bg)}
 body{
-  font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   margin:0;color:var(--fg);background:var(--bg);
   background-image:
-    radial-gradient(900px 500px at 12% -8%,rgba(56,225,198,.06),transparent 60%),
-    radial-gradient(700px 400px at 88% 0%,rgba(111,214,255,.05),transparent 55%),
-    linear-gradient(180deg,var(--bg-2),var(--bg) 320px);
+    radial-gradient(1100px 600px at 12% -10%,rgba(48,230,196,.075),transparent 62%),
+    radial-gradient(900px 520px at 100% 0%,rgba(154,134,255,.07),transparent 60%),
+    linear-gradient(180deg,#06090e 0%,var(--bg) 420px);
   background-attachment:fixed;
-  font-size:14px;line-height:1.5;
+  font-size:14px;line-height:1.55;
   -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
 }
 a{color:var(--link);text-decoration:none}
-a:hover{text-decoration:underline;text-underline-offset:2px}
+a:hover{text-decoration:underline;text-underline-offset:3px}
 
+/* App shell --------------------------------------------------------------- */
+.shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);min-height:100vh}
+.sidebar{
+  position:sticky;top:0;height:100vh;overflow-y:auto;z-index:20;
+  display:flex;flex-direction:column;gap:14px;
+  padding:20px 14px 18px;
+  background:linear-gradient(180deg,#070b11 0%,#05080c 100%);
+  border-right:1px solid var(--line);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.015);
+}
+.sidebar-brand{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:0 4px}
+.brand{font-weight:800;font-size:1.12rem;letter-spacing:.18em;text-transform:uppercase;color:#f4fbff}
+.brand a{color:#f4fbff}
+.brand::before{
+  content:"";display:inline-block;width:9px;height:9px;margin-right:.55rem;
+  border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 4px rgba(48,230,196,.12),0 0 18px rgba(48,230,196,.7);
+  vertical-align:baseline;
+}
+.tag{
+  font-size:.55rem;letter-spacing:.16em;text-transform:uppercase;
+  border:1px solid rgba(48,230,196,.28);border-radius:999px;padding:.24rem .55rem;
+  color:var(--accent);background:rgba(48,230,196,.07);white-space:nowrap;
+}
+.sidebar-eng{
+  font-size:.72rem;color:var(--fg-dim);background:linear-gradient(180deg,rgba(16,23,33,.95),rgba(10,15,22,.95));
+  border:1px solid var(--line);border-radius:10px;padding:.65rem .75rem;line-height:1.6;
+}
+.sidebar-eng strong{color:var(--fg);font-weight:600}
+.sidebar-foot{
+  margin-top:auto;padding:.7rem .75rem;border-top:1px solid var(--line);
+  font-size:.66rem;line-height:1.55;color:var(--fg-faint);
+}
+.sidebar-foot code{color:var(--fg-dim)}
+
+/* Navigation -------------------------------------------------------------- */
+.tabs{
+  display:flex;flex-direction:column;gap:2px;padding:0;margin:0;
+  position:static;background:none;border:none;backdrop-filter:none;
+}
+.nav-group{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.nav-label{
+  padding:.35rem .65rem .25rem;font-size:.56rem;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--fg-faint);font-weight:700;
+}
+.tabs a{
+  display:flex;align-items:center;gap:.6rem;color:var(--fg-dim);
+  padding:.52rem .65rem;font-size:.78rem;font-weight:500;
+  letter-spacing:.01em;border-radius:9px;border:1px solid transparent;
+  transition:background .12s ease,color .12s ease,border-color .12s ease;
+}
+.tabs a::before{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:1.2rem;height:1.2rem;font-size:.78rem;line-height:1;
+  color:var(--fg-faint);opacity:.9;font-weight:600;
+}
+.tabs a[href="/overview"]::before{content:"▦"}
+.tabs a[href="/live"]::before{content:"◉"}
+.tabs a[href="/phases"]::before{content:"▤"}
+.tabs a[href="/engagements"]::before{content:"▣"}
+.tabs a[href="/investigation-map"]::before{content:"✦"}
+.tabs a[href="/investigations"]::before{content:"◧"}
+.tabs a[href="/features"]::before{content:"◈"}
+.tabs a[href="/hypotheses"]::before{content:"◇"}
+.tabs a[href="/findings"]::before{content:"◆"}
+.tabs a[href="/evidence"]::before{content:"■"}
+.tabs a[href="/reports"]::before{content:"▤"}
+.tabs a[href="/coverage"]::before{content:"▥"}
+.tabs a[href="/governance"]::before{content:"◎"}
+.tabs a[href="/agents"]::before{content:"◌"}
+.tabs a[href="/operations"]::before{content:"⚙"}
+.tabs a[href="/settings"]::before{content:"◐"}
+.tabs a[href="/audit"]::before{content:"□"}
+.tabs a:hover{color:var(--fg);background:rgba(255,255,255,.035);text-decoration:none;border-color:rgba(255,255,255,.04)}
+.tabs a:hover::before{color:var(--accent)}
+.tabs a.active{
+  color:#04110f;background:linear-gradient(90deg,var(--accent),#7af0df);
+  border-color:transparent;font-weight:700;
+  box-shadow:0 6px 18px rgba(48,230,196,.18);
+}
+.tabs a.active::before{color:#04110f;opacity:1}
+.tabs a.active::after{display:none}
+
+.workspace{min-width:0;display:flex;flex-direction:column;min-height:100vh}
 .app-header{
   display:flex;gap:1rem;align-items:center;flex-wrap:wrap;
-  padding:.75rem 1.25rem;background:rgba(10,15,21,.92);
+  padding:.8rem 2rem;background:rgba(5,8,12,.86);
   border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;
-  backdrop-filter:blur(6px);
+  backdrop-filter:blur(16px);
 }
-.app-header .brand{font-weight:700;font-size:1rem;letter-spacing:.14em;
-  text-transform:uppercase;color:#eaf6f2}
-.app-header .brand a{color:#eaf6f2}
-.app-header .brand::before{content:"";display:inline-block;width:8px;height:8px;
-  margin-right:.5rem;border-radius:50%;background:var(--accent);
-  box-shadow:0 0 10px var(--accent);vertical-align:baseline}
-.app-header .tag{font-size:.62rem;letter-spacing:.15em;text-transform:uppercase;
-  border:1px solid var(--line-2);border-radius:3px;padding:.12rem .45rem;
-  margin-left:.6rem;color:var(--accent);background:rgba(56,225,198,.07)}
-.app-header .eng{font-size:.78rem;color:var(--fg-dim)}
-.app-header .session{margin-left:auto;font-size:.75rem;color:var(--fg-faint)}
+.page-title{
+  font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--fg-dim);font-weight:700;
+}
+.app-header .eng{font-size:.76rem;color:var(--fg-dim)}
+.app-header .session{margin-left:0;font-size:.72rem;color:var(--fg-faint);white-space:nowrap}
 .app-header .session a{color:var(--link)}
+.searchbox{display:flex;align-items:center;gap:.35rem;margin-left:auto;min-width:220px;max-width:420px;flex:1 1 260px}
+.searchbox input{width:100%;min-width:0;border-radius:999px;padding:.42rem .8rem;background:rgba(10,15,22,.9)}
+.searchbox button{border-radius:999px;padding:.42rem .75rem}
 
-nav.tabs{display:flex;gap:.15rem;flex-wrap:wrap;padding:.35rem .9rem;
-  background:rgba(13,19,26,.85);border-bottom:1px solid var(--line);
-  position:sticky;top:53px;z-index:9;backdrop-filter:blur(6px)}
-nav.tabs a{color:var(--fg-dim);padding:.45rem .7rem;font-size:.76rem;
-  letter-spacing:.06em;text-transform:uppercase;border-radius:3px;
-  border:1px solid transparent}
-nav.tabs a:hover{color:var(--fg);background:rgba(255,255,255,.03);
-  text-decoration:none}
-nav.tabs a.active{color:var(--accent);border-color:rgba(56,225,198,.35);
-  background:rgba(56,225,198,.07)}
-nav.tabs a.active::after{content:"";display:block;height:1px;margin:.35rem -0.7rem 0;
-  background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+main{width:100%;max-width:1500px;margin:0 auto;padding:28px 2rem 64px;flex:1}
+h1{
+  font-size:1.62rem;letter-spacing:-.015em;text-transform:none;
+  margin:.15rem 0 .55rem;color:#f4faff;font-weight:750;
+}
+h1::after{content:"";display:block;height:1px;margin-top:.75rem;
+  background:linear-gradient(90deg,rgba(48,230,196,.45),rgba(154,134,255,.18) 45%,transparent 85%)}
+h2{
+  font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;
+  margin:1.9rem 0 .7rem;color:var(--accent);font-weight:700;
+  display:flex;align-items:center;gap:.5rem;
+}
+h2::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--accent);
+  box-shadow:0 0 10px rgba(48,230,196,.55);flex:0 0 auto}
+h3{font-size:.86rem;letter-spacing:.01em;margin:1rem 0 .35rem;color:var(--fg);font-weight:650}
 
-main{max-width:1320px;margin:1.4rem auto;padding:0 1.25rem 4rem}
-h1{font-size:1.2rem;letter-spacing:.06em;text-transform:uppercase;
-  margin:.3rem 0 1.1rem;color:#e7f2ef;font-weight:600}
-h1::after{content:"";display:block;height:1px;margin-top:.6rem;
-  background:linear-gradient(90deg,rgba(56,225,198,.5),transparent 70%)}
-h2{font-size:.9rem;letter-spacing:.1em;text-transform:uppercase;
-  margin:1.7rem 0 .55rem;color:var(--accent);font-weight:600}
-h3{font-size:.82rem;letter-spacing:.05em;margin:1rem 0 .35rem;color:var(--fg)}
+/* Banners & feedback ------------------------------------------------------ */
+.banner{
+  background:linear-gradient(180deg,rgba(242,182,93,.1),rgba(242,182,93,.055));
+  border:1px solid rgba(242,182,93,.34);border-left:3px solid var(--warn);
+  border-radius:var(--radius-sm);padding:.7rem .9rem;font-size:.8rem;
+  margin-bottom:1rem;color:#f6d9ab;
+}
+.banner.ok{background:rgba(69,214,149,.08);border-color:rgba(69,214,149,.32);
+  border-left-color:var(--ok);color:#c4f4dd}
+.error{border-color:rgba(255,102,127,.42);border-left-color:var(--bad);
+  background:rgba(255,102,127,.085);color:#ffd0d9}
 
-.banner{background:rgba(224,176,80,.08);border:1px solid rgba(224,176,80,.35);
-  border-left:3px solid var(--warn);border-radius:3px;padding:.6rem .85rem;
-  font-size:.8rem;margin-bottom:1.1rem;color:#f0dcae}
-.error{border-color:rgba(224,92,110,.45);border-left-color:var(--bad);
-  background:rgba(224,92,110,.08);color:#ffc9d1}
+/* Cards & metrics --------------------------------------------------------- */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));
+  gap:.85rem;margin:.8rem 0}
+.card{
+  background:linear-gradient(180deg,rgba(17,24,35,.96),rgba(9,14,21,.97));
+  border:1px solid var(--line);border-radius:var(--radius);
+  padding:1rem 1.05rem;position:relative;overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.02);
+  transition:border-color .14s ease,transform .14s ease;
+}
+.card:hover{border-color:var(--line-2);transform:translateY(-1px)}
+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;
+  background:linear-gradient(90deg,var(--accent),rgba(154,134,255,.55),transparent)}
+.card a{display:block;color:inherit;text-decoration:none}
+.card a:hover{text-decoration:none}
+.card .n{font-size:1.75rem;font-weight:750;line-height:1.12;color:#f4faff;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.card .k{font-size:.62rem;text-transform:uppercase;letter-spacing:.14em;
+  color:var(--fg-faint);margin-top:.28rem;font-weight:650}
+.card .note{font-size:.71rem;color:var(--fg-dim);margin-top:.35rem;line-height:1.45}
 
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-  gap:.65rem;margin:.7rem 0}
-.card{background:linear-gradient(180deg,var(--panel-2),var(--panel));
-  border:1px solid var(--line);border-radius:4px;padding:.7rem .8rem;
-  position:relative;overflow:hidden}
-.card::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;
-  background:var(--accent);opacity:.55}
-.card .n{font-size:1.5rem;font-weight:700;line-height:1.15;color:#eaf6f2;
-  font-variant-numeric:tabular-nums}
-.card .k{font-size:.62rem;text-transform:uppercase;letter-spacing:.13em;
-  color:var(--fg-faint);margin-top:.15rem}
-.card .note{font-size:.7rem;color:var(--fg-dim);margin-top:.3rem}
-
-table{width:100%;border-collapse:collapse;background:rgba(13,19,26,.6);
-  font-size:.78rem;border:1px solid var(--line);border-radius:4px;
-  overflow:hidden}
-th,td{border-bottom:1px solid var(--line);padding:.45rem .6rem;text-align:left;
-  vertical-align:top}
-th{background:rgba(28,39,51,.75);font-size:.62rem;text-transform:uppercase;
-  letter-spacing:.12em;color:var(--fg-faint);font-weight:600;
-  position:sticky;top:0}
+/* Tables ------------------------------------------------------------------ */
+.table-wrap{
+  overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);
+  background:rgba(8,12,18,.76);box-shadow:inset 0 1px 0 rgba(255,255,255,.015);
+}
+table{width:100%;border-collapse:collapse;background:transparent;
+  font-size:.8rem;border:none;border-radius:0;overflow:visible}
+th,td{border-bottom:1px solid rgba(24,34,47,.85);padding:.65rem .78rem;
+  text-align:left;vertical-align:top}
+th{background:#0c131d;font-size:.6rem;text-transform:uppercase;
+  letter-spacing:.12em;color:var(--fg-faint);font-weight:700;position:sticky;top:0;z-index:1}
 tr:last-child td{border-bottom:none}
-tbody tr:hover{background:rgba(56,225,198,.04)}
+tbody tr:hover,table tr:hover{background:rgba(48,230,196,.035)}
+td code{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  font-size:.73rem;color:#a9e9dc}
 td form{display:inline;margin:0}
 
-input,select,textarea{font:inherit;font-size:.78rem;padding:.3rem .45rem;
-  border:1px solid var(--line-2);border-radius:3px;
-  background:var(--bg-2);color:var(--fg)}
+/* Forms ------------------------------------------------------------------- */
+input,select,textarea{
+  font:inherit;font-size:.78rem;padding:.42rem .58rem;
+  border:1px solid var(--line-2);border-radius:var(--radius-sm);
+  background:#080d14;color:var(--fg);
+  transition:border-color .12s ease,box-shadow .12s ease;
+}
+textarea{width:100%;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:none;
-  border-color:var(--accent-2);box-shadow:0 0 0 2px rgba(56,225,198,.12)}
+  border-color:var(--accent-2);box-shadow:0 0 0 3px rgba(48,230,196,.13)}
 ::placeholder{color:var(--fg-faint)}
+label{font-size:.74rem;color:var(--fg-dim)}
+form .field{display:flex;flex-direction:column;gap:.3rem}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.8rem}
+.form-grid .full{grid-column:1/-1}
+.hint{font-size:.7rem;color:var(--fg-faint);line-height:1.5}
 
-button{font:inherit;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;
-  padding:.34rem .7rem;border-radius:3px;cursor:pointer;
-  border:1px solid rgba(56,225,198,.45);background:rgba(56,225,198,.1);
-  color:var(--accent);transition:background .12s ease,border-color .12s ease}
-button:hover{background:rgba(56,225,198,.18);border-color:var(--accent)}
-button.secondary{background:transparent;border-color:var(--line-2);
+button{
+  font:inherit;font-size:.72rem;font-weight:650;letter-spacing:.03em;
+  padding:.42rem .78rem;border-radius:var(--radius-sm);cursor:pointer;
+  border:1px solid rgba(48,230,196,.42);background:rgba(48,230,196,.1);
+  color:#8af3df;transition:background .12s ease,border-color .12s ease,transform .12s ease;
+}
+button:hover{background:rgba(48,230,196,.18);border-color:var(--accent)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;
+}
+button.secondary{background:rgba(255,255,255,.025);border-color:var(--line-2);
   color:var(--fg-dim)}
 button.secondary:hover{color:var(--fg);border-color:var(--fg-faint)}
-button.danger{background:rgba(224,92,110,.1);border-color:rgba(224,92,110,.45);
-  color:var(--bad)}
-button.danger:hover{background:rgba(224,92,110,.2);border-color:var(--bad)}
+button.danger{background:rgba(255,102,127,.1);border-color:rgba(255,102,127,.44);
+  color:#ff9aab}
+button.danger:hover{background:rgba(255,102,127,.2);border-color:var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
 
-pre{background:var(--bg-2);border:1px solid var(--line);border-radius:3px;
-  padding:.65rem;overflow:auto;font-size:.72rem;white-space:pre-wrap;
-  color:var(--fg-dim)}
-details{margin:.3rem 0}
+pre{
+  background:#060a10;border:1px solid var(--line);border-radius:var(--radius-sm);
+  padding:.75rem .85rem;overflow:auto;font-size:.72rem;white-space:pre-wrap;
+  color:#aebdcc;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+details{margin:.45rem 0}
 summary{cursor:pointer;color:var(--fg-dim);font-size:.78rem}
 summary:hover{color:var(--fg)}
 
-.pill{display:inline-block;border-radius:2px;padding:.06rem .42rem;
-  font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;font-weight:600;
-  border:1px solid transparent;white-space:nowrap}
-.pill.ACTIVE{background:rgba(79,209,139,.12);color:var(--ok);
-  border-color:rgba(79,209,139,.4)}
-.pill.PAUSED,.pill.AWAITING_RESEARCHER{background:rgba(224,176,80,.12);
-  color:var(--warn);border-color:rgba(224,176,80,.4)}
-.pill.DRAFT{background:rgba(125,140,155,.12);color:var(--fg-dim);
+/* Pills ------------------------------------------------------------------- */
+.pill{display:inline-flex;align-items:center;gap:.28rem;border-radius:999px;
+  padding:.1rem .52rem;font-size:.58rem;letter-spacing:.1em;
+  text-transform:uppercase;font-weight:700;border:1px solid transparent;
+  white-space:nowrap;line-height:1.55}
+.pill.ACTIVE{background:rgba(69,214,149,.12);color:var(--ok);
+  border-color:rgba(69,214,149,.4)}
+.pill.PAUSED,.pill.AWAITING_RESEARCHER,.pill.PENDING{background:rgba(242,182,93,.12);
+  color:var(--warn);border-color:rgba(242,182,93,.4)}
+.pill.DRAFT{background:rgba(150,168,186,.1);color:var(--fg-dim);
   border-color:var(--line-2)}
-.pill.COMPLETED{background:rgba(111,214,255,.1);color:var(--link);
-  border-color:rgba(111,214,255,.35)}
+.pill.COMPLETED{background:rgba(130,217,255,.1);color:var(--link);
+  border-color:rgba(130,217,255,.35)}
 .pill.STOPPED,.pill.INCOMPLETE,.pill.BLOCKED,.pill.DEFERRED{
-  background:rgba(224,176,80,.12);color:var(--warn);
-  border-color:rgba(224,176,80,.4)}
-.pill.FAILED{background:rgba(224,92,110,.14);color:var(--bad);
-  border-color:rgba(224,92,110,.45)}
-.pill.SKIPPED{background:rgba(125,140,155,.1);color:var(--fg-dim);
+  background:rgba(242,182,93,.12);color:var(--warn);
+  border-color:rgba(242,182,93,.4)}
+.pill.FAILED,.pill.REJECTED{background:rgba(255,102,127,.14);color:#ff9aab;
+  border-color:rgba(255,102,127,.45)}
+.pill.SKIPPED{background:rgba(150,168,186,.08);color:var(--fg-dim);
   border-color:var(--line-2)}
-.pill.CONFIRMED,.pill.REPORTABLE{background:rgba(79,209,139,.12);
-  color:var(--ok);border-color:rgba(79,209,139,.4)}
+.pill.CONFIRMED,.pill.REPORTABLE,.pill.VERIFIED,.pill.APPROVED{background:rgba(69,214,149,.12);
+  color:var(--ok);border-color:rgba(69,214,149,.4)}
+.pill.CRITICAL{background:rgba(255,102,127,.16);color:#ff8a9d;
+  border-color:rgba(255,102,127,.55)}
+.pill.HIGH{background:rgba(242,182,93,.13);color:#f3c671;
+  border-color:rgba(242,182,93,.45)}
+.pill.MEDIUM{background:rgba(130,217,255,.1);color:var(--link);
+  border-color:rgba(130,217,255,.35)}
+.pill.LOW{background:rgba(150,168,186,.12);color:var(--fg-dim);
+  border-color:var(--line-2)}
+.pill.INFO{background:rgba(100,116,133,.12);color:var(--fg-faint);
+  border-color:var(--line)}
+.pill.live{background:rgba(69,214,149,.12);color:var(--ok);
+  border-color:rgba(69,214,149,.4)}
+.pill.PREPARED,.pill.STARTED,.pill.READY_FOR_TESTING{background:rgba(130,217,255,.1);
+  color:var(--link);border-color:rgba(130,217,255,.35)}
+.pill.RECOVERY_REQUIRED,.pill.EXECUTION_ERROR,.pill.BLOCKED_BY_POLICY{
+  background:rgba(255,102,127,.14);color:#ff9aab;border-color:rgba(255,102,127,.45)}
+.pill.AWAITING_APPROVAL{background:rgba(242,182,93,.12);color:var(--warn);
+  border-color:rgba(242,182,93,.4)}
+.pill.mock{background:rgba(150,168,186,.1);color:var(--fg-dim);
+  border-color:var(--line-2)}
+.pill.unmapped{background:transparent;color:var(--fg-faint);
+  border-color:var(--line)}
 
 .muted{color:var(--fg-faint);font-size:.74rem}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-.toolbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
-.inline-form{display:flex;gap:.3rem;align-items:center;flex-wrap:wrap}
-footer{max-width:1320px;margin:0 auto;padding:0 1.25rem 2.5rem;
-  color:var(--fg-faint);font-size:.68rem;letter-spacing:.03em;
-  border-top:1px solid var(--line);padding-top:1rem}
-.empty{background:rgba(13,19,26,.5);border:1px dashed var(--line-2);
-  border-radius:3px;padding:.9rem;color:var(--fg-faint);font-size:.78rem}
+.mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+.toolbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.65rem 0}
+.inline-form{display:inline-flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+footer{max-width:1500px;width:100%;margin:0 auto;padding:0 2rem 2.5rem;
+  color:var(--fg-faint);font-size:.68rem;letter-spacing:.02em;
+  border-top:1px solid var(--line);padding-top:1rem;line-height:1.65}
+.empty{background:rgba(8,12,18,.62);border:1px dashed var(--line-2);
+  border-radius:var(--radius-sm);padding:1rem 1.1rem;color:var(--fg-faint);font-size:.78rem}
 
-/* Agent constellation -------------------------------------------------------
-   Server-computed geometry: .scene is a positioned box and each .node/.edge is
-   absolutely placed from a real perspective projection in Python. No script, so
-   these styles are the rendering rather than a fallback for it. */
+/* Overview / live / search layouts --------------------------------------- */
+.hero{
+  display:flex;gap:1rem;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;
+  background:linear-gradient(135deg,rgba(16,25,36,.96),rgba(8,12,18,.96));
+  border:1px solid var(--line);border-radius:14px;padding:1.15rem 1.25rem;
+  margin:.25rem 0 1rem;box-shadow:var(--shadow);
+}
+.hero-copy{max-width:760px}
+.hero-copy p{margin:.3rem 0 0;color:var(--fg-dim);font-size:.82rem}
+.hero-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.hero-actions a{
+  font-size:.72rem;font-weight:650;color:var(--fg);background:rgba(255,255,255,.035);
+  border:1px solid var(--line-2);border-radius:999px;padding:.4rem .78rem;
+}
+.hero-actions a:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
+.grid-2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}
+.panel{
+  background:linear-gradient(180deg,rgba(14,21,31,.88),rgba(8,12,18,.88));
+  border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.05rem;
+}
+.panel h2{margin-top:0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}
+.status-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem;margin:.8rem 0}
+.status-card{background:linear-gradient(180deg,rgba(16,24,35,.92),rgba(9,13,20,.94));
+  border:1px solid var(--line);border-radius:var(--radius);padding:.85rem .95rem}
+.status-card .label{font-size:.58rem;text-transform:uppercase;letter-spacing:.14em;color:var(--fg-faint);font-weight:700}
+.status-card .value{font-size:1.02rem;font-weight:700;color:#f1f8ff;margin-top:.25rem}
+.status-card .sub{font-size:.7rem;color:var(--fg-dim);margin-top:.2rem}
+.quick-links{display:flex;gap:.4rem;flex-wrap:wrap;margin:.4rem 0 0}
+.quick-links a{font-size:.72rem;padding:.3rem .58rem;border:1px solid var(--line-2);
+  border-radius:999px;color:var(--fg-dim);background:rgba(255,255,255,.02)}
+.quick-links a:hover{color:var(--accent);border-color:var(--accent);text-decoration:none}
+.live-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:1rem;align-items:start}
+.live-form textarea{min-height:74px}
+.checkbox-row{display:flex;align-items:flex-start;gap:.55rem;font-size:.76rem;color:var(--fg-dim)}
+.checkbox-row input{margin-top:.2rem}
+.search-results .table-wrap{margin-top:.8rem}
+.result-kind{font-size:.62rem;text-transform:uppercase;letter-spacing:.12em;color:var(--fg-faint)}
+.result-excerpt{color:var(--fg-dim);font-size:.76rem}
+.page-note{font-size:.78rem;color:var(--fg-dim);max-width:1100px}
+
+/* Agent constellation ----------------------------------------------------- */
 .scene-wrap{margin:.8rem 0 0}
 .scene{position:relative;margin:0 auto;border:1px solid var(--line);
-  border-radius:4px;overflow:hidden;max-width:100%;
+  border-radius:var(--radius);overflow:hidden;max-width:100%;
   background:
-    radial-gradient(620px 300px at 50% 46%,rgba(56,225,198,.055),transparent 72%),
-    radial-gradient(320px 160px at 50% 46%,rgba(111,214,255,.04),transparent 70%),
-    #070b10}
+    radial-gradient(620px 300px at 50% 46%,rgba(48,230,196,.065),transparent 72%),
+    radial-gradient(360px 180px at 50% 46%,rgba(154,134,255,.055),transparent 70%),
+    #04070b;
+  box-shadow:inset 0 0 120px rgba(0,0,0,.75)}
 .edge{position:absolute;transform-origin:0 50%;border-radius:1px;
   pointer-events:none;opacity:.9}
 .edge-active{animation:edge-breathe 3.4s ease-in-out infinite}
 @keyframes edge-breathe{0%,100%{opacity:.34}50%{opacity:.8}}
 .node{position:absolute;display:block;border-radius:50%;
-  text-decoration:none;border:1px solid rgba(234,246,242,.14)}
-.node:hover,.node:focus-visible{border-color:#eaf6f2;
-  outline:2px solid rgba(56,225,198,.5);outline-offset:2px}
+  text-decoration:none;border:1px solid rgba(244,250,255,.16)}
+.node:hover,.node:focus-visible{border-color:#f4faff;
+  outline:2px solid rgba(48,230,196,.55);outline-offset:2px}
 .node-label{position:absolute;top:50%;transform:translateY(-50%);
-  white-space:nowrap;color:#8b9aa8;
+  white-space:nowrap;color:#93a7b9;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   letter-spacing:.05em;pointer-events:none;
-  text-shadow:0 1px 3px #070b10,0 0 8px #070b10}
-.node:hover .node-label{color:#eaf6f2}
+  text-shadow:0 1px 3px #04070b,0 0 8px #04070b}
+.node:hover .node-label{color:#f4fbff}
 .node-live{animation:node-pulse 2.6s ease-in-out infinite}
 @keyframes node-pulse{
   0%,100%{transform:scale(1);filter:brightness(1)}
   50%{transform:scale(1.09);filter:brightness(1.35)}
 }
-.node-alert{outline:1px solid rgba(224,176,80,.35);outline-offset:2px}
+.node-alert{outline:1px solid rgba(242,182,93,.35);outline-offset:2px}
 .scene-controls{display:flex;gap:.7rem;align-items:center;justify-content:center;
-  flex-wrap:wrap;margin:.45rem 0 0;font-size:.71rem}
+  flex-wrap:wrap;margin:.5rem 0 0;font-size:.71rem}
 .btn-ghost{color:var(--fg-dim);border:1px solid var(--line-2);
-  border-radius:3px;padding:.16rem .5rem;font-size:.7rem;text-decoration:none}
-.btn-ghost:hover{color:var(--accent);border-color:var(--accent);
-  text-decoration:none}
+  border-radius:999px;padding:.2rem .58rem;font-size:.7rem;text-decoration:none;background:rgba(255,255,255,.02)}
+.btn-ghost:hover{color:var(--accent);border-color:var(--accent);text-decoration:none}
 @media (prefers-reduced-motion:reduce){
   .node-live,.edge-active{animation:none}
 }
-@media (max-width:760px){
-  nav.tabs{position:static}
-  main{padding:0 .75rem 3rem}
-  .cards{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
-  table{font-size:.72rem}
-  /* The scene has fixed pixel geometry, so it scrolls rather than reflowing:
-     squashing it would break the projection the nodes are placed by. */
-  .scene-wrap{overflow-x:auto}
-}
 
-/* Live connection bar. The colour states are the point: a page that has stopped
-   receiving updates must not look like one that is current. */
-.livebar{display:flex;align-items:center;gap:.5rem;font-size:.72rem;
-  color:var(--fg-dim);border:1px solid var(--line-2);border-radius:3px;
-  padding:.3rem .6rem;margin:0 0 .9rem;background:rgba(10,15,21,.6)}
-.livebar .dot{width:7px;height:7px;border-radius:50%;background:#7d8a96;
+/* Live connection bar ----------------------------------------------------- */
+.livebar{display:flex;align-items:center;gap:.55rem;font-size:.72rem;
+  color:var(--fg-dim);border:1px solid var(--line);
+  border-radius:999px;padding:.38rem .75rem;margin:0 0 1.1rem;
+  background:rgba(8,13,20,.72);width:fit-content;max-width:100%}
+.livebar .dot{width:7px;height:7px;border-radius:50%;background:#728495;
   flex:0 0 auto}
-.livebar[data-state="live"]{border-color:rgba(56,225,198,.35);color:var(--accent)}
+.livebar[data-state="live"]{border-color:rgba(48,230,196,.34);color:var(--accent);
+  background:rgba(48,230,196,.055)}
 .livebar[data-state="live"] .dot{background:var(--accent);
-  box-shadow:0 0 6px rgba(56,225,198,.7)}
-.livebar[data-state="connecting"] .dot{background:#e0b050;
+  box-shadow:0 0 8px rgba(48,230,196,.8)}
+.livebar[data-state="connecting"] .dot{background:var(--warn);
   animation:dot-pulse 1.4s ease-in-out infinite}
-.livebar[data-state="offline"]{border-color:rgba(224,120,80,.4);color:#e08050}
-.livebar[data-state="offline"] .dot{background:#e08050}
-.livebar[data-state="stale"]{border-color:rgba(224,176,80,.4);color:#e0b050}
-.livebar[data-state="stale"] .dot{background:#e0b050}
+.livebar[data-state="offline"]{border-color:rgba(255,102,127,.4);color:#ff9aab}
+.livebar[data-state="offline"] .dot{background:var(--bad)}
+.livebar[data-state="stale"]{border-color:rgba(242,182,93,.4);color:var(--warn)}
+.livebar[data-state="stale"] .dot{background:var(--warn)}
 .livebar[data-state="static"]{opacity:.75}
 .live-meta{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   font-size:.66rem;opacity:.8}
@@ -267,84 +472,106 @@ footer{max-width:1320px;margin:0 auto;padding:0 1.25rem 2.5rem;
   .livebar[data-state="connecting"] .dot{animation:none}
 }
 
-/* Risk bands, methodology phases and printable reports --------------------- */
-.pill.CRITICAL{background:rgba(224,92,110,.16);color:#ff8a9a;
-  border-color:rgba(224,92,110,.55)}
-.pill.HIGH{background:rgba(224,176,80,.13);color:#e8c06a;
-  border-color:rgba(224,176,80,.45)}
-.pill.MEDIUM{background:rgba(111,214,255,.1);color:var(--link);
-  border-color:rgba(111,214,255,.35)}
-.pill.LOW{background:rgba(125,140,155,.12);color:var(--fg-dim);
-  border-color:var(--line-2)}
-.pill.INFO{background:rgba(90,104,117,.12);color:var(--fg-faint);
-  border-color:var(--line)}
-.riskbar{display:flex;height:10px;border-radius:2px;overflow:hidden;
-  border:1px solid var(--line);background:var(--bg-2);margin:.5rem 0}
+/* Risk, phases, reports --------------------------------------------------- */
+.riskbar{display:flex;height:10px;border-radius:999px;overflow:hidden;
+  border:1px solid var(--line);background:#060a10;margin:.55rem 0}
 .riskbar span{display:block;height:100%}
-.riskbar .CRITICAL{background:#e05c6e}
-.riskbar .HIGH{background:#e0b050}
-.riskbar .MEDIUM{background:#6fd6ff}
-.riskbar .LOW{background:#7d8c9b}
-.riskbar .INFO{background:#3a4652}
-.progress{height:8px;border:1px solid var(--line);border-radius:2px;
-  background:var(--bg-2);overflow:hidden}
+.riskbar .CRITICAL{background:#ff667f}
+.riskbar .HIGH{background:#f2b65d}
+.riskbar .MEDIUM{background:#82d9ff}
+.riskbar .LOW{background:#8fa2b4}
+.riskbar .INFO{background:#3f4f60}
+.progress{height:8px;border:1px solid var(--line);border-radius:999px;
+  background:#060a10;overflow:hidden}
 .progress > span{display:block;height:100%;
-  background:linear-gradient(90deg,var(--accent-2),var(--accent))}
-.phase-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));
-  gap:.6rem;margin:.7rem 0}
-.phase{border:1px solid var(--line);border-radius:4px;padding:.65rem .75rem;
-  background:linear-gradient(180deg,var(--panel-2),var(--panel));
-  position:relative}
-.phase.mapped{border-left:2px solid var(--accent)}
-.phase.unmapped{border-left:2px solid var(--line-2);opacity:.88}
-.phase h3{margin:0 0 .2rem;font-size:.8rem;color:#e7f2ef}
-.phase .num{font-size:.62rem;letter-spacing:.12em;color:var(--fg-faint);
-  text-transform:uppercase}
-.phase .obj{font-size:.72rem;color:var(--fg-dim);margin:.2rem 0 .35rem}
-.phase .tags{display:flex;gap:.25rem;flex-wrap:wrap;margin:.2rem 0}
-.phase .counts{font-size:.68rem;color:var(--fg-faint);margin-top:.35rem}
-.pill.live{background:rgba(79,209,139,.12);color:var(--ok);
-  border-color:rgba(79,209,139,.4)}
-.pill.mock{background:rgba(125,140,155,.1);color:var(--fg-dim);
-  border-color:var(--line-2)}
-.pill.unmapped{background:transparent;color:var(--fg-faint);
-  border-color:var(--line)}
+  background:linear-gradient(90deg,var(--accent-2),var(--accent),var(--accent-violet))}
+.phase-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));
+  gap:.75rem;margin:.8rem 0}
+.phase{border:1px solid var(--line);border-radius:var(--radius);padding:.8rem .85rem;
+  background:linear-gradient(180deg,rgba(17,24,35,.94),rgba(9,14,21,.95));
+  position:relative;transition:border-color .12s ease}
+.phase:hover{border-color:var(--line-2)}
+.phase.mapped{border-left:3px solid var(--accent)}
+.phase.unmapped{border-left:3px solid var(--line-2);opacity:.88}
+.phase h3{margin:0 0 .2rem;font-size:.82rem;color:#f1f8ff}
+.phase .num{font-size:.58rem;letter-spacing:.14em;color:var(--fg-faint);
+  text-transform:uppercase;font-weight:700}
+.phase .obj{font-size:.72rem;color:var(--fg-dim);margin:.25rem 0 .4rem}
+.phase .tags{display:flex;gap:.25rem;flex-wrap:wrap;margin:.25rem 0}
+.phase .counts{font-size:.68rem;color:var(--fg-faint);margin-top:.45rem}
 .filterbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;
-  margin:.4rem 0 1rem;font-size:.74rem}
+  margin:.5rem 0 1rem;font-size:.74rem;
+  background:rgba(8,12,18,.65);border:1px solid var(--line);
+  border-radius:var(--radius-sm);padding:.55rem .7rem}
 .filterbar label{color:var(--fg-faint);text-transform:uppercase;
-  letter-spacing:.08em;font-size:.62rem}
+  letter-spacing:.1em;font-size:.6rem;font-weight:700}
 .finding-risk{display:inline-flex;gap:.35rem;align-items:center}
-.report-body{background:rgba(13,19,26,.5);border:1px solid var(--line);
-  border-radius:4px;padding:1rem 1.2rem;margin:.8rem 0;font-size:.82rem;
-  line-height:1.65}
+.report-body{background:rgba(8,12,18,.72);border:1px solid var(--line);
+  border-radius:var(--radius);padding:1.15rem 1.35rem;margin:.8rem 0;
+  font-size:.84rem;line-height:1.7}
 .report-body h2,.report-body h3,.report-body h4{margin:.9rem 0 .35rem;
-  color:var(--accent);text-transform:none;letter-spacing:.02em}
+  color:var(--accent);text-transform:none;letter-spacing:.01em}
 .report-body h2{font-size:1rem}
+.report-body h2::before{display:none}
 .report-body p{margin:.45rem 0}
 .report-body ul,.report-body ol{margin:.35rem 0 .5rem 1.2rem;padding:0}
-.report-body code{background:var(--bg-2);border:1px solid var(--line);
-  border-radius:2px;padding:.02rem .25rem;font-size:.92em}
+.report-body code{background:#060a10;border:1px solid var(--line);
+  border-radius:4px;padding:.03rem .28rem;font-size:.92em}
 .report-body pre{white-space:pre-wrap}
+
+@media (max-width:980px){
+  .shell{display:block}
+  .sidebar{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;
+    flex-wrap:wrap;gap:.6rem;padding:.65rem .8rem;border-right:none;
+    border-bottom:1px solid var(--line);overflow:visible}
+  .sidebar-brand{width:100%;justify-content:flex-start;gap:.65rem;padding:0}
+  .sidebar-eng,.sidebar-foot{display:none}
+  .tabs{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;width:100%;
+    gap:.25rem;padding-bottom:.15rem;scrollbar-width:thin}
+  .nav-group{display:contents}
+  .nav-label{display:none}
+  .tabs a{padding:.42rem .62rem;white-space:nowrap;font-size:.73rem}
+  .tabs a::before{display:none}
+  .app-header{position:static;padding:.75rem 1rem;gap:.6rem}
+  .searchbox{order:3;max-width:none;flex-basis:100%;margin-left:0}
+  main{padding:1.1rem 1rem 3.5rem}
+  h1{font-size:1.35rem}
+  .cards{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .grid-2,.split,.live-layout{grid-template-columns:1fr}
+  .scene-wrap{overflow-x:auto}
+  footer{padding:0 1rem 2rem}
+}
+@media (max-width:560px){
+  .cards{grid-template-columns:1fr 1fr}
+  .card .n{font-size:1.4rem}
+  table{font-size:.73rem}
+  th,td{padding:.5rem .55rem}
+}
 @media print{
   @page{margin:14mm}
-  .app-header,nav.tabs,footer,.livebar,.no-print,button,input,select,
+  .sidebar,.app-header,nav.tabs,footer,.livebar,.no-print,button,input,select,
   form{display:none!important}
+  .shell{display:block}
   body{background:#fff;color:#111;background-image:none}
   main{max-width:none;margin:0;padding:0}
   a{color:#111;text-decoration:none}
-  table{border-color:#999;font-size:10pt}
+  .table-wrap,table{border-color:#999;font-size:10pt;box-shadow:none}
   th{background:#eee;color:#111}
   td,th{border-color:#bbb}
   pre{background:#f5f5f5;color:#111;border-color:#ccc}
   h1,h2,h3,.muted,.card .n,.card .k,.card .note{color:#111}
-  .card{background:#fff;border-color:#999}
+  .card,.panel,.hero,.status-card{background:#fff;border-color:#999;box-shadow:none}
   .pill{background:#fff!important;color:#111!important;
     border-color:#666!important}
   .report-body{background:#fff;border:none;padding:0;color:#111}
   .report-body h2,.report-body h3,.report-body h4{color:#111}
   .report-body code{background:#f5f5f5;color:#111;border-color:#ccc}
 }
+
 """
+
+
+
 
 
 
@@ -360,18 +587,31 @@ def layout(
     extra_style: str = "",
     live: bool = True,
 ) -> str:
-    links = "".join(
-        f'<a href="{href}"'
-        + (' class="active"' if key == active else "")
-        + f'>{_ESC(label)}</a>'
-        for key, label, href in NAV
-    )
+    by_key = {key: (label, href) for key, label, href in NAV}
+    nav_groups = []
+    for group_label, keys in NAV_GROUPS:
+        group_links = []
+        for key in keys:
+            if key not in by_key:
+                continue
+            label, href = by_key[key]
+            group_links.append(
+                f'<a href="{href}"'
+                + (' class="active"' if key == active else "")
+                + f'>{_ESC(label)}</a>'
+            )
+        nav_groups.append(
+            f'<div class="nav-group"><div class="nav-label">{_ESC(group_label)}</div>'
+            + "".join(group_links)
+            + "</div>"
+        )
+    links = "".join(nav_groups)
     if engagement is not None:
         eng_summary = (
-            f'{_ESC(str(engagement.get("name", "")))} &middot; '
+            f'<strong>{_ESC(str(engagement.get("name", "")))}</strong><br>'
             f'<span class="pill {_ESC(str(engagement.get("state", "")))}">'
-            f'{_ESC(str(engagement.get("state", "")))}</span> &middot; '
-            f'policy v{_ESC(str(engagement.get("policy_version", "")))}'
+            f'{_ESC(str(engagement.get("state", "")))}</span> '
+            f'&middot; policy v{_ESC(str(engagement.get("policy_version", "")))}'
         )
     else:
         eng_summary = "No Engagement selected"
@@ -384,21 +624,37 @@ def layout(
 
     live_bar = live_client() if live else static_notice()
     notice_html = (
-        f'<div class="banner ok">{_ESC(notice)}</div>' if notice else ""
+        f'<div class="banner ok" role="status">{_ESC(notice)}</div>'
+        if notice
+        else ""
     )
     error_html = (
-        f'<div class="banner bad" role="alert">{_ESC(error)}</div>' if error else ""
+        f'<div class="banner bad error" role="alert">{_ESC(error)}</div>'
+        if error
+        else ""
     )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>{_ESC(title)} — Zetsu</title><style>{_STYLE}{extra_style}</style></head><body>
+<div class="shell">
+<aside class="sidebar">
+<div class="sidebar-brand"><div class="brand"><a href="/overview">Zetsu</a></div><span class="tag">LOCAL &middot; POLICY-GATED LIVE</span></div>
+<div class="sidebar-eng">{eng_summary}</div>
+<nav class="tabs" aria-label="Primary navigation">{links}</nav>
+<div class="sidebar-foot">Evidence-first security research.<br>Every request is policy-gated and recorded locally.</div>
+</aside>
+<div class="workspace">
 <header class="app-header">
-<div class="brand"><a href="/overview">Zetsu</a><span class="tag">LOCAL &middot; POLICY-GATED LIVE</span></div>
-<div class="eng">{eng_summary}</div>
+<div class="page-title">{_ESC(title)}</div>
+<div class="eng" aria-hidden="true"></div>
+<form class="searchbox" method="get" action="/search" role="search">
+<input type="search" name="q" placeholder="Search findings, evidence, entities&hellip;" aria-label="Search research records">
+<button class="secondary" type="submit">Search</button>
+</form>
 <div class="session">session {_ESC(session_id[:8])} &middot;
 <a href="/logout">Log out</a></div>
 </header>
-<nav class="tabs">{links}</nav>
 <main>{live_bar}{notice_html}{error_html}{body}</main>
 <footer>Zetsu loopback research console. Live transport is enabled in source
 (<code>LIVE_TRANSPORT_ENABLED = True</code>), but no operation runs without an
@@ -407,6 +663,8 @@ allowlist, single-use permit, and for state-changing methods an exact researcher
 approval consumed at send. Real adapters may be registered; none is a default, and
 <code>/health</code> reports <code>execution_enabled</code>. Raw Evidence bytes are
 never rendered here; use the protected Evidence viewer.</footer>
+</div>
+</div>
 </body></html>"""
 
 
@@ -460,7 +718,7 @@ def _table(headers: Iterable[str], rows: Iterable[str], empty: str) -> str:
     if not body:
         return f'<div class="empty">{_ESC(empty)}</div>'
     head = "".join(f"<th>{_ESC(item)}</th>" for item in headers)
-    return f"<table><tr>{head}</tr>{body}</table>"
+    return f'<div class="table-wrap"><table><tr>{head}</tr>{body}</table></div>'
 
 
 def _count_card(number: object, label: str, note: str = "", href: str = "") -> str:
@@ -832,9 +1090,23 @@ class AppPages:
             + '<p class="muted"><a href="/phases">Open the 22-phase '
             "assessment map</a></p>"
         )
-        body = f"""<h1>Research overview</h1>
+        body = f"""<div class="hero">
+<div class="hero-copy"><h1>Research overview</h1>
 <p class="muted">Engagement <strong>{_ESC(str((engagement or {}).get('name', '')))}</strong>
-— {_ESC(state)}. Everything below is derived from persisted local state.</p>
+&mdash; {_ESC(state)}. Everything below is derived from persisted local state.</p>
+<p class="page-note">Start with the live queue, review pending decisions, then follow findings
+into verified reports. Every action is policy-gated and recorded.</p></div>
+<div class="hero-actions"><a href="/live">Live operations</a><a href="/findings">Findings</a>
+<a href="/evidence">Evidence</a><a href="/reports">Reports</a>
+<a href="/governance">Governance</a></div>
+</div>
+<div class="status-strip">
+<div class="status-card"><div class="label">Features</div><div class="value" data-counter="features">{_ESC(str(counts.get("features", 0)))}</div><div class="sub">Observed application map</div></div>
+<div class="status-card"><div class="label">Hypotheses</div><div class="value" data-counter="hypotheses">{_ESC(str(counts.get("hypotheses", 0)))}</div><div class="sub">Testable claims in flight</div></div>
+<div class="status-card"><div class="label">Findings</div><div class="value" data-counter="findings">{_ESC(str(counts.get("findings", 0)))}</div><div class="sub">Verified and qualified</div></div>
+<div class="status-card"><div class="label">Evidence</div><div class="value" data-counter="evidence">{_ESC(str(counts.get("evidence", 0)))}</div><div class="sub">Encrypted integrity records</div></div>
+<div class="status-card"><div class="label">Pending approvals</div><div class="value" data-counter="pending_approvals">{_ESC(str(counts.get("pending_approvals", 0)))}</div><div class="sub">Researcher decisions required</div></div>
+</div>
 <h2>Action required</h2>{action_html}
 {handoff_html}
 <h2>Risk</h2>{risk_html}
@@ -850,6 +1122,328 @@ class AppPages:
             body,
             engagement=engagement,
             active="overview",
+            session_id=session_id,
+            notice=notice,
+            error=error,
+        )
+
+    # -- global search ------------------------------------------------------
+    def search(
+        self,
+        summary: dict[str, object],
+        *,
+        query: str,
+        session_id: str,
+    ) -> str:
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        cleaned = str(query or "").strip()
+        results: list[dict[str, object]] = []
+        if cleaned and engagement_id:
+            results = list(self.store.search_research(engagement_id, cleaned))
+            needle = cleaned.lower()
+
+            def _matches(*values: object) -> bool:
+                return any(needle in str(value or "").lower() for value in values)
+
+            for asset in self.store.list_assets(engagement_id):
+                origin = str(asset.get("origin") or asset.get("base_url") or "")
+                if _matches(origin, asset.get("kind"), asset.get("asset_id")):
+                    results.append(
+                        {
+                            "kind": "asset",
+                            "id": str(asset.get("asset_id") or ""),
+                            "title": origin or str(asset.get("asset_id") or ""),
+                            "excerpt": f"{asset.get('kind', '')} · {asset.get('scope_status', '')}",
+                        }
+                    )
+            for application in self.store.list_applications(engagement_id):
+                if _matches(
+                    application.get("name"),
+                    application.get("technology"),
+                    application.get("application_id"),
+                ):
+                    results.append(
+                        {
+                            "kind": "application",
+                            "id": str(application.get("application_id") or ""),
+                            "title": str(application.get("name") or "Application"),
+                            "excerpt": str(application.get("technology") or ""),
+                        }
+                    )
+            for evidence_item in self.store.list_evidence(engagement_id):
+                if _matches(
+                    evidence_item.get("evidence_id"),
+                    evidence_item.get("evidence_type"),
+                    evidence_item.get("sha256"),
+                ):
+                    results.append(
+                        {
+                            "kind": "evidence",
+                            "id": str(evidence_item.get("evidence_id") or ""),
+                            "title": str(evidence_item.get("evidence_type") or "Evidence"),
+                            "excerpt": f"{evidence_item.get('evidence_id', '')[:16]} · {evidence_item.get('byte_length', '')} bytes",
+                        }
+                    )
+            for report in self.store.list_reports(engagement_id):
+                if _matches(report.get("title"), report.get("body_markdown")):
+                    results.append(
+                        {
+                            "kind": "report",
+                            "id": str(report.get("report_id") or ""),
+                            "title": str(report.get("title") or "Report"),
+                            "excerpt": str(report.get("body_markdown") or ""),
+                        }
+                    )
+        href_by_kind = {
+            "feature": "/feature?feature_id={id}",
+            "hypothesis": "/hypothesis?hypothesis_id={id}",
+            "finding": "/finding?finding_id={id}",
+            "lead": "/findings",
+            "knowledge": "/governance",
+            "evidence": "/evidence?evidence_id={id}",
+            "report": "/report?report_id={id}",
+            "asset": "/features",
+            "application": "/features",
+        }
+        rows = []
+        for item in results:
+            kind = str(item.get("kind") or "record")
+            record_id = str(item.get("id") or "")
+            title = str(item.get("title") or "untitled")
+            excerpt = str(item.get("excerpt") or "")
+            template = href_by_kind.get(kind, "")
+            linked = (
+                f'<a href="{_ESC(template.format(id=record_id))}">{_ESC(title)}</a>'
+                if template
+                else _ESC(title)
+            )
+            rows.append(
+                f'<tr><td><span class="result-kind">{_ESC(kind)}</span></td>'
+                f"<td>{linked}<div class=\"muted mono\">{_ESC(record_id[:16])}</div></td>"
+                f'<td><div class="result-excerpt">{_ESC(_short_text(excerpt, 200))}</div></td></tr>'
+            )
+        result_html = _table(
+            ("Kind", "Record", "Excerpt"),
+            rows,
+            (
+                "No records matched this search."
+                if cleaned
+                else "Enter a query to search features, hypotheses, findings, leads and knowledge."
+            ),
+        )
+        body = f"""<div class="hero">
+<div class="hero-copy"><h1>Search</h1>
+<p class="page-note">Search persisted local research records for this Engagement.
+Evidence content is never returned here; open a record to inspect its protected details.</p></div>
+</div>
+<form method="get" action="/search" class="filterbar" role="search">
+<label for="search-q">Query</label>
+<input id="search-q" type="search" name="q" value="{_ESC(cleaned)}"
+ placeholder="feature, hypothesis, finding, lead, knowledge&hellip;" style="min-width:min(520px,70vw)" autofocus>
+<button type="submit">Search</button>
+{f'<a class="btn-ghost" href="/search">Clear</a>' if cleaned else ''}
+</form>
+<p class="muted">{len(results)} result(s){f' for &ldquo;{_ESC(cleaned)}&rdquo;' if cleaned else ''}.</p>
+<div class="search-results">{result_html}</div>"""
+        return layout(
+            "Search",
+            body,
+            engagement=engagement,
+            active="search",
+            session_id=session_id,
+        )
+
+    # -- live operations ----------------------------------------------------
+    def live(
+        self,
+        summary: dict[str, object],
+        *,
+        csrf: str,
+        session_id: str,
+        notice: str = "",
+        error: str = "",
+    ) -> str:
+        from research_core import live_transport
+        from research_core.program_policy import ProgramPolicyIngestor
+
+        engagement = self._nav_context(summary)
+        engagement_id = str((engagement or {}).get("engagement_id", ""))
+        state = str((engagement or {}).get("state", ""))
+        enabled = bool(getattr(live_transport, "LIVE_TRANSPORT_ENABLED", False))
+        ro_methods = sorted(live_transport.READ_ONLY_METHODS)
+        sc_methods = sorted(live_transport.STATE_CHANGING_METHODS)
+        active_policy = None
+        if engagement_id:
+            try:
+                active_policy = ProgramPolicyIngestor(self.store).active_policy(
+                    engagement_id
+                )
+            except Exception:
+                active_policy = None
+        permitted_methods = sorted(
+            {
+                str(entry.get("value") or "").upper()
+                for entry in (active_policy or {}).get("entries", [])
+                if str(entry.get("kind") or "") == "METHOD_LIMIT"
+                and str(entry.get("value") or "").strip()
+            }
+        )
+        pending = summary.get("pending_approvals") or []
+        operations = list(
+            reversed(self.store.list_execution_operations(engagement_id))
+        )[:25] if engagement_id else []
+        hidden = f'<input type="hidden" name="csrf" value="{_ESC(csrf)}">'
+        can_submit = enabled and state == "ACTIVE" and active_policy is not None
+        blockers = []
+        if not enabled:
+            blockers.append("live transport is disabled in source")
+        if state != "ACTIVE":
+            blockers.append(f"Engagement state is {state or 'unknown'}; live requests require ACTIVE")
+        if active_policy is None:
+            blockers.append("no reviewed program policy is active for this Engagement")
+        blocker_html = (
+            '<div class="banner">Live requests are currently blocked: '
+            + "; ".join(_ESC(item) for item in blockers)
+            + ". Review the Engagement, program policy and lifecycle first.</div>"
+            if blockers
+            else '<p class="hint">Read-only GET/HEAD requests run under scope and program policy. '
+            "State-changing POST/PUT/PATCH/DELETE require a recovery plan and an exact researcher "
+            "approval consumed at send; the first submission creates the pending approval.</p>"
+        )
+        approval_rows = []
+        for item in pending:
+            request = {}
+            try:
+                request = json.loads(str(item.get("request_json") or "{}"))
+            except (TypeError, ValueError):
+                request = {}
+            if not isinstance(request, dict):
+                request = {}
+            approval_id = str(item.get("approval_id") or "")
+            operation_id = str(item.get("operation_id") or "")
+            operation = (
+                self.store.get_execution_operation(operation_id)
+                if operation_id
+                else None
+            )
+            method = str(request.get("method") or (operation or {}).get("method") or "")
+            op_class = str(
+                request.get("operation_class")
+                or (operation or {}).get("operation_class")
+                or ""
+            )
+            approval_rows.append(
+                f"<tr><td><code>{_ESC(approval_id[:10])}</code></td>"
+                f"<td><strong>{_ESC(method or '—')}</strong><br>"
+                f'<span class="muted">{_ESC(op_class)}</span></td>'
+                f"<td>v{_ESC(str(item.get('policy_version', '')))}</td>"
+                f"<td>{_ESC(str(item.get('expires_at', '')))}</td>"
+                f"<td><code>{_ESC(str(item.get('operation_fingerprint', ''))[:12])}</code></td>"
+                f'<td><form method="post" action="/action" class="inline-form">{hidden}'
+                '<input type="hidden" name="action" value="approve">'
+                '<input type="hidden" name="return_to" value="/live">'
+                f'<input type="hidden" name="approval_id" value="{_ESC(approval_id)}">'
+                '<button>Approve</button></form>'
+                f'<form method="post" action="/action" class="inline-form">{hidden}'
+                '<input type="hidden" name="action" value="reject">'
+                '<input type="hidden" name="return_to" value="/live">'
+                f'<input type="hidden" name="approval_id" value="{_ESC(approval_id)}">'
+                '<button class="secondary">Reject</button></form></td></tr>'
+            )
+        operation_rows = []
+        for item in operations:
+            op_id = str(item.get("operation_id") or "")
+            evidence_id = item.get("evidence_id")
+            evidence_cell = (
+                f'<a href="/evidence?evidence_id={_ESC(str(evidence_id))}">'
+                f"{_ESC(str(evidence_id)[:8])}</a>"
+                if evidence_id
+                else '<span class="muted">—</span>'
+            )
+            operation_rows.append(
+                f"<tr><td><code>{_ESC(op_id[:10])}</code></td>"
+                f"<td><strong>{_ESC(str(item.get('method') or ''))}</strong></td>"
+                f"<td>{_ESC(str(item.get('operation_class') or ''))}</td>"
+                f"<td>{_pill(str(item.get('execution_status') or ''))}</td>"
+                f"<td>{_ESC(str(item.get('policy_outcome') or ''))}</td>"
+                f"<td>{evidence_cell}</td>"
+                f'<td class="muted">{_ESC(str(item.get("created_at") or ""))}</td></tr>'
+            )
+        method_options = "".join(
+            f'<option value="{method}">{method}'
+            + (" (state-changing, approval required)" if method in sc_methods else " (read-only)")
+            + "</option>"
+            for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
+        )
+        body = f"""<div class="hero">
+<div class="hero-copy"><h1>Live operations</h1>
+<p class="page-note">One exact request, one single-use permit, one Evidence record.
+The live transport is policy-gated; state-changing operations are approval-gated and
+approval is consumed at the effect boundary.</p></div>
+<div class="hero-actions"><a href="/governance">Governance</a><a href="/findings">Findings</a><a href="/audit">Audit trail</a></div>
+</div>
+<div class="status-strip">
+  <div class="status-card"><div class="label">Live transport</div>
+    <div class="value">{'Enabled' if enabled else 'Disabled'}</div>
+    <div class="sub">Activation token, allowlist and permit still required</div></div>
+  <div class="status-card"><div class="label">Read-only methods</div>
+    <div class="value">{', '.join(ro_methods)}</div>
+    <div class="sub">Class sweeps and recon</div></div>
+  <div class="status-card"><div class="label">State-changing methods</div>
+    <div class="value">{', '.join(sc_methods)}</div>
+    <div class="sub">Recovery plan + exact approval required</div></div>
+  <div class="status-card"><div class="label">Program policy</div>
+    <div class="value">{'Reviewed' if active_policy is not None else 'Missing'}</div>
+    <div class="sub">{_ESC(str((active_policy or {}).get('program_name') or 'no active reviewed policy'))}</div></div>
+  <div class="status-card"><div class="label">Pending approvals</div>
+    <div class="value">{len(pending)}</div>
+    <div class="sub">Researcher decisions required</div></div>
+</div>
+<div class="live-layout">
+  <section class="panel">
+    <h2>Live request</h2>
+    {blocker_html}
+    <form method="post" action="/action" class="live-form">
+      {hidden}<input type="hidden" name="action" value="live-request">
+      <div class="form-grid">
+        <div class="field"><label for="live-method">Method</label>
+          <select id="live-method" name="method">{method_options}</select></div>
+        <div class="field"><label for="live-url">Destination URL</label>
+          <input id="live-url" name="url" type="url" placeholder="https://target.example/api/items" required></div>
+        <div class="field full"><label for="live-purpose">Purpose (bound into the request fingerprint)</label>
+          <input id="live-purpose" name="purpose" placeholder="Verify an endpoint or create a researcher-owned test item" required></div>
+        <div class="field full"><label for="live-headers">Request headers (one &ldquo;Name: value&rdquo; per line; values are never saved)</label>
+          <textarea id="live-headers" name="headers" placeholder="Content-Type: application/json"></textarea></div>
+        <div class="field full"><label for="live-body">Request body (state-changing methods only, max 256 KiB)</label>
+          <textarea id="live-body" name="body" placeholder='{{"name":"zetsu-probe"}}'></textarea></div>
+        <div class="field"><label for="live-rollback">Recovery plan (required for state-changing methods)</label>
+          <input id="live-rollback" name="rollback_plan" placeholder="Delete the created test item after verification"></div>
+        <div class="field"><label for="live-approval">Approval ID (after approving the pending request)</label>
+          <input id="live-approval" name="approval_id" placeholder="Optional on first submission"></div>
+      </div>
+      <label class="checkbox-row" style="margin-top:.75rem"><input type="checkbox" name="local_lab" value="yes">
+        <span><strong>Local loopback lab mode</strong> &mdash; admit loopback/RFC1918 destinations for local integration only; cloud metadata, link-local and reserved ranges stay refused.</span></label>
+      <div class="toolbar"><button type="submit"{' disabled' if not can_submit else ''}>Send live request</button>
+      <a class="btn-ghost" href="/governance">Open approval center</a>
+      <span class="hint">First state-changing call returns AWAITING_APPROVAL; approve it, then resubmit with the approval ID.</span></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Pending approvals</h2>
+    {_table(("Approval", "Request", "Policy", "Expires", "Fingerprint", "Decision"), approval_rows, "No pending approvals. State-changing requests appear here for explicit review.")}
+    <h2>Method policy</h2>
+    <p class="muted">Program policy permits: {', '.join(permitted_methods) if permitted_methods else 'no explicit method limit recorded'}.</p>
+    <p class="hint">Effect classification, scope, allowlist, per-request permit and reviewer approvals remain enforced server-side even if a form is altered.</p>
+  </section>
+</div>
+<h2>Recent live operations</h2>
+{_table(("Operation", "Method", "Class", "Status", "Policy", "Evidence", "Recorded"), operation_rows, "No execution operations recorded for this Engagement yet.")}"""
+        return layout(
+            "Live operations",
+            body,
+            engagement=engagement,
+            active="live",
             session_id=session_id,
             notice=notice,
             error=error,

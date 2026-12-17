@@ -3277,23 +3277,10 @@ def _record_research_session(
 
 
 def _allowlist_from_scope(store: Store, engagement_id: str) -> list[str]:
-    """The transport allowlist a reviewed Engagement already authorises.
+    """The transport allowlist a reviewed Engagement already authorises."""
+    from research_core.live_request import scope_allowlist
 
-    The scope rules are the operator's statement of what may be touched, so the allowlist
-    derives from them instead of asking for the same hosts again. Two lists drift, and a
-    wildcard rule could not be honoured at all: a name discovered under it resolved and
-    was then refused as "not allowed", because the allowlist only held the seeds.
-    """
-    entries: list[str] = []
-    for rule in store.get_active_scope_rules(engagement_id):
-        pattern = str(getattr(rule, "host_pattern", "") or "").strip()
-        if pattern.startswith("*."):
-            entries.append(pattern)
-            continue
-        host = str(getattr(rule, "host", "") or "").strip()
-        if host:
-            entries.append(host)
-    return entries
+    return scope_allowlist(store, engagement_id)
 
 
 def _host_covered(host: str, entries: list[str]) -> bool:
@@ -3315,63 +3302,10 @@ def _host_covered(host: str, entries: list[str]) -> bool:
 
 
 def _narrow_allowlist(scope_entries: list[str], requested: list[str]) -> list[str]:
-    """Keep only requested destinations the reviewed scope already covers.
+    """Keep only requested destinations the reviewed scope already covers."""
+    from research_core.live_request import narrow_allowlist
 
-    `--allow-host` may narrow the scope-derived allowlist; it must never widen it.
-    A requested wildcard is accepted only when the scope states the same wildcard or
-    a scope wildcard covers the requested suffix. The apex is never implied by a
-    wildcard, matching the transport's own allowlist semantics.
-    """
-    wanted = [str(item).strip() for item in (requested or []) if str(item).strip()]
-    if not wanted:
-        return list(scope_entries)
-    scope = [str(item).strip() for item in (scope_entries or []) if str(item).strip()]
-    kept: list[str] = []
-    refused: list[str] = []
-    for entry in wanted:
-        text = entry.lower()
-        if text.startswith("*."):
-            suffix = text[2:].rstrip(".")
-            if (
-                not suffix
-                or "*" in suffix
-                or suffix.startswith(".")
-                or ".." in suffix
-            ):
-                refused.append(entry)
-                continue
-            covered = False
-            for scoped in scope:
-                scoped_text = scoped.lower()
-                if not scoped_text.startswith("*."):
-                    continue
-                scoped_suffix = scoped_text[2:].rstrip(".")
-                if (
-                    scoped_suffix
-                    and "*" not in scoped_suffix
-                    and (
-                        suffix == scoped_suffix
-                        or suffix.endswith("." + scoped_suffix)
-                    )
-                ):
-                    covered = True
-                    break
-            if covered:
-                kept.append(entry)
-            else:
-                refused.append(entry)
-        elif _host_covered(text, scope):
-            kept.append(entry)
-        else:
-            refused.append(entry)
-    if refused:
-        raise ValueError(
-            "requested host(s) are not covered by the Engagement scope: "
-            + ", ".join(sorted(refused))
-        )
-    if not kept:
-        raise ValueError("no requested host is covered by the Engagement scope")
-    return kept
+    return narrow_allowlist(scope_entries, requested)
 
 
 def _safe_error(exc: BaseException) -> str:
@@ -3658,77 +3592,22 @@ def _parse_live_request_headers(
 
 
 def _run_live_request_command(store: Store, args: argparse.Namespace) -> int:
-    """Send one exact live request through the policy/permit/evidence path.
+    """Send one exact live request through the shared policy/permit/evidence path."""
+    from research_core.factory import build_mock_system
+    from research_core.live_request import execute_live_request
+    from research_core.live_stack import LiveStackRefused
+    from research_core.live_transport import LiveTransportDisabled
 
-    Read-only methods proceed autonomously under scope and program policy.
-    State-changing methods need the STATE_CHANGING class, a recovery plan and an
-    explicit approval bound to the exact fingerprint. The first call without an
-    approval returns AWAITING_APPROVAL with the approval id; after the researcher
-    approves it, the same request with --approval-id sends once and consumes it at
-    the transport's effect boundary.
-    """
-    from research_core.domain import (
-        EngagementState,
-        OperationClass,
-        OperationIntent,
-    )
-    from research_core.live_resolver import StrictResolver
-    from research_core.live_sender import SocketSender
-    from research_core.live_stack import (
-        LiveStackRefused,
-        build_live_execution_engine,
-        build_live_stack,
-    )
-    from research_core.live_transport import (
-        MAX_REQUEST_BODY_BYTES,
-        READ_ONLY_METHODS,
-        STATE_CHANGING_METHODS,
-        LiveTransportDisabled,
-    )
-
-    engagement_id = str(args.engagement_id)
-    engagement = store.get_engagement(engagement_id)
-    if engagement is None:
-        print("error: unknown engagement", file=sys.stderr)
-        _print_json({"error": "unknown engagement"})
-        return 2
-    if engagement.state is not EngagementState.ACTIVE:
-        print(
-            "error: live request requires an ACTIVE engagement",
-            file=sys.stderr,
-        )
-        _print_json({"error": "engagement is not ACTIVE"})
-        return 2
-    method = str(getattr(args, "method", "") or "").strip().upper()
-    if method not in (READ_ONLY_METHODS | STATE_CHANGING_METHODS):
-        print(
-            "error: method must be GET, HEAD, POST, PUT, PATCH or DELETE",
-            file=sys.stderr,
-        )
-        _print_json({"error": "unsupported method"})
-        return 2
-    operation_class = (
-        OperationClass.STATE_CHANGING
-        if method in STATE_CHANGING_METHODS
-        else OperationClass.READ_ONLY
-    )
-    purpose = str(getattr(args, "purpose", "") or "").strip()
-    if not purpose:
-        print("error: --purpose is required", file=sys.stderr)
-        _print_json({"error": "purpose required"})
-        return 2
     try:
         headers = _parse_live_request_headers(
             getattr(args, "header", []), str(getattr(args, "header_file", "") or "")
         )
     except (OSError, ValueError, PermissionError) as exc:
-        print("error: request headers refused", file=sys.stderr)
         _print_json({"error": "invalid request headers", "detail": type(exc).__name__})
         return 2
     body_text = str(getattr(args, "body", "") or "")
     body_file = str(getattr(args, "body_file", "") or "")
     if body_text and body_file:
-        print("error: supply --body or --body-file, not both", file=sys.stderr)
         _print_json({"error": "conflicting body options"})
         return 2
     try:
@@ -3739,42 +3618,23 @@ def _run_live_request_command(store: Store, args: argparse.Namespace) -> int:
         else:
             body = b""
     except OSError as exc:
-        print(f"error: body file could not be read ({_safe_error(exc)})", file=sys.stderr)
-        _print_json({"error": "body file unreadable"})
+        _print_json({"error": "body file unreadable", "detail": _safe_error(exc)})
         return 2
-    if len(body) > MAX_REQUEST_BODY_BYTES:
-        print("error: request body exceeds the live transport budget", file=sys.stderr)
-        _print_json({"error": "request body too large"})
-        return 2
-    if method in READ_ONLY_METHODS and body:
-        print("error: GET/HEAD live requests must not carry a body", file=sys.stderr)
-        _print_json({"error": "body not allowed for read-only method"})
-        return 2
-    scope_allowlist = _allowlist_from_scope(store, engagement_id)
-    try:
-        allowlist = _narrow_allowlist(
-            scope_allowlist, list(getattr(args, "allow_host", []) or [])
-        )
-    except ValueError:
-        print("error: requested allowlist is not covered by scope", file=sys.stderr)
-        _print_json({"error": "allowlist not covered by scope"})
-        return 2
-    if not allowlist:
-        print("error: no destination allowlist could be derived", file=sys.stderr)
-        _print_json({"error": "allowlist required"})
-        return 2
-    from research_core.factory import build_mock_system
-
     system = build_mock_system(store, args.data_dir)
-    evidence = system["evidence"]
     try:
-        stack = build_live_stack(
-            store,
-            engagement_id=engagement_id,
-            allowed_cidrs_or_hosts=allowlist,
-            allow_private_addresses=bool(args.local_lab),
-            resolver=StrictResolver(allow_private=bool(args.local_lab)),
-            sender=SocketSender(),
+        payload = execute_live_request(
+            store=store,
+            evidence_store=system["evidence"],
+            engagement_id=str(args.engagement_id),
+            method=str(getattr(args, "method", "") or ""),
+            url=str(getattr(args, "url", "") or ""),
+            purpose=str(getattr(args, "purpose", "") or ""),
+            headers=headers,
+            body=body,
+            rollback_plan=str(getattr(args, "rollback_plan", "") or ""),
+            approval_id=str(getattr(args, "approval_id", "") or ""),
+            allow_hosts=tuple(getattr(args, "allow_host", []) or []),
+            local_lab=bool(getattr(args, "local_lab", False)),
         )
     except LiveTransportDisabled as exc:
         print(
@@ -3786,57 +3646,12 @@ def _run_live_request_command(store: Store, args: argparse.Namespace) -> int:
         print(f"error: live stack refused ({_safe_error(exc)})", file=sys.stderr)
         _print_json({"error": "live stack refused"})
         return 2
-    engine = build_live_execution_engine(
-        store, stack=stack, evidence_store=evidence
-    )
-    intent = OperationIntent(
-        engagement_id=engagement_id,
-        method=method,
-        url=str(args.url),
-        operation_class=operation_class,
-        purpose=purpose,
-        request_headers=headers,
-        rollback_plan=str(getattr(args, "rollback_plan", "") or ""),
-        request_body=body,
-        agent_role="EXECUTION",
-    )
-    approval_id = str(getattr(args, "approval_id", "") or "").strip() or None
-    result = engine.execute(intent, approval_id=approval_id)
-    pending_id = None
-    if result.status.value == "AWAITING_APPROVAL":
-        from research_core.authority import operation_fingerprint
-
-        fingerprint = operation_fingerprint(intent)
-        pending = [
-            item
-            for item in store.list_approvals(engagement_id)
-            if item["operation_fingerprint"] == fingerprint
-            and item["state"] == "PENDING"
-        ]
-        if pending:
-            pending_id = str(pending[-1]["approval_id"])
-    payload = {
-        "engagement_id": engagement_id,
-        "operation_id": result.operation_id,
-        "method": method,
-        "operation_class": operation_class.value,
-        "status": result.status.value,
-        "policy_outcome": result.policy_decision.outcome.value,
-        "policy_reason": result.policy_decision.reason,
-        "message": result.message,
-        "evidence_id": result.evidence_id,
-        "evidence_sha256": result.evidence_sha256,
-        "approval_id": pending_id or approval_id,
-        "state_changing": operation_class is OperationClass.STATE_CHANGING,
-        "network_request_sent": result.status.value == "COMPLETED",
-    }
-    if pending_id:
-        payload["next_step"] = (
-            "review and approve the request with `zetsu approvals approve "
-            f"{pending_id}`, then re-run with `--approval-id {pending_id}`"
-        )
+    except (ValueError, KeyError, PermissionError) as exc:
+        print(f"error: live request refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live request refused", "status": "REFUSED"})
+        return 2
     _print_json(payload)
-    if result.status.value in {"COMPLETED", "AWAITING_APPROVAL"}:
+    if str(payload.get("status")) in {"COMPLETED", "AWAITING_APPROVAL"}:
         return 0
     return 2
 
