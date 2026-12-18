@@ -295,3 +295,5 @@ Postgres/LangGraph stack, generated assets, OpenCode runtime). Zetsu's defensibl
 lead remains fail-closed governance, deterministic Evidence-bound verification,
 encrypted/audited Evidence, and repeatable local/black-box proof; 17 classes were
 live-attempted (10 confirmed) and 36 were not exercised black-box in this round.
+
+Delivery reference for this qualification closure: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top of `15c07a5`; no push performed.

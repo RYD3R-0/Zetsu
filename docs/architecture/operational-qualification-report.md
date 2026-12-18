@@ -1,7 +1,7 @@
 # Zetsu Operational Qualification Report (Controlled Black-Box Labs)
 
 Generated: 2026-12-18T23:25:44Z
-Baseline commit: `15c07a5` · HEAD at generation: `15c07a59beb915a13900a4074b97bba8b84aca85` (`main`)
+Baseline commit: `15c07a5` · implementation/qualification commit: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) · HEAD at generation: `15c07a59beb915a13900a4074b97bba8b84aca85` (`main`)
 
 ## Executive Summary
 
@@ -320,7 +320,7 @@ Prior deterministic/mock evidence does not substitute for a new black-box proof;
 | QF-07 | Live recon observations omitted Evidence-backed security_assumptions, so independent Feature Review marked every live Feature UNDERSTANDING_INVALID and the standard pipeline withheld qualified findings (MIS-02, BRW-02) from panel/report drafting. | Record the bounded observed-surface assumption in LIVE_RECON_OBSERVATION and LIVE_RECON_BROWSER Evidence so independent reconstruction and Feature model agree honestly. | `src/research_core/live_recon.py` | `tests/test_qualification_defects.py::LiveReconDiscoveryRegressionTests::test_redirect_paths_are_preserved_and_duplicate_surface_features_removed` |
 | QF-08 | AZ-06 had a readiness-supported, live-enabled verifier and shared runtime but its coverage vector stayed NOT_IMPLEMENTED; recording a verified AZ-06 conclusion raised ValueError('Claim subclass runtime is not implemented: AZ-06') and aborted report drafting after Evidence was already verified. | Declare the implemented/integration-tested AZ-06 coverage vector consistent with AZ-01/AZ-04 shared runtime and readiness declarations. | `src/research_core/coverage.py` | `tests/test_qualification_defects.py::CoverageDeclarationRegressionTests::test_az06_claim_scope_runtime_and_coverage_vector_are_declared` |
 
-Commit references: baseline `15c07a5`; these qualification fixes, tests, lab apps, runner and regenerated evidence are delivered in the commits following `15c07a5` (the final delivery summary records the exact commit hash(es); no push was performed). The operator-only runner adjustments (private 0700 data directories and explicit `--resume` for post-planning sweeps) are also included in `scripts/run_operational_qualification.py`.
+Commit references: baseline `15c07a5`; all eight qualification fixes, regression tests, lab apps, qualification runner, generated evidence and architecture ledger updates are delivered in commit `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`), followed by a documentation-only commit recording this delivery reference. No push was performed. The operator-only runner adjustments (private 0700 data directories and explicit `--resume` for post-planning sweeps) are included in `scripts/run_operational_qualification.py`.
 
 ## Restrictions & Blockers
 

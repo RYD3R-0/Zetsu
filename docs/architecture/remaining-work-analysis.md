@@ -584,6 +584,8 @@ would increase the label count without increasing real capability.
   dispositions and pre-bounty steps are in
   `docs/architecture/operational-qualification-report.md`.
 
+Delivery commit: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top of baseline `15c07a5`; no push performed.
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.

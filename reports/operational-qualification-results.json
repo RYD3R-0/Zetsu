@@ -14,7 +14,9 @@
     "head_commit_at_generation": "15c07a59beb915a13900a4074b97bba8b84aca85",
     "branch_at_generation": "main",
     "uncommitted_qualification_changes_at_generation": true,
-    "report_delivery_note": "This report and the machine-readable results are generated from the working tree on top of baseline 15c07a5; the delivery summary records the commits that finalize these changes. No push was made."
+    "report_delivery_note": "This report and the machine-readable results are generated from the working tree on top of baseline 15c07a5; the delivery summary records the commits that finalize these changes. No push was made.",
+    "implementation_commit": "dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4",
+    "delivery_state": "All qualification changes, tests, labs, runner, generated evidence and architecture ledger updates are committed in dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4 on top of baseline 15c07a5; this report is finalized in a follow-up documentation commit; no push was performed."
   },
   "verdict": {
     "status": "QUALIFIED WITH EXPLICIT LIMITATIONS",

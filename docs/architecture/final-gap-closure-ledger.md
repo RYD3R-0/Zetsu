@@ -122,6 +122,8 @@ state-changing approvals consumed), one browser identity, and draft reports
 only. See the qualification report for the complete 53-class matrix and
 pre-bounty checklist.
 
+Delivery commit: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top of baseline `15c07a5`; no push performed.
+
 ## Operational integration map
 
 ```
