@@ -481,6 +481,27 @@ def build_mock_system(
         auth_domain=auth,
         technique_knowledge=technique_knowledge,
     )
+    # Default advisory capability router: selection is based on configured
+    # runtime attributes and catalog contracts; it never grants authority.
+    from research_core.capability_router import (
+        CapabilityRouter,
+        default_execution_capabilities,
+    )
+
+    capability_router = CapabilityRouter(
+        store=store,
+        profiles=default_execution_capabilities(
+            browser_configured=(
+                browser_candidate is not None
+                and bool(browser_candidate.get("command"))
+            ),
+            oast_configured=False,
+            parser_pair_configured=True,
+            mock_configured=True,
+        ),
+        tool_catalog=tool_catalog,
+    )
+    orchestrator.capability_router = capability_router
     # The bounded campaign command is driven by the Orchestrator's plan executor;
     # wiring it here keeps a single control plane instead of a second runner.
     dashboard_service.orchestrator = orchestrator
@@ -655,6 +676,7 @@ def build_mock_system(
         "adapters": adapters,
         "tool_catalog": tool_catalog,
         "tool_authority": tool_authority,
+        "capability_router": capability_router,
         "structured_reasoning": structured_reasoning,
         "cloud_observation": cloud_observation,
         "class_readiness": class_readiness,

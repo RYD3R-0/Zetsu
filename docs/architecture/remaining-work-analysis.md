@@ -338,6 +338,37 @@ would increase the label count without increasing real capability.
   `scripts/verify_engines.py` → **13/13**; coverage and acceptance artifacts
   match generators; working tree clean at the implementation commit.
 
+## Implementation ledger — Final integration & completeness pass
+
+- **CLI integration for governed specialized paths:** added `live flow-probe`
+  (INJ-10 browser client-flow, with bounded wait and explicit `--local-lab`),
+  `live parser-pair-probe prepare|execute` (BRW-05 exact pending approval from
+  `ParserPairAttemptService.prepare`, then approved execution), and
+  `--mfa-skip-query` / `--mfa-skip-header` / `--mfa-pending-context` /
+  `--mfa-completed-context` on `live hunt` with validation before any run.
+- **Live defaults fixed:** `live hunt --max-per-feature` and
+  `MethodologyLiveEngine.run(max_per_feature=...)` now default to the full
+  enabled class count (42) instead of stale 23/15 limits that silently excluded
+  lower-priority live classes from CLI hunts.
+- **Runtime wiring:** `build_mock_system` now installs an advisory
+  `CapabilityRouter` on the Orchestrator (also exposed in the system map), and
+  `live hunt` rebuilds it from the actual browser/OAST configuration. The live
+  class sweep consults it before executing a hypothesis and records selections;
+  the router does not match generic mock capabilities to classes that have a
+  dedicated unconfigured capability, so missing capabilities surface as
+  governed improvement proposals.
+- **Coverage transparency:** dedicated governed paths (`_GOVERNED_SPECIALIZED`)
+  are labelled `GOVERNED_SPECIALIZED_PATH` in the universe artifact rather than
+  `MOCK_FIXTURE_ONLY`.
+- **Tests:** `tests/test_final_capability_integration.py` verifies CLI surface,
+  default budget, and factory router wiring; `test_request_smuggling_attempt`
+  now exercises the prepare -> pending approval -> approve -> consume flow.
+- **Results:** full suite `./scripts/test.sh` → **2629 tests OK (skipped=1)**;
+  practical benchmark → **10 scenarios / 67 tests, all PASS (542.747s)**;
+  `scripts/verify_engines.py` → **13/13**; coverage and acceptance generators
+  match checked-in artifacts (53 canonical / 53 operational / 53
+  accepted-with-restrictions).
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.

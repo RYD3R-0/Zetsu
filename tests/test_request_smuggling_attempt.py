@@ -175,27 +175,25 @@ class ParserPairServiceTests(unittest.TestCase):
             account_context="account-a",
             notes="parser-pair lab",
         )
+        service = ParserPairAttemptService(store, evidence)
         approval_id = None
-        if approve:
-            host = f"127.0.0.1:{lab.port}"
-            raw = build_cl_te_probe(
-                host=host,
-                path="/parse",
-                smuggled_path="/smuggled/zetsu-smuggle-probe",
-                marker="zetsu-smuggle-probe",
-            )
-            fingerprint = parser_pair_fingerprint(url=origin + "/parse", raw=raw)
-            snapshot = store.get_active_policy_snapshot(engagement_id)
-            approval = store.create_approval(
+        if approve and local_lab:
+            prepared = service.prepare(
                 engagement_id,
-                operation_id=None,
-                operation_fingerprint=fingerprint,
-                policy_version=int(snapshot["policy_version"]),
-                request={"method": "POST", "redacted_destination": True},
+                hypothesis_id=str(hypothesis["hypothesis_id"]),
+                attempt_id=str(attempt["test_attempt_id"]),
+                local_lab=True,
             )
-            store.decide_approval(str(approval["approval_id"]), approved=True)
-            approval_id = str(approval["approval_id"])
-        outcome = ParserPairAttemptService(store, evidence).execute(
+            self.assertEqual(prepared["status"], "AWAITING_APPROVAL", prepared)
+            approval = store.get_approval(str(prepared["approval_id"]))
+            self.assertEqual(approval["state"], "PENDING")
+            self.assertEqual(
+                approval["operation_fingerprint"],
+                prepared["operation_fingerprint"],
+            )
+            store.decide_approval(str(prepared["approval_id"]), approved=True)
+            approval_id = str(prepared["approval_id"])
+        outcome = service.execute(
             engagement_id,
             hypothesis_id=str(hypothesis["hypothesis_id"]),
             attempt_id=str(attempt["test_attempt_id"]),

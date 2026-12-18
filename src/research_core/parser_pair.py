@@ -316,6 +316,7 @@ class ParserPairAttemptService:
         local_lab: bool = False,
         approval_id: str | None = None,
         timeout_seconds: float = READ_TIMEOUT_SECONDS,
+        prepare_only: bool = False,
     ) -> dict[str, object]:
         from research_core.claim_integrity import (
             map_attempt_evidence,
@@ -431,15 +432,50 @@ class ParserPairAttemptService:
         )
         models = parser_models(raw)
         fingerprint = parser_pair_fingerprint(url=url, raw=raw)
+        snapshot = self.store.get_active_policy_snapshot(str(engagement_id))
+        if not isinstance(snapshot, dict):
+            return self._inconclusive("no active policy snapshot exists")
+        if prepare_only:
+            pending = [
+                item
+                for item in self.store.list_approvals(str(engagement_id))
+                if str(item.get("operation_fingerprint")) == fingerprint
+                and str(item.get("state")) == "PENDING"
+            ]
+            if pending:
+                record = pending[-1]
+            else:
+                record = self.store.create_approval(
+                    str(engagement_id),
+                    operation_id=None,
+                    operation_fingerprint=fingerprint,
+                    policy_version=int(snapshot["policy_version"]),
+                    request={
+                        "method": "POST",
+                        "operation_class": "STATE_CHANGING",
+                        "redacted_destination": True,
+                        "subclass_id": "BRW-05",
+                    },
+                )
+            return {
+                "subclass_id": "BRW-05",
+                "status": "AWAITING_APPROVAL",
+                "approval_id": str(record["approval_id"]),
+                "operation_fingerprint": fingerprint,
+                "url": url,
+                "raw_bytes": len(raw),
+                "operator_disagreement": bool(models["disagreement"]),
+                "next_step": (
+                    "review and approve this exact operation, then run the execute "
+                    "mode with --approval-id"
+                ),
+            }
         approval = str(approval_id or "").strip()
         if not approval:
             return self._inconclusive(
                 "an approved researcher approval bound to operation fingerprint "
                 f"{fingerprint} is required before the parser-pair probe is sent"
             )
-        snapshot = self.store.get_active_policy_snapshot(str(engagement_id))
-        if not isinstance(snapshot, dict):
-            return self._inconclusive("no active policy snapshot exists")
         try:
             self.store.validate_approval(
                 approval,
@@ -545,6 +581,23 @@ class ParserPairAttemptService:
                 "invalid_count": mapping.get("invalid_count"),
             },
         }
+
+    def prepare(
+        self,
+        engagement_id: str,
+        *,
+        hypothesis_id: str,
+        attempt_id: str,
+        local_lab: bool = False,
+    ) -> dict[str, object]:
+        """Validate the probe and create a pending exact approval; sends nothing."""
+        return self.execute(
+            engagement_id,
+            hypothesis_id=hypothesis_id,
+            attempt_id=attempt_id,
+            local_lab=local_lab,
+            prepare_only=True,
+        )
 
     @staticmethod
     def _first_status(response_text: str) -> str:

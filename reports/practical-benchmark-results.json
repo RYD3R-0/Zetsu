@@ -4,7 +4,7 @@
   "methodology": "Controlled fixture benchmark: each scenario module drives Zetsu's real governed services/verifiers against loopback labs with positive detections and negative controls. It does not measure external-target performance or competitor parity.",
   "scenario_count": 10,
   "total_tests": 67,
-  "total_reported_seconds": 479.136,
+  "total_reported_seconds": 542.747,
   "all_passed": true,
   "scenarios": [
     {
@@ -18,10 +18,10 @@
       "exit_code": 0,
       "tests": 3,
       "skipped": 0,
-      "reported_seconds": 442.322,
-      "wall_seconds": 442.74,
+      "reported_seconds": 506.471,
+      "wall_seconds": 506.969,
       "status": "PASS",
-      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 442.322s\n\nOK"
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 506.471s\n\nOK"
     },
     {
       "id": "browser_dom_xss",
@@ -34,10 +34,10 @@
       "exit_code": 0,
       "tests": 8,
       "skipped": 0,
-      "reported_seconds": 4.995,
-      "wall_seconds": 5.224,
+      "reported_seconds": 4.978,
+      "wall_seconds": 5.209,
       "status": "PASS",
-      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.995s\n\nOK"
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.978s\n\nOK"
     },
     {
       "id": "auth05_session_lifecycle",
@@ -50,10 +50,10 @@
       "exit_code": 0,
       "tests": 6,
       "skipped": 0,
-      "reported_seconds": 1.321,
-      "wall_seconds": 1.547,
+      "reported_seconds": 1.339,
+      "wall_seconds": 1.575,
       "status": "PASS",
-      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.321s\n\nOK"
+      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.339s\n\nOK"
     },
     {
       "id": "business_logic_and_race",
@@ -66,10 +66,10 @@
       "exit_code": 0,
       "tests": 12,
       "skipped": 0,
-      "reported_seconds": 2.285,
-      "wall_seconds": 2.537,
+      "reported_seconds": 2.335,
+      "wall_seconds": 2.565,
       "status": "PASS",
-      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.285s\n\nOK"
+      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.335s\n\nOK"
     },
     {
       "id": "xxe_oast_body",
@@ -82,10 +82,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 3.008,
-      "wall_seconds": 3.239,
+      "reported_seconds": 3.02,
+      "wall_seconds": 3.252,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 3.008s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 3.020s\n\nOK"
     },
     {
       "id": "ssrf_oast_read_only",
@@ -98,10 +98,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 4.182,
-      "wall_seconds": 4.427,
+      "reported_seconds": 4.012,
+      "wall_seconds": 4.279,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.182s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.012s\n\nOK"
     },
     {
       "id": "client_flow_inj10",
@@ -114,10 +114,10 @@
       "exit_code": 0,
       "tests": 10,
       "skipped": 0,
-      "reported_seconds": 6.942,
-      "wall_seconds": 7.173,
+      "reported_seconds": 6.959,
+      "wall_seconds": 7.195,
       "status": "PASS",
-      "output_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 6.942s\n\nOK"
+      "output_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 6.959s\n\nOK"
     },
     {
       "id": "parser_pair_brw05",
@@ -130,10 +130,10 @@
       "exit_code": 0,
       "tests": 7,
       "skipped": 0,
-      "reported_seconds": 4.242,
-      "wall_seconds": 4.455,
+      "reported_seconds": 3.775,
+      "wall_seconds": 3.993,
       "status": "PASS",
-      "output_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 4.242s\n\nOK"
+      "output_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 3.775s\n\nOK"
     },
     {
       "id": "autonomous_research_lifecycle",
@@ -146,10 +146,10 @@
       "exit_code": 0,
       "tests": 3,
       "skipped": 0,
-      "reported_seconds": 5.142,
-      "wall_seconds": 5.37,
+      "reported_seconds": 5.376,
+      "wall_seconds": 5.602,
       "status": "PASS",
-      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 5.142s\n\nOK"
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 5.376s\n\nOK"
     },
     {
       "id": "dynamic_capability_and_tool_selection",
@@ -162,10 +162,10 @@
       "exit_code": 0,
       "tests": 8,
       "skipped": 0,
-      "reported_seconds": 4.697,
-      "wall_seconds": 4.929,
+      "reported_seconds": 4.482,
+      "wall_seconds": 4.713,
       "status": "PASS",
-      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.697s\n\nOK"
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.482s\n\nOK"
     }
   ]
 }

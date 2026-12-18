@@ -1102,6 +1102,33 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     live_hunt.add_argument(
+        "--mfa-pending-context",
+        choices=["account-a", "account-b"],
+        default="account-b",
+        help="identity context holding only the first authentication factor (default account-b)",
+    )
+    live_hunt.add_argument(
+        "--mfa-completed-context",
+        choices=["account-a", "account-b"],
+        default="account-a",
+        help="identity context with the second factor completed (default account-a)",
+    )
+    live_hunt.add_argument(
+        "--mfa-skip-query",
+        default="",
+        help=(
+            "query string appended to the AUTH-04 skipped-factor probe (for example "
+            "'mfa=bypass'); required with a skip header before AUTH-04 probes run"
+        ),
+    )
+    live_hunt.add_argument(
+        "--mfa-skip-header",
+        action="append",
+        default=[],
+        metavar="NAME:VALUE",
+        help="header applied to the AUTH-04 skipped-factor probe; repeatable",
+    )
+    live_hunt.add_argument(
         "--resume",
         action="store_true",
         help=(
@@ -1125,10 +1152,10 @@ def main(argv: list[str] | None = None) -> int:
     live_hunt.add_argument(
         "--max-per-feature",
         type=int,
-        default=23,
+        default=42,
         help=(
-            "maximum live classes attempted per feature (default 23; at least "
-            "the enabled class count so one feature can exercise the full set)"
+            "maximum live classes attempted per feature (default 42, the full "
+            "enabled read-only + approval-bound class set)"
         ),
     )
     live_hunt.add_argument(
@@ -1243,6 +1270,66 @@ def main(argv: list[str] | None = None) -> int:
         "--server", default="", help="MCP browser server name (host-declared)"
     )
     _add_data_dir(live_dom)
+    live_flow = live_commands.add_parser(
+        "flow-probe",
+        help=(
+            "run one governed read-only browser client-side flow probe for an "
+            "INJ-10 hypothesis with a stored canary/marker claim"
+        ),
+    )
+    live_flow.add_argument("engagement_id")
+    live_flow.add_argument("--hypothesis-id", required=True)
+    live_flow.add_argument("--attempt-id", required=True)
+    live_flow.add_argument(
+        "--query-param", default="q", help="query parameter carrying the inert marker"
+    )
+    live_flow.add_argument(
+        "--wait-ms", type=int, default=800, help="bounded wait for async sinks (0-8000)"
+    )
+    live_flow.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="explicitly admit a loopback-lab destination for the browser probe",
+    )
+    live_flow.add_argument(
+        "--server", default="", help="MCP browser server name (host-declared)"
+    )
+    _add_data_dir(live_flow)
+    live_parser_pair = live_commands.add_parser(
+        "parser-pair-probe",
+        help=(
+            "governed loopback native HTTP parser-pair workflow for BRW-05: "
+            "prepare an exact pending approval without sending, then execute it"
+        ),
+    )
+    parser_pair_commands = live_parser_pair.add_subparsers(
+        dest="parser_pair_action", required=True
+    )
+    pp_prepare = parser_pair_commands.add_parser(
+        "prepare", help="validate the loopback probe and create a pending approval"
+    )
+    pp_prepare.add_argument("engagement_id")
+    pp_prepare.add_argument("--hypothesis-id", required=True)
+    pp_prepare.add_argument("--attempt-id", required=True)
+    pp_prepare.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="explicitly admit a loopback-lab destination for the parser-pair probe",
+    )
+    _add_data_dir(pp_prepare)
+    pp_execute = parser_pair_commands.add_parser(
+        "execute", help="send the exact approved parser-pair probe"
+    )
+    pp_execute.add_argument("engagement_id")
+    pp_execute.add_argument("--hypothesis-id", required=True)
+    pp_execute.add_argument("--attempt-id", required=True)
+    pp_execute.add_argument("--approval-id", required=True)
+    pp_execute.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="explicitly admit a loopback-lab destination for the parser-pair probe",
+    )
+    _add_data_dir(pp_execute)
     live_scenario = live_commands.add_parser(
         "scenario",
         help=(
@@ -3642,6 +3729,12 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     if args.live_action == "dom-probe":
         return _run_live_dom_probe(store, args)
 
+    if args.live_action == "flow-probe":
+        return _run_live_flow_probe(store, args)
+
+    if args.live_action == "parser-pair-probe":
+        return _run_live_parser_pair_probe(store, args)
+
     if args.live_action == "scenario":
         return _run_live_scenario_command(store, args)
 
@@ -4280,6 +4373,54 @@ def _run_live_hunt_bounded(store: Store, args: argparse.Namespace) -> int:
     orchestrator.live_alternate_auth_hosts = tuple(alternate_hosts)
     orchestrator.live_oast_service = oast_service
     orchestrator.live_oast_callback_timeout = float(oast_timeout)
+    mfa_context = None
+    if str(getattr(args, "mfa_skip_query", "") or "").strip() or list(
+        getattr(args, "mfa_skip_header", []) or []
+    ):
+        try:
+            skip_headers = _parse_live_request_headers(
+                list(getattr(args, "mfa_skip_header", []) or []), ""
+            )
+        except (OSError, ValueError, PermissionError) as exc:
+            print(
+                f"error: invalid MFA skip header ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "invalid MFA skip header"})
+            return 2
+        mfa_context = {
+            "pending_context": str(
+                getattr(args, "mfa_pending_context", "account-b") or "account-b"
+            ),
+            "completed_context": str(
+                getattr(args, "mfa_completed_context", "account-a") or "account-a"
+            ),
+            "skip_query": str(getattr(args, "mfa_skip_query", "") or ""),
+            "skip_headers": skip_headers,
+        }
+        from research_core.live_class_attempt import LiveClassAttemptService
+
+        _, mfa_error = LiveClassAttemptService._validate_mfa_context(mfa_context)
+        if mfa_error:
+            print(f"error: invalid MFA context: {mfa_error}", file=sys.stderr)
+            _print_json({"error": "invalid MFA context"})
+            return 2
+    orchestrator.live_mfa_context = mfa_context
+    from research_core.capability_router import (
+        CapabilityRouter,
+        default_execution_capabilities,
+    )
+
+    orchestrator.capability_router = CapabilityRouter(
+        store=store,
+        profiles=default_execution_capabilities(
+            browser_configured=browser is not None,
+            oast_configured=oast_service is not None,
+            parser_pair_configured=True,
+            mock_configured=False,
+        ),
+        tool_catalog=system.get("tool_catalog"),
+    )
     if session_headers and label_a:
         _record_research_session(
             store, engagement_id, label_a, role=role_a, tenant=tenant_a
@@ -4483,6 +4624,70 @@ def _run_live_dom_probe(store: Store, args: argparse.Namespace) -> int:
         print(f"error: {_safe_error(exc)}", file=sys.stderr)
         _print_json({"error": _safe_error(exc)})
         return 2
+    _print_json(outcome)
+    return 0 if outcome["verdict"]["verdict"] != "INCONCLUSIVE" else 2
+
+
+def _run_live_flow_probe(store: Store, args: argparse.Namespace) -> int:
+    """Run one governed browser client-flow probe for a stored INJ-10 hypothesis."""
+    from research_core.browser_flow_attempt import BrowserClientFlowAttemptService
+    from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
+
+    root = Path(str(args.data_dir)).expanduser().resolve()
+    evidence = EncryptedEvidenceStore(
+        root / "evidence", store, EvidenceKeyManager(root / "keys")
+    )
+    try:
+        browser = _build_browser_adapter(store)
+    except Exception as exc:  # noqa: BLE001 - explicit refusal, no browser launch
+        print(f"error: no browser server is available ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "browser unavailable"})
+        return 2
+    service = BrowserClientFlowAttemptService(store, evidence, browser)
+    try:
+        outcome = service.execute(
+            str(args.engagement_id),
+            hypothesis_id=str(args.hypothesis_id),
+            attempt_id=str(args.attempt_id),
+            local_lab=bool(args.local_lab),
+            query_param=str(args.query_param or "q"),
+            wait_ms=int(args.wait_ms),
+        )
+    except Exception as exc:  # noqa: BLE001 - structured refusal, no traceback
+        print(f"error: {_safe_error(exc)}", file=sys.stderr)
+        _print_json({"error": _safe_error(exc)})
+        return 2
+    _print_json(outcome)
+    return 0 if outcome["verdict"]["verdict"] != "INCONCLUSIVE" else 2
+
+
+def _run_live_parser_pair_probe(store: Store, args: argparse.Namespace) -> int:
+    """Prepare or execute one governed loopback native parser-pair probe."""
+    from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
+    from research_core.parser_pair import ParserPairAttemptService
+
+    root = Path(str(args.data_dir)).expanduser().resolve()
+    evidence = EncryptedEvidenceStore(
+        root / "evidence", store, EvidenceKeyManager(root / "keys")
+    )
+    service = ParserPairAttemptService(store, evidence)
+    action = str(getattr(args, "parser_pair_action", "") or "")
+    if action == "prepare":
+        outcome = service.prepare(
+            str(args.engagement_id),
+            hypothesis_id=str(args.hypothesis_id),
+            attempt_id=str(args.attempt_id),
+            local_lab=bool(args.local_lab),
+        )
+        _print_json(outcome)
+        return 0 if outcome.get("status") == "AWAITING_APPROVAL" else 2
+    outcome = service.execute(
+        str(args.engagement_id),
+        hypothesis_id=str(args.hypothesis_id),
+        attempt_id=str(args.attempt_id),
+        local_lab=bool(args.local_lab),
+        approval_id=str(args.approval_id),
+    )
     _print_json(outcome)
     return 0 if outcome["verdict"]["verdict"] != "INCONCLUSIVE" else 2
 

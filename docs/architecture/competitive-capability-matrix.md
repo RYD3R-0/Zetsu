@@ -80,3 +80,70 @@ gateway, permit issuer, effect authoriser, approval, and Evidence contracts.
   scenarios, 0 false positives, multi-pass exact-approval operator loop.
 - Full suite, `scripts/verify_engines.py`, and practical benchmark results are
   recorded in the ledger.
+
+## Final closure comparison (post-closure checkpoint)
+
+Inspected checkouts remain at `xalgorix 44b00ad` (Apache-2.0), `vigolium ef97262`
+(MIT), `redamon 29bce24` (MIT), `agntx-hunter 78ff100` (MIT). No competitor
+source was copied; all Zetsu changes are native implementations.
+
+| Dimension | Xalgorix | Vigolium | RedAmon | AgntX-Hunter | Zetsu |
+|---|---|---|---|---|---|
+| Architecture | Go agent loop + external tool orchestration + verifier package; host-dependent Kali tools | Large native Go scanner platform: 215 active/119 passive module dirs, browser/JS/API/GraphQL, queues/server | Python multi-service platform: recon, 12 scanner groups, graph DB, MCP, agents, sandboxes | Small stdlib Python coordination layer around OpenCode agents | Single control plane Orchestrator + Execution Authority + policy gateway + encrypted Evidence; deterministic mock and governed live stacks |
+| Autonomous intelligence | Strong LLM agent loop, planner, budget/checkpoints, sub-agents; depends on model/provider keys and prompt discipline | Broad scanner orchestration and agent/extension ecosystem; not a deterministic multi-step business-logic planner | Strong multi-agent + LangGraph + graph context + fireteams; LLM-dependent confirmation | Prompt/skill driven; framework coordinates agents rather than deciding vulnerability logic | Evidence-driven hypothesis prioritization, adaptive reassessment, specialist advisory assignments, capability router; deterministic verifier authority; no unrestricted shell/LLM loop |
+| Research workflow | Discovery -> tool planning -> specialist waves -> verification/reporting, LLM-driven | Scan/plan -> module execution -> proof/reverify -> exports/server; workflow largely scanner-plan driven | Recon/capture -> graph -> agents/scanners -> report; platform orchestration heavy | Lease/queue/task handoff around OpenCode agents | Discovery -> understanding -> competing hypotheses -> prioritization -> specialists -> plans -> execution authority -> deterministic verification -> critic/panel -> learning -> rediscovery; demonstrated end-to-end |
+| Reconnaissance | External ProjectDiscovery/Kali tool orchestration | Native content discovery, browser crawl, JS AST, API/GraphQL modules, passive harvest | Broadest recon service suite, traffic capture/replay, authenticated sessions | None native (delegates to host tools) | Bounded live recon (crawl/sitemap/bundles/wordlist/browser seeds), surface import; narrower than RedAmon/Vigolium |
+| Vulnerability coverage | Large external-tool/LLM pipeline with class-specific verifiers for several families | Very broad native module catalog (200+ active, 100+ passive); heuristic FP residual risk outside opt-in | Broad scanner integrations + agentic attack surface; less deterministic class verifier ownership | Prompt/playbook references only | 53/53 canonical classes have governed execution/verifier paths with honest restrictions; lower total module count than Vigolium |
+| Browser/JS | Go-rod CDP browser + extension bridge, page agent; broad browser interaction | Native browser crawl + JS AST/jstangle modules, scoped browser profiles | Capture proxy/replay + agent browser tooling | OpenCode agent tools only | Governed loopback read-only DOM XSS and client-flow instrumentation (async sink hooks), explicit opt-in; no active browser DAST |
+| API/GraphQL | External tools + attack-surface import; LLM tests | Deep native API/GraphQL/JWT/gRPC/traffic tooling | API/GraphQL scanners + capture proxy + code intel | Prompt-driven | REST/GraphQL claim scopes, governed API/auth classes; narrower module breadth than Vigolium |
+| Business logic/stateful | Agent + external tools; limited deterministic state machine | Explicitly weak (no general deterministic business-logic/chain engine) | Agent-driven workflows; heavy LLM dependence | Prompt-driven | BL-01..06 loopback governed scenario runner, race/concurrency, exact per-step approvals; deterministic verifiers |
+| Verification | Strong class verifier family with baseline/control; independent verifier pass | Differential reconfirmation, proof recipes, endpoint volatility, deterministic rerun | Mixed scanner + LLM interpretation | Two-tier validation/receipts framework, no native engines | Strongest fail-closed Evidence-only deterministic verifiers for all 53 canonical classes; 55-seed/54-control precision matrix 0 FP |
+| Evidence/integrity | Tool archive/checkpoints; mostly file JSON/JSONL, app-level provenance | Output/report artifacts; provenance but no encrypted hash-chained evidence store by default | Graph DB/artifacts + reports; tenant-scoped persistence | Gateway receipts + leases; strong coordination receipts | Encrypted Evidence, hash chain, projection/scrubbing, ownership/freshness, manifest/backup; strongest integrity boundary |
+| Integrations/tools | Widest external CLI/tool ecosystem, providers, proxy, MCP-like agent tools | Wide REST server, queues/DB, exports, extensions, browser, OAST; not MCP server | MCP, graph DB, Docker/Kali/sandbox, many scanners, webapp | OpenCode/MCP/skills integration focused; no scanner integrations | Shared ToolCatalog with grants/audit, MCP browser adapter opt-in, OAST, parser-pair, surface import; smaller external tool ecosystem |
+| Agents/collaboration | Main agent + sub-agents + specialist waves + planner | Module/agent ecosystem; broad automation | Multi-agent, fireteams, sandbox router, persistent checkpoints | Agent/skill orchestration; no native engines | Advisory specialist roster + work products + review/panel/critic; deterministic conflict/review gates; no autonomous shell agents |
+| Safety/governance | Scope guard, request guard, sandbox guidance, Docker/Kali isolation; root/privileged deployment assumptions | Scope/egress policy gate and server auth; project separation explicitly not multi-tenant isolation; no agent sandbox | Permissive defaults, agent egress conditional, high-privilege containers; sandbox platform strong | Strongest standalone scope canonicalization/leases/atomic pacing; safety depends deployment isolation; agent has shell | Mandatory scope/ROE, policy gateway, single-use permits, effect authoriser, exact approvals consumed at effect boundary, activation token, kill switch, encrypted Evidence; strong default fail-closed |
+| Reliability/performance | Go fast, checkpoints, budget guards; external tool availability variable | Compiled Go, queue/DB persistence, large test surface; complexity/supply-chain surface | Durable jobs/recovery/sandbox reconcile, resource governor; Docker/Neo4j/Postgres stack heavy | Stdlib lightweight, leases; no dedicated scanner engines | Deterministic local suite 2624 tests, soak/checkpoint/recovery, bounded budgets; live sweep slower due strict governance; mock-only local first |
+| Usability/operability | CLI + rich web UI, service install, provider setup | CLI + REST server + browser UI assets; large config surface | Webapp + Docker stack + multi-service operations; heavy setup | OpenCode dashboard wrapper + install scripts | CLI + dashboard + approvals + audit + coverage pages; single-node local-first, simpler deployment; smaller UI/ops surface |
+| Reporting | Reports/PDF/checkpoints/CVSS/impact | Broad exports/reports/proof recipes | HTML reports/graph attack chains/CVEs | Framework report/queue integrity | Draft reports only after verification + critic + role-separated panel; researcher approval gate; report library/outcomes; no auto submission |
+
+### Evidence levels
+
+- **Zetsu:** fresh local controlled source/test/benchmark evidence: 2624 tests OK
+  (skipped=1), 10-scenario practical benchmark all PASS, 55 seeds/54 controls 0 FP,
+  verify_engines 13/13; no real external target performance claim.
+- **Competitors:** static full-source inspection at the commits above plus
+  previous local smoke/build checks where available; no equivalent end-to-end
+  benchmark was executable in this environment (Xalgorix lacks provider keys/LLM
+  runtime and external tools; RedAmon requires Docker/Neo4j/Postgres/LangGraph
+  stack; AgntX depends on OpenCode agent runtime; Vigolium build requires
+  generated helper assets). Therefore superiority claims are limited to
+  inspected implementation characteristics and controlled Zetsu evidence.
+
+### Overall winner and category winners
+
+With available evidence, **Vigolium is strongest overall in native vulnerability
+testing breadth and scanner engineering depth** (native modules, browser/JS/API
+tooling, queues/server, large test suite), while **Zetsu is strongest in
+governance, deterministic verification, evidence integrity, and reproducible
+canonical-class acceptance** and **RedAmon is strongest in recon/capture/platform
+and sandbox breadth**. **Xalgorix is strongest in open-ended LLM/tool agent
+autonomy**, and **AgntX-Hunter is strongest in lightweight scope/lease coordination
+primitives but weakest as a standalone security engine**. Because no equivalent
+practical benchmark across all five systems could be run, Zetsu does not claim
+overall superiority; its defensible lead is in the governed verification and
+evidence dimensions plus repeatable local proof.
+
+### Zetsu remaining gaps / adoption candidates
+
+1. Recon/tool breadth: native API/GraphQL/gRPC/JS-AST module depth, passive
+   inventory, protocol-specific scanners, traffic capture/replay integration.
+2. Autonomous agent breadth: deliberate absence of an unrestricted shell/LLM
+   loop is an architectural choice; a governed specialist planning layer could
+   improve adaptivity without weakening authority.
+3. Browser/API interaction depth: active browser DAST and complex JS app
+   understanding remain opt-in/loopback-limited; no broad browser profile/session
+   automation beyond loopback DOM/client-flow.
+4. Operational scale: single-node local model; no distributed workers, multi-user
+   tenancy, or large-scale queue/service API like competitors.
+5. External tool adapter ecosystem and richer report export formats (PDF/HTML/DOCX)
+   beyond current report library/HTML.

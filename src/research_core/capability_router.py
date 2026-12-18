@@ -367,18 +367,24 @@ class CapabilityRouter:
         ]
         operation = str(dimensions.get("operation") or "READ_ONLY").upper()
         attempted = {str(item) for item in (attempted_capabilities or set())}
+        requested = set(subclass_ids)
+        specific = [
+            profile
+            for profile in self.profiles
+            if "*" not in set(profile.objective_classes)
+            and (set(profile.objective_classes) & requested)
+        ]
+        # A generic wildcard capability (the mock fixture runtime) must not stand
+        # in for a class whose dedicated capability exists but is unconfigured:
+        # that would hide a real missing-capability proposal behind a mock.
+        pool = specific if specific else [
+            profile for profile in self.profiles if "*" in set(profile.objective_classes)
+        ]
         matching = []
         configured_matching = []
         missing = []
         avoided = []
-        for profile in self.profiles:
-            classes = set(profile.objective_classes)
-            if "*" not in classes and not (classes & set(subclass_ids)):
-                continue
-            if not configured_matching and profile.configured is False and subclass_ids:
-                if "*" not in classes:
-                    missing.append(profile)
-                    continue
+        for profile in pool:
             matching.append(profile)
             if not profile.configured:
                 missing.append(profile)
