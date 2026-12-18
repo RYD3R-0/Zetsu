@@ -254,7 +254,7 @@ Final gate result: `./scripts/release_check.sh --with-soak` → **EXIT 0 / relea
 - Registry: **Registry OK: 355 entries**; implementation 20 complete / 334 partial / 1 missing; runtime 219 local real / 124 synthetic-mock / 11 disabled / 1 blocked; governance 353 approved / 2 deferred.
 - Live transport gate: enabled with activation-token refusal check passed.
 - Soak: cycle 1 `9.683s, 9786380 bytes, 3509055 allocated, RSS 64496 KB, findings 10`; cycle 2 `8.393s, 9774140 bytes, 3527830 allocated, RSS 65516 KB, findings 10`; **status OK, growth checks evaluated**.
-Git state: FINAL_GIT_PLACEHOLDER
+Git state: implementation commit `9ca9865` on `main` (report-finalization commit follows); working tree clean, no push performed.
 
 ---
 
