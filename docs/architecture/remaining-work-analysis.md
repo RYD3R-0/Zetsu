@@ -369,6 +369,39 @@ would increase the label count without increasing real capability.
   match checked-in artifacts (53 canonical / 53 operational / 53
   accepted-with-restrictions).
 
+## Implementation ledger — Competitive capability adoption pass
+
+- **Native technology fingerprinting (`technology.py`):** bounded signatures over
+  response headers, cookie names, and body markers identify servers, languages,
+  frameworks, CMS platforms, CDN/WAF/cloud, API/GraphQL/generator markers. Cookie
+  and body values are never returned; only a short evidence label is stored.
+  Integrated into LiveRecon application identity and exposed as the native
+  `technology_lookup` catalog tool.
+- **Native JavaScript bundle analysis (`js_analysis.py`):** bounded static
+  analysis extracts API/modern path literals, GraphQL operation names/types,
+  WebSocket endpoints, source-map declarations, and secret-indicator categories
+  (counts only, never values). LiveRecon bundle Evidence now stores these facts
+  and creates categorized leads for GraphQL operations, WebSocket endpoints,
+  source maps, and potential secret indicators without fetching maps or storing
+  bundle bodies; exposed as the granted/audited `bundle_surface_lookup` tool.
+- **Live browser capture ingestion:** same-origin captured browser traffic is
+  normalised into durable `browser_traffic_events` and analyzed into endpoint
+  templates/parameters/anomalies by the existing TrafficAnalysis pipeline.
+  Off-origin traffic is refused, header/query credentials are redacted, response
+  bodies are omitted (length retained), and the captured data remains bounded.
+- **Tool catalog:** registered two real, read-only, grant-gated native tools
+  (`technology_lookup`, `bundle_surface_lookup`) with contracts, audited calls
+  and provenance; existing `mcp:external` remains disabled.
+- **Benchmark:** added `recon_intelligence_and_native_tools` scenario.
+- **Results:** full suite `./scripts/test.sh` → **2635 tests OK (skipped=1)**
+  in 1054.608s; practical benchmark → **11 scenarios / 73 tests, all PASS**
+  (535.806s); `scripts/verify_engines.py` → **13/13**; class acceptance matrix
+  regenerated from the benchmark artifact and checked: **53 canonical / 53
+  accepted-with-restrictions / 0 not accepted / 17 candidates**. The first
+  suite run caught two stale expectations (an exact ToolCatalog list in
+  `tests/test_mcp_tool_access.py` and the checked-in acceptance artifact that
+  embeds benchmark results); both were fixed and the full suite rerun clean.
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.

@@ -714,6 +714,81 @@ class SharedToolCatalog:
             "bytes": len(raw),
         }
 
+    def _technology_lookup(self, call: ToolCall) -> dict[str, object]:
+        if self.evidence_store is None:
+            raise ToolDisabled("technology_lookup requires an Evidence store")
+        feature_id = str(call.arguments.get("feature_id", ""))
+        feature = self.store.get_feature(feature_id)
+        if feature is None or str(feature["engagement_id"]) != call.engagement_id:
+            raise ToolDenied("technology_lookup target is not in this Engagement")
+        evidence_id = str(feature.get("evidence_id") or "")
+        record = self.store.get_evidence(evidence_id)
+        if record is None or str(record["engagement_id"]) != call.engagement_id:
+            raise ToolDenied("feature Evidence is not in this Engagement")
+        raw = self.evidence_store.read_verified(
+            evidence_id, accessor="tool-catalog", purpose="technology_lookup"
+        )
+        try:
+            import json as _json
+
+            payload = _json.loads(raw)
+        except Exception:
+            payload = {}
+        response = payload.get("response") if isinstance(payload, dict) else {}
+        from research_core.technology import fingerprint_response
+
+        fingerprints = [
+            item.to_dict()
+            for item in fingerprint_response(
+                response if isinstance(response, dict) else {}
+            )
+        ]
+        return {
+            "feature_id": feature_id,
+            "evidence_id": evidence_id,
+            "fingerprints": fingerprints,
+            "count": len(fingerprints),
+        }
+
+    def _bundle_surface_lookup(self, call: ToolCall) -> dict[str, object]:
+        if self.evidence_store is None:
+            raise ToolDisabled("bundle_surface_lookup requires an Evidence store")
+        evidence_id = str(call.arguments.get("evidence_id", ""))
+        record = self.store.get_evidence(evidence_id)
+        if record is None or str(record["engagement_id"]) != call.engagement_id:
+            raise ToolDenied("Evidence is not in this Engagement")
+        if str(record["evidence_type"]) != "LIVE_RECON_BUNDLE_SUMMARY":
+            raise ToolDenied("Evidence is not a bundle surface summary")
+        raw = self.evidence_store.read_verified(
+            evidence_id, accessor="tool-catalog", purpose="bundle_surface_lookup"
+        )
+        try:
+            import json as _json
+
+            payload = _json.loads(raw)
+        except Exception:
+            payload = {}
+        summary = payload if isinstance(payload, dict) else {}
+        keys = (
+            "url",
+            "sha256",
+            "bytes",
+            "api_paths",
+            "modern_paths",
+            "graphql_operations",
+            "websocket_paths",
+            "source_map_paths",
+            "secret_indicator_counts",
+        )
+        return {
+            "evidence_id": evidence_id,
+            **{
+                key: summary.get(key)
+                for key in keys
+                if key in summary
+            },
+        }
+
     def install_approved_tools(self) -> None:
         """Register the approved shared catalog and its local executors."""
         self.register(
@@ -788,6 +863,46 @@ class SharedToolCatalog:
                 output_keys=("evidence_id", "sha256", "bytes"),
             ),
             handler=self._evidence_digest,
+        )
+        self.register(
+            ToolContract(
+                tool_name="technology_lookup",
+                kind=ToolKind.LOCAL,
+                risk=RiskClass.READ_ONLY,
+                description=(
+                    "Return bounded technology fingerprints for a Recon Feature's "
+                    "recorded Evidence response (no body content)."
+                ),
+                requires_network=False,
+                required_permissions=("research:read",),
+                input_keys=("feature_id",),
+                output_keys=("feature_id", "evidence_id", "fingerprints", "count"),
+            ),
+            handler=self._technology_lookup,
+        )
+        self.register(
+            ToolContract(
+                tool_name="bundle_surface_lookup",
+                kind=ToolKind.LOCAL,
+                risk=RiskClass.READ_ONLY,
+                description=(
+                    "Read a stored JS bundle surface summary (ends, GraphQL ops, "
+                    "WebSocket/source-map declarations, secret indicator counts)."
+                ),
+                requires_network=False,
+                required_permissions=("research:read",),
+                input_keys=("evidence_id",),
+                output_keys=(
+                    "evidence_id",
+                    "url",
+                    "api_paths",
+                    "graphql_operations",
+                    "websocket_paths",
+                    "source_map_paths",
+                    "secret_indicator_counts",
+                ),
+            ),
+            handler=self._bundle_surface_lookup,
         )
         self.register(
             ToolContract(

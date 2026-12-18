@@ -138,6 +138,12 @@ _LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.IGNORECASE)
 _MAX_BODY_CHARS = 200_000
 
 
+
+from research_core.js_analysis import analyze_js_bundle
+from research_core.technology import summarize_fingerprints
+
+
+
 def _wordlist_response_signature(response: dict, path: str) -> tuple[int, str, str]:
     """Fingerprint a response for catch-all/soft-404 calibration.
 
@@ -655,7 +661,93 @@ class LiveReconEngine:
                 "authenticated": bool(cookies),
             },
         )
+        self._ingest_browser_traffic(
+            engagement_id,
+            origin=origin,
+            page_url=str(data.get("url") or url),
+            traffic=data.get("traffic") or [],
+        )
         return evidence_id
+
+    def _ingest_browser_traffic(
+        self,
+        engagement_id: str,
+        *,
+        origin: str,
+        page_url: str,
+        traffic: object,
+    ) -> int:
+        """Normalise same-origin captured browser traffic into traffic records.
+
+        The browser adapter has already redacted credentials from captured
+        headers/bodies; this method scrubs the Engagement's own session secrets
+        again and refuses off-origin targets. Only observed facts are stored; no
+        request is replayed.
+        """
+        if not isinstance(traffic, list) or not traffic:
+            return 0
+        origin_host = (urlsplit(origin).hostname or "").lower()
+        if not origin_host:
+            return 0
+        from research_core.adapters import _redact_header_text
+
+        secrets = tuple(self.session_secret_values)
+
+        def clean_capture(text: object) -> str:
+            return _redact_header_text(
+                self._scrub_session_secrets(str(text or "")), secrets
+            )
+
+        base_url = str(page_url or origin + "/")
+        session = self.store.create_browser_session(
+            engagement_id,
+            label=f"live-recon-browser:{urlsplit(base_url).path or '/'}"[:80],
+        )
+        stored = 0
+        for item in traffic[:25]:
+            if not isinstance(item, dict):
+                continue
+            method = str(item.get("method") or "GET").strip().upper()[:12]
+            target_raw = str(item.get("url") or "").strip()
+            if not method or not target_raw:
+                continue
+            target = urljoin(base_url, target_raw)
+            parsed = urlsplit(target)
+            if parsed.scheme not in {"http", "https"} or (parsed.hostname or "").lower() != origin_host:
+                continue
+            try:
+                status = int(item.get("status") or 0)
+            except (TypeError, ValueError):
+                status = 0
+            safe_target = clean_capture(target)[:2048]
+            request = {
+                "headers": clean_capture(item.get("request_headers"))[:8000],
+                "captured_by": "live-recon-browser",
+            }
+            raw_response_body = str(item.get("response_body") or "")
+            response = {
+                "headers": clean_capture(item.get("response_headers"))[:8000],
+                # Bodies are deliberately not stored in traffic records; the
+                # length is enough for baseline anomaly comparison.
+                "content_length": len(raw_response_body),
+                "captured_by": "live-recon-browser",
+            }
+            self.store.add_browser_traffic_event(
+                str(session["session_id"]),
+                page_url=clean_capture(base_url)[:2048],
+                request_method=method,
+                request_url=safe_target,
+                status=status,
+                initiator="browser-navigation",
+                request=request,
+                response=response,
+            )
+            stored += 1
+        if stored:
+            from research_core.traffic_analysis import TrafficAnalysis
+
+            TrafficAnalysis(self.store).analyze(engagement_id)
+        return stored
 
     # -- public ------------------------------------------------------------
     def run(
@@ -1497,9 +1589,9 @@ class LiveReconEngine:
             if not isinstance(js, str) or not js:
                 continue
             self._usage["bundles"] += 1
+            analysis = analyze_js_bundle(js, base_url=url)
             paths: list[str] = []
-            for match in self._API_STRING.finditer(js):
-                path = match.group(1)
+            for path in analysis.api_paths:
                 if "{" in path or "}" in path:
                     # A templated route needs a concrete resource id; inventing one is not
                     # reconnaissance.
@@ -1517,6 +1609,15 @@ class LiveReconEngine:
                     "sha256": hashlib.sha256(js.encode("utf-8", "replace")).hexdigest(),
                     "bytes": len(js),
                     "api_paths": paths,
+                    "modern_paths": list(analysis.modern_paths[:40]),
+                    "graphql_operations": [
+                        dict(item) for item in analysis.graphql_operations[:30]
+                    ],
+                    "websocket_paths": list(analysis.websocket_paths[:20]),
+                    "source_map_paths": list(analysis.source_map_paths[:20]),
+                    "secret_indicator_counts": dict(
+                        analysis.secret_indicator_counts
+                    ),
                 },
                 sort_keys=True,
             ).encode("utf-8")
@@ -1541,6 +1642,75 @@ class LiveReconEngine:
                     confidence="LOW",
                     evidence_ids=[evidence_id],
                     future_use="Candidate endpoint for read-only observation.",
+                )
+            extra_lead_count = 0
+            for operation in analysis.graphql_operations[:10]:
+                extra_lead_count += 1
+                if extra_lead_count > 24:
+                    break
+                self.store.create_lead(
+                    engagement_id,
+                    title=(
+                        "GraphQL operation declared in bundle: "
+                        f"{operation['type']} {operation['name']}"
+                    ),
+                    fact=(
+                        f"The bundle at {url} declares a GraphQL "
+                        f"{operation['type']} named {operation['name']}. "
+                        "This is a client operation name, not a finding."
+                    ),
+                    category="GRAPHQL",
+                    confidence="LOW",
+                    evidence_ids=[evidence_id],
+                    future_use="Candidate GraphQL operation for inspection.",
+                )
+            for ws_path in analysis.websocket_paths[:10]:
+                extra_lead_count += 1
+                if extra_lead_count > 24:
+                    break
+                self.store.create_lead(
+                    engagement_id,
+                    title=f"WebSocket endpoint declared in bundle: {ws_path}",
+                    fact=(
+                        f"The bundle at {url} declares WebSocket endpoint {ws_path}. "
+                        "No connection was attempted by reconnaissance."
+                    ),
+                    category="WEBSOCKET",
+                    confidence="LOW",
+                    evidence_ids=[evidence_id],
+                    future_use="Candidate realtime channel for inspection.",
+                )
+            for map_path in analysis.source_map_paths[:10]:
+                extra_lead_count += 1
+                if extra_lead_count > 24:
+                    break
+                self.store.create_lead(
+                    engagement_id,
+                    title=f"Source map declared in bundle: {map_path}",
+                    fact=(
+                        f"The bundle at {url} declares source map {map_path}. "
+                        "The map was not fetched by reconnaissance."
+                    ),
+                    category="SOURCE_MAP",
+                    confidence="LOW",
+                    evidence_ids=[evidence_id],
+                    future_use="Candidate client-source disclosure check.",
+                )
+            for category, count in analysis.secret_indicator_counts.items():
+                extra_lead_count += 1
+                if extra_lead_count > 24:
+                    break
+                self.store.create_lead(
+                    engagement_id,
+                    title=f"Potential secret indicator in bundle: {category}",
+                    fact=(
+                        f"The bundle at {url} contains {count} literal(s) matching "
+                        f"the {category} indicator shape. Values were not stored."
+                    ),
+                    category="JS_SECRET_INDICATOR",
+                    confidence="LOW",
+                    evidence_ids=[evidence_id],
+                    future_use="Review only through the approved secret-handling workflow.",
                 )
         discovered = discovered[: budget["api_paths"]]
 
@@ -2255,9 +2425,12 @@ class LiveReconEngine:
         if not name:
             name = urlsplit(origin).hostname or origin
         generator = _GENERATOR.search(text)
-        technology = generator.group(1).strip()[:80] if generator else ""
+        fallback = generator.group(1).strip()[:80] if generator else ""
+        if not fallback:
+            fallback = headers.get("server", "")[:80]
+        technology = summarize_fingerprints(response, fallback=fallback)
         if not technology:
-            technology = headers.get("server", "")[:80]
+            technology = fallback[:80]
         return name, technology
 
     @staticmethod

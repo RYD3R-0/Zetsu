@@ -94,6 +94,14 @@ SCENARIOS = (
         "notes": "Deterministic local mock application and real harness services; not an external-target benchmark.",
     },
     {
+        "id": "recon_intelligence_and_native_tools",
+        "module": "tests.test_recon_intelligence",
+        "kind": "controlled_loopback_recon_plus_unit_contracts",
+        "detection": "technology fingerprinting, JS GraphQL/WebSocket/source-map/secret-indicator facts, live same-origin browser traffic ingestion into endpoint templates, native tool grant/audit calls",
+        "correct_rejection": "clean response produces no fabricated fingerprint; off-origin traffic dropped; credential-shaped header/query values redacted; secret values never returned by analyzer or stored in bundle Evidence",
+        "notes": "Extends Recon with native technology and JS analysis and connects captured browser traffic to the traffic-analysis pipeline.",
+    },
+    {
         "id": "dynamic_capability_and_tool_selection",
         "module": "tests.test_capability_router",
         "kind": "controlled_runtime_capability_router",

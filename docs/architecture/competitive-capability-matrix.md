@@ -147,3 +147,60 @@ evidence dimensions plus repeatable local proof.
    tenancy, or large-scale queue/service API like competitors.
 5. External tool adapter ecosystem and richer report export formats (PDF/HTML/DOCX)
    beyond current report library/HTML.
+
+## Fresh source inspection and adoption round (post-`43e2756`)
+
+The four checkouts were inspected again at the same commits (`xalgorix 44b00ad`,
+`vigolium ef97262`, `redamon 29bce24`, `agntx-hunter 78ff100`). Source-observed
+sizes: Xalgorix 244 non-test Go files; Vigolium 334 active/passive module
+directories; RedAmon 1,575 Python test files; AgntX-Hunter 29 stdlib framework
+modules, 17 agent definitions and 35 skill directories. No competitor source or
+embedded corpus was copied. Provenance caveats noted previously remain:
+Xalgorix's 333-file embedded skill corpus and Vigolium's content-discovery
+wordlists/JWT lists have uncleared third-party provenance.
+
+### Evaluated capability candidates
+
+| Candidate capability | Competitor evidence | Decision in this round | Zetsu implementation / verification |
+|---|---|---|---|
+| Technology fingerprinting without keeping response secrets | Vigolium per-module tech detection; RedAmon post-http-probe technology provenance (`tests/test_http_probe_technology_provenance_live.py`) | **Adopted natively** | `technology.py`: bounded header/cookie-name/body-marker rules; only short evidence labels and optional versions are stored. Integrated into `LiveReconEngine` application identity; exposed as grant-gated audited `technology_lookup` tool reading verified Evidence. Tested for clean-response non-fabrication and no cookie/body value leakage. |
+| Static JavaScript route/operation/endpoint/source-map/secret-indicator extraction | Vigolium `pkg/jsext`, `pkg/deparos/jstangle`, JS AST modules; RedAmon jsluice/TruffleHog JS recon stages and tests | **Adopted natively (bounded, no code execution)** | `js_analysis.py`: static regex extraction of API/modern paths, GraphQL operation names/types, WebSocket endpoints (userinfo/query stripped), source-map declarations, and secret-indicator categories (counts only). LiveRecon bundle Evidence stores facts, never bundle bodies or secret values; creates low-confidence leads without fetching maps or connecting to WebSockets. Exposed as `bundle_surface_lookup` tool. |
+| Browser capture ingestion into endpoint templates for differential analysis | RedAmon mitmproxy capture proxy and HTTP corpus; Zetsu browser adapters already captured traffic | **Adopted natively** | `_ingest_browser_traffic` in `live_recon.py`: same-origin browser captures are parsed into `browser_traffic_events`; off-origin targets dropped; credential headers/query/cookies redacted; response bodies omitted (length retained); existing `TrafficAnalysis` builds endpoint templates/parameters/anomalies. Tested end-to-end against a loopback fixture plus fake browser adapter. |
+| Native read-only research tools with grants/audit | Vigolium server/tool ecosystem; AgntX receipts; Zetsu ToolCatalog previously six tools | **Adopted natively** | Two real, local, read-only tools registered with explicit contracts, required `research:read`, engagement-scoped Evidence/feature ownership checks, grant binding, audits and provenance. `mcp:external` remains disabled. |
+| External scanner/helper orchestration (nmap, nuclei, jsluice, trufflehog, ffuf, subfinder, browser DAST) | Xalgorix auto-installs Kali/ProjectDiscovery tools; RedAmon 11 scanner images/MCP servers; Vigolium browser/JS/scanner modules | **Not adopted (boundary)** | Adding unrequested scanners, shell/tool execution or active browser DAST is explicitly outside Zetsu's reviewed boundaries; no new egress or execution path was added. |
+| Autonomous shell/LLM agent loops and multi-agent sandboxes | Xalgorix agent loop; RedAmon LangGraph/ReAct/sandbox; AgntX OpenCode dispatch | **Not adopted (boundary)** | Zetsu retains deterministic verifier authority and advisory specialists; no unrestricted shell or LLM tool loop. |
+| Unauthenticated cloud/asset inventory | RedAmon recon suite; Zetsu ledger | **Still absent by design** | Requires explicit provider/credentials design and safety review; unchanged. |
+| OAST/OOB correlation | Xalgorix internal/oob; Vigolium interactsh OAST | **Already addressed** | Existing Zetsu controlled OAST receiver and governed SSRF/XXE paths remain unchanged and stronger for local verification. |
+| Scope/lease/pacing coordination | AgntX scope/limits/validation store | **Already addressed** | Zetsu policy gateway/permit/effect authoriser/approval/kill switch remain the enforcement boundary; no competitor code imported. |
+
+### Fresh-round verification
+
+- New suites: `tests/test_recon_intelligence.py` (fingerprints, JS analysis,
+  live recon integration, audit-granted tools, loopback browser traffic
+  ingestion) and updated `tests/test_ra21_tool_catalog.py` catalog expectations.
+- Benchmark scenario added: `recon_intelligence_and_native_tools` in
+  `scripts/run_practical_benchmark.py`.
+- Final regression results: **2635 tests OK (skipped=1)** via
+  `./scripts/test.sh`; **11 benchmark scenarios / 73 tests all PASS**
+  (535.806s); **13/13** engine verifications; acceptance matrix **53 canonical /
+  53 accepted-with-restrictions / 0 not accepted / 17 candidates**. Prior-run
+  baseline at `43e2756` was 2629 tests OK (skipped=1), 10 benchmark scenarios /
+  67 tests all PASS, 55 seeds/54 controls across 42 live classes with 0 FP, and
+  13/13 engine verifications.
+
+### Honest readiness and superiority verdict after this round
+
+Zetsu now closes part of the recon/JS/tool-ecosystem breadth gap with native,
+governed read-only analysis and makes browser traffic capture feed the existing
+endpoint-template/anomaly pipeline. It does **not** claim overall superiority:
+Vigolium retains the broadest native scanner/module catalog; RedAmon retains the
+broadest recon/capture/sandbox platform and graph tooling; Xalgorix retains the
+most open-ended LLM/tool-agent autonomy; AgntX-Hunter retains the lightest
+scope/lease coordination wrapper. Zetsu's demonstrable lead remains fail-closed
+governance, deterministic Evidence-bound verification across all 53 canonical
+classes (with explicit restrictions), encrypted/audited Evidence, and repeatable
+local proof including the new scenarios. Direct five-system practical comparison
+remains blocked by missing provider keys/LLM runtimes, Docker/Neo4j/Postgres/
+LangGraph stacks, generated assets, and OpenCode runtime; competitor evidence is
+therefore static source/test inspection plus prior local probes, not an
+equivalent execution benchmark.
