@@ -72,6 +72,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     # Per-identity role state for the AZ-03/AZ-05 write endpoints. Cleared per
     # test; values are inert lab markers, never real credentials.
     role_state: dict[str, str] = {}
+    comment_state: dict[str, str] = {}
 
     def _read_body(self) -> str:
         length = int(self.headers.get("Content-Length", "") or 0)
@@ -127,6 +128,26 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/recover/safe'>safe recover</a>"
                 "<a href='/login'>login</a>"
                 "<a href='/login/safe'>safe login</a>"
+                "<a href='/register'>register</a>"
+                "<a href='/register/safe'>safe register</a>"
+                "<a href='/upload'>upload</a>"
+                "<a href='/upload/safe'>safe upload</a>"
+                "<a href='/parser'>parser</a>"
+                "<a href='/parser/safe'>safe parser</a>"
+                "<a href='/deserialize'>deserialize</a>"
+                "<a href='/deserialize/safe'>safe deserialize</a>"
+                "<a href='/preferences/csrf'>transfer</a>"
+                "<a href='/preferences/csrf/safe'>safe transfer</a>"
+                "<a href='/preferences/origin'>origin</a>"
+                "<a href='/preferences/origin/safe'>safe origin</a>"
+                "<a href='/comments'>comments</a>"
+                "<a href='/comments/safe'>safe comments</a>"
+                "<a href='/profile/email'>profile email</a>"
+                "<a href='/profile/email/safe'>safe profile email</a>"
+                "<a href='/orders/8001'>order 8001</a>"
+                "<a href='/api/orders/8001'>api order 8001</a>"
+                "<a href='/orders/8002'>order 8002</a>"
+                "<a href='/api/orders/8002'>api order 8002</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -494,6 +515,61 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/login/safe":
             status = 200
             body = "<html><body><form><input name='username'></form></body></html>"
+        elif path == "/comments":
+            session = self.headers.get("Cookie", "")
+            if not session:
+                status = 401
+                body = '{"error":"authentication required"}'
+                content_type = "application/json"
+            else:
+                status = 200
+                body = "<html><body>" + type(self).comment_state.get("comments", "") + "</body></html>"
+        elif path == "/comments/safe":
+            session = self.headers.get("Cookie", "")
+            if not session:
+                status = 401
+                body = '{"error":"authentication required"}'
+                content_type = "application/json"
+            else:
+                status = 200
+                body = "<html><body>" + html.escape(type(self).comment_state.get("comments_safe", "")) + "</body></html>"
+        elif path in {"/orders/8001", "/orders/8002"}:
+            status = 403
+            body = '{"error":"forbidden"}'
+            content_type = "application/json"
+        elif path == "/api/orders/8001":
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-b" in session:
+                status = 200
+                body = '{"id":"8001","owner":"account-b"}'
+            else:
+                status = 403
+                body = '{"error":"forbidden"}'
+            content_type = "application/json"
+        elif path == "/api/orders/8002":
+            status = 403
+            body = '{"error":"forbidden"}'
+            content_type = "application/json"
+        elif path in {"/profile/email", "/profile/email/safe"}:
+            status = 200
+            content_type = "application/json"
+            body = '{"email":"account-b@zetsu-lab.invalid"}'
+        elif path in {
+            "/register",
+            "/register/safe",
+            "/upload",
+            "/upload/safe",
+            "/parser",
+            "/parser/safe",
+            "/deserialize",
+            "/deserialize/safe",
+            "/preferences/csrf",
+            "/preferences/csrf/safe",
+            "/preferences/origin",
+            "/preferences/origin/safe",
+        }:
+            status = 200
+            body = "<html><body>Service endpoint</body></html>"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -515,8 +591,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         body = self._read_body()
         if path == "/login":
-            # MIS-06 vulnerable: the default credential is accepted.
-            if "admin" in body.lower():
+            # MIS-06 vulnerable: the default credential is accepted. AUTH-02
+            # also uses this login endpoint as the companion interface.
+            if "admin" in body.lower() or "zetsu-takeover@" in body.lower():
                 self._respond(
                     200,
                     '{"status":"authenticated"}',
@@ -530,6 +607,69 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         if path in {"/recover", "/recover/safe", "/authorize", "/authorize/safe"}:
             self._respond(405, "method not allowed", "text/plain")
+            return
+        if path == "/comments":
+            type(self).comment_state["comments"] = body
+            self._respond(200, '{"stored": true}', "application/json")
+            return
+        if path == "/comments/safe":
+            type(self).comment_state["comments_safe"] = body
+            self._respond(200, '{"stored": true}', "application/json")
+            return
+        if path in {"/profile/email", "/profile/email/safe"}:
+            if path.endswith("/safe"):
+                self._respond(403, '{"error":"forbidden"}', "application/json")
+                return
+            self._respond(200, '{"ok": true}', "application/json")
+            return
+        if path in {"/register", "/register/safe"}:
+            if path.endswith("/safe"):
+                self._respond(409, '{"error":"email already exists"}', "application/json")
+                return
+            self._respond(200, '{"message":"Account created, check your inbox"}', "application/json")
+            return
+        if path in {"/upload", "/upload/safe"}:
+            if path.endswith("/safe"):
+                self._respond(415, '{"error":"unsupported file type"}', "application/json")
+                return
+            self._respond(200, body, "text/html; charset=utf-8")
+            return
+        if path in {"/parser", "/parser/safe"}:
+            if path.endswith("/safe"):
+                self._respond(400, '{"error":"unsupported file type"}', "application/json")
+                return
+            self._respond(
+                500,
+                "ImageMagick: Unsupported file format at delegate.c:1024",
+                "text/plain; charset=utf-8",
+            )
+            return
+        if path in {"/deserialize", "/deserialize/safe"}:
+            if path.endswith("/safe"):
+                self._respond(200, '{"accepted": true}', "application/json")
+                return
+            self._respond(
+                200,
+                "uid=33(www-data) gid=33(www-data) groups=33(www-data)",
+                "text/plain; charset=utf-8",
+            )
+            return
+        if path in {"/preferences/csrf", "/preferences/csrf/safe"}:
+            if path.endswith("/safe"):
+                self._respond(403, '{"error":"invalid csrf token"}', "application/json")
+                return
+            if self.headers.get("X-CSRF-Token") or "csrf=zetsu-invalid-token" in body:
+                self._respond(403, '{"error":"invalid csrf token"}', "application/json")
+                return
+            self._respond(200, '{"ok": true}', "application/json")
+            return
+        if path in {"/preferences/origin", "/preferences/origin/safe"}:
+            origin = self.headers.get("Origin", "")
+            if origin and "zetsu.invalid" in origin:
+                if path.endswith("/safe"):
+                    self._respond(403, '{"error":"forbidden origin"}', "application/json")
+                    return
+            self._respond(200, '{"ok": true}', "application/json")
             return
         if path in {"/profile/role", "/profile/role/safe"}:
             cookie = self.headers.get("Cookie", "")
@@ -580,6 +720,7 @@ class _Base(unittest.TestCase):
     def setUp(self) -> None:
         _Handler.request_log.clear()
         _Handler.role_state.clear()
+        _Handler.comment_state.clear()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -2508,6 +2649,134 @@ class LiveClassOrchestratorTests(_Base):
                     },
                 )
                 self.assertIsNotNone(outcome)
+                if expect == "VULNERABLE":
+                    self.assertEqual(
+                        outcome["verdict"]["verdict"], "VULNERABLE",
+                        outcome["verdict"],
+                    )
+                else:
+                    self.assertNotEqual(
+                        outcome["verdict"]["verdict"], "VULNERABLE",
+                        outcome["verdict"],
+                    )
+
+    def test_the_single_write_classes_confirm_end_to_end(self) -> None:
+        """AUTH-07, SRF-04, SRF-06, SRF-07, BRW-01 and BRW-09 confirm on the
+        vulnerable fixtures only after the operator approves their exact
+        writes, and refuse or stay inconclusive on the safe controls."""
+        import json as _json
+        from urllib.parse import urlsplit
+
+        from research_core.live_class_attempt import LiveClassAttemptService
+        from research_core.program_policy import ProgramPolicyIngestor
+
+        ingestor = ProgramPolicyIngestor(self.store)
+        write_policy = ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Local",
+            source_reference="local fixture",
+            text="# Local\n## In scope\n- 127.0.0.1\n"
+            "## Rules\n- GET, HEAD and POST requests are permitted\n"
+            "- 6000 requests per minute\n",
+        )
+        ingestor.review(
+            write_policy["policy_id"],
+            reviewer="sweeper",
+            role="RESEARCHER",
+            rationale="POST permitted for the approval-bound class probes",
+        )
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="single-write sweep"
+        )
+        service = LiveClassAttemptService(
+            self.store,
+            self.system["evidence"],
+            orchestrator.execution_engine,
+        )
+        for path, subclass, expect in (
+            ("/register", "AUTH-07", "VULNERABLE"),
+            ("/register/safe", "AUTH-07", "NOT_VULNERABLE"),
+            ("/upload", "SRF-04", "VULNERABLE"),
+            ("/upload/safe", "SRF-04", "NOT_VULNERABLE"),
+            ("/parser", "SRF-06", "VULNERABLE"),
+            ("/parser/safe", "SRF-06", "NOT_VULNERABLE"),
+            ("/deserialize", "SRF-07", "VULNERABLE"),
+            ("/deserialize/safe", "SRF-07", "NOT_VULNERABLE"),
+            ("/preferences/csrf", "BRW-01", "VULNERABLE"),
+            ("/preferences/csrf/safe", "BRW-01", "NOT_VULNERABLE"),
+            ("/preferences/origin", "BRW-09", "VULNERABLE"),
+            ("/preferences/origin/safe", "BRW-09", "NOT_VULNERABLE"),
+            ("/comments", "INJ-02", "VULNERABLE"),
+            ("/comments/safe", "INJ-02", "NOT_VULNERABLE"),
+            ("/profile/email", "AUTH-02", "VULNERABLE"),
+            ("/profile/email/safe", "AUTH-02", "NOT_VULNERABLE"),
+            ("/orders/8001", "AZ-07", "VULNERABLE"),
+            ("/orders/8002", "AZ-07", "NOT_VULNERABLE"),
+        ):
+            with self.subTest(subclass=subclass, path=path):
+                hypothesis, feature = self._live_hypothesis(path, subclass)
+                approvals: dict[str, str] = {}
+                outcome = None
+                for _round in range(6):
+                    plan = orchestrator.hypothesis_engine.create_test_plan(
+                        self.engagement_id, str(hypothesis["hypothesis_id"])
+                    )
+                    attempt = self.store.create_test_attempt(
+                        self.engagement_id,
+                        test_plan_id=str(plan["test_plan_id"]),
+                        hypothesis_id=str(hypothesis["hypothesis_id"]),
+                        account_context="account-a",
+                        notes=f"approval-bound {subclass} probe",
+                    )
+                    outcome = service.execute(
+                        self.engagement_id,
+                        hypothesis_id=str(hypothesis["hypothesis_id"]),
+                        attempt_id=str(attempt["test_attempt_id"]),
+                        request_headers=orchestrator.live_request_headers,
+                        alternate_request_headers=(
+                            orchestrator.live_alternate_request_headers
+                        ),
+                        auth_hosts=orchestrator.live_auth_hosts,
+                        alternate_auth_hosts=(
+                            orchestrator.live_alternate_auth_hosts
+                        ),
+                        approvals_by_fingerprint=approvals,
+                    )
+                    self.assertIsNotNone(outcome)
+                    if not outcome.get("blocked"):
+                        break
+                    fingerprint = str(
+                        outcome["verdict"]["reason"]
+                    ).split("fingerprint ", 1)[1].split()[0]
+                    # A previous step's approval may have been consumed on the
+                    # earlier partial attempt; each state-changing step needs a
+                    # fresh single-use approval bound to the same fingerprint.
+                    approval = self.store.create_approval(
+                        self.engagement_id,
+                        operation_id=None,
+                        operation_fingerprint=fingerprint,
+                        policy_version=int(
+                            self.store.get_active_policy_snapshot(
+                                self.engagement_id
+                            )["policy_version"]
+                        ),
+                        request={"method": "POST", "redacted_destination": True},
+                    )
+                    self.store.decide_approval(
+                        str(approval["approval_id"]), approved=True
+                    )
+                    approvals[fingerprint] = str(approval["approval_id"])
+                self.assertIsNotNone(outcome)
+                self.assertNotEqual(outcome.get("blocked"), True)
                 if expect == "VULNERABLE":
                     self.assertEqual(
                         outcome["verdict"]["verdict"], "VULNERABLE",

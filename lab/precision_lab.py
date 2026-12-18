@@ -1,4 +1,4 @@
-"""Deterministic 44-seed / 43-control precision conformance lab.
+"""Deterministic 54-seed / 53-control precision conformance lab.
 
 Declared-seed and secure-control fixtures for every enabled live class, served
 over loopback only. The fixture map is data (`SEED_CASES`, `CONTROL_CASES`) so
@@ -75,6 +75,16 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("AUTH-06", "/matrix/oauth/seed"),
     ("AUTH-03", "/matrix/recover/seed"),
     ("MIS-06", "/matrix/login/seed"),
+    ("AUTH-07", "/matrix/register/seed"),
+    ("SRF-04", "/matrix/upload/seed"),
+    ("SRF-06", "/matrix/parser/seed"),
+    ("SRF-07", "/matrix/deserialize/seed"),
+    ("BRW-01", "/matrix/preferences/csrf"),
+    ("BRW-09", "/matrix/preferences/origin"),
+    ("INJ-02", "/matrix/comments/seed"),
+    ("AUTH-02", "/matrix/profile/email"),
+    ("AZ-07", "/matrix/orders/9001"),
+    ("AZ-07", "/matrix/v2/orders/9001"),
 )
 
 # (subclass, path) pairs that MUST NOT produce a confirmed finding.
@@ -122,6 +132,16 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("AUTH-06", "/matrix/oauth/safe"),
     ("AUTH-03", "/matrix/recover/safe"),
     ("MIS-06", "/matrix/login/safe"),
+    ("AUTH-07", "/matrix/register/safe"),
+    ("SRF-04", "/matrix/upload/safe"),
+    ("SRF-06", "/matrix/parser/safe"),
+    ("SRF-07", "/matrix/deserialize/safe"),
+    ("BRW-01", "/matrix/preferences/csrf/safe"),
+    ("BRW-09", "/matrix/preferences/origin/safe"),
+    ("INJ-02", "/matrix/comments/safe"),
+    ("AUTH-02", "/matrix/profile/email/safe"),
+    ("AZ-07", "/matrix/orders/9002"),
+    ("AZ-07", "/matrix/v2/orders/9002"),
 )
 
 LINKS: tuple[str, ...] = tuple(
@@ -151,6 +171,7 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
     # Per-identity role state for the approval-bound write endpoints. Values
     # are inert matrix markers; cleared per test.
     role_state: dict[str, str] = {}
+    comment_state: dict[str, str] = {}
 
     def log_message(self, *args: object) -> None:  # noqa: D401 - quiet fixture
         return
@@ -219,6 +240,17 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path or "/"
         length = int(self.headers.get("Content-Length", "") or 0)
         body = self.rfile.read(length).decode("utf-8", errors="replace") if length else ""
+        origin = self.headers.get("Origin", "")
+        if (
+            path != "/matrix/preferences/origin"
+            and origin
+            and "invalid" in origin
+        ):
+            # Every non-designated endpoint rejects a foreign Origin; this is
+            # the realistic baseline so BRW-09 does not confirm on unrelated
+            # state-changing seeds.
+            self._json(403, {"error": "forbidden origin"})
+            return
         if path in {"/matrix/profile/role", "/matrix/profile/role/safe"}:
             account = self._role_account()
             if not account:
@@ -231,6 +263,67 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
                 return
             type(self).role_state[account] = value
             self._json(200, {"role": value})
+            return
+        if path in {"/matrix/comments/seed", "/matrix/comments/safe"}:
+            if not self._role_account():
+                self._json(401, {"error": "authentication required"})
+                return
+            key = "comments" if path.endswith("/seed") else "comments_safe"
+            type(self).comment_state[key] = body
+            self._json(200, {"stored": True})
+            return
+        if path in {"/matrix/profile/email", "/matrix/profile/email/safe"}:
+            if path.endswith("/safe"):
+                self._json(403, {"error": "forbidden"})
+                return
+            self._json(200, {"ok": True})
+            return
+        if path in {"/matrix/register/seed", "/matrix/register/safe"}:
+            if path.endswith("/safe"):
+                self._json(409, {"error": "email already exists"})
+                return
+            self._json(200, {"message": "Account created, check your inbox"})
+            return
+        if path in {"/matrix/upload/seed", "/matrix/upload/safe"}:
+            if path.endswith("/safe"):
+                self._json(415, {"error": "unsupported file type"})
+                return
+            self._send(200, body, "text/html; charset=utf-8")
+            return
+        if path in {"/matrix/parser/seed", "/matrix/parser/safe"}:
+            if path.endswith("/safe"):
+                self._json(400, {"error": "unsupported file type"})
+                return
+            self._send(
+                500,
+                "ImageMagick: Unsupported file format at delegate.c:1024",
+                "text/plain; charset=utf-8",
+            )
+            return
+        if path in {"/matrix/deserialize/seed", "/matrix/deserialize/safe"}:
+            if path.endswith("/safe"):
+                self._json(200, {"accepted": True})
+                return
+            self._send(
+                200,
+                "uid=33(www-data) gid=33(www-data) groups=33(www-data)",
+                "text/plain; charset=utf-8",
+            )
+            return
+        if path in {"/matrix/preferences/csrf", "/matrix/preferences/csrf/safe"}:
+            if path.endswith("/safe"):
+                self._json(403, {"error": "invalid csrf token"})
+                return
+            if self.headers.get("X-CSRF-Token") or "csrf=zetsu-invalid-token" in body:
+                self._json(403, {"error": "invalid csrf token"})
+                return
+            self._json(200, {"ok": True})
+            return
+        if path in {"/matrix/preferences/origin", "/matrix/preferences/origin/safe"}:
+            if origin and "invalid" in origin and path.endswith("/safe"):
+                self._json(403, {"error": "forbidden origin"})
+                return
+            self._json(200, {"ok": True})
             return
         if path in {"/matrix/recover/seed", "/matrix/recover/safe"}:
             # AUTH-03: the seed's recovery response discloses the token (an
@@ -251,8 +344,11 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
             return
         if path in {"/matrix/login/seed", "/matrix/login/safe"}:
             # MIS-06: the seed accepts the recognisable default credential; the
-            # safe control refuses it.
-            if path.endswith("/seed") and "admin" in body.lower():
+            # safe control refuses it. AUTH-02 uses the seed as its login
+            # companion interface.
+            if path.endswith("/seed") and (
+                "admin" in body.lower() or "zetsu-takeover@" in body.lower()
+            ):
                 self._json(200, {"status": "authenticated"})
                 return
             self._json(401, {"error": "invalid credentials"})
@@ -293,6 +389,55 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
                 "text/html; charset=utf-8",
                 tuple(self._doc_headers()),
             )
+            return
+        if path.startswith("/matrix/") and (
+            path.startswith("/matrix/register/")
+            or path.startswith("/matrix/upload/")
+            or path.startswith("/matrix/parser/")
+            or path.startswith("/matrix/deserialize/")
+            or path.startswith("/matrix/preferences/")
+        ):
+            self._send(
+                200,
+                "<html><body>Matrix service endpoint</body></html>",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
+        if path in {"/matrix/comments/seed", "/matrix/comments/safe"}:
+            if not self._role_account():
+                self._json(401, {"error": "authentication required"})
+                return
+            key = "comments" if path.endswith("/seed") else "comments_safe"
+            stored = type(self).comment_state.get(key, "")
+            if path.endswith("/safe"):
+                stored = html.escape(stored)
+            self._send(
+                200,
+                "<html><body>"
+                + stored
+                + "</body></html>",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
+        if path in {"/matrix/profile/email", "/matrix/profile/email/safe"}:
+            self._json(200, {"email": "matrix-b@zetsu-lab.invalid"})
+            return
+        if path in {
+            "/matrix/orders/9001",
+            "/matrix/v2/orders/9001",
+            "/matrix/orders/9002",
+            "/matrix/v2/orders/9002",
+        }:
+            account = self._role_account()
+            if path in {"/matrix/orders/9001", "/matrix/orders/9002"}:
+                self._json(403, {"error": "forbidden"})
+                return
+            if path == "/matrix/v2/orders/9001" and account == "matrix-b":
+                self._json(200, {"id": "9001", "owner": "matrix-b"})
+                return
+            self._json(403, {"error": "forbidden"})
             return
         if path in {"/matrix/profile/role", "/matrix/profile/role/safe"}:
             account = self._role_account()

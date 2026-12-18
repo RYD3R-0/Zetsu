@@ -178,7 +178,7 @@ _LINK = re.compile(
 # to what the program authorised. 40 covers a real application's linked navigation
 # (the earlier floor of 25 silently truncated deep crawls past a landing page's
 # twenty-fifth link); the DEEP budget's own crawl_pages=100 remains the true ceiling.
-_MAX_CRAWL_PAGES = 40
+_MAX_CRAWL_PAGES = 100
 
 # Linked files that are payload, not surface. Following them spends the program's request
 # budget and records non-features as features.
@@ -191,7 +191,7 @@ _STATIC_ASSET_SUFFIXES = frozenset(
         ".zip", ".gz", ".tar", ".exe", ".dmg",
     }
 )
-_MAX_CRAWL_PATHS = 60
+_MAX_CRAWL_PATHS = 150
 _MAX_SITEMAP_URLS = 100
 _MAX_SITEMAP_CHILDREN = 5
 # Researcher-supplied path wordlists are bounded and filtered. They are read-only

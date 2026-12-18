@@ -316,6 +316,46 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-default-credential",
         "vulnerability_class": "MISCONFIGURATION",
     },
+    # Single-write, approval-bound live classes.
+    "AUTH-07": {
+        "source": "generated-live-registration",
+        "vulnerability_class": "AUTHENTICATION",
+    },
+    "SRF-04": {
+        "source": "generated-live-file-upload",
+        "vulnerability_class": "FILE_HANDLING",
+    },
+    "SRF-06": {
+        "source": "generated-live-file-processing",
+        "vulnerability_class": "FILE_HANDLING",
+    },
+    "SRF-07": {
+        "source": "generated-live-deserialization",
+        "vulnerability_class": "DESERIALIZATION",
+    },
+    "BRW-01": {
+        "source": "generated-live-csrf",
+        "vulnerability_class": "CSRF",
+    },
+    "BRW-09": {
+        "source": "generated-live-origin-validation",
+        "vulnerability_class": "BROWSER_SECURITY",
+    },
+    # Multi-step approval-bound classes. The companion exchange (login, later
+    # retrieval) is declared in the scope dimensions and validated by the
+    # attempt service against the engagement's discovered paths.
+    "INJ-02": {
+        "source": "generated-live-stored-xss",
+        "vulnerability_class": "INJECTION",
+    },
+    "AUTH-02": {
+        "source": "generated-live-account-takeover",
+        "vulnerability_class": "AUTHENTICATION",
+    },
+    "AZ-07": {
+        "source": "generated-live-cross-api",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
 }
 
 # Inert markers shared by the hypothesis scope and the live probe. The verifier reads
@@ -333,6 +373,11 @@ LIVE_CLASS_MARKERS: dict[str, str] = {
     # planted, inert marker: for a real target the researcher regenerates the
     # scope with the actual identity label the baseline session receives.
     "MIS-07": "zetsu-identity-a",
+    # SRF-04 needs an inert marker that travels with the uploaded active
+    # content, so the verifier can distinguish a real echo of the upload from
+    # an unrelated page that happens to contain a tag.
+    "SRF-04": "zetsu-upload-probe",
+    "INJ-02": "zetsu-sxss-probe<i>x</i>",
 }
 
 
@@ -391,6 +436,8 @@ def live_class_claim_scope(
     marker: str = "",
     control_path: str = "",
     operation: str = "READ_ONLY",
+    companion_path: str = "",
+    companion_method: str = "",
 ) -> dict[str, object]:
     """A precise live-class scope whose verdict belongs to the class verifier.
 
@@ -416,6 +463,13 @@ def live_class_claim_scope(
         dimensions["marker"] = str(marker)
     if control_path:
         dimensions["control_path"] = str(control_path)
+    if companion_path:
+        companion = str(companion_path).strip()
+        if not companion.startswith("/") or companion.startswith("//"):
+            raise ValueError("companion path must be root-relative")
+        dimensions["companion_path"] = companion
+        if companion_method:
+            dimensions["companion_method"] = str(companion_method).strip().upper()
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
         "vulnerability_class": str(vulnerability_class).strip().upper(),
@@ -2076,14 +2130,24 @@ def map_attempt_evidence(
         method = str(request.get("method", "")).upper()
         variation = str(request.get("variation", ""))
         control_path = str(dimensions.get("control_path", "")).strip()
+        companion_path = str(dimensions.get("companion_path", "")).strip()
+        companion_method = str(
+            dimensions.get("companion_method", "")
+        ).strip().upper()
         expected_path = (
             control_path
             if variation == "secure-control" and control_path
             else path_template
         )
-        if not _path_matches(expected_path, actual_path):
+        path_matches = _path_matches(expected_path, actual_path) or (
+            bool(companion_path) and _path_matches(companion_path, actual_path)
+        )
+        if not path_matches:
             item["reasons"].append("Evidence endpoint does not match the claim endpoint")
-        if methods and method not in methods:
+        method_matches = method in methods or (
+            bool(companion_method) and method == companion_method
+        )
+        if methods and not method_matches:
             item["reasons"].append("Evidence method does not match the claim method")
         required_operation = str(dimensions.get("operation", ""))
         operation_class = str(operation.get("operation_class", ""))

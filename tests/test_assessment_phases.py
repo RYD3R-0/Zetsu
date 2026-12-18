@@ -61,7 +61,7 @@ class MethodologyMappingTests(unittest.TestCase):
         live_phases = [
             phase.number for phase in PHASES if phase_live_subclasses(phase)
         ]
-        self.assertEqual(len(live_phases), 10)
+        self.assertEqual(len(live_phases), 12)
         self.assertIn("MIS-04", phase_live_subclasses(phase_for_subclass("MIS-04")))
         self.assertEqual(phase_for_subclass("AZ-02").number, 8)
         self.assertIsNone(phase_for_subclass("not-a-class"))

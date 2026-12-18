@@ -1762,6 +1762,33 @@ class AccountAndRecoveryTests(unittest.TestCase):
         )
         self.assertEqual(verdict.verdict, VULNERABLE)
 
+    def test_a_login_request_carrying_an_email_is_not_the_change_leg(self) -> None:
+        """A login body also names an email; it must not stand in for the
+        identity-change leg, or every successful login would look like a
+        takeover."""
+        verdict = verify(
+            "AUTH-02",
+            scope(),
+            mapping(
+                baseline=[
+                    record(
+                        "https://a.test/account/email",
+                        status=403,
+                        body='{"error": "forbidden"}',
+                        request_body="email=attacker@evil.test",
+                        method="POST",
+                    ),
+                    record(
+                        "https://a.test/login",
+                        body='{"token": "issued"}',
+                        request_body="email=attacker@evil.test",
+                        method="POST",
+                    ),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
     def test_a_change_that_never_authenticates_is_inconclusive(self) -> None:
         verdict = verify(
             "AUTH-02",

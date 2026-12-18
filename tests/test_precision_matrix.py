@@ -1,4 +1,4 @@
-"""Precision conformance matrix: 44 seeded issues and 43 controls.
+"""Precision conformance matrix: 54 seeded issues and 53 controls.
 
 Runs the real live pipeline (deep live recon → hypotheses → methodology live
 engine → live class probes → policy gateway/permit/transport → Evidence →
@@ -7,7 +7,7 @@ findings against the intended seed/control map:
 
 * no confirmed finding may be a false positive;
 * the Definition-of-Ready threshold is at least 80% recall; this deterministic
-  fixture asserts the stronger all-44 result and reports any missing seed or
+  fixture asserts the stronger all-54 result and reports any missing seed or
   confirmed control in the failure message.
 """
 from __future__ import annotations
@@ -75,6 +75,7 @@ class PrecisionMatrixTests(unittest.TestCase):
 
     def setUp(self) -> None:
         PrecisionLabHandler.role_state.clear()
+        PrecisionLabHandler.comment_state.clear()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
@@ -173,10 +174,10 @@ class PrecisionMatrixTests(unittest.TestCase):
     def test_ten_sets_and_classes_are_distinct(self) -> None:
         seeds = set(SEED_CASES)
         controls = set(CONTROL_CASES)
-        self.assertEqual(len(SEED_CASES), 44)
-        self.assertEqual(len(CONTROL_CASES), 43)
-        self.assertEqual(len(seeds), 44)
-        self.assertEqual(len(controls), 43)
+        self.assertEqual(len(SEED_CASES), 54)
+        self.assertEqual(len(CONTROL_CASES), 53)
+        self.assertEqual(len(seeds), 54)
+        self.assertEqual(len(controls), 53)
         self.assertEqual(seeds & controls, set())
         by_class = {subclass for subclass, _path in SEED_CASES}
         control_classes = {subclass for subclass, _path in CONTROL_CASES}
@@ -215,25 +216,30 @@ class PrecisionMatrixTests(unittest.TestCase):
         # Every linked path is intentionally reachable from the root document.
         self.assertGreaterEqual(len(LINKS), 20)
         engine = MethodologyLiveEngine(self.store, self.orchestrator)
-        result = engine.run(
-            self.engagement_id,
-            plan=True,
-            draft_reports=False,
-            max_per_feature=29,
-            max_hypotheses=800,
-        )
-        self.assertEqual(result["status"], "COMPLETED", result.get("reason"))
-        self.assertFalse(result["budget"]["exhausted"], result["budget"])
-        self.assertFalse(result["budget"]["overrun"], result["budget"])
-        self._approve_blocked_state_changing_probes()
-        second = engine.run(
-            self.engagement_id,
-            plan=True,
-            draft_reports=False,
-            max_per_feature=29,
-            max_hypotheses=800,
-        )
-        self.assertEqual(second["status"], "COMPLETED", second.get("reason"))
+        result = None
+        approvals: dict[str, str] = {}
+        for _pass in range(8):
+            before = len(self.store.list_events(self.engagement_id))
+            result = engine.run(
+                self.engagement_id,
+                plan=True,
+                draft_reports=False,
+                max_per_feature=38,
+                max_hypotheses=1200,
+            )
+            self.assertEqual(
+                result["status"], "COMPLETED", result.get("reason")
+            )
+            self.assertFalse(result["budget"]["exhausted"], result["budget"])
+            self.assertFalse(result["budget"]["overrun"], result["budget"])
+            new_events = self.store.list_events(self.engagement_id)[before:]
+            blocked = self._approve_blocked_state_changing_probes(new_events)
+            if not blocked:
+                break
+            approvals.update(blocked)
+            self.orchestrator.live_state_changing_approvals = dict(approvals)
+        else:
+            self.fail("state-changing approval loop did not settle in 8 passes")
         hypotheses = {
             str(item["hypothesis_id"]): item
             for item in self.store.list_hypotheses(self.engagement_id)
@@ -320,18 +326,21 @@ class PrecisionMatrixTests(unittest.TestCase):
             ),
         )
 
-    def _approve_blocked_state_changing_probes(self) -> None:
-        """Approve every blocked state-changing probe between the two passes.
+    def _approve_blocked_state_changing_probes(
+        self, events: list[dict]
+    ) -> dict[str, str]:
+        """Approve every blocked state-changing probe from one pass.
 
-        This is the operator loop, not a bypass: the first pass sent nothing.
-        Each BLOCKED_BY_POLICY attempt names the exact operation fingerprint in
-        its audit rationale; the researcher (this test) approves that exact
-        request and hands the approval to the sweep for the retry pass.
+        This is the operator loop, not a bypass: the blocked attempt sent
+        nothing (or stopped before the next step). Each BLOCKED_BY_POLICY
+        attempt names the exact operation fingerprint in its audit rationale;
+        the researcher (this test) approves that exact request and hands the
+        approval to the sweep for the next pass.
         """
         import json as _json
 
         rationales = []
-        for event in self.store.list_events(self.engagement_id):
+        for event in events:
             if event.get("event_type") != "TEST_ATTEMPT_COMPLETED":
                 continue
             try:
@@ -341,7 +350,8 @@ class PrecisionMatrixTests(unittest.TestCase):
             text = str(payload.get("rationale") or "")
             if "fingerprint" in text:
                 rationales.append(text)
-        self.assertTrue(rationales, "no blocked state-changing probe was recorded")
+        if not rationales:
+            return {}
         approvals: dict[str, str] = {}
         policy_version = int(
             self.store.get_active_policy_snapshot(self.engagement_id)[
@@ -350,8 +360,6 @@ class PrecisionMatrixTests(unittest.TestCase):
         )
         for text in rationales:
             fingerprint = text.split("fingerprint ", 1)[1].split()[0]
-            if fingerprint in approvals:
-                continue
             approval = self.store.create_approval(
                 self.engagement_id,
                 operation_id=None,
@@ -363,7 +371,7 @@ class PrecisionMatrixTests(unittest.TestCase):
                 str(approval["approval_id"]), approved=True
             )
             approvals[fingerprint] = str(approval["approval_id"])
-        self.orchestrator.live_state_changing_approvals = approvals
+        return approvals
 
 
 if __name__ == "__main__":

@@ -38,17 +38,19 @@ count as an adapter count.
 
 **12 class-runtime entries (`CLS-*`)** — `CLS-INJ`, `CLS-XSS`, `CLS-SSRF`,
 `CLS-XXE`, `CLS-TRAV`, `CLS-DESER`, `CLS-BRW`, `CLS-CACHE`, `CLS-MIS`,
-`CLS-CLOUD`, `CLS-AUTH-SESSION`, `CLS-BUSINESS`. The reviewed read-only sweep
-covers 27 classes (Batch 1 added MIS-01, MIS-03, MIS-07 and BRW-03: credential-
-value signatures, anonymous storage listings, cross-identity cache hits and
-framing-protection probes — all GET/HEAD, verifier-decided, precision-matrix
-seeded); DOM XSS uses a governed browser probe; AUTH-05 and XXE request bodies
-have approval-bound loopback workflows; and BL-01/BL-03/BL-06 have a governed
+`CLS-CLOUD`, `CLS-AUTH-SESSION`, `CLS-BUSINESS`. The reviewed live class sweep
+covers 41 classes: 29 read-only (including MIS-01, MIS-03, MIS-07, BRW-03,
+AUTH-06 and AZ-07) and 12 approval-bound state-changing (AZ-03, AZ-05, AUTH-03,
+MIS-06, AUTH-07, SRF-04, SRF-06, SRF-07, BRW-01, BRW-09, INJ-02, AUTH-02).
+DOM XSS uses a governed browser probe; AUTH-05 and XXE request bodies have
+approval-bound loopback workflows; and BL-01/BL-03/BL-06 have a governed
 loopback scenario runner. Remaining limits are explicit: DOM probing needs an
-explicitly configured host browser, XXE body testing and AUTH-05/session and
-scenario workflows are loopback-only with exact approvals, request-smuggling
-(BRW-05) and INJ-10 remain unrepresentable, and cloud provider inventory plus
-stored-XSS live execution are absent.
+explicitly configured host browser; XXE body testing and AUTH-05/session and
+scenario workflows are loopback-only with exact approvals; AUTH-04 requires a
+researcher-supplied MFA challenge/bypass context the generic plan cannot
+derive; request-smuggling (BRW-05) and INJ-10 remain unrepresentable because
+they need a real front/back-end HTTP parser pair and a browser API surface
+respectively; cloud provider inventory remains absent.
 
 **2 researcher-owned decisions with open work (`DDR-03`, `DDR-07`)** — both are
 now decided. `DDR-03`'s governance machinery (sanitisation, source registry,
@@ -168,8 +170,9 @@ would increase the label count without increasing real capability.
 - **Results:** precision matrix 3 tests OK; benchmark all six scenarios PASS;
   `verify_engines.py` 13/13; acceptance matrix now **41 accepted /
   10 partial / 2 unrepresentable / 0 discovery-only**.
-- **Still incomplete:** AUTH-02/04/07, AZ-07, INJ-02, SRF-04/06/07, BRW-01/09,
-  MIS-06-scope-declared variant; BRW-05/INJ-10 unrepresentable.
+- **Still incomplete at that point:** AUTH-02/04/07, AZ-07, INJ-02,
+  SRF-04/06/07, BRW-01/09 (all resolved by Batches 4–5 except AUTH-04);
+  BRW-05/INJ-10 unrepresentable.
 
 ## Implementation ledger — Batch 2 (approval-bound state-changing class probes)
 
@@ -220,6 +223,56 @@ would increase the label count without increasing real capability.
   (AUTH-02 identity-change chain, AUTH-03 reset-token reuse, AUTH-07
   registration duplicate) and MIS-06 default-credential login, each with
   deterministic plans, fixture controls and the same approval discipline.
+
+## Implementation ledger — Batch 4 (single-write classes) and Batch 5 (multi-step + cross-interface)
+
+- **Was incomplete:** AUTH-07, SRF-04, SRF-06, SRF-07, BRW-01, BRW-09
+  (single-write approval-bound), plus INJ-02 (stored XSS write + read-back),
+  AUTH-02 (identity change + login) and AZ-07 (cross-interface authorization)
+  still had no governed live probe plan.
+- **Implemented:**
+  - Single-write plans with deterministic bodies and stated recovery plans:
+    AUTH-07 registration, SRF-04 upload, SRF-06 parser, SRF-07 deserialization,
+    BRW-01 CSRF control/token comparison, BRW-09 foreign-Origin probe. All are
+    approval-bound; safe controls are asserted in tests and precision matrix.
+  - Companion-exchange primitive: `live_class_claim_scope` accepts a
+    root-relative `companion_path`/`companion_method`; `map_attempt_evidence`
+    accepts only the declared companion exchange; the attempt service requires
+    the companion path to be among the Engagement's recon-recorded feature
+    endpoints. Used for INJ-02 (POST write + GET read-back) and AUTH-02
+    (identity-change POST + login POST on a discovered login companion).
+  - AZ-07 uses a read-only two-interface plan; the companion interface is a
+    recon-discovered path sharing the resource tail (never invented).
+  - AUTH-02 verifier false-positive fix: a login request carrying an email
+    field is no longer counted as the identity-change leg; the change exchange
+    must be a non-login URL.
+  - Evidence projections extended for the new classes (bounded/scrubbed bodies;
+    INJ-02 marker excerpt; SRF-04 active marker; no new secret retention).
+- **Runtime paths changed:** `claim_integrity.py` (registry, markers, companion
+  dims, evidence path/method allowance), `live_class_attempt.py` (sets, plans,
+  companion validation, INJ-02 verifier routing), `access_verifiers.py`
+  (AUTH-02 FP fix), `hunting.py` (upload/parser/deserialize/register/state/
+  stored/identity path rules; login + cross-API companion discovery),
+  `execution.py` (projections), `orchestrator.py` (priority/impacts/budget),
+  `live_recon.py` (crawl/sitemap ceilings), `coverage.py`,
+  `vulnerability_coverage.py`, precision lab + fixtures.
+- **Tests:** `test_the_single_write_classes_confirm_end_to_end` (all new classes
+  positive + safe control with iterative exact-approval loop);
+  `tests.test_access_verifiers` (AUTH-02 FP regression fixed); precision matrix
+  extended with seeds/controls for every new class and iterative approval
+  operator loop; total **54 seeds / 53 controls across 41 live classes**,
+  0 false positives.
+- **Results:** full suite `./scripts/test.sh` → **2595 tests OK (skipped=1)**;
+  practical benchmark all 6 scenarios PASS (39 tests); `scripts/verify_engines.py`
+  13/13; coverage and acceptance matrices regenerated after the benchmark.
+- **Still incomplete:** AUTH-04 (partial — verifier needs a distinct MFA-bypass
+  context not derivable from a generic plan; blocker documented), BRW-05 and
+  INJ-10 (unrepresentable — require a real HTTP parser pair and browser API
+  surface respectively). Acceptance matrix: **50 accepted with restrictions /
+  1 partial (AUTH-04) / 2 unrepresentable / 0 discovery-only**.
+- **Next task:** either add a researcher-declared MFA challenge/bypass context
+  for AUTH-04, or leave it explicit; no competitor code was copied. See
+  `docs/architecture/competitive-capability-matrix.md`.
 
 ## Derived descriptions are not a substitute for engineering decisions
 

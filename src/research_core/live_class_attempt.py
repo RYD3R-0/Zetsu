@@ -143,7 +143,7 @@ def _verify_live_injection(
                     out.append(payload)
         return out
 
-    if subclass_id == "INJ-01":
+    if subclass_id in {"INJ-01", "INJ-02"}:
         from research_core.injection_verification import (
             InjectionVerificationRefused,
             verify_exchange,
@@ -157,7 +157,7 @@ def _verify_live_injection(
         )
         if not marker:
             return {
-                "subclass": "INJ-01",
+                "subclass": subclass_id,
                 "verdict": "INCONCLUSIVE",
                 "confirms": False,
                 "reason": "the claim does not record the reflection marker that was sent",
@@ -166,6 +166,10 @@ def _verify_live_injection(
         for payload in payloads():
             request = payload.get("request") if isinstance(payload.get("request"), dict) else {}
             response = payload.get("response") if isinstance(payload.get("response"), dict) else {}
+            if subclass_id == "INJ-02" and str(request.get("method", "")).upper() != "GET":
+                # Stored XSS is decided by the later retrieval exchange, not by
+                # the write response.
+                continue
             try:
                 findings.append(
                     verify_exchange(
@@ -179,7 +183,7 @@ def _verify_live_injection(
                 continue
         if not findings:
             return {
-                "subclass": "INJ-01",
+                "subclass": subclass_id,
                 "verdict": "INCONCLUSIVE",
                 "confirms": False,
                 "reason": "no recorded response could be evaluated for the marker",
@@ -189,7 +193,7 @@ def _verify_live_injection(
         )
         if vulnerable is not None:
             return {
-                "subclass": "INJ-01",
+                "subclass": subclass_id,
                 "verdict": "VULNERABLE",
                 "confirms": True,
                 "reason": vulnerable.reason,
@@ -201,13 +205,13 @@ def _verify_live_injection(
         )
         if inconclusive is not None:
             return {
-                "subclass": "INJ-01",
+                "subclass": subclass_id,
                 "verdict": "INCONCLUSIVE",
                 "confirms": False,
                 "reason": inconclusive.reason,
             }
         return {
-            "subclass": "INJ-01",
+            "subclass": subclass_id,
             "verdict": "NOT_VULNERABLE",
             "confirms": False,
             "reason": findings[0].reason,
@@ -296,6 +300,7 @@ class LiveClassAttemptService:
             "MIS-03",
             "MIS-07",
             "AUTH-06",
+            "AZ-07",
         }
     )
 
@@ -304,7 +309,22 @@ class LiveClassAttemptService:
     # researcher approval bound to the exact operation fingerprint (method, URL,
     # headers and body digest); without a matching approved id the attempt
     # records INCONCLUSIVE and sends nothing.
-    DEFAULT_STATE_CHANGING_SUBCLASSES = frozenset({"AZ-03", "AZ-05", "AUTH-03", "MIS-06"})
+    DEFAULT_STATE_CHANGING_SUBCLASSES = frozenset(
+        {
+            "AZ-03",
+            "AZ-05",
+            "AUTH-03",
+            "MIS-06",
+            "AUTH-07",
+            "SRF-04",
+            "SRF-06",
+            "SRF-07",
+            "BRW-01",
+            "BRW-09",
+            "INJ-02",
+            "AUTH-02",
+        }
+    )
 
     # The recovery plan stated on every state-changing probe intent (DDR-07).
     # The researcher sees this plan when reviewing the approval; the plan is
@@ -331,6 +351,51 @@ class LiveClassAttemptService:
             "credential for a lab identity; if it succeeded, rotate the "
             "credential through the program's own account-recovery channel "
             "and record the rotation in the engagement notes."
+        ),
+        "AUTH-07": (
+            "The probe submits one registration request for a lab identity the "
+            "researcher controls; if the account was created, disable or "
+            "delete it through the program's own account-lifecycle channel "
+            "before the probe is considered complete."
+        ),
+        "SRF-04": (
+            "The probe uploads one inert active-content test document (no "
+            "executable payload) to a lab identity; if stored, remove it "
+            "through the program's own delete endpoint before the probe is "
+            "considered complete."
+        ),
+        "SRF-06": (
+            "The probe submits one malformed inert document to exercise the "
+            "parser; no persistent state is expected, and any stored job or "
+            "artifact is removed through the program's own channel."
+        ),
+        "SRF-07": (
+            "The probe submits one inert serialized marker object (no gadget "
+            "payload); if any state or queued job is created, remove it "
+            "through the program's own channel."
+        ),
+        "BRW-01": (
+            "The probe submits two email-change requests for a lab identity "
+            "(one with an invalid anti-CSRF token, one without); if either "
+            "changed the value, restore the baseline value with a new "
+            "researcher-approved request."
+        ),
+        "BRW-09": (
+            "The probe submits one profile-update request carrying a foreign "
+            "Origin header for a lab identity; if it changed state, restore "
+            "the baseline values with a new researcher-approved request."
+        ),
+        "INJ-02": (
+            "The probe posts one inert stored-XSS marker as a lab identity and "
+            "then reads it back; if the marker was persisted, delete the "
+            "record through the program's own channel before the probe is "
+            "considered complete."
+        ),
+        "AUTH-02": (
+            "The probe changes one identity attribute for a lab identity and "
+            "then attempts a login as that identity; if either succeeded, "
+            "revert the identity attribute and revoke the session through the "
+            "program's own channel with a new researcher-approved request."
         ),
     }
 
@@ -648,6 +713,29 @@ class LiveClassAttemptService:
                 )
 
         evidence_ids: list[str] = []
+        dimensions = (
+            scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+        )
+        companion_path = (
+            str(dimensions.get("companion_path", "")).strip()
+            if isinstance(dimensions, dict)
+            else ""
+        )
+        if companion_path:
+            if (
+                not companion_path.startswith("/")
+                or companion_path.startswith("//")
+            ):
+                return self._inconclusive(
+                    subclass_id, "the companion path must be root-relative"
+                )
+            engaged_paths = self._engagement_paths(engagement_id)
+            if companion_path not in engaged_paths:
+                return self._inconclusive(
+                    subclass_id,
+                    "the companion endpoint is not among the engagement's "
+                    "recorded feature endpoints",
+                )
         for probe in self._probes_for(
             subclass_id,
             path_template,
@@ -655,6 +743,7 @@ class LiveClassAttemptService:
             control_path,
             callback_url=callback_url,
             method=method,
+            companion_path=companion_path,
         ):
             suffix = f"?{probe.query}" if probe.query else ""
             probe_url = origin.rstrip("/") + probe.path
@@ -758,7 +847,7 @@ class LiveClassAttemptService:
         verdict = verify_class(subclass_id, scope, mapping)
         if verdict is not None:
             verdict_payload = verdict.to_dict()
-        elif subclass_id in {"INJ-01", "INJ-04"}:
+        elif subclass_id in {"INJ-01", "INJ-02", "INJ-04"}:
             verdict_payload = _verify_live_injection(
                 subclass_id, scope, mapping, path_template
             )
@@ -785,9 +874,145 @@ class LiveClassAttemptService:
         *,
         callback_url: str = "",
         method: str = "GET",
+        companion_path: str = "",
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id == "AZ-07":
+            # Cross-interface authorization: the same resource is read through
+            # the claim endpoint (a refusal is expected) and through the
+            # discovered companion interface (the inconsistency is only a
+            # finding when the companion returns content).
+            return (
+                LiveProbe("baseline", "account-b", "GET", path),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    "GET",
+                    companion_path or path,
+                ),
+            )
+        if subclass_id == "INJ-02":
+            marker = LIVE_CLASS_MARKERS["INJ-02"]
+            write_method = (
+                method.upper() if method.upper() in {"POST", "PUT", "PATCH"} else "POST"
+            )
+            return (
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    body=marker,
+                ),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    "GET",
+                    companion_path or path,
+                ),
+            )
+        if subclass_id == "AUTH-02":
+            write_method = (
+                method.upper() if method.upper() in {"POST", "PUT", "PATCH"} else "POST"
+            )
+            return (
+                LiveProbe("baseline", "account-a", "GET", path),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    body="email=zetsu-takeover@zetsu-lab.invalid",
+                ),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    companion_path,
+                    body=(
+                        "email=zetsu-takeover@zetsu-lab.invalid&"
+                        "password=ZetsuLab1!"
+                    ),
+                ),
+            )
+        for state_changing_subclass in {"AUTH-07", "SRF-04", "SRF-06", "SRF-07"}:
+            if subclass_id == state_changing_subclass:
+                write_method = (
+                    method.upper()
+                    if method.upper() in {"POST", "PUT", "PATCH"}
+                    else "POST"
+                )
+                if subclass_id == "AUTH-07":
+                    body = (
+                        "email=taken@zetsu-lab.invalid&username=zetsu-lab-taken"
+                    )
+                elif subclass_id == "SRF-04":
+                    body = (
+                        '<svg xmlns="http://www.w3.org/2000/svg">'
+                        "<script>zetsu-upload-probe</script></svg>"
+                    )
+                elif subclass_id == "SRF-06":
+                    body = (
+                        '<?xml version="1.0"?><root><unclosed>'
+                        '<!DOCTYPE broken [<!ENTITY x "y">]>'
+                    )
+                else:  # SRF-07
+                    body = (
+                        "rO0ABXNyABFqYXZhLnV0aWwuSGFzaFNldAAAAAAAAAAB"
+                        "d2VpZ2h0SQAEAAFMAAJ0AHQAE0xqYXZhL2xhbmcvT2JqZWN0O3hwd"
+                    )
+                return (
+                    LiveProbe(
+                        "baseline",
+                        "account-a",
+                        write_method,
+                        path,
+                        body=body,
+                    ),
+                )
+        if subclass_id == "BRW-01":
+            write_method = (
+                method.upper()
+                if method.upper() in {"POST", "PUT", "PATCH"}
+                else "POST"
+            )
+            return (
+                LiveProbe(
+                    "secure-control",
+                    "account-a",
+                    write_method,
+                    path,
+                    headers=(("X-CSRF-Token", "zetsu-invalid-token"),),
+                    body=(
+                        "csrf=zetsu-invalid-token&"
+                        "email=zetsu-lab-csrf@zetsu-lab.invalid"
+                    ),
+                ),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    body="email=zetsu-lab-csrf@zetsu-lab.invalid",
+                ),
+            )
+        if subclass_id == "BRW-09":
+            write_method = (
+                method.upper()
+                if method.upper() in {"POST", "PUT", "PATCH"}
+                else "POST"
+            )
+            return (
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    headers=(("Origin", "https://zetsu.invalid"),),
+                    body='{"display_name":"zetsu-lab-origin"}',
+                ),
+            )
         if subclass_id in {"AZ-03", "AZ-05"}:
             # The write comes from the under-privileged identity; the read-back
             # is the same identity reading what actually persisted. The
@@ -1036,6 +1261,13 @@ class LiveClassAttemptService:
                 ),
             )
         return (baseline, alternate)
+
+    def _engagement_paths(self, engagement_id: str) -> set[str]:
+        """Every endpoint path recorded on any feature of this Engagement."""
+        paths: set[str] = set()
+        for feature in self.store.list_features(engagement_id):
+            paths.update(self._feature_paths(feature))
+        return paths
 
     def _feature_paths(self, feature: dict[str, object]) -> set[str]:
         """The endpoint paths recorded on the feature's own Evidence."""

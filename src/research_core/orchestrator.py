@@ -177,6 +177,39 @@ _LIVE_CLASS_IMPACTS: dict[str, str] = {
     "MIS-06": (
         "A login was observed accepted with a recognisable default credential."
     ),
+    "AUTH-07": (
+        "An account registration was observed accepted with no duplicate-"
+        "identity control refusing the same request."
+    ),
+    "SRF-04": (
+        "Active content was observed uploaded and returned intact by the store."
+    ),
+    "SRF-06": (
+        "A file parser was observed disclosing internal detail in its response."
+    ),
+    "SRF-07": (
+        "Deserializing the submitted payload was observed producing an execution "
+        "artefact."
+    ),
+    "BRW-01": (
+        "A state change was observed accepted without the anti-CSRF token the "
+        "control request requires."
+    ),
+    "BRW-09": (
+        "A state change was observed accepted from a foreign Origin or Referer."
+    ),
+    "INJ-02": (
+        "Untrusted markup submitted by the probe was observed persisted and "
+        "served unescaped on a later retrieval."
+    ),
+    "AUTH-02": (
+        "An identity attribute was observed changed and the new identity then "
+        "authenticated without the required verification."
+    ),
+    "AZ-07": (
+        "The same resource was observed refused by one interface and returned "
+        "by an equivalent discovered interface."
+    ),
 }
 
 
@@ -1572,7 +1605,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 32,
+        max_per_feature: int = 41,
         max_hypotheses: int = 100,
         phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
@@ -1675,6 +1708,15 @@ class MockOrchestrator:
             "AUTH-06": 29,
             "AUTH-03": 30,
             "MIS-06": 31,
+            "AUTH-07": 32,
+            "SRF-04": 33,
+            "SRF-06": 34,
+            "SRF-07": 35,
+            "BRW-01": 36,
+            "BRW-09": 37,
+            "INJ-02": 38,
+            "AUTH-02": 39,
+            "AZ-07": 40,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         from research_core.assessment_phases import phase_for_subclass

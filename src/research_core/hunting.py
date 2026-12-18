@@ -293,6 +293,29 @@ _LIVE_RECOVERY_PATH = re.compile(
 _LIVE_LOGIN_PATH = re.compile(
     r"(?i)(?:^|/)(?:login|signin|auth|session|token)(?:/|$)"
 )
+# Single-write approval-bound classes, gated by endpoint shape.
+_LIVE_UPLOAD_PATH = re.compile(
+    r"(?i)(?:^|/)(?:upload|uploads|upload-file|attach|attachment|media)(?:/|$|[-_.])"
+)
+_LIVE_PARSER_PATH = re.compile(
+    r"(?i)(?:^|/)(?:parser|parse|convert|convert-file|process|thumbnail|resize)(?:/|$|[-_.])"
+)
+_LIVE_DESERIALIZE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:deserialize|deserialization|import|unserialize)(?:/|$|[-_.])"
+)
+_LIVE_REGISTER_PATH = re.compile(
+    r"(?i)(?:^|/)(?:register|signup|sign-up|registration|join|onboard)(?:/|$)"
+)
+_LIVE_STATE_CHANGE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:account|profile|settings|preferences|email|password|"
+    r"transfer|checkout|payment|update)(?:/|$)"
+)
+_LIVE_STORED_PATH = re.compile(
+    r"(?i)(?:^|/)(?:comments?|feedback|reviews?|posts?|notes?|guestbook)(?:/|$)"
+)
+_LIVE_IDENTITY_CHANGE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:email|identity|username|phone|contact)(?:/|$)"
+)
 
 
 def _live_auth_control_path(path: str) -> str:
@@ -346,6 +369,89 @@ def _state_changing_class_rules(
                     "must not accept and persist a privileged property the "
                     "caller is not authorized to choose.",
                 ),
+            )
+        )
+    if _LIVE_UPLOAD_PATH.search(path_lower):
+        rules.append(
+            (
+                "SRF-04",
+                "FILE_HANDLING",
+                "generated-live-file-upload",
+                "Unsafe file upload",
+                "must not accept and return active content unchanged.",
+            )
+        )
+    if _LIVE_PARSER_PATH.search(path_lower):
+        rules.append(
+            (
+                "SRF-06",
+                "FILE_HANDLING",
+                "generated-live-file-processing",
+                "File processing",
+                "must not disclose parser internals in its response.",
+            )
+        )
+    if _LIVE_DESERIALIZE_PATH.search(path_lower):
+        rules.append(
+            (
+                "SRF-07",
+                "DESERIALIZATION",
+                "generated-live-deserialization",
+                "Deserialization",
+                "must not execute a serialized payload submitted to it.",
+            )
+        )
+    if _LIVE_REGISTER_PATH.search(path_lower):
+        rules.append(
+            (
+                "AUTH-07",
+                "AUTHENTICATION",
+                "generated-live-registration",
+                "Registration lifecycle",
+                "must not create an account without the duplicate-identity "
+                "check the application requires.",
+            )
+        )
+    if _LIVE_STATE_CHANGE_PATH.search(path_lower):
+        rules.extend(
+            (
+                (
+                    "BRW-01",
+                    "CSRF",
+                    "generated-live-csrf",
+                    "CSRF",
+                    "must not accept a state change without the anti-CSRF "
+                    "token its control requires.",
+                ),
+                (
+                    "BRW-09",
+                    "BROWSER_SECURITY",
+                    "generated-live-origin-validation",
+                    "Origin validation",
+                    "must not accept a state change from a foreign Origin.",
+                ),
+            )
+        )
+    if _LIVE_STORED_PATH.search(path_lower):
+        rules.append(
+            (
+                "INJ-02",
+                "INJECTION",
+                "generated-live-stored-xss",
+                "Stored XSS",
+                "must not persist untrusted markup and serve it unescaped on "
+                "a later retrieval.",
+            )
+        )
+    if _LIVE_IDENTITY_CHANGE_PATH.search(path_lower):
+        rules.append(
+            (
+                "AUTH-02",
+                "AUTHENTICATION",
+                "generated-live-account-takeover",
+                "Account takeover",
+                "must not change an identity attribute and then authenticate "
+                "as the new identity without the required verification.",
             )
         )
     if _LIVE_RECOVERY_PATH.search(path_lower):
@@ -928,6 +1034,123 @@ class HypothesisEngine:
             return ""
         return str(asset.get("origin") or "")
 
+    def _find_cross_api_companion(
+        self, engagement_id: str, path: str
+    ) -> str:
+        """Another discovered interface for the same resource tail.
+
+        Matches on the final two path segments (for example
+        ``/api/orders/9`` and ``/v2/orders/9``). Only observed feature
+        endpoints are candidates; one is never invented.
+        """
+        import json as _json
+
+        if not engagement_id or not path:
+            return ""
+
+        def signature(value: str) -> str:
+            parts = [part for part in value.strip("/").split("/") if part]
+            if not parts:
+                return ""
+            return "/".join(parts[-2:]) if len(parts) >= 2 else parts[-1]
+
+        wanted = signature(path)
+        if not wanted:
+            return ""
+        found: list[str] = []
+        for feature in self.store.list_features(engagement_id):
+            evidence_id = str(feature.get("evidence_id") or "").strip()
+            if not evidence_id:
+                continue
+            try:
+                payload = _json.loads(
+                    self.evidence_store.read_verified(
+                        evidence_id,
+                        accessor="live-class-companion",
+                        purpose="cross-interface-companion-discovery",
+                    )
+                )
+            except Exception:
+                continue
+            endpoints = payload.get("endpoints", []) if isinstance(payload, dict) else []
+            for endpoint in endpoints:
+                if not isinstance(endpoint, dict):
+                    continue
+                candidate = str(endpoint.get("path_template") or "").strip()
+                if (
+                    not candidate
+                    or candidate == path
+                    or not candidate.startswith("/")
+                    or candidate.startswith("//")
+                ):
+                    continue
+                if signature(candidate) == wanted:
+                    found.append(candidate)
+        if not found:
+            return ""
+        return next(
+            (item for item in sorted(found) if "safe" not in item.lower()),
+            sorted(found)[0],
+        )
+
+    def _find_login_companion(
+        self, engagement_id: str, *, exclude_path: str = ""
+    ) -> str:
+        """A discovered login-shaped endpoint in the same Engagement.
+
+        Companion paths are only ever chosen from paths live recon already
+        recorded for this Engagement; an unobserved path is never invented.
+        """
+        import json as _json
+
+        if not engagement_id:
+            return ""
+        cache = getattr(self, "_login_companion_cache", None)
+        if cache is None:
+            cache = {}
+            self._login_companion_cache = cache
+        if engagement_id in cache:
+            return cache[engagement_id]
+        found: list[str] = []
+        for feature in self.store.list_features(engagement_id):
+            evidence_id = str(feature.get("evidence_id") or "").strip()
+            if not evidence_id:
+                continue
+            try:
+                payload = _json.loads(
+                    self.evidence_store.read_verified(
+                        evidence_id,
+                        accessor="live-class-companion",
+                        purpose="companion-endpoint-discovery",
+                    )
+                )
+            except Exception:
+                continue
+            endpoints = payload.get("endpoints", []) if isinstance(payload, dict) else []
+            for endpoint in endpoints:
+                if not isinstance(endpoint, dict):
+                    continue
+                candidate = str(endpoint.get("path_template") or "").strip()
+                if (
+                    not candidate
+                    or candidate == exclude_path
+                    or not candidate.startswith("/")
+                    or candidate.startswith("//")
+                ):
+                    continue
+                lowered = candidate.lower()
+                if _LIVE_LOGIN_PATH.search(lowered):
+                    found.append(candidate)
+        if not found:
+            cache[engagement_id] = ""
+            return ""
+        record = next(
+            (path for path in sorted(found) if "safe" not in path.lower()),
+            sorted(found)[0],
+        )
+        cache[engagement_id] = record
+        return record
+
     def _endpoint_specific_candidates(
         self,
         feature: dict[str, object],
@@ -1106,6 +1329,44 @@ class HypothesisEngine:
                             "claim_scope": scope,
                         }
                     )
+                if (
+                    is_json
+                    and _LIVE_OBJECT_PATH.search(
+                        unquote(str(path)).lower().split("?", 1)[0]
+                    )
+                ):
+                    api_companion = self._find_cross_api_companion(
+                        str(feature.get("engagement_id") or ""), path
+                    )
+                    if api_companion:
+                        scope = live_class_claim_scope(
+                            feature_name=str(feature["name"]),
+                            path_template=path,
+                            method="GET",
+                            subclass_id="AZ-07",
+                            vulnerability_class="BROKEN_ACCESS_CONTROL",
+                            source="generated-live-cross-api",
+                            companion_path=api_companion,
+                            companion_method="GET",
+                        )
+                        candidates.append(
+                            {
+                                "mode": HypothesisGenerationMode.EVIDENCE,
+                                "title": f"Cross-interface authorization: {path}",
+                                "claim": (
+                                    f"GET {path} in {feature['name']} must enforce "
+                                    "the same object authorization through every "
+                                    "discovered interface."
+                                ),
+                                "confidence": "LOW",
+                                "rationale": (
+                                    "Live endpoint observed with a second discovered "
+                                    "interface for the same resource; the registered "
+                                    "AZ-07 verifier decides the claim."
+                                ),
+                                "claim_scope": scope,
+                            }
+                        )
                 write_lower = unquote(str(path)).lower().split("?", 1)[0]
                 if (
                     function_class not in {"GRAPHQL", "CLASS_FIXTURE", "BUSINESS_LOGIC"}
@@ -1114,6 +1375,20 @@ class HypothesisEngine:
                 ) or _LIVE_RECOVERY_PATH.search(
                     write_lower
                 ) or _LIVE_LOGIN_PATH.search(
+                    write_lower
+                ) or _LIVE_UPLOAD_PATH.search(
+                    write_lower
+                ) or _LIVE_PARSER_PATH.search(
+                    write_lower
+                ) or _LIVE_DESERIALIZE_PATH.search(
+                    write_lower
+                ) or _LIVE_REGISTER_PATH.search(
+                    write_lower
+                ) or _LIVE_STATE_CHANGE_PATH.search(
+                    write_lower
+                ) or _LIVE_STORED_PATH.search(
+                    write_lower
+                ) or _LIVE_IDENTITY_CHANGE_PATH.search(
                     write_lower
                 ):
                     # Approval-bound state-changing candidates. Recon observes GET
@@ -1129,6 +1404,19 @@ class HypothesisEngine:
                         title_prefix,
                         claim_sentence,
                     ) in _state_changing_class_rules(write_lower, _is_json_response(evidence)):
+                        companion_path = ""
+                        companion_method = ""
+                        if subclass_id == "INJ-02":
+                            companion_path = path
+                            companion_method = "GET"
+                        elif subclass_id == "AUTH-02":
+                            companion_path = self._find_login_companion(
+                                str(feature.get("engagement_id") or ""),
+                                exclude_path=path,
+                            )
+                            if not companion_path:
+                                continue
+                            companion_method = "POST"
                         scope = live_class_claim_scope(
                             feature_name=str(feature["name"]),
                             path_template=path,
@@ -1136,7 +1424,10 @@ class HypothesisEngine:
                             subclass_id=subclass_id,
                             vulnerability_class=vulnerability_class,
                             source=source,
+                            marker=LIVE_CLASS_MARKERS.get(subclass_id, ""),
                             operation="STATE_CHANGING",
+                            companion_path=companion_path,
+                            companion_method=companion_method,
                         )
                         candidates.append(
                             {

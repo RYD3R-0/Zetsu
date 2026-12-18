@@ -1444,6 +1444,12 @@ def verify_account_takeover(scope: dict, mapping: dict) -> ClassVerdict:
         return _verdict("AUTH-02", INCONCLUSIVE, "the change and its confirmation must both be recorded")
     changed = False
     for payload in payloads:
+        url = _url(payload).lower()
+        # A login request also carries an email field; it is the authentication
+        # leg, not the identity-change leg. Requiring the change exchange to be
+        # a non-login URL closes that false positive on safe controls.
+        if any(token in url for token in ("login", "signin", "token", "session")):
+            continue
         if _IDENTITY_CHANGE.search(_request_body(payload)) and _succeeded(_response(payload)):
             changed = True
             break

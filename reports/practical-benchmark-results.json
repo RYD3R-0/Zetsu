@@ -4,24 +4,24 @@
   "methodology": "Controlled fixture benchmark: each scenario module drives Zetsu's real governed services/verifiers against loopback labs with positive detections and negative controls. It does not measure external-target performance or competitor parity.",
   "scenario_count": 6,
   "total_tests": 39,
-  "total_reported_seconds": 155.984,
+  "total_reported_seconds": 426.265,
   "all_passed": true,
   "scenarios": [
     {
       "id": "live_readonly_precision_matrix",
       "module": "tests.test_precision_matrix",
       "kind": "controlled_live_loopback",
-      "detection": "44 seeded vulnerable cases across 32 live classes (28 read-only, 4 approval-bound)",
-      "correct_rejection": "43 secure control cases",
+      "detection": "54 seeded vulnerable cases across 41 live classes (29 read-only, 12 approval-bound)",
+      "correct_rejection": "53 secure control cases",
       "notes": "Loopback precision lab, explicit OAST receiver, two identities/tenants; curated fixture not population precision.",
       "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_precision_matrix",
       "exit_code": 0,
       "tests": 3,
       "skipped": 0,
-      "reported_seconds": 135.692,
-      "wall_seconds": 136.018,
+      "reported_seconds": 410.403,
+      "wall_seconds": 410.876,
       "status": "PASS",
-      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 135.692s\n\nOK"
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 410.403s\n\nOK"
     },
     {
       "id": "browser_dom_xss",
@@ -34,10 +34,10 @@
       "exit_code": 0,
       "tests": 8,
       "skipped": 0,
-      "reported_seconds": 6.369,
-      "wall_seconds": 6.662,
+      "reported_seconds": 5.142,
+      "wall_seconds": 5.378,
       "status": "PASS",
-      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 6.369s\n\nOK"
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 5.142s\n\nOK"
     },
     {
       "id": "auth05_session_lifecycle",
@@ -50,10 +50,10 @@
       "exit_code": 0,
       "tests": 6,
       "skipped": 0,
-      "reported_seconds": 1.946,
-      "wall_seconds": 2.233,
+      "reported_seconds": 1.337,
+      "wall_seconds": 1.586,
       "status": "PASS",
-      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.946s\n\nOK"
+      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.337s\n\nOK"
     },
     {
       "id": "business_logic_and_race",
@@ -66,10 +66,10 @@
       "exit_code": 0,
       "tests": 12,
       "skipped": 0,
-      "reported_seconds": 3.149,
-      "wall_seconds": 3.457,
+      "reported_seconds": 2.343,
+      "wall_seconds": 2.589,
       "status": "PASS",
-      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 3.149s\n\nOK"
+      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.343s\n\nOK"
     },
     {
       "id": "xxe_oast_body",
@@ -82,10 +82,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 3.086,
-      "wall_seconds": 3.364,
+      "reported_seconds": 2.947,
+      "wall_seconds": 3.183,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 3.086s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.947s\n\nOK"
     },
     {
       "id": "ssrf_oast_read_only",
@@ -98,10 +98,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 5.742,
-      "wall_seconds": 6.046,
+      "reported_seconds": 4.093,
+      "wall_seconds": 4.345,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 5.742s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.093s\n\nOK"
     }
   ]
 }

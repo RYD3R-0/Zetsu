@@ -807,7 +807,7 @@ def _project_exchange(
         # approval-bound state-changing probes do: the submitted document is
         # exactly what the class verifier compares the stored document against,
         # so keep a bounded, credential-scrubbed copy for those classes only.
-        if projection in {"AZ-03", "AZ-05", "AUTH-03", "MIS-06"} and intent_body:
+        if projection in {"AZ-03", "AZ-05", "AUTH-03", "MIS-06", "AUTH-07", "SRF-04", "SRF-06", "SRF-07", "BRW-01", "BRW-09", "INJ-02", "AUTH-02"} and intent_body:
             record["body"] = _scrub_body(intent_body.decode("utf-8", errors="replace")[:4096])
         else:
             record["body"] = ""
@@ -829,7 +829,7 @@ def _project_exchange(
             f"sha256 {hashlib.sha256(raw).hexdigest()}]"
         )
     elif projection in {
-        "INJ-01", "INJ-04", "INJ-06", "INJ-08", "INJ-09", "BRW-06", "INJ-07"
+        "INJ-01", "INJ-02", "INJ-04", "INJ-06", "INJ-08", "INJ-09", "BRW-06", "INJ-07"
     }:
         # The verifier must see the marker in context. Centre the bounded excerpt on
         # the marker when the probe injected one; a reflection far down a long page
@@ -880,7 +880,7 @@ def _project_exchange(
             record["body"] = '"token": "disclosed-recovery-token"'
         else:
             record["body"] = _scrub_body(text[:4096]) if text else ""
-    elif projection in {"AZ-03", "AZ-05", "MIS-06"}:
+    elif projection in {"AZ-03", "AZ-05", "MIS-06", "AUTH-07", "SRF-04", "SRF-06", "SRF-07", "BRW-01", "BRW-09", "AUTH-02", "AZ-07"}:
         # The escalation/reset/credential verifiers compare what was submitted
         # with what the responses disclose. Keep a bounded, scrubbed excerpt;
         # account content beyond the deciding fields does not reach Evidence.

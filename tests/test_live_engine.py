@@ -187,7 +187,9 @@ class LiveEngineUnitTests(unittest.TestCase):
                 "max_hypotheses": 3,
                 "used": 3,
                 "remaining": 0,
-                "exhausted": False,
+                # Phase 9 has a live-enabled class now (AZ-07), so the budget
+                # reaching zero before that phase is genuine exhaustion.
+                "exhausted": True,
                 "overrun": False,
             },
         )
@@ -195,7 +197,7 @@ class LiveEngineUnitTests(unittest.TestCase):
         self.assertEqual(outcomes[1]["status"], "COMPLETED")
         self.assertEqual(outcomes[1]["findings"], 1)
         self.assertEqual(outcomes[9]["status"], "SKIPPED")
-        self.assertIn("live-enabled", outcomes[9]["reason"])
+        self.assertIn("budget", outcomes[9]["reason"].lower())
         self.assertEqual(outcomes[8]["status"], "COMPLETED")
         self.assertEqual(outcomes[13]["status"], "SKIPPED")
         self.assertIn("No Zetsu subclass", outcomes[13]["reason"])
