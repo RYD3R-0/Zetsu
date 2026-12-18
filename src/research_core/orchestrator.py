@@ -145,6 +145,38 @@ _LIVE_CLASS_IMPACTS: dict[str, str] = {
         "A privileged function returned its result to an identity without the "
         "required role."
     ),
+    "MIS-01": (
+        "A sensitive-configuration response was observed carrying a credential-"
+        "shaped value."
+    ),
+    "MIS-03": (
+        "A storage path was observed serving an anonymous listing of its contents."
+    ),
+    "MIS-07": (
+        "A cache hit was observed serving the baseline identity's content to a "
+        "second identity."
+    ),
+    "BRW-03": (
+        "A state-changing page was observed served without any framing protection."
+    ),
+    "AZ-03": (
+        "A privileged property submitted by the under-privileged identity was "
+        "observed accepted and read back as elevated."
+    ),
+    "AZ-05": (
+        "A privileged property the caller may not choose was observed persisted "
+        "in the stored document."
+    ),
+    "AUTH-06": (
+        "An authorization credential was observed redirected to a destination "
+        "the client did not register."
+    ),
+    "AUTH-03": (
+        "A recovery response was observed carrying the recovery token itself."
+    ),
+    "MIS-06": (
+        "A login was observed accepted with a recognisable default credential."
+    ),
 }
 
 
@@ -548,6 +580,14 @@ class MockOrchestrator:
                 scope = json.loads(
                     str(candidate.get("claim_scope_json") or "{}")
                 )
+                if str(
+                    (scope.get("dimensions") or {}).get("operation", "")
+                ).upper() == "STATE_CHANGING":
+                    # Approval-bound state-changing live scopes belong to the
+                    # governed live-class sweep, which supplies the researcher
+                    # approvals; the standard per-feature attempt must not
+                    # consume them.
+                    continue
                 validation = validate_claim_scope(scope)
                 score = 0
                 if validation["precise"]:
@@ -1263,7 +1303,14 @@ class MockOrchestrator:
             task_input={"engagement_id": engagement_id},
             depends_on=[str(adaptive_task["task_id"])],
         )
-        runtime.run_ready(engagement_id, limit=500)
+        # The batch bound must cover the whole dependency chain: every discovered
+        # feature queues eleven stage tasks, so a fixed floor undercounts real
+        # surfaces and silently leaves the tail features uninvestigated. The
+        # chain is 11 stages per feature plus the control-plane tasks, with
+        # headroom; the per-stage handlers remain individually bounded.
+        runtime.run_ready(
+            engagement_id, limit=max(500, len(feature_ids) * 12 + 50)
+        )
 
         tasks = self.store.list_agent_tasks(engagement_id)
         outputs = {
@@ -1525,7 +1572,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 23,
+        max_per_feature: int = 32,
         max_hypotheses: int = 100,
         phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
@@ -1559,13 +1606,30 @@ class MockOrchestrator:
                 "skipped": [],
             }
         attempts = self.store.list_test_attempts(engagement_id)
-        attempted = {str(item["hypothesis_id"]) for item in attempts}
+        # An attempt that executed the hypothesis excludes it from re-testing.
+        # A BLOCKED_BY_POLICY attempt never sent a request, so the sweep may
+        # retry that hypothesis once the block is resolved (for example after
+        # the researcher approves the exact state-changing operation); replaying
+        # it is not a replay of an executed test.
+        _EXECUTED_RESULTS = {
+            "SUPPORTED",
+            "NOT_SUPPORTED",
+            "INCONCLUSIVE",
+            "INVALID_TEST",
+        }
+        attempted = {
+            str(item["hypothesis_id"])
+            for item in attempts
+            if str(item["result"]) in _EXECUTED_RESULTS
+        }
         hypotheses = {
             str(item["hypothesis_id"]): item
             for item in self.store.list_hypotheses(engagement_id)
         }
         existing_per_feature: Counter[str] = Counter()
         for attempt in attempts:
+            if str(attempt["result"]) not in _EXECUTED_RESULTS:
+                continue
             hypothesis = hypotheses.get(str(attempt["hypothesis_id"]))
             if hypothesis is None:
                 continue
@@ -1602,6 +1666,15 @@ class MockOrchestrator:
             "AZ-06": 20,
             "SRF-05": 21,
             "SRF-01": 22,
+            "MIS-01": 23,
+            "MIS-03": 24,
+            "MIS-07": 25,
+            "BRW-03": 26,
+            "AZ-03": 27,
+            "AZ-05": 28,
+            "AUTH-06": 29,
+            "AUTH-03": 30,
+            "MIS-06": 31,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         from research_core.assessment_phases import phase_for_subclass
@@ -1852,6 +1925,9 @@ class MockOrchestrator:
             ),
             auth_hosts=tuple(self.live_auth_hosts),
             alternate_auth_hosts=tuple(self.live_alternate_auth_hosts),
+            approvals_by_fingerprint=dict(
+                getattr(self, "live_state_changing_approvals", None) or {}
+            ),
         )
         attempt_id = str(attempt["test_attempt_id"])
         if outcome is None:
@@ -1874,6 +1950,17 @@ class MockOrchestrator:
             return None
         status = str(verdict.get("verdict") or "INCONCLUSIVE")
         reason = str(verdict.get("reason") or "")
+        if outcome.get("blocked"):
+            # Nothing was sent: the policy boundary blocked the probe pending a
+            # researcher approval. Recording INCONCLUSIVE would say a test ran
+            # and could not decide; BLOCKED_BY_POLICY says no request happened,
+            # which is what lets the sweep retry it after approval.
+            self.hypothesis_engine.record_attempt_result(
+                attempt_id,
+                result="BLOCKED_BY_POLICY",
+                rationale=reason or "The live probe was blocked before any request was sent.",
+            )
+            return None
         if status == "VULNERABLE":
             if not evidence_ids:
                 self.hypothesis_engine.record_attempt_result(

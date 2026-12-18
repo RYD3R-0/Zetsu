@@ -73,7 +73,7 @@ class ClassReadinessTests(unittest.TestCase):
         self.assertTrue(unsupported["reason"])
         observation = self.readiness.status("MIS-01")
         self.assertTrue(observation["runtime_supported"])
-        self.assertEqual(observation["readiness"], "OBSERVATION_ONLY")
+        self.assertEqual(observation["runtime"], "VERIFIER_BACKED")
         with self.assertRaises(UnknownVulnerabilityClass):
             self.readiness.status("FAKE-99")
 

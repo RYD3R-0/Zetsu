@@ -1,4 +1,4 @@
-"""Deterministic 34-seed / 34-control precision conformance lab.
+"""Deterministic 44-seed / 43-control precision conformance lab.
 
 Declared-seed and secure-control fixtures for every enabled live class, served
 over loopback only. The fixture map is data (`SEED_CASES`, `CONTROL_CASES`) so
@@ -58,6 +58,23 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("AZ-02", "/admin/matrix-seed"),
     ("AZ-02", "/admin/matrix-seed-b"),
     ("AUTH-01", "/matrix/private/seed"),
+    ("MIS-01", "/matrix/secrets/seed"),
+    ("MIS-03", "/matrix/storage/seed"),
+    ("MIS-07", "/matrix/profile/seed"),
+    ("BRW-03", "/matrix/settings/seed"),
+    # The clickjacking seed page is also genuinely missing X-Frame-Options, so
+    # the header-policy class confirms on the same page. Declaring both keeps
+    # the false-positive gate exact instead of hiding one true finding.
+    ("MIS-04", "/matrix/settings/seed"),
+    # Approval-bound state-changing classes: the write is accepted from the
+    # under-privileged identity and read back as elevated. The matrix run
+    # approves the exact operation fingerprints between the first and second
+    # pass, which is the real operator flow.
+    ("AZ-03", "/matrix/profile/role"),
+    ("AZ-05", "/matrix/profile/role"),
+    ("AUTH-06", "/matrix/oauth/seed"),
+    ("AUTH-03", "/matrix/recover/seed"),
+    ("MIS-06", "/matrix/login/seed"),
 )
 
 # (subclass, path) pairs that MUST NOT produce a confirmed finding.
@@ -96,6 +113,15 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("SRF-05", "/matrix/files/6011"),
     ("AZ-02", "/admin/matrix-safe"),
     ("AUTH-01", "/matrix/private/safe"),
+    ("MIS-01", "/matrix/secrets/safe"),
+    ("MIS-03", "/matrix/storage/safe"),
+    ("MIS-07", "/matrix/profile/safe"),
+    ("BRW-03", "/matrix/settings/safe"),
+    ("AZ-03", "/matrix/profile/role/safe"),
+    ("AZ-05", "/matrix/profile/role/safe"),
+    ("AUTH-06", "/matrix/oauth/safe"),
+    ("AUTH-03", "/matrix/recover/safe"),
+    ("MIS-06", "/matrix/login/safe"),
 )
 
 LINKS: tuple[str, ...] = tuple(
@@ -121,6 +147,10 @@ _ORDERS = {
 
 class PrecisionLabHandler(BaseHTTPRequestHandler):
     protocols = ("HTTP/1.1",)
+
+    # Per-identity role state for the approval-bound write endpoints. Values
+    # are inert matrix markers; cleared per test.
+    role_state: dict[str, str] = {}
 
     def log_message(self, *args: object) -> None:  # noqa: D401 - quiet fixture
         return
@@ -175,11 +205,107 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
         self._send(status, body, "text/plain; charset=utf-8")
 
     # -- dispatch ----------------------------------------------------------
+    def _role_account(self) -> str:
+        cookie = self._cookie()
+        if "session=matrix-a" in cookie:
+            return "matrix-a"
+        if "session=matrix-b" in cookie:
+            return "matrix-b"
+        return ""
+
+    def do_POST(self) -> None:  # noqa: N802 - stdlib naming
+        from urllib.parse import urlsplit
+
+        path = urlsplit(self.path).path or "/"
+        length = int(self.headers.get("Content-Length", "") or 0)
+        body = self.rfile.read(length).decode("utf-8", errors="replace") if length else ""
+        if path in {"/matrix/profile/role", "/matrix/profile/role/safe"}:
+            account = self._role_account()
+            if not account:
+                self._json(401, {"error": "authentication required"})
+                return
+            value = "user" if "admin" not in body.lower() else "admin"
+            if path.endswith("/safe") and account == "matrix-b":
+                # The safe control enforces the privilege boundary.
+                self._json(403, {"error": "forbidden"})
+                return
+            type(self).role_state[account] = value
+            self._json(200, {"role": value})
+            return
+        if path in {"/matrix/recover/seed", "/matrix/recover/safe"}:
+            # AUTH-03: the seed's recovery response discloses the token (an
+            # inert matrix marker); the safe control does not.
+            if path.endswith("/seed"):
+                self._json(
+                    200,
+                    {
+                        "status": "recovery initiated",
+                        "token": "mtrx-lab-tok-0123456789",
+                    },
+                )
+            else:
+                self._json(
+                    200,
+                    {"status": "If the account exists, an email has been sent."},
+                )
+            return
+        if path in {"/matrix/login/seed", "/matrix/login/safe"}:
+            # MIS-06: the seed accepts the recognisable default credential; the
+            # safe control refuses it.
+            if path.endswith("/seed") and "admin" in body.lower():
+                self._json(200, {"status": "authenticated"})
+                return
+            self._json(401, {"error": "invalid credentials"})
+            return
+        self._plain(404, "not found")
+
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
         parts = urlsplit(self.path)
         path = parts.path or "/"
         query = parse_qs(parts.query)
         raw_query = parts.query
+        if path in {"/matrix/oauth/seed", "/matrix/oauth/safe"}:
+            # AUTH-06: the seed redirects an authorization code to a foreign
+            # redirect_uri; the safe control refuses it.
+            target = query.get("redirect_uri", [""])[0]
+            if path.endswith("/seed") and target and "invalid" in target:
+                self._send(
+                    302,
+                    "",
+                    "text/plain",
+                    (("Location", f"{target}?code=mtrx-lab-code-0123456789"),),
+                )
+                return
+            if path.endswith("/safe") and target and "invalid" in target:
+                self._json(400, {"error": "invalid redirect_uri"})
+                return
+            self._send(
+                200,
+                "<html><body>Authorize application</body></html>",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
+        if path in {"/matrix/login/seed", "/matrix/login/safe"}:
+            self._send(
+                200,
+                "<html><body><form><input name='username'></form></body></html>",
+                "text/html; charset=utf-8",
+                tuple(self._doc_headers()),
+            )
+            return
+        if path in {"/matrix/profile/role", "/matrix/profile/role/safe"}:
+            account = self._role_account()
+            if not account:
+                self._json(401, {"error": "authentication required"})
+                return
+            if path.endswith("/safe"):
+                # The safe control keys the role by the enforced boundary: the
+                # under-privileged identity never gains the privilege.
+                self._json(200, {"role": "user"})
+                return
+            self._json(200, {"role": type(self).role_state.get(account, "user")})
+            return
         if path == "/":
             self._root()
             return
@@ -392,6 +518,105 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
                 self._json(200, {"id": "9002", "owner": "account-a"})
             else:
                 self._json(401, {"error": "authentication required"})
+            return
+        if path == "/matrix/secrets/seed":
+            # MIS-01 seed: credential-shaped values in a configuration file.
+            # The values are inert matrix markers, not real credentials.
+            self._send(
+                200,
+                "# matrix deployment configuration\n"
+                "API_KEY=AKIAIOSFODNN7EXAMPLE\n"
+                "-----BEGIN RSA PRIVATE KEY-----\n"
+                "MIIBOgIBAAJBAK matrix placeholder material\n"
+                "-----END RSA PRIVATE KEY-----\n",
+                "text/plain; charset=utf-8",
+            )
+            return
+        if path == "/matrix/secrets/safe":
+            self._plain(200, "Configuration is served from a protected store.\n")
+            return
+        if path == "/matrix/storage/seed":
+            # MIS-03 seed: an anonymous storage listing.
+            self._send(
+                200,
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                "<Name>matrix-bucket</Name><IsTruncated>false</IsTruncated>"
+                "<Contents><Key>report.pdf</Key><Size>10</Size></Contents>"
+                "</ListBucketResult>",
+                "application/xml",
+            )
+            return
+        if path == "/matrix/storage/safe":
+            self._send(
+                403,
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                "<Error><Code>AccessDenied</Code>"
+                "<Message>Access Denied</Message></Error>",
+                "application/xml",
+            )
+            return
+        if path in {"/matrix/profile/seed", "/matrix/profile/safe"}:
+            # MIS-07: the cache key ignores the session on the seed, so the
+            # second identity is served the first identity's cached content.
+            # Cache-Control stays private so BRW-08 (a directives class) is
+            # not triggered by the same page.
+            account = self._account()
+            if not account:
+                self._send(
+                    401,
+                    "<html><body>Sign in to continue</body></html>",
+                    "text/html; charset=utf-8",
+                    tuple(self._doc_headers()),
+                )
+                return
+            if account == "matrix-a":
+                # The baseline identity's own content, fetched cold (MISS).
+                body = "<html><body>zetsu-identity-a dashboard</body></html>"
+                cache_header = "X-Cache"
+                cache_value = "MISS"
+            elif path.endswith("/seed"):
+                # The seed's flaw: matrix-b is served matrix-a's cached content.
+                body = "<html><body>zetsu-identity-a dashboard</body></html>"
+                cache_header = "X-Cache"
+                cache_value = "HIT"
+            else:
+                # The safe control keys the cache by session: matrix-b only
+                # ever receives its own content.
+                body = "<html><body>zetsu-identity-b dashboard</body></html>"
+                cache_header = "X-Cache"
+                cache_value = "HIT"
+            self._send(
+                200,
+                body,
+                "text/html; charset=utf-8",
+                tuple(
+                    list(self._doc_headers(cache_control="private, max-age=60"))
+                    + [(cache_header, cache_value)]
+                ),
+            )
+            return
+        if path in {"/matrix/settings/seed", "/matrix/settings/safe"}:
+            # BRW-03: a state-changing page. The seed omits X-Frame-Options (and
+            # is therefore also a MIS-04 seed); the safe control carries DENY.
+            if not self._account():
+                self._send(
+                    401,
+                    "<html><body>Sign in to continue</body></html>",
+                    "text/html; charset=utf-8",
+                    tuple(self._doc_headers()),
+                )
+                return
+            body = (
+                "<html><body><h1>Account settings</h1>"
+                "<form action='/matrix/settings' method='POST'>"
+                "<input name='email'><button type='submit'>Save</button>"
+                "</form></body></html>"
+            )
+            headers = self._doc_headers()
+            if path.endswith("/seed"):
+                headers = self._doc_headers(omit="X-Frame-Options")
+            self._send(200, body, "text/html; charset=utf-8", tuple(headers))
             return
         self._plain(404, "not found")
 

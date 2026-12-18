@@ -564,16 +564,21 @@ class CoverageIsolationTests(unittest.TestCase):
                 }
             )
 
-    def test_observation_only_subclass_is_not_a_tested_control(self) -> None:
+    def test_previously_observation_only_class_is_now_a_tested_control(self) -> None:
+        # MIS-03 was observation-only before `verify_storage_exposure` and the
+        # governed read-only live sweep existed; the coverage registry must now
+        # accept its claim scope instead of refusing it as unimplemented.
         registry = ClassReadinessRegistry(self.store)
-        self.assertEqual(registry.status("MIS-03")["readiness"], "OBSERVATION_ONLY")
-        with self.assertRaises(ValueError):
-            self.system["coverage"].subclasses_for_claim_scope(
-                {
-                    "vulnerability_class": "MISCONFIGURATION",
-                    "dimensions": {"subclass_ids": ["MIS-03"]},
-                }
-            )
+        self.assertEqual(
+            registry.status("MIS-03")["runtime"], "VERIFIER_BACKED"
+        )
+        resolved = self.system["coverage"].subclasses_for_claim_scope(
+            {
+                "vulnerability_class": "MISCONFIGURATION",
+                "dimensions": {"subclass_ids": ["MIS-03"]},
+            }
+        )
+        self.assertEqual(resolved, ["MIS-03"])
 
 
 class CrossEngagementEvidenceTests(unittest.TestCase):

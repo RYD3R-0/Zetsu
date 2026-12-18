@@ -195,35 +195,32 @@ class Mis03ReadinessTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def test_mis03_is_observation_only_with_an_explicit_reason(self) -> None:
+    def test_mis03_is_verifier_backed_with_an_explicit_live_probe(self) -> None:
         status = self.readiness.status("MIS-03")
         self.assertTrue(status["runtime_supported"])
-        self.assertEqual(status["readiness"], "OBSERVATION_ONLY")
-        self.assertEqual(status["runtime"], "OBSERVATION_ONLY")
-        self.assertIn("observation layer only", status["reason"])
-        self.assertIn("live collection remains blocked", status["reason"])
+        self.assertEqual(status["runtime"], "VERIFIER_BACKED")
+        self.assertEqual(status["claim_generation"], "COMPLETE")
+        self.assertEqual(status["verification"], "COMPLETE")
 
-    def test_mis03_is_not_claimed_as_a_mock_capability_in_coverage(self) -> None:
-        # Readiness distinguishes the observation layer; executable claim coverage
-        # must not pretend an observation is a tested control decision.
+    def test_mis03_claim_scope_resolves_with_an_implemented_runtime(self) -> None:
+        # MIS-03 is a tested control now: the governed read-only live sweep
+        # decides the class from recorded Evidence, so the coverage registry
+        # must accept a MIS-03 claim scope instead of refusing it.
         vector = CoverageRegistry(self.store).get_vector("MIS-03")
         self.assertEqual(
-            vector["vector"]["mock_runtime_defined"], "NOT_IMPLEMENTED"
+            vector["vector"]["mock_runtime_defined"], "INTEGRATION_TESTED"
         )
-        from research_core.coverage import CoverageRegistry as Registry
+        resolved = CoverageRegistry(self.store).subclasses_for_claim_scope(
+            {
+                "vulnerability_class": "MISCONFIGURATION",
+                "dimensions": {"subclass_ids": ["MIS-03"]},
+            }
+        )
+        self.assertEqual(resolved, ["MIS-03"])
 
-        with self.assertRaises(ValueError):
-            Registry(self.store).subclasses_for_claim_scope(
-                {
-                    "vulnerability_class": "MISCONFIGURATION",
-                    "dimensions": {"subclass_ids": ["MIS-03"]},
-                }
-            )
-
-    def test_observation_only_subclasses_are_reported_separately(self) -> None:
+    def test_no_class_is_left_observation_only_without_a_verifier(self) -> None:
         summary = self.readiness.summary()
-        self.assertIn("MIS-01", summary["observation_only"])
-        self.assertIn("MIS-03", summary["observation_only"])
+        self.assertEqual(summary["observation_only"], [])
         self.assertNotIn("MIS-03", summary["not_mock_representable"])
         self.assertNotIn("MIS-03", summary["unsupported"])
 

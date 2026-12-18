@@ -1848,3 +1848,239 @@ class DeserializationTests(unittest.TestCase):
             ),
         )
         self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+
+class SensitiveDisclosureTests(unittest.TestCase):
+    """MIS-01: a credential-shaped value in a response a visitor should not have."""
+
+    def test_a_credential_shaped_value_is_vulnerable(self) -> None:
+        for body in (
+            'API_KEY=AKIAIOSFODNN7EXAMPLE\n',
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----\n",
+            'ghp_' + "a" * 30 + '\n',
+            "aws_access_key_id = wJalrXUtnFEMIexample\n",
+        ):
+            with self.subTest(body=body[:30]):
+                verdict = verify(
+                    "MIS-01",
+                    scope(),
+                    mapping(
+                        baseline=[
+                            record("https://a.test/secrets", body=body),
+                        ]
+                    ),
+                )
+                self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_refused_or_clean_configuration_path_is_not_vulnerable(self) -> None:
+        for status, body in ((403, "AccessDenied"), (200, "Configuration is protected.")):
+            with self.subTest(status=status):
+                verdict = verify(
+                    "MIS-01",
+                    scope(),
+                    mapping(
+                        baseline=[
+                            record("https://a.test/secrets", status=status, body=body),
+                        ]
+                    ),
+                )
+                self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_the_projection_flag_decides_without_storing_the_body(self) -> None:
+        """Live Evidence stores a boolean, never the secret itself."""
+        flagged = record("https://a.test/.env", body="[credential-shaped value present]")
+        flagged["_payload"]["response"]["secret_signature_present"] = True
+        verdict = verify("MIS-01", scope(), mapping(baseline=[flagged]))
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_an_unrelated_path_is_inconclusive(self) -> None:
+        verdict = verify(
+            "MIS-01",
+            scope(),
+            mapping(
+                baseline=[
+                    record("https://a.test/index", body="API_KEY=AKIAIOSFODNN7EXAMPLE"),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+
+class StorageExposureTests(unittest.TestCase):
+    """MIS-03: an anonymous listing of a storage location."""
+
+    def test_a_storage_listing_is_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-03",
+            scope(),
+            mapping(
+                baseline=[
+                    record(
+                        "https://a.test/storage/",
+                        body="<ListBucketResult><Contents><Key>a</Key></Contents></ListBucketResult>",
+                    ),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_refusal_is_the_control_not_a_finding(self) -> None:
+        verdict = verify(
+            "MIS-03",
+            scope(),
+            mapping(
+                baseline=[
+                    record(
+                        "https://a.test/storage/",
+                        status=403,
+                        body="<Error><Code>AccessDenied</Code></Error>",
+                    ),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_a_non_storage_path_is_inconclusive(self) -> None:
+        verdict = verify(
+            "MIS-03",
+            scope(),
+            mapping(
+                baseline=[
+                    record("https://a.test/index", body="<ListBucketResult/>"),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_the_projection_flag_decides_without_storing_the_listing(self) -> None:
+        flagged = record("https://a.test/files/", body="[storage listing present]")
+        flagged["_payload"]["response"]["storage_listing_present"] = True
+        verdict = verify("MIS-03", scope(), mapping(baseline=[flagged]))
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+
+class ClickjackingFramingTests(unittest.TestCase):
+    """BRW-03: a state-changing page served with no framing protection."""
+
+    def form_record(self, url: str, headers: dict | None = None, *, body: str = "<form action='/x'></form>") -> dict:
+        item = record(url, body=body, headers=headers)
+        item["_payload"]["response"]["form_present"] = True
+        return item
+
+    def test_an_unprotected_form_page_is_vulnerable(self) -> None:
+        verdict = verify(
+            "BRW-03",
+            scope(),
+            mapping(baseline=[self.form_record("https://a.test/settings")]),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_xfo_and_frame_ancestors_are_both_controls(self) -> None:
+        for headers in (
+            {"X-Frame-Options": "DENY"},
+            {"X-Frame-Options": "SAMEORIGIN"},
+            {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'"},
+        ):
+            with self.subTest(headers=headers):
+                verdict = verify(
+                    "BRW-03",
+                    scope(),
+                    mapping(
+                        baseline=[
+                            self.form_record("https://a.test/settings", headers=headers)
+                        ]
+                    ),
+                )
+                self.assertEqual(verdict.verdict, NOT_VULNERABLE)
+
+    def test_a_page_without_a_form_is_not_evaluated(self) -> None:
+        verdict = verify(
+            "BRW-03",
+            scope(),
+            mapping(
+                baseline=[
+                    record("https://a.test/settings", body="<html>information</html>"),
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_a_wrong_xfo_value_is_not_a_control(self) -> None:
+        verdict = verify(
+            "BRW-03",
+            scope(),
+            mapping(
+                baseline=[
+                    self.form_record(
+                        "https://a.test/settings", {"X-Frame-Options": "ALLOW-FROM https://b.test"}
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+
+class CacheInfrastructureTests(unittest.TestCase):
+    """MIS-07: a shared cache serving one identity's content to another."""
+
+    def leak_mapping(self, alternate_marker: str, alternate_x_cache: str = "HIT") -> dict:
+        def entry(context: str, marker: str, x_cache: str) -> dict:
+            item = record(
+                "https://a.test/profile/cache",
+                body=f"[identity marker: {marker}]",
+                headers={"Cache-Control": "public, max-age=60", "X-Cache": x_cache},
+            )
+            item["_payload"]["request"]["account_context"] = context
+            return item
+
+        return mapping(
+            baseline=[
+                entry("account-a", "zetsu-identity-a", "MISS"),
+                entry("account-b", alternate_marker, alternate_x_cache),
+            ],
+        )
+
+    def test_a_hit_serving_another_identity_is_vulnerable(self) -> None:
+        verdict = verify(
+            "MIS-07",
+            scope(subclass_ids="MIS-07", marker="zetsu-identity-a"),
+            self.leak_mapping("zetsu-identity-a"),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_positive_age_is_hit_evidence(self) -> None:
+        item = record(
+            "https://a.test/profile/cache",
+            body="[identity marker: zetsu-identity-a]",
+            headers={"Cache-Control": "public", "Age": "12"},
+        )
+        item["_payload"]["request"]["account_context"] = "account-b"
+        verdict = verify(
+            "MIS-07",
+            scope(subclass_ids="MIS-07", marker="zetsu-identity-a"),
+            mapping(baseline=[item]),
+        )
+        self.assertEqual(verdict.verdict, VULNERABLE)
+
+    def test_a_miss_or_own_content_is_not_a_finding(self) -> None:
+        for alternate_marker, alternate_x_cache in (
+            ("zetsu-identity-b", "HIT"),   # keyed correctly
+            ("zetsu-identity-a", "MISS"),  # no hit evidence
+        ):
+            with self.subTest(marker=alternate_marker, x_cache=alternate_x_cache):
+                verdict = verify(
+                    "MIS-07",
+                    scope(subclass_ids="MIS-07", marker="zetsu-identity-a"),
+                    self.leak_mapping(alternate_marker, alternate_x_cache),
+                )
+                self.assertEqual(verdict.verdict, INCONCLUSIVE)
+
+    def test_no_cache_headers_is_inconclusive(self) -> None:
+        item = record("https://a.test/profile/cache", body="[identity marker: zetsu-identity-a]")
+        item["_payload"]["request"]["account_context"] = "account-b"
+        verdict = verify(
+            "MIS-07",
+            scope(subclass_ids="MIS-07", marker="zetsu-identity-a"),
+            mapping(baseline=[item]),
+        )
+        self.assertEqual(verdict.verdict, INCONCLUSIVE)

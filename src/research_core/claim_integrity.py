@@ -274,6 +274,48 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-file-ownership",
         "vulnerability_class": "FILE_HANDLING",
     },
+    "MIS-01": {
+        "source": "generated-live-sensitive-disclosure",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+    "MIS-03": {
+        "source": "generated-live-storage-exposure",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+    "MIS-07": {
+        "source": "generated-live-cache-infra",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
+    "BRW-03": {
+        "source": "generated-live-clickjacking",
+        "vulnerability_class": "BROWSER_SECURITY",
+    },
+    # Approval-bound state-changing live classes. Their probes send an exact
+    # request body, so every execution needs a researcher approval bound to the
+    # operation fingerprint (body digest included) and a stated recovery plan;
+    # without one the attempt records INCONCLUSIVE instead of guessing.
+    "AZ-03": {
+        "source": "generated-live-privilege-escalation",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
+    "AZ-05": {
+        "source": "generated-live-mass-assignment",
+        "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+    },
+    # AUTH-06 is a read-only probe: the authorization endpoint's redirect
+    # behavior for a foreign redirect_uri is observable without any write.
+    "AUTH-06": {
+        "source": "generated-live-oauth",
+        "vulnerability_class": "AUTHENTICATION",
+    },
+    "AUTH-03": {
+        "source": "generated-live-password-reset",
+        "vulnerability_class": "AUTHENTICATION",
+    },
+    "MIS-06": {
+        "source": "generated-live-default-credential",
+        "vulnerability_class": "MISCONFIGURATION",
+    },
 }
 
 # Inert markers shared by the hypothesis scope and the live probe. The verifier reads
@@ -284,6 +326,13 @@ LIVE_CLASS_MARKERS: dict[str, str] = {
     "INJ-01": "zetsu-rxss-probe<i>x</i>",
     "INJ-09": "<b>zetsu-inj-probe</b>",
     "INJ-07": "{{7*7}}",
+    # MIS-07 needs a value that identifies the *baseline* identity's content. The
+    # probe reads the same cacheable path as a second identity; the verifier
+    # reports a finding only when that identity marker comes back inside the
+    # alternate response together with a shared-cache hit header. The value is a
+    # planted, inert marker: for a real target the researcher regenerates the
+    # scope with the actual identity label the baseline session receives.
+    "MIS-07": "zetsu-identity-a",
 }
 
 
@@ -303,7 +352,13 @@ def live_class_identity(scope: dict | None) -> str | None:
     dimensions = scope.get("dimensions", {})
     if not isinstance(dimensions, dict):
         return None
-    if str(dimensions.get("operation", "")).upper() != "READ_ONLY":
+    # Read-only probes and approval-bound state-changing probes both carry a
+    # live-class identity; the attempt service decides which authorization each
+    # mode requires, so the predicate itself stays permission-neutral.
+    if str(dimensions.get("operation", "")).upper() not in {
+        "READ_ONLY",
+        "STATE_CHANGING",
+    }:
         return None
     subclass_ids = dimensions.get("subclass_ids", [])
     if not isinstance(subclass_ids, list) or len(subclass_ids) != 1:
@@ -335,6 +390,7 @@ def live_class_claim_scope(
     source: str = "generated-live-class",
     marker: str = "",
     control_path: str = "",
+    operation: str = "READ_ONLY",
 ) -> dict[str, object]:
     """A precise live-class scope whose verdict belongs to the class verifier.
 
@@ -352,7 +408,7 @@ def live_class_claim_scope(
     dimensions: dict[str, object] = {
         "feature": feature_name,
         "endpoint": {"path_template": path_template, "methods": [method.upper()]},
-        "operation": "READ_ONLY",
+        "operation": str(operation).strip().upper() or "READ_ONLY",
         "subclass_ids": [identifier],
         "verifier": "class_verifier",
     }

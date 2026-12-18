@@ -69,6 +69,14 @@ class _DeepRecon:
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     request_log: list[str] = []
+    # Per-identity role state for the AZ-03/AZ-05 write endpoints. Cleared per
+    # test; values are inert lab markers, never real credentials.
+    role_state: dict[str, str] = {}
+
+    def _read_body(self) -> str:
+        length = int(self.headers.get("Content-Length", "") or 0)
+        raw = self.rfile.read(length) if length else b""
+        return raw.decode("utf-8", errors="replace")
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
         from urllib.parse import parse_qs, urlsplit
@@ -103,6 +111,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/cache/safe'>safe cache</a>"
                 "<a href='/orders/5512'>order</a>"
                 "<a href='/orders/5512/safe'>safe order</a>"
+                "<a href='/secrets'>secrets</a>"
+                "<a href='/secrets/safe'>safe secrets</a>"
+                "<a href='/storage'>storage</a>"
+                "<a href='/storage/safe'>safe storage</a>"
+                "<a href='/profile/cache'>cached dashboard</a>"
+                "<a href='/profile/cache/safe'>safe cached dashboard</a>"
+                "<a href='/settings'>settings</a>"
+                "<a href='/settings/safe'>safe settings</a>"
+                "<a href='/profile/role'>profile role</a>"
+                "<a href='/profile/role/safe'>safe profile role</a>"
+                "<a href='/authorize'>authorize</a>"
+                "<a href='/authorize/safe'>safe authorize</a>"
+                "<a href='/recover'>recover</a>"
+                "<a href='/recover/safe'>safe recover</a>"
+                "<a href='/login'>login</a>"
+                "<a href='/login/safe'>safe login</a>"
                 "</body></html>"
             )
         elif path == "/robots.txt":
@@ -296,6 +320,180 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 status = 401
                 body = '{"error":"authentication required"}'
             content_type = "application/json"
+        elif path == "/secrets":
+            # MIS-01 vulnerable fixture: a configuration path that leaks
+            # credential-shaped values. The values are inert test markers,
+            # not real credentials.
+            status = 200
+            content_type = "text/plain; charset=utf-8"
+            body = (
+                "# deployment configuration\n"
+                "API_KEY=AKIAIOSFODNN7EXAMPLE\n"
+                "-----BEGIN RSA PRIVATE KEY-----\n"
+                "MIIBOgIBAAJBAK placeholder-material\n"
+                "-----END RSA PRIVATE KEY-----\n"
+            )
+        elif path == "/secrets/safe":
+            status = 200
+            content_type = "text/plain; charset=utf-8"
+            body = "Configuration is served from a protected store.\n"
+        elif path == "/storage":
+            # MIS-03 vulnerable fixture: an anonymous storage listing.
+            status = 200
+            content_type = "application/xml"
+            body = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                "<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+                "<Name>lab-bucket</Name><IsTruncated>false</IsTruncated>"
+                "<Contents><Key>report.pdf</Key><Size>10</Size></Contents>"
+                "</ListBucketResult>"
+            )
+        elif path == "/storage/safe":
+            status = 403
+            content_type = "application/xml"
+            body = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                "<Error><Code>AccessDenied</Code>"
+                "<Message>Access Denied</Message></Error>"
+            )
+        elif path == "/profile/cache":
+            # MIS-07 vulnerable fixture: the cache key ignores the session, so
+            # the second identity is served the first identity's cached content.
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                status = 200
+                body = "<html><body>zetsu-identity-a dashboard</body></html>"
+                headers = [
+                    ("Cache-Control", "public, max-age=60"),
+                    ("X-Cache", "MISS"),
+                ]
+            elif "session=" in session:
+                status = 200
+                body = "<html><body>zetsu-identity-a dashboard</body></html>"
+                headers = [
+                    ("Cache-Control", "public, max-age=60"),
+                    ("X-Cache", "HIT"),
+                ]
+            else:
+                status = 401
+                body = "<html><body>Sign in to continue</body></html>"
+                headers = [("Cache-Control", "no-store")]
+        elif path == "/profile/cache/safe":
+            # The cache is keyed by session: the second identity only ever
+            # receives its own content, so the marker never crosses.
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                status = 200
+                body = "<html><body>zetsu-identity-a dashboard</body></html>"
+                headers = [
+                    ("Cache-Control", "public, max-age=60"),
+                    ("X-Cache", "MISS"),
+                ]
+            elif "session=lab-user-b" in session:
+                status = 200
+                body = "<html><body>zetsu-identity-b dashboard</body></html>"
+                headers = [
+                    ("Cache-Control", "public, max-age=60"),
+                    ("X-Cache", "HIT"),
+                ]
+            else:
+                status = 401
+                body = "<html><body>Sign in to continue</body></html>"
+                headers = [("Cache-Control", "no-store")]
+        elif path == "/settings":
+            # BRW-03 vulnerable fixture: a state-changing page with no
+            # X-Frame-Options and no CSP frame-ancestors.
+            session = self.headers.get("Cookie", "")
+            if not session:
+                status = 401
+                body = "<html><body>Sign in to continue</body></html>"
+            else:
+                status = 200
+                body = (
+                    "<html><body><h1>Account settings</h1>"
+                    "<form action='/settings' method='POST'>"
+                    "<input name='email'><button type='submit'>Save</button>"
+                    "</form></body></html>"
+                )
+        elif path == "/settings/safe":
+            session = self.headers.get("Cookie", "")
+            if not session:
+                status = 401
+                body = "<html><body>Sign in to continue</body></html>"
+            else:
+                status = 200
+                body = (
+                    "<html><body><h1>Account settings</h1>"
+                    "<form action='/settings' method='POST'>"
+                    "<input name='email'><button type='submit'>Save</button>"
+                    "</form></body></html>"
+                )
+                headers = [("X-Frame-Options", "DENY")]
+        elif path in {"/profile/role", "/profile/role/safe"}:
+            session = self.headers.get("Cookie", "")
+            account = (
+                "account-a" if "session=lab-user-a" in session else (
+                    "account-b" if "session=lab-user-b" in session else ""
+                )
+            )
+            if not account:
+                status = 401
+                body = '{"error":"authentication required"}'
+            elif path.endswith("/safe"):
+                status = 200
+                body = '{"role":"user"}'
+            else:
+                status = 200
+                body = '{"role":"%s"}' % type(self).role_state.get(account, "user")
+            content_type = "application/json"
+        elif path == "/authorize":
+            # AUTH-06 vulnerable fixture: a foreign redirect_uri is accepted
+            # and an authorization code is redirected to it.
+            target = parse_qs(parts.query).get("redirect_uri", [""])[0]
+            session = self.headers.get("Cookie", "")
+            if target and "zetsu.invalid" in target and session:
+                status, body = 302, ""
+                headers = [
+                    (
+                        "Location",
+                        f"{target}?code=zetsu-lab-code-0123456789",
+                    )
+                ]
+            else:
+                status = 200
+                body = "<html><body>Authorize application</body></html>"
+        elif path == "/authorize/safe":
+            target = parse_qs(parts.query).get("redirect_uri", [""])[0]
+            if target and "zetsu.invalid" in target:
+                status = 400
+                body = '{"error":"invalid redirect_uri"}'
+                content_type = "application/json"
+            else:
+                status = 200
+                body = "<html><body>Authorize application</body></html>"
+        elif path == "/recover":
+            # AUTH-03 vulnerable fixture: the recovery response discloses the
+            # token. The value is an inert lab marker.
+            status = 200
+            content_type = "application/json"
+            body = (
+                '{"status":"recovery initiated",'
+                '"token":"ztsu-lab-tok-0123456789"}'
+            )
+        elif path == "/recover/safe":
+            status = 200
+            content_type = "application/json"
+            body = (
+                '{"status":"If the account exists, an email has been sent."}'
+            )
+        elif path == "/login":
+            # MIS-06 vulnerable fixture: the recognisable default credential
+            # is accepted. The value is an inert lab marker.
+            status = 200
+            body = "<html><body><form><input name='username'></form></body></html>"
+        elif path == "/login/safe":
+            status = 200
+            body = "<html><body><form><input name='username'></form></body></html>"
         else:
             status, body = 404, "not found"
         raw = body.encode()
@@ -309,6 +507,60 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *args: object) -> None:
         return
+
+    def do_POST(self) -> None:  # noqa: N802 - stdlib naming
+        from urllib.parse import urlsplit
+
+        type(self).request_log.append("POST " + self.path)
+        path = urlsplit(self.path).path
+        body = self._read_body()
+        if path == "/login":
+            # MIS-06 vulnerable: the default credential is accepted.
+            if "admin" in body.lower():
+                self._respond(
+                    200,
+                    '{"status":"authenticated"}',
+                    "application/json",
+                )
+                return
+            self._respond(401, '{"error":"invalid credentials"}', "application/json")
+            return
+        if path == "/login/safe":
+            self._respond(401, '{"error":"invalid credentials"}', "application/json")
+            return
+        if path in {"/recover", "/recover/safe", "/authorize", "/authorize/safe"}:
+            self._respond(405, "method not allowed", "text/plain")
+            return
+        if path in {"/profile/role", "/profile/role/safe"}:
+            cookie = self.headers.get("Cookie", "")
+            account = "account-a" if "session=lab-user-a" in cookie else (
+                "account-b" if "session=lab-user-b" in cookie else ""
+            )
+            if not account:
+                self._respond(401, '{"error":"authentication required"}', "application/json")
+                return
+            # The submitted role value is echoed back by the vulnerable
+            # endpoint and persisted for the next GET read-back.
+            value = "user"
+            for token in ("admin", "superuser", "staff"):
+                if token in body.lower():
+                    value = token
+                    break
+            if path.endswith("/safe") and account == "account-b":
+                self._respond(403, '{"error":"forbidden"}', "application/json")
+                return
+            type(self).role_state[account] = value
+            self._respond(200, '{"role":"%s"}' % value, "application/json")
+            return
+        self._respond(404, "not found", "text/plain")
+
+    def _respond(self, status: int, body: str, content_type: str) -> None:
+        raw = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
 
 
 class _Base(unittest.TestCase):
@@ -327,6 +579,7 @@ class _Base(unittest.TestCase):
 
     def setUp(self) -> None:
         _Handler.request_log.clear()
+        _Handler.role_state.clear()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -1770,12 +2023,507 @@ class LiveClassOrchestratorTests(_Base):
         self.assertTrue(any("MIS-04" in title for title in multi), multi)
         self.assertTrue(any("MIS-02" in title for title in multi), multi)
 
+    def test_the_live_sweep_confirms_the_mis_and_framing_classes(self) -> None:
+        """MIS-01, MIS-03, MIS-07 and BRW-03 confirm on vulnerable fixtures and
+        refuse or stay inconclusive on the safe controls.
+
+        The four classes were previously partial, discovery-only or declared
+        unrepresentable; each is now a governed read-only probe whose verdict
+        comes only from the registered class verifier.
+        """
+        from urllib.parse import urlsplit
+
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="mis and framing sweep"
+        )
+        for path, subclass in (
+            ("/secrets", "MIS-01"),
+            ("/storage", "MIS-03"),
+            ("/profile/cache", "MIS-07"),
+            ("/settings", "BRW-03"),
+        ):
+            _hypothesis, feature = self._live_hypothesis(path, subclass)
+            sweep = orchestrator.run_live_class_sweep(
+                self.engagement_id,
+                feature_id=str(feature["feature_id"]),
+                max_per_feature=27,
+                max_hypotheses=80,
+            )
+            self.assertEqual(sweep["status"], "COMPLETED")
+        findings = self.store.list_findings(self.engagement_id)
+        titles = [str(item.get("title")) for item in findings]
+        for subclass, expected_path in (
+            ("MIS-01", "/secrets"),
+            ("MIS-03", "/storage"),
+            ("MIS-07", "/profile/cache"),
+            ("BRW-03", "/settings"),
+        ):
+            with self.subTest(subclass=subclass):
+                matching = [
+                    item
+                    for item in findings
+                    if str(item["title"]).startswith(subclass)
+                ]
+                self.assertEqual(len(matching), 1, titles)
+                self.assertIn(expected_path, str(matching[0]["title"]))
+                self.assertEqual(
+                    matching[0]["qualification"], "CONFIRMED"
+                )
+                verifications = self.store.list_verifications(
+                    str(matching[0]["finding_id"])
+                )
+                self.assertTrue(verifications)
+                self.assertEqual(verifications[0]["outcome"], "VERIFIED")
+        # The safe controls must not report the class.
+        for path, subclass in (
+            ("/secrets/safe", "MIS-01"),
+            ("/storage/safe", "MIS-03"),
+            ("/profile/cache/safe", "MIS-07"),
+            ("/settings/safe", "BRW-03"),
+        ):
+            with self.subTest(safe=subclass):
+                hypothesis, feature = self._live_hypothesis(path, subclass)
+                sweep = orchestrator.run_live_class_sweep(
+                    self.engagement_id,
+                    feature_id=str(feature["feature_id"]),
+                    max_per_feature=27,
+                    max_hypotheses=80,
+                )
+                self.assertEqual(sweep["status"], "COMPLETED")
+                attempts = [
+                    item
+                    for item in self.store.list_test_attempts(
+                        self.engagement_id
+                    )
+                    if str(item["hypothesis_id"])
+                    == str(hypothesis["hypothesis_id"])
+                ]
+                self.assertTrue(attempts)
+                results = {str(item["result"]) for item in attempts}
+                self.assertTrue(
+                    results <= {"NOT_SUPPORTED", "INCONCLUSIVE"}, results
+                )
+        titles = [str(item.get("title")) for item in findings]
+        self.assertFalse(
+            any("/safe" in title for title in titles), titles
+        )
+
+    def test_the_mis07_boundary_refuses_two_identical_sessions(self) -> None:
+        """MIS-07 must not accept one session twice: a cache hit for the
+        requester's own content is normal caching, not a leak."""
+        orchestrator = self._live_orchestrator_deep()
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(
+            self.engagement_id, reason="mis07 boundary"
+        )
+        _hypothesis, feature = self._live_hypothesis(
+            "/profile/cache", "MIS-07"
+        )
+        result = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=27,
+            max_hypotheses=80,
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        titles = [str(item.get("title")) for item in result["findings"]]
+        self.assertFalse(any("MIS-07" in title for title in titles), titles)
+        mis07_attempts = []
+        for item in self.store.list_test_attempts(self.engagement_id):
+            hypothesis = self.store.get_hypothesis(str(item["hypothesis_id"]))
+            if hypothesis is None or "Cache infrastructure" not in str(
+                hypothesis["title"]
+            ):
+                continue
+            mis07_attempts.append(item)
+        self.assertTrue(mis07_attempts)
+        self.assertTrue(
+            any(str(item["result"]) == "INCONCLUSIVE" for item in mis07_attempts),
+            mis07_attempts,
+        )
+
+    def test_the_state_changing_probe_is_approval_bound_end_to_end(self) -> None:
+        """AZ-03/AZ-05 send nothing without an approved fingerprint-bound
+        approval, confirm on the vulnerable write endpoint with one, and stay
+        silent on the safe control."""
+        from research_core.live_class_attempt import LiveClassAttemptService
+        from research_core.program_policy import ProgramPolicyIngestor
+        from urllib.parse import urlsplit
+
+        # A second, reviewed program policy that permits POST: the policy
+        # gateway turns a state-changing operation into REQUIRE_APPROVAL, which
+        # is exactly the boundary this class path exercises.
+        ingestor = ProgramPolicyIngestor(self.store)
+        write_policy = ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Local",
+            source_reference="local fixture",
+            text="# Local\n## In scope\n- 127.0.0.1\n"
+            "## Rules\n- GET, HEAD and POST requests are permitted\n"
+            "- 6000 requests per minute\n",
+        )
+        ingestor.review(
+            write_policy["policy_id"],
+            reviewer="sweeper",
+            role="RESEARCHER",
+            rationale="POST permitted for the approval-bound class probes",
+        )
+
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(self.engagement_id, reason="az sweep")
+
+        _hypothesis, feature = self._live_hypothesis("/profile/role", "AZ-03")
+        first = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=29,
+            max_hypotheses=80,
+        )
+        self.assertEqual(first["status"], "COMPLETED")
+        titles = [str(item.get("title")) for item in first["findings"]]
+        self.assertFalse(
+            any(
+                token in title
+                for token in ("AZ-03", "AZ-05")
+                for title in titles
+            ),
+            titles,
+        )
+        # The refusal names the exact fingerprint that must be approved. The
+        # reason is recorded on the attempt-completion event, so this reads the
+        # same surface an operator's dashboard would.
+        events = self.store.list_events(self.engagement_id)
+        rationales = []
+        for event in events:
+            if event.get("event_type") != "TEST_ATTEMPT_COMPLETED":
+                continue
+            try:
+                payload = json.loads(str(event.get("details_json") or "{}"))
+            except json.JSONDecodeError:
+                payload = {}
+            rationales.append(str(payload.get("rationale") or ""))
+        fingerprints = [
+            text.split("fingerprint ", 1)[1].split()[0]
+            for text in rationales
+            if "fingerprint" in text
+        ]
+        self.assertTrue(fingerprints, rationales[-6:])
+        fingerprint = fingerprints[0]
+        self.assertEqual(len(fingerprint), 64, fingerprint)
+
+        # Approve that exact operation, then run the same hypothesis again on a
+        # fresh attempt: the write now goes through the policy gateway, permit
+        # and effect boundary with the approval consumed on send.
+        approval = self.store.create_approval(
+            self.engagement_id,
+            operation_id=None,
+            operation_fingerprint=fingerprint,
+            policy_version=int(
+                self.store.get_active_policy_snapshot(self.engagement_id)[
+                    "policy_version"
+                ]
+            ),
+            request={"method": "POST", "redacted_destination": True},
+        )
+        self.store.decide_approval(str(approval["approval_id"]), approved=True)
+        service = LiveClassAttemptService(
+            self.store,
+            self.system["evidence"],
+            orchestrator.execution_engine,
+        )
+        plan = orchestrator.hypothesis_engine.create_test_plan(
+            self.engagement_id, str(_hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(_hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="approval-bound AZ-03 probe",
+        )
+        outcome = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(_hypothesis["hypothesis_id"]),
+            attempt_id=str(attempt["test_attempt_id"]),
+            request_headers=orchestrator.live_request_headers,
+            alternate_request_headers=orchestrator.live_alternate_request_headers,
+            auth_hosts=orchestrator.live_auth_hosts,
+            alternate_auth_hosts=orchestrator.live_alternate_auth_hosts,
+            approvals_by_fingerprint={fingerprint: str(approval["approval_id"])},
+        )
+        self.assertIsNotNone(outcome)
+        self.assertEqual(
+            outcome["verdict"]["verdict"], "VULNERABLE", outcome["verdict"]
+        )
+        self.assertEqual(outcome["subclass_id"], "AZ-03")
+        self.assertTrue(outcome["evidence_ids"])
+        self.assertTrue(
+            any(
+                entry.startswith("POST /profile/role")
+                for entry in _Handler.request_log
+            ),
+            _Handler.request_log[-4:],
+        )
+
+        # The safe control: the under-privileged write is refused, so the same
+        # verifier must not confirm even with an approval supplied.
+        safe_hypothesis, safe_feature = self._live_hypothesis(
+            "/profile/role/safe", "AZ-03"
+        )
+        safe_plan = orchestrator.hypothesis_engine.create_test_plan(
+            self.engagement_id, str(safe_hypothesis["hypothesis_id"])
+        )
+        safe_attempt = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(safe_plan["test_plan_id"]),
+            hypothesis_id=str(safe_hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="approval-bound AZ-03 safe control",
+        )
+        # The safe control has a different URL, so its fingerprint differs and
+        # the refusal path must name it; approve it too before the run.
+        safe_first = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(safe_hypothesis["hypothesis_id"]),
+            attempt_id=str(safe_attempt["test_attempt_id"]),
+            request_headers=orchestrator.live_request_headers,
+            alternate_request_headers=orchestrator.live_alternate_request_headers,
+            auth_hosts=orchestrator.live_auth_hosts,
+            alternate_auth_hosts=orchestrator.live_alternate_auth_hosts,
+        )
+        self.assertIsNotNone(safe_first)
+        self.assertEqual(safe_first["verdict"]["verdict"], "INCONCLUSIVE")
+        safe_reason = str(safe_first["verdict"].get("reason"))
+        self.assertIn("fingerprint", safe_reason)
+        safe_fingerprint = safe_reason.split("fingerprint ", 1)[1].split()[0]
+        safe_approval = self.store.create_approval(
+            self.engagement_id,
+            operation_id=None,
+            operation_fingerprint=safe_fingerprint,
+            policy_version=int(
+                self.store.get_active_policy_snapshot(self.engagement_id)[
+                    "policy_version"
+                ]
+            ),
+            request={"method": "POST", "redacted_destination": True},
+        )
+        self.store.decide_approval(str(safe_approval["approval_id"]), approved=True)
+        safe_plan2 = orchestrator.hypothesis_engine.create_test_plan(
+            self.engagement_id, str(safe_hypothesis["hypothesis_id"])
+        )
+        safe_attempt2 = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(safe_plan2["test_plan_id"]),
+            hypothesis_id=str(safe_hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="approval-bound AZ-03 safe control (approved)",
+        )
+        safe_outcome = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(safe_hypothesis["hypothesis_id"]),
+            attempt_id=str(safe_attempt2["test_attempt_id"]),
+            request_headers=orchestrator.live_request_headers,
+            alternate_request_headers=orchestrator.live_alternate_request_headers,
+            auth_hosts=orchestrator.live_auth_hosts,
+            alternate_auth_hosts=orchestrator.live_alternate_auth_hosts,
+            approvals_by_fingerprint={
+                safe_fingerprint: str(safe_approval["approval_id"])
+            },
+        )
+        self.assertIsNotNone(safe_outcome)
+        self.assertNotEqual(
+            safe_outcome["verdict"]["verdict"], "VULNERABLE",
+            safe_outcome["verdict"],
+        )
+
+    def test_the_auth_and_credential_classes_confirm_end_to_end(self) -> None:
+        """AUTH-06 confirms from the read-only redirect probe; AUTH-03 and
+        MIS-06 confirm only after the operator approves their exact writes."""
+        from research_core.live_class_attempt import LiveClassAttemptService
+        from research_core.program_policy import ProgramPolicyIngestor
+        from urllib.parse import urlsplit
+
+        # A second, reviewed program policy that permits POST: the approval-
+        # bound recovery and credential probes are state-changing operations.
+        ingestor = ProgramPolicyIngestor(self.store)
+        write_policy = ingestor.ingest(
+            engagement_id=self.engagement_id,
+            program_name="Local",
+            source_reference="local fixture",
+            text="# Local\n## In scope\n- 127.0.0.1\n"
+            "## Rules\n- GET, HEAD and POST requests are permitted\n"
+            "- 6000 requests per minute\n",
+        )
+        ingestor.review(
+            write_policy["policy_id"],
+            reviewer="sweeper",
+            role="RESEARCHER",
+            rationale="POST permitted for the approval-bound class probes",
+        )
+
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(self.engagement_id, reason="auth sweep")
+
+        # AUTH-06 is read-only: the sweep confirms it directly.
+        _hypothesis, feature = self._live_hypothesis("/authorize", "AUTH-06")
+        sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=32,
+            max_hypotheses=80,
+        )
+        self.assertEqual(sweep["status"], "COMPLETED")
+        titles = [
+            str(item.get("title"))
+            for item in self.store.list_findings(self.engagement_id)
+        ]
+        self.assertTrue(
+            any("AUTH-06" in title and "/authorize" in title for title in titles),
+            titles,
+        )
+        safe_hypothesis, safe_feature = self._live_hypothesis(
+            "/authorize/safe", "AUTH-06"
+        )
+        safe_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(safe_feature["feature_id"]),
+            max_per_feature=32,
+            max_hypotheses=80,
+        )
+        self.assertFalse(
+            any(
+                "AUTH-06" in str(item.get("title")) and "/safe" in str(item.get("title"))
+                for item in safe_sweep["findings"]
+            )
+        )
+
+        # AUTH-03 and MIS-06 are approval-bound: blocked first, then confirmed
+        # through the exact-fingerprint operator loop.
+        service = LiveClassAttemptService(
+            self.store,
+            self.system["evidence"],
+            orchestrator.execution_engine,
+        )
+        for path, subclass, expect in (
+            ("/recover", "AUTH-03", "VULNERABLE"),
+            ("/recover/safe", "AUTH-03", "NOT VULNERABLE"),
+            ("/login", "MIS-06", "VULNERABLE"),
+            ("/login/safe", "MIS-06", "NOT VULNERABLE"),
+        ):
+            with self.subTest(subclass=subclass, path=path):
+                hypothesis, feature = self._live_hypothesis(path, subclass)
+                # First attempt: the probe is blocked and nothing is sent.
+                plan = orchestrator.hypothesis_engine.create_test_plan(
+                    self.engagement_id, str(hypothesis["hypothesis_id"])
+                )
+                attempt = self.store.create_test_attempt(
+                    self.engagement_id,
+                    test_plan_id=str(plan["test_plan_id"]),
+                    hypothesis_id=str(hypothesis["hypothesis_id"]),
+                    account_context="account-a",
+                    notes=f"approval-bound {subclass} probe",
+                )
+                blocked = service.execute(
+                    self.engagement_id,
+                    hypothesis_id=str(hypothesis["hypothesis_id"]),
+                    attempt_id=str(attempt["test_attempt_id"]),
+                    request_headers=orchestrator.live_request_headers,
+                    alternate_request_headers=(
+                        orchestrator.live_alternate_request_headers
+                    ),
+                    auth_hosts=orchestrator.live_auth_hosts,
+                    alternate_auth_hosts=(
+                        orchestrator.live_alternate_auth_hosts
+                    ),
+                )
+                self.assertIsNotNone(blocked)
+                self.assertIn("fingerprint", str(blocked["verdict"]["reason"]))
+                fingerprint = str(
+                    blocked["verdict"]["reason"]
+                ).split("fingerprint ", 1)[1].split()[0]
+                approval = self.store.create_approval(
+                    self.engagement_id,
+                    operation_id=None,
+                    operation_fingerprint=fingerprint,
+                    policy_version=int(
+                        self.store.get_active_policy_snapshot(
+                            self.engagement_id
+                        )["policy_version"]
+                    ),
+                    request={"method": "POST", "redacted_destination": True},
+                )
+                self.store.decide_approval(
+                    str(approval["approval_id"]), approved=True
+                )
+                plan2 = orchestrator.hypothesis_engine.create_test_plan(
+                    self.engagement_id, str(hypothesis["hypothesis_id"])
+                )
+                attempt2 = self.store.create_test_attempt(
+                    self.engagement_id,
+                    test_plan_id=str(plan2["test_plan_id"]),
+                    hypothesis_id=str(hypothesis["hypothesis_id"]),
+                    account_context="account-a",
+                    notes=f"approved {subclass} probe",
+                )
+                outcome = service.execute(
+                    self.engagement_id,
+                    hypothesis_id=str(hypothesis["hypothesis_id"]),
+                    attempt_id=str(attempt2["test_attempt_id"]),
+                    request_headers=orchestrator.live_request_headers,
+                    alternate_request_headers=(
+                        orchestrator.live_alternate_request_headers
+                    ),
+                    auth_hosts=orchestrator.live_auth_hosts,
+                    alternate_auth_hosts=(
+                        orchestrator.live_alternate_auth_hosts
+                    ),
+                    approvals_by_fingerprint={
+                        fingerprint: str(approval["approval_id"])
+                    },
+                )
+                self.assertIsNotNone(outcome)
+                if expect == "VULNERABLE":
+                    self.assertEqual(
+                        outcome["verdict"]["verdict"], "VULNERABLE",
+                        outcome["verdict"],
+                    )
+                else:
+                    self.assertNotEqual(
+                        outcome["verdict"]["verdict"], "VULNERABLE",
+                        outcome["verdict"],
+                    )
+
     def test_the_live_class_sweep_refuses_a_mock_engine(self) -> None:
         result = self.system["orchestrator"].run_live_class_sweep(
             self.engagement_id
         )
         self.assertEqual(result["status"], "REFUSED")
-
     def test_the_live_class_sweep_respects_the_per_feature_bound(self) -> None:
         orchestrator = self._live_orchestrator()
         orchestrator.run_mock_engagement(self.engagement_id)
@@ -2137,7 +2885,9 @@ class SweepOrderingTests(unittest.TestCase):
             MockOrchestrator.run_live_class_sweep
         ).parameters["max_per_feature"].default
         self.assertEqual(
-            default, len(LiveClassAttemptService.DEFAULT_ENABLED_SUBCLASSES)
+            default,
+            len(LiveClassAttemptService.DEFAULT_ENABLED_SUBCLASSES)
+            + len(LiveClassAttemptService.DEFAULT_STATE_CHANGING_SUBCLASSES),
         )
 
     def test_each_class_is_offered_before_any_class_repeats(self) -> None:

@@ -199,7 +199,10 @@ _SUPPORTED = {
     },
     "MIS-03": {
         "reasoning": "PARTIAL",
-        "claim_generation": "PARTIAL",
+        # Claim generation is automatic now: the governed live sweep generates a
+        # `generated-live-storage-exposure` claim scope for every storage-shaped
+        # endpoint, exactly like MIS-02/MIS-05.
+        "claim_generation": "COMPLETE",
         "test_plan": "COMPLETE",
         "runtime": "OBSERVATION_ONLY",
         "evidence": "COMPLETE",
@@ -210,12 +213,11 @@ _SUPPORTED = {
     },
     "MIS-01": {
         "reasoning": "PARTIAL",
-        # Observation-only: SensitiveDataAnalyzer records sensitive-value
-        # observations, but no automatic claim generator turns them into a
-        # testable scope, so claim_generation is honestly PARTIAL rather than
-        # COMPLETE.
-        "claim_generation": "PARTIAL",
-        "test_plan": "PARTIAL",
+        # Claim generation is automatic now: the governed live sweep generates a
+        # `generated-live-sensitive-disclosure` claim scope for every
+        # configuration-shaped endpoint, exactly like MIS-02/MIS-05.
+        "claim_generation": "COMPLETE",
+        "test_plan": "COMPLETE",
         "runtime": "OBSERVATION_ONLY",
         "evidence": "COMPLETE",
         "verification": "PARTIAL",
@@ -308,10 +310,11 @@ NOT_MOCK_REPRESENTABLE: dict[str, str] = {
         "Client-side data-flow/browser-API violations need a live DOM and browser "
         "API surface, not a server-side fixture."
     ),
-    "BRW-03": (
-        "Clickjacking needs a browser to frame the victim origin; header presence "
-        "alone does not demonstrate UI redress."
-    ),
+    # BRW-03 is no longer here: the clickjacking question a server can answer --
+    # whether a state-changing page is served frameable -- is now decided by
+    # `verify_clickjacking_framing` from a recorded exchange. A live browser
+    # framing demonstration would be stronger evidence, but the header/control
+    # verdict is a real check, not an impossibility declaration.
     "BRW-05": (
         "HTTP request smuggling needs a real front-end/back-end HTTP parser pair; "
         "a local fixture cannot create the parsing disagreement."

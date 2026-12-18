@@ -25,8 +25,8 @@ SCENARIOS = (
         "id": "live_readonly_precision_matrix",
         "module": "tests.test_precision_matrix",
         "kind": "controlled_live_loopback",
-        "detection": "34 seeded vulnerable cases across 23 read-only live classes",
-        "correct_rejection": "34 secure control cases",
+        "detection": "44 seeded vulnerable cases across 32 live classes (28 read-only, 4 approval-bound)",
+        "correct_rejection": "43 secure control cases",
         "notes": "Loopback precision lab, explicit OAST receiver, two identities/tenants; curated fixture not population precision.",
     },
     {

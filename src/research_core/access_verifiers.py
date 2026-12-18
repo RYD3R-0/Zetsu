@@ -1667,8 +1667,9 @@ def verify_cache_infrastructure(scope: dict, mapping: dict) -> ClassVerdict:
     """A shared cache serving one identity's content to another.
 
     Different from cache deception (BRW-08), which is about directives. Here the observable
-    is content: a response to one identity that carries an identifier belonging to another
-    identity, with the cache reporting a hit.
+    is content: a response that carries an identifier belonging to another identity, and
+    evidence that a shared cache actually served it -- a HIT status or a positive Age.
+    A MISS does not report this class: the requester legitimately holds its own marker.
     """
     payloads = _all_payloads(mapping)
     if not payloads:
@@ -1684,7 +1685,9 @@ def verify_cache_infrastructure(scope: dict, mapping: dict) -> ClassVerdict:
             _SHARED_CACHE_HEADER.fullmatch(name) for name in headers
         ):
             continue
-        marker = _dimension(scope, "other_identity_marker")
+        if not _cache_hit_evidence(headers):
+            continue
+        marker = _dimension(scope, "other_identity_marker") or _marker(scope)
         if marker and marker in _body(response):
             return _verdict(
                 "MIS-07",
@@ -1696,6 +1699,23 @@ def verify_cache_infrastructure(scope: dict, mapping: dict) -> ClassVerdict:
         INCONCLUSIVE,
         "no cache hit is recorded returning another identity's content",
     )
+
+
+def _cache_hit_evidence(headers: dict[str, str]) -> bool:
+    """Whether the recorded cache headers show a shared-cache hit, not a miss."""
+    for name in (
+        "cf-cache-status",
+        "x-cache",
+        "x-cache-status",
+        "x-proxy-cache",
+        "x-varnish-cache",
+    ):
+        if "hit" in headers.get(name, "").lower():
+            return True
+    try:
+        return int(headers.get("age", "") or 0) > 0
+    except (TypeError, ValueError):
+        return False
 
 
 # -- SRF-06 file processing/parser ------------------------------------
@@ -1807,6 +1827,226 @@ def verify_toctou(scope: dict, mapping: dict) -> ClassVerdict:
     )
 
 
+# -- MIS-01 sensitive information disclosure -----------------------------
+# Signatures whose presence in a response is disclosure by itself. Each is shaped
+# so that ordinary application content cannot collide with it: a private key
+# boundary, a provider key prefix, or a credential assignment that names its
+# secret. A lone word like "password" is not evidence and is deliberately absent.
+_SECRET_DISCLOSURE = (
+    re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"(?i)\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"(?i)\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"(?i)\bsk-(?:live|test)-[A-Za-z0-9]{16,}\b"),
+    re.compile(
+        r"(?im)^\s*(?:api[_-]?key|secret[_-]?key|access[_-]?token|"
+        r"client[_-]?secret|private[_-]?key|db[_-]?password)\s*[:=]\s*"
+        r"['\"]?[A-Za-z0-9+/=_-]{12,}\s*['\"]?\s*$"
+    ),
+    re.compile(
+        r"(?im)^\s*(?:AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|"
+        r"DATABASE_URL|SMTP_PASSWORD)\s*=\s*\S{8,}\s*$"
+    ),
+)
+
+_SENSITIVE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:\.env(?:\.[\w.-]+)?|secrets?|credentials?|"
+    r"config(?:uration)?\.(?:json|ya?ml|ini|properties)|"
+    r"application\.(?:properties|yml)|web\.config|settings\.py)"
+    r"(?:\?|/|$)"
+)
+
+
+def verify_sensitive_disclosure(scope: dict, mapping: dict) -> ClassVerdict:
+    """A credential-shaped value in a response a visitor should never receive.
+
+    The wrong answer is "the page mentions secrets". Only a recognisable secret
+    *value* counts: a key boundary, a provider key prefix, or an assignment that
+    carries a credential-length value. A 401/403 or a friendly error page is
+    correct behaviour and is not a finding; the verifier requires a successful
+    response that actually contains the signature.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("MIS-01", INCONCLUSIVE, "no recorded exchange")
+    attempted = False
+    for payload in payloads:
+        if not _SENSITIVE_PATH.search(_url(payload)):
+            continue
+        attempted = True
+        response = _response(payload)
+        if not _succeeded(response):
+            continue
+        body = _body(response)
+        if response.get("secret_signature_present") is True:
+            return _verdict(
+                "MIS-01",
+                VULNERABLE,
+                "a sensitive path returned a credential-shaped value",
+                status=_status(response),
+            )
+        if not body:
+            continue
+        for marker in _SECRET_DISCLOSURE:
+            match = marker.search(body)
+            if match:
+                return _verdict(
+                    "MIS-01",
+                    VULNERABLE,
+                    "a sensitive path returned a credential-shaped value",
+                    status=_status(response),
+                )
+    if not attempted:
+        return _verdict(
+            "MIS-01",
+            INCONCLUSIVE,
+            "no recorded request addressed a sensitive-configuration path",
+        )
+    return _verdict(
+        "MIS-01",
+        NOT_VULNERABLE,
+        "sensitive-configuration paths were requested and none disclosed a secret value",
+    )
+
+
+# -- MIS-03 insecure cloud/storage configuration --------------------------
+# A storage service answering an anonymous listing. The XML shape is what an S3
+# compatible store returns for a permitted bucket listing; a directory index is
+# the web-server equivalent. An AccessDenied/403 response is the control: it is
+# the store correctly refusing, which is not a finding.
+_STORAGE_LISTING = (
+    re.compile(r"<ListBucketResult\b", re.IGNORECASE),
+    re.compile(r"<ListObjectsV2Result\b", re.IGNORECASE),
+    re.compile(
+        r"(?i)<html[^>]*>.*(?:directory listing|index of /)", re.DOTALL
+    ),
+)
+_STORAGE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:storage|uploads?|files|backups?|archive|"
+    r"[a-z0-9.-]+\.s3[.-]?[a-z0-9-]*\.amazonaws\.com|"
+    r"[a-z0-9-]+\.storage\.googleapis\.com|[a-z0-9-]+\.blob\.core\.windows\.net)"
+    r"(?:/|$)"
+)
+_STORAGE_DENIED = re.compile(
+    r"(?i)(?:AccessDenied|AccessControlListNotSupported|"
+    r"ListBucketResult.*Error|Forbidden|directory listing denied)"
+)
+
+
+def verify_storage_exposure(scope: dict, mapping: dict) -> ClassVerdict:
+    """An anonymous listing of a storage location that should not be public.
+
+    A listing is the finding; a refusal is the control. A 403/AccessDenied is the
+    store doing its job, and a 404 with a plain body is a non-existent path --
+    neither is evidence. Only a success response carrying a listing shape counts,
+    and a listing without any entry is treated as an empty bucket, not a leak.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("MIS-03", INCONCLUSIVE, "no recorded exchange")
+    attempted = False
+    for payload in payloads:
+        if not _STORAGE_PATH.search(_url(payload)):
+            continue
+        attempted = True
+        response = _response(payload)
+        status = _status(response)
+        if status in {401, 403, 404}:
+            continue
+        if not _succeeded(response):
+            continue
+        if response.get("storage_listing_present") is True:
+            return _verdict(
+                "MIS-03",
+                VULNERABLE,
+                "a storage path returned an unauthenticated listing",
+                status=status,
+            )
+        body = _body(response)
+        if not body:
+            continue
+        if _STORAGE_DENIED.search(body):
+            continue
+        for marker in _STORAGE_LISTING:
+            if marker.search(body):
+                return _verdict(
+                    "MIS-03",
+                    VULNERABLE,
+                    "a storage path returned an unauthenticated listing",
+                    status=status,
+                )
+    if not attempted:
+        return _verdict(
+            "MIS-03",
+            INCONCLUSIVE,
+            "no recorded request addressed a storage-shaped path",
+        )
+    return _verdict(
+        "MIS-03",
+        NOT_VULNERABLE,
+        "storage paths were requested and none returned an anonymous listing",
+    )
+
+
+# -- BRW-03 clickjacking --------------------------------------------------
+# A sensitive page an attacker could frame. The observable is the *absence* of
+# framing protection on a page that carries a state-changing control. A page
+# without a form is not a clickjacking target, and any explicit protection --
+# X-Frame-Options with a framing-deny value or a CSP frame-ancestors directive --
+# defeats the attack, so either one is a control.
+_FRAMEABLE_CONTROL = re.compile(r"(?i)<form\b")
+_FRAME_PROTECTION = re.compile(
+    r"(?is)x-frame-options\s*:\s*(?:deny|sameorigin)|"
+    r"frame-ancestors\s*[^;]*\S"
+)
+
+
+def verify_clickjacking_framing(scope: dict, mapping: dict) -> ClassVerdict:
+    """A state-changing page served frameable, with no framing protection.
+
+    Header absence alone is not the finding: a JSON API response is unframeable
+    and a login-only page is not a sensitive control. The evidence is a successful
+    HTML response that contains a form and that carries neither `X-Frame-Options:
+    DENY/SAMEORIGIN` nor a CSP `frame-ancestors` directive.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("BRW-03", INCONCLUSIVE, "no recorded exchange")
+    attempted = False
+    for payload in payloads:
+        response = _response(payload)
+        if not _succeeded(response):
+            continue
+        body = _body(response)
+        if _FRAMEABLE_CONTROL.search(body) is None and (
+            response.get("form_present") is not True
+        ):
+            continue
+        attempted = True
+        headers = _headers(response)
+        protected = any(
+            _FRAME_PROTECTION.search(f"{name}: {value}")
+            for name, value in headers.items()
+        )
+        if not protected:
+            return _verdict(
+                "BRW-03",
+                VULNERABLE,
+                "a page carrying a state-changing form is served without framing protection",
+                status=_status(response),
+            )
+    if not attempted:
+        return _verdict(
+            "BRW-03",
+            INCONCLUSIVE,
+            "no recorded response carries a state-changing form to evaluate",
+        )
+    return _verdict(
+        "BRW-03",
+        NOT_VULNERABLE,
+        "every form-bearing response carries explicit framing protection",
+    )
+
+
 ACCESS_VERIFIERS: dict[str, Any] = {
     "AUTH-01": verify_auth_bypass,
     "AUTH-02": verify_account_takeover,
@@ -1834,8 +2074,11 @@ ACCESS_VERIFIERS: dict[str, Any] = {
     "BRW-09": verify_origin_validation,
     "INJ-06": verify_command_injection,
     "INJ-08": verify_ldap_xpath,
+    "MIS-01": verify_sensitive_disclosure,
+    "MIS-03": verify_storage_exposure,
     "MIS-06": verify_auth_configuration,
     "MIS-07": verify_cache_infrastructure,
+    "BRW-03": verify_clickjacking_framing,
     "SRF-04": verify_file_upload,
     "SRF-05": verify_file_ownership,
     "SRF-06": verify_file_processing,

@@ -619,7 +619,9 @@ _SAFE_RESPONSE_HEADERS = frozenset(
     {
         "access-control-allow-credentials",
         "access-control-allow-origin",
+        "age",
         "cache-control",
+        "cf-cache-status",
         "content-length",
         "content-security-policy",
         "content-type",
@@ -627,8 +629,13 @@ _SAFE_RESPONSE_HEADERS = frozenset(
         "server",
         "strict-transport-security",
         "vary",
+        "x-cache",
+        "x-cache-status",
         "x-content-type-options",
         "x-frame-options",
+        "x-proxy-cache",
+        "x-served-by",
+        "x-varnish-cache",
     }
 )
 _DEBUG_BODY_MARKERS = (
@@ -705,7 +712,11 @@ def _session_ref_from_set_cookie(value: str) -> str:
 
 
 def _project_exchange(
-    exchange: object, projection: str, *, request: bool
+    exchange: object,
+    projection: str,
+    *,
+    request: bool,
+    intent_body: bytes = b"",
 ) -> object:
     """Keep only the class-relevant, credential-safe part of a live exchange."""
     if not isinstance(exchange, dict):
@@ -792,8 +803,14 @@ def _project_exchange(
         in {"text/html", "application/xhtml+xml"}
     )
     if request:
-        # GET/HEAD probes carry no request body in this path.
-        record["body"] = ""
+        # Read-only GET/HEAD probes carry no request body in this path. The
+        # approval-bound state-changing probes do: the submitted document is
+        # exactly what the class verifier compares the stored document against,
+        # so keep a bounded, credential-scrubbed copy for those classes only.
+        if projection in {"AZ-03", "AZ-05", "AUTH-03", "MIS-06"} and intent_body:
+            record["body"] = _scrub_body(intent_body.decode("utf-8", errors="replace")[:4096])
+        else:
+            record["body"] = ""
     elif projection == "MIS-02":
         marker = next(
             (
@@ -851,6 +868,28 @@ def _project_exchange(
         # length, never the body: the verifier does not need the documents.
         record["body"] = ""
         record["body_length"] = len(text)
+    elif projection == "AUTH-03":
+        # The finding is the *disclosure* of a recovery token, not the token
+        # value; storing the real value would put a live credential in
+        # Evidence, and scrubbing it would erase the evidence. Record a
+        # synthetic token-shaped marker instead: the verifier re-fires on it,
+        # and no real token material is retained.
+        from research_core.access_verifiers import _RESET_TOKEN
+
+        if _RESET_TOKEN.search(text):
+            record["body"] = '"token": "disclosed-recovery-token"'
+        else:
+            record["body"] = _scrub_body(text[:4096]) if text else ""
+    elif projection in {"AZ-03", "AZ-05", "MIS-06"}:
+        # The escalation/reset/credential verifiers compare what was submitted
+        # with what the responses disclose. Keep a bounded, scrubbed excerpt;
+        # account content beyond the deciding fields does not reach Evidence.
+        record["body"] = _scrub_body(text[:4096]) if text else ""
+        # The escalation verifier compares the privilege property the request
+        # submitted with what a later read reports. Keep a bounded, scrubbed
+        # excerpt of the write/read responses; account content beyond the
+        # privilege field does not reach Evidence.
+        record["body"] = _scrub_body(text[:4096]) if text else ""
     elif projection in {"AZ-01", "AZ-02", "AZ-04", "AZ-06", "SRF-05", "AUTH-01"}:
         # The cross-identity verifier needs the object identifier both responses
         # returned, not the record itself. Keep a bounded set of id-shaped values
@@ -894,6 +933,45 @@ def _project_exchange(
             f"[response: {len(raw)} bytes, "
             f"sha256 {hashlib.sha256(raw).hexdigest()}]"
         )
+    elif projection == "MIS-01":
+        # A configuration endpoint exists to disclose secrets; the body must not
+        # reach Evidence at all. Record only the structured fact the verifier
+        # needs, computed here from the real body with the registered signature.
+        from research_core.access_verifiers import _SECRET_DISCLOSURE
+
+        found = any(pattern.search(text) for pattern in _SECRET_DISCLOSURE)
+        record["body"] = (
+            "[credential-shaped value present]"
+            if found
+            else "[configuration body omitted]"
+        )
+        record["secret_signature_present"] = found
+    elif projection == "MIS-03":
+        # A storage listing names object keys; keep the fact, not the listing.
+        from research_core.access_verifiers import _STORAGE_LISTING
+
+        found = any(pattern.search(text) for pattern in _STORAGE_LISTING)
+        record["body"] = (
+            "[storage listing present]" if found else "[storage body omitted]"
+        )
+        record["storage_listing_present"] = found
+    elif projection == "MIS-07":
+        # The verifier needs whether the baseline identity's marker came back,
+        # never the page content around it.
+        marker = _EVIDENCE_MARKER.get()
+        record["body"] = (
+            f"[identity marker: {marker}]"
+            if marker and marker in text
+            else "[identity marker absent]"
+        )
+    elif projection == "BRW-03":
+        # Framing evidence is the header set plus whether a state-changing
+        # control was on the page. Keep the boolean, not the page markup.
+        from research_core.access_verifiers import _FRAMEABLE_CONTROL
+
+        found = bool(_FRAMEABLE_CONTROL.search(text))
+        record["body"] = "[form present]" if found else "[form absent]"
+        record["form_present"] = found
     elif projection == "AUTH-05":
         # The session verifier needs only whether the response was a success
         # (to judge login/revocation) and never the protected body or credentials.
@@ -1430,7 +1508,10 @@ class ExecutionEngine:
             projection = _EVIDENCE_PROJECTION.get()
             if projection:
                 request_record = _project_exchange(
-                    exchange.request, projection, request=True
+                    exchange.request,
+                    projection,
+                    request=True,
+                    intent_body=bytes(getattr(intent, "request_body", b"") or b""),
                 )
                 response_record = _project_exchange(
                     exchange.response, projection, request=False

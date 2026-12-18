@@ -564,7 +564,7 @@ def check_capability_completion() -> str:
     universe = build_universe()
     assert universe["denominator"]["canonical_classes"] == 53
     assert universe["denominator"]["total_universe_entries"] == 70
-    assert len(universe["operational_entries"]) == 32
+    assert len(universe["operational_entries"]) == 41
     assert all(
         not item["unmapped_ids"]
         for item in universe["framework_catalog"].values()
@@ -583,7 +583,7 @@ def check_capability_completion() -> str:
     ):
         assert service is not None and service.__name__
     return (
-        "coverage matrix 53 canonical/17 universe candidates/32 operational; "
+        "coverage matrix 53 canonical/17 universe candidates/41 operational; "
         "DOM/AUTH-05/XXE-body/scenario services wired and importable"
     )
 

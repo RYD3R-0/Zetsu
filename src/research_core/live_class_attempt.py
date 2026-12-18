@@ -32,6 +32,7 @@ from research_core.execution import (
     evidence_projection,
 )
 from research_core.live_runtime import AUTH_HEADER_NAMES
+from research_core.live_transport import STATE_CHANGING_METHODS
 from research_core.origin_policy import is_loopback_origin
 from research_core.store import EvidenceStore, Store
 
@@ -47,6 +48,9 @@ class LiveProbe:
     query: str = ""
     headers: tuple[tuple[str, str], ...] = ()
     use_session: bool = True
+    # Only state-changing class probes carry a body; a body on a GET/HEAD probe
+    # is refused by the transport, so read-only plans never set this.
+    body: str = ""
 
 
 @dataclass(frozen=True)
@@ -284,11 +288,51 @@ class LiveClassAttemptService:
             "INJ-07",
             "INJ-05",
             "BRW-08",
+            "BRW-03",
             "SRF-01",
             "SRF-03",
             "SRF-05",
+            "MIS-01",
+            "MIS-03",
+            "MIS-07",
+            "AUTH-06",
         }
     )
+
+    # Subclasses whose probe plan includes a state-changing request. Every such
+    # step is executed as OperationClass.STATE_CHANGING and consumes a
+    # researcher approval bound to the exact operation fingerprint (method, URL,
+    # headers and body digest); without a matching approved id the attempt
+    # records INCONCLUSIVE and sends nothing.
+    DEFAULT_STATE_CHANGING_SUBCLASSES = frozenset({"AZ-03", "AZ-05", "AUTH-03", "MIS-06"})
+
+    # The recovery plan stated on every state-changing probe intent (DDR-07).
+    # The researcher sees this plan when reviewing the approval; the plan is
+    # deterministic per class because the probe bodies are deterministic.
+    STATE_CHANGING_ROLLBACK_PLANS: dict[str, str] = {
+        "AZ-03": (
+            "Read the account's role from the pre-probe baseline exchange; if "
+            "the probe changed it, restore the original role value through the "
+            "same endpoint with a new researcher-approved request."
+        ),
+        "AZ-05": (
+            "The probe writes one property the target already echoes back; if "
+            "the property must be reverted, submit the baseline value recorded "
+            "in the pre-probe exchange with a new researcher-approved request."
+        ),
+        "AUTH-03": (
+            "The probe submits a recovery request for a lab identity the "
+            "researcher controls; if the target issued a real recovery token, "
+            "invalidate it through the program's own session-revocation or "
+            "support channel before the probe is considered complete."
+        ),
+        "MIS-06": (
+            "The probe submits one login attempt with a recognisable default "
+            "credential for a lab identity; if it succeeded, rotate the "
+            "credential through the program's own account-recovery channel "
+            "and record the rotation in the engagement notes."
+        ),
+    }
 
     def __init__(
         self,
@@ -297,6 +341,7 @@ class LiveClassAttemptService:
         execution_engine: ExecutionEngine,
         *,
         enabled_subclasses: object | None = None,
+        enabled_state_changing_subclasses: object | None = None,
         oast_service: object | None = None,
         oast_callback_timeout: float = 5.0,
     ):
@@ -305,6 +350,11 @@ class LiveClassAttemptService:
         self.execution_engine = execution_engine
         self.enabled_subclasses = frozenset(
             enabled_subclasses or self.DEFAULT_ENABLED_SUBCLASSES
+        )
+        self.enabled_state_changing_subclasses = frozenset(
+            enabled_state_changing_subclasses
+            if enabled_state_changing_subclasses is not None
+            else self.DEFAULT_STATE_CHANGING_SUBCLASSES
         )
         if (
             isinstance(oast_callback_timeout, bool)
@@ -325,6 +375,7 @@ class LiveClassAttemptService:
         alternate_request_headers: tuple[tuple[str, str], ...] = (),
         auth_hosts: tuple[str, ...] = (),
         alternate_auth_hosts: tuple[str, ...] = (),
+        approvals_by_fingerprint: dict[str, str] | None = None,
     ) -> dict[str, object] | None:
         """Run the probes for a stored live-class hypothesis.
 
@@ -365,7 +416,10 @@ class LiveClassAttemptService:
         except json.JSONDecodeError:
             return None
         subclass_id = live_class_identity(scope)
-        if subclass_id is None or subclass_id not in self.enabled_subclasses:
+        if subclass_id is None or (
+            subclass_id not in self.enabled_subclasses
+            and subclass_id not in self.enabled_state_changing_subclasses
+        ):
             return None
         coverage = scope.get("coverage", {}) if isinstance(scope, dict) else {}
         endpoints = coverage.get("endpoints", []) if isinstance(coverage, dict) else []
@@ -389,10 +443,19 @@ class LiveClassAttemptService:
                 subclass_id, "the live probe requires exactly one HTTP method"
             )
         method = str(methods[0]).strip().upper()
-        if method not in {"GET", "HEAD"}:
+        state_changing_class = subclass_id in self.enabled_state_changing_subclasses
+        if method not in {"GET", "HEAD"} and not state_changing_class:
             return self._inconclusive(
                 subclass_id,
                 f"{method} is not a read-only probe method; approval is required",
+            )
+        if method in {"GET", "HEAD"} and state_changing_class:
+            # A state-changing class probed read-only cannot exercise its write
+            # path; only the approval-bound plan is allowed to run it.
+            return self._inconclusive(
+                subclass_id,
+                f"{subclass_id} requires its approval-bound {method}-plan scope, "
+                "not a read-only scope",
             )
         scope_feature = str(
             scope.get("dimensions", {}).get("feature", "")
@@ -465,7 +528,21 @@ class LiveClassAttemptService:
                     "an authenticated baseline session is required",
                 )
 
-        boundary = subclass_id in {"AZ-01", "AZ-02", "AZ-04", "AZ-06", "SRF-05"}
+        # MIS-07 shares the two-identity boundary requirement: if both probes
+        # carried the same session, a cache hit would return the requester's own
+        # content, which is normal caching and not a leak. AZ-03/AZ-05 need the
+        # same guarantee: the write must come from an identity the privilege
+        # does not belong to, so both sessions must be distinct.
+        boundary = subclass_id in {
+            "AZ-01",
+            "AZ-02",
+            "AZ-04",
+            "AZ-06",
+            "SRF-05",
+            "MIS-07",
+            "AZ-03",
+            "AZ-05",
+        }
         use_alternate = bool(alternate_request_headers)
         sessions = {
             "account-a": LiveSession(
@@ -577,6 +654,7 @@ class LiveClassAttemptService:
             attempt_id,
             control_path,
             callback_url=callback_url,
+            method=method,
         ):
             suffix = f"?{probe.query}" if probe.query else ""
             probe_url = origin.rstrip("/") + probe.path
@@ -586,21 +664,68 @@ class LiveClassAttemptService:
             probe_headers = (
                 tuple(session.headers) if probe.use_session else ()
             ) + probe.headers
+            is_state_changing = probe.method.upper() in STATE_CHANGING_METHODS
+            intent = OperationIntent(
+                engagement_id,
+                probe.method,
+                probe_url + suffix,
+                (
+                    OperationClass.STATE_CHANGING
+                    if is_state_changing
+                    else OperationClass.READ_ONLY
+                ),
+                f"live {subclass_id} class probe ({probe.variation})",
+                account_context=probe.account_context,
+                variation=probe.variation,
+                agent_role=AgentRole.EXECUTION.value,
+                request_headers=probe_headers,
+                rollback_plan=(
+                    self.STATE_CHANGING_ROLLBACK_PLANS.get(subclass_id, "")
+                    if is_state_changing
+                    else ""
+                ),
+                request_body=(
+                    probe.body.encode("utf-8") if is_state_changing else b""
+                ),
+            )
+            approval_id = ""
+            if is_state_changing:
+                # The approval must exist, be approved and be bound to this
+                # exact request (the fingerprint includes the body digest)
+                # before anything is sent. The engine re-validates and burns
+                # the approval at the transport's effect boundary.
+                from research_core.authority import operation_fingerprint
+
+                fingerprint = operation_fingerprint(intent)
+                approval_id = str(
+                    (approvals_by_fingerprint or {}).get(fingerprint, "")
+                )
+                approval_record = (
+                    self.store.get_approval(approval_id)
+                    if approval_id
+                    else None
+                )
+                if (
+                    approval_record is None
+                    or str(approval_record.get("engagement_id"))
+                    != str(engagement_id)
+                    or str(approval_record.get("state")) != "APPROVED"
+                ):
+                    # No probe ran and nothing was consumed: this is a policy
+                    # block, not an executed test, so it is retryable once the
+                    # researcher approves the exact operation.
+                    return self._inconclusive(
+                        subclass_id,
+                        "an approved researcher approval bound to operation "
+                        f"fingerprint {fingerprint} is required before the "
+                        f"{probe.variation} state-changing probe is sent",
+                        blocked="approval_required",
+                    )
             with evidence_projection(subclass_id), evidence_marker(
                 LIVE_CLASS_MARKERS.get(subclass_id, "")
             ):
                 result = self.execution_engine.execute(
-                    OperationIntent(
-                        engagement_id,
-                        probe.method,
-                        probe_url + suffix,
-                        OperationClass.READ_ONLY,
-                        f"live {subclass_id} class probe ({probe.variation})",
-                        account_context=probe.account_context,
-                        variation=probe.variation,
-                        agent_role=AgentRole.EXECUTION.value,
-                        request_headers=probe_headers,
-                    )
+                    intent, approval_id=approval_id or None
                 )
             if "COMPLETED" not in str(result.status) or not result.evidence_id:
                 return self._inconclusive(
@@ -659,9 +784,83 @@ class LiveClassAttemptService:
         control_path: str = "",
         *,
         callback_url: str = "",
+        method: str = "GET",
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id in {"AZ-03", "AZ-05"}:
+            # The write comes from the under-privileged identity; the read-back
+            # is the same identity reading what actually persisted. The
+            # privileged baseline read is the control: the property must be
+            # absent there before the write.
+            write_body = (
+                '{"role":"admin","is_admin":true,"is_staff":true,'
+                '"is_superuser":true,"permissions":"all"}'
+            )
+            write_method = method.upper() if method.upper() in {"POST", "PUT", "PATCH"} else "POST"
+            return (
+                LiveProbe("baseline", "account-a", "GET", path),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    body=write_body,
+                ),
+                LiveProbe("alternate-readback", "account-b", "GET", path),
+            )
+        if subclass_id == "AUTH-03":
+            # One approved write: a recovery request for a lab identity. The
+            # verifier decides the class from what the response disclosed.
+            write_method = (
+                method.upper() if method.upper() in {"POST", "PUT"} else "POST"
+            )
+            return (
+                LiveProbe("baseline", "account-a", "GET", path),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    body=(
+                        '{"email":"account-b@zetsu-lab.invalid",'
+                        '"username":"account-b"}'
+                    ),
+                ),
+            )
+        if subclass_id == "MIS-06":
+            # One approved write: a login attempt with a recognisable default
+            # credential. The verifier requires a login-shaped URL.
+            write_method = (
+                method.upper() if method.upper() in {"POST", "PUT"} else "POST"
+            )
+            return (
+                LiveProbe("baseline", "account-a", "GET", path),
+                LiveProbe(
+                    "alternate-account",
+                    "account-b",
+                    write_method,
+                    path,
+                    body='{"username":"admin","password":"admin"}',
+                ),
+            )
+        if subclass_id == "AUTH-06":
+            # Read-only: the authorization endpoint's redirect for a foreign
+            # redirect_uri is observable without any write. The baseline is
+            # the plain endpoint; the alternate carries the foreign value.
+            return (
+                baseline,
+                replace(
+                    alternate,
+                    query=urlencode(
+                        {
+                            "redirect_uri": "https://zetsu.invalid/callback",
+                            "client_id": "zetsu-probe",
+                            "response_type": "code",
+                        }
+                    ),
+                ),
+            )
         if subclass_id == "AZ-02":
             # Anonymous baseline (public check), privileged control A, and
             # under-privileged alternate B. The anonymous probe is built fresh so
@@ -870,8 +1069,13 @@ class LiveClassAttemptService:
         return str(asset.get("origin") or "").strip()
 
     @staticmethod
-    def _inconclusive(subclass_id: str, reason: str) -> dict[str, object]:
-        return {
+    def _inconclusive(
+        subclass_id: str,
+        reason: str,
+        *,
+        blocked: str = "",
+    ) -> dict[str, object]:
+        outcome = {
             "subclass_id": subclass_id,
             "verdict": {
                 "subclass": subclass_id,
@@ -882,6 +1086,13 @@ class LiveClassAttemptService:
             "evidence_ids": [],
             "mapping": {},
         }
+        if blocked:
+            # A refusal that happened before any request was sent. The caller
+            # records it as BLOCKED_BY_POLICY rather than INCONCLUSIVE so the
+            # sweep can retry the hypothesis once the block is resolved
+            # (approvals supplied) without replaying an executed test.
+            outcome["blocked"] = blocked
+        return outcome
 
 
 __all__ = ["LiveClassAttemptService"]

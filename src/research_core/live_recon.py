@@ -116,7 +116,7 @@ _DEPTH_BUDGETS: dict[ReconDepth, dict[str, int]] = {
         "browser_pages": 4,
     },
     ReconDepth.DEEP: {
-        "sitemap_urls": 50,
+        "sitemap_urls": 100,
         "crawl_pages": 100,
         "crawl_paths": 250,
         "enumerate": 1,
@@ -175,8 +175,10 @@ _LINK = re.compile(
 
 # How many crawled pages DEEP depth will follow. A crawl with no ceiling is a crawler,
 # and this is a bounded recon pass: the ceiling is what keeps the traffic proportional
-# to what the program authorised.
-_MAX_CRAWL_PAGES = 25
+# to what the program authorised. 40 covers a real application's linked navigation
+# (the earlier floor of 25 silently truncated deep crawls past a landing page's
+# twenty-fifth link); the DEEP budget's own crawl_pages=100 remains the true ceiling.
+_MAX_CRAWL_PAGES = 40
 
 # Linked files that are payload, not surface. Following them spends the program's request
 # budget and records non-features as features.
@@ -190,7 +192,7 @@ _STATIC_ASSET_SUFFIXES = frozenset(
     }
 )
 _MAX_CRAWL_PATHS = 60
-_MAX_SITEMAP_URLS = 50
+_MAX_SITEMAP_URLS = 100
 _MAX_SITEMAP_CHILDREN = 5
 # Researcher-supplied path wordlists are bounded and filtered. They are read-only
 # GET probes through the execution engine, never shell expansion or third-party

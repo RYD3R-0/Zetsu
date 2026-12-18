@@ -169,6 +169,22 @@ for _subclass in (
         "negative_verification_supported": "MOCK_TESTED",
     }
 
+# The governed read-only live classes added in this release. Their vectors are
+# earned the same way as the live-sweep classes above: the claim scope, plan and
+# verifier run through the real orchestration and execution path in
+# tests/test_live_orchestration.py, and the verifier positive/negative controls
+# are exercised by tests/test_access_verifiers.py.
+for _subclass in ("MIS-01", "MIS-03", "MIS-07", "BRW-03"):
+    _IMPLEMENTED[_subclass] = {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "orchestrator_integrated": "INTEGRATION_TESTED",
+        "positive_verification_supported": "MOCK_TESTED",
+        "negative_verification_supported": "MOCK_TESTED",
+    }
+
 # Every declared class fixture has a *defined* runtime path (claim scope, plan,
 # evaluator, runtime). It is deliberately not reported as orchestrator-integrated
 # or as verification-proven here: those capabilities are only earned through a

@@ -108,8 +108,10 @@ class CapabilityMatrixTests(unittest.TestCase):
         self.assertEqual(
             flat["INJ-10"]["level"], CapabilityLevel.NOT_REPRESENTABLE
         )
-        # MIS-01 is observation-only, not an executed control decision.
-        self.assertEqual(flat["MIS-01"]["level"], CapabilityLevel.OBSERVATION_ONLY)
+        # MIS-01 is verifier-backed now: `verify_sensitive_disclosure` decides the
+        # class from a recorded exchange's credential-shaped value signatures,
+        # and the governed read-only live probe exercises it end to end.
+        self.assertEqual(flat["MIS-01"]["level"], CapabilityLevel.VERIFIER_BACKED)
 
     def test_no_unapproved_playbook_is_counted_as_applicable(self) -> None:
         # The seeded playbooks are DRAFT, so no subclass has an approved

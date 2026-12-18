@@ -175,30 +175,33 @@ class CapabilityDeclarationTests(unittest.TestCase):
             ["AZ-05"],
         )
 
-    def test_mis01_remains_observation_only(self) -> None:
-        """MIS-01 has a real producer: ``SensitiveDataAnalyzer``.
+    def test_mis01_is_now_verifier_backed(self) -> None:
+        """MIS-01 moved past its observation layer.
 
-        An earlier audit claimed no producer existed. That was wrong — the
-        analyzer records ``sensitive_data_observations`` and is wired into the
-        orchestrator, so the honest declaration is OBSERVATION_ONLY with
-        ``claim_generation`` PARTIAL (no automatic claim generator turns those
-        observations into a testable scope). Marking it unsupported would have
-        overstated a gap and discarded working capability.
+        ``SensitiveDataAnalyzer`` still records observations, and the class is now
+        also decided by ``verify_sensitive_disclosure`` from a recorded exchange,
+        exercised end to end by the governed read-only live sweep
+        (`generated-live-sensitive-disclosure`) in tests/test_live_orchestration.py.
         """
         status = self.readiness.status("MIS-01")
         self.assertTrue(status["runtime_supported"])
-        self.assertEqual(status["readiness"], "OBSERVATION_ONLY")
-        self.assertEqual(status["runtime"], "OBSERVATION_ONLY")
-        # Honest half: observations exist, but no automatic scope generation.
-        self.assertEqual(status["claim_generation"], "PARTIAL")
+        self.assertEqual(status["runtime"], "VERIFIER_BACKED")
+        self.assertEqual(status["claim_generation"], "COMPLETE")
+        self.assertEqual(status["verification"], "COMPLETE")
 
-    def test_mis03_remains_observed(self) -> None:
-        """MIS-03 has a real observation service; do not over-correct it."""
+    def test_mis03_is_now_verifier_backed(self) -> None:
+        """MIS-03 keeps its observation service and gained a real verifier.
+
+        ``verify_storage_exposure`` decides the class from a recorded exchange,
+        and the governed read-only live sweep
+        (`generated-live-storage-exposure`) exercises it end to end in
+        tests/test_live_orchestration.py.
+        """
         status = self.readiness.status("MIS-03")
         self.assertTrue(status["runtime_supported"])
-        self.assertEqual(status["runtime"], "OBSERVATION_ONLY")
-        self.assertEqual(status["readiness"], "OBSERVATION_ONLY")
-        self.assertIn("observation layer only", str(status["reason"]))
+        self.assertEqual(status["runtime"], "VERIFIER_BACKED")
+        self.assertEqual(status["claim_generation"], "COMPLETE")
+        self.assertEqual(status["verification"], "COMPLETE")
 
     def test_every_subclass_declares_an_internally_consistent_status(self) -> None:
         """Replace the frozen snapshot with the invariants it was approximating.

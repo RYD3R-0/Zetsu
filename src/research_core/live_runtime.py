@@ -332,13 +332,17 @@ def _authenticated_request(
 
 
 class LiveClassRuntime:
-    """Read-only class runtime that preserves the claim's execution context.
+    """Class runtime that preserves the claim's execution context.
 
     The transport exchange is real; this wrapper adds the account, variation, and
     tenant fields that ``map_attempt_evidence`` uses to assign baseline, alternate,
-    and control roles. Without them a live exchange is valid Evidence but cannot
-    satisfy a class claim. It adds no authority and cannot change an operation's
-    class: a state-changing intent is refused before the transport sees it.
+    and control roles. It adds no authority and cannot change an operation's
+    class. A read-only intent passes straight through. A state-changing intent is
+    refused unless it carries the stated recovery plan the approval-bound
+    state-changing class probes require: by the time a state-changing intent
+    reaches this runtime, the policy gateway has already validated a researcher
+    approval bound to the exact operation fingerprint and the transport's effect
+    boundary will consume it before the request is sent.
     """
 
     is_mock = False
@@ -354,10 +358,17 @@ class LiveClassRuntime:
     def execute(self, intent: OperationIntent) -> RuntimeExchange:
         require_dispatch_grant()
         if intent.operation_class is not OperationClass.READ_ONLY:
-            raise LiveRuntimeRefused(
-                "live class runtimes execute read-only operations only; a "
-                "state-changing claim requires an approved operation outside this path"
-            )
+            if not str(getattr(intent, "rollback_plan", "") or "").strip():
+                raise LiveRuntimeRefused(
+                    "live class runtimes refuse a state-changing operation "
+                    "without the stated recovery plan an approval-bound probe "
+                    "requires"
+                )
+            if not str(getattr(intent, "request_body", b"") or b"").strip():
+                raise LiveRuntimeRefused(
+                    "live class runtimes refuse a state-changing operation "
+                    "without the exact request body the approval covers"
+                )
         exchange = self.live.execute(intent)
         request = dict(exchange.request)
         request["account_context"] = intent.account_context

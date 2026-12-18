@@ -1,4 +1,4 @@
-"""Precision conformance matrix: 34 seeded issues and 34 controls.
+"""Precision conformance matrix: 44 seeded issues and 43 controls.
 
 Runs the real live pipeline (deep live recon → hypotheses → methodology live
 engine → live class probes → policy gateway/permit/transport → Evidence →
@@ -7,7 +7,7 @@ findings against the intended seed/control map:
 
 * no confirmed finding may be a false positive;
 * the Definition-of-Ready threshold is at least 80% recall; this deterministic
-  fixture asserts the stronger all-34 result and reports any missing seed or
+  fixture asserts the stronger all-44 result and reports any missing seed or
   confirmed control in the failure message.
 """
 from __future__ import annotations
@@ -74,6 +74,7 @@ class PrecisionMatrixTests(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self) -> None:
+        PrecisionLabHandler.role_state.clear()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
@@ -102,7 +103,7 @@ class PrecisionMatrixTests(unittest.TestCase):
             source_reference="local lab",
             text=(
                 "# Local\n## In scope\n- 127.0.0.1\n"
-                "## Rules\n- Only GET and HEAD requests are permitted\n"
+                "## Rules\n- GET, HEAD and POST requests are permitted\n"
                 "- 6000 requests per minute\n"
             ),
         )
@@ -110,7 +111,7 @@ class PrecisionMatrixTests(unittest.TestCase):
             policy["policy_id"],
             reviewer="precision",
             role="RESEARCHER",
-            rationale="loopback lab",
+            rationale="loopback lab; POST permitted for the approval-bound class probes",
         )
         self.previous_flag = live_transport_module.LIVE_TRANSPORT_ENABLED
         live_transport_module.LIVE_TRANSPORT_ENABLED = True
@@ -172,10 +173,10 @@ class PrecisionMatrixTests(unittest.TestCase):
     def test_ten_sets_and_classes_are_distinct(self) -> None:
         seeds = set(SEED_CASES)
         controls = set(CONTROL_CASES)
-        self.assertEqual(len(SEED_CASES), 34)
-        self.assertEqual(len(CONTROL_CASES), 34)
-        self.assertEqual(len(seeds), 34)
-        self.assertEqual(len(controls), 34)
+        self.assertEqual(len(SEED_CASES), 44)
+        self.assertEqual(len(CONTROL_CASES), 43)
+        self.assertEqual(len(seeds), 44)
+        self.assertEqual(len(controls), 43)
         self.assertEqual(seeds & controls, set())
         by_class = {subclass for subclass, _path in SEED_CASES}
         control_classes = {subclass for subclass, _path in CONTROL_CASES}
@@ -213,18 +214,26 @@ class PrecisionMatrixTests(unittest.TestCase):
     def test_precision_and_recall_on_the_live_matrix(self) -> None:
         # Every linked path is intentionally reachable from the root document.
         self.assertGreaterEqual(len(LINKS), 20)
-        result = MethodologyLiveEngine(
-            self.store, self.orchestrator
-        ).run(
+        engine = MethodologyLiveEngine(self.store, self.orchestrator)
+        result = engine.run(
             self.engagement_id,
             plan=True,
             draft_reports=False,
-            max_per_feature=23,
+            max_per_feature=29,
             max_hypotheses=800,
         )
         self.assertEqual(result["status"], "COMPLETED", result.get("reason"))
         self.assertFalse(result["budget"]["exhausted"], result["budget"])
         self.assertFalse(result["budget"]["overrun"], result["budget"])
+        self._approve_blocked_state_changing_probes()
+        second = engine.run(
+            self.engagement_id,
+            plan=True,
+            draft_reports=False,
+            max_per_feature=29,
+            max_hypotheses=800,
+        )
+        self.assertEqual(second["status"], "COMPLETED", second.get("reason"))
         hypotheses = {
             str(item["hypothesis_id"]): item
             for item in self.store.list_hypotheses(self.engagement_id)
@@ -310,6 +319,51 @@ class PrecisionMatrixTests(unittest.TestCase):
                 f"controls confirmed: {confirmed_controls}"
             ),
         )
+
+    def _approve_blocked_state_changing_probes(self) -> None:
+        """Approve every blocked state-changing probe between the two passes.
+
+        This is the operator loop, not a bypass: the first pass sent nothing.
+        Each BLOCKED_BY_POLICY attempt names the exact operation fingerprint in
+        its audit rationale; the researcher (this test) approves that exact
+        request and hands the approval to the sweep for the retry pass.
+        """
+        import json as _json
+
+        rationales = []
+        for event in self.store.list_events(self.engagement_id):
+            if event.get("event_type") != "TEST_ATTEMPT_COMPLETED":
+                continue
+            try:
+                payload = _json.loads(str(event.get("details_json") or "{}"))
+            except _json.JSONDecodeError:
+                continue
+            text = str(payload.get("rationale") or "")
+            if "fingerprint" in text:
+                rationales.append(text)
+        self.assertTrue(rationales, "no blocked state-changing probe was recorded")
+        approvals: dict[str, str] = {}
+        policy_version = int(
+            self.store.get_active_policy_snapshot(self.engagement_id)[
+                "policy_version"
+            ]
+        )
+        for text in rationales:
+            fingerprint = text.split("fingerprint ", 1)[1].split()[0]
+            if fingerprint in approvals:
+                continue
+            approval = self.store.create_approval(
+                self.engagement_id,
+                operation_id=None,
+                operation_fingerprint=fingerprint,
+                policy_version=policy_version,
+                request={"method": "POST", "redacted_destination": True},
+            )
+            self.store.decide_approval(
+                str(approval["approval_id"]), approved=True
+            )
+            approvals[fingerprint] = str(approval["approval_id"])
+        self.orchestrator.live_state_changing_approvals = approvals
 
 
 if __name__ == "__main__":

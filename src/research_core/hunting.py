@@ -256,6 +256,43 @@ _LIVE_SSRF_PATH = re.compile(
     r"(?i)(?:^|/)(?:ssrf|fetch|fetch-url|proxy|url|url-preview|webhook|"
     r"webhooks|callback|callbacks|remote-fetch)(?:/|$|[-_.])"
 )
+# MIS-01: configuration-shaped paths a credential disclosure would live at.
+# Deliberately disjoint from _LIVE_BACKUP_PATH (extension-shaped, MIS-05) and
+# _LIVE_DEBUG_PATH (diagnostic endpoints, MIS-02) so a path does not duplicate
+# three hypotheses that answer the same question.
+_LIVE_SENSITIVE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:\.env(?:\.[\w.-]+)?|secrets?|credentials?|"
+    r"config(?:uration)?\.(?:json|ya?ml|ini|properties)|"
+    r"application\.(?:properties|yml)|web\.config|settings\.py)(?:/|$)"
+)
+# MIS-03: storage locations an anonymous listing would expose.
+_LIVE_STORAGE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:storage|uploads?|files|backups?|archive)(?:/|$)"
+)
+# MIS-07 / BRW-03: identity-bound pages a shared cache or a frameable form
+# would make attackable. Both classes are attempted only for these pages; the
+# verifier keeps them inconclusive when the page carries no control.
+_LIVE_ACCOUNT_CACHE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:account|profile|dashboard|settings|preferences|my)(?:/|$)"
+)
+_LIVE_FRAMEABLE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:account|profile|settings|admin|password|"
+    r"checkout|payment|transfer|preferences)(?:/|$)"
+)
+# AUTH-06: federation endpoints whose redirect behavior is read-only observable.
+_LIVE_OAUTH_PATH = re.compile(
+    r"(?i)(?:^|/)(?:authorize|oauth|oidc|sso|connect)(?:/|$)"
+)
+# AUTH-03: recovery-shaped paths a state-changing candidate is generated for.
+# `reset` is deliberately excluded (the GET-safe path filter treats it as
+# state-changing for crawls); `recover`/`forgot` survive.
+_LIVE_RECOVERY_PATH = re.compile(
+    r"(?i)(?:^|/)(?:recover|forgot)(?:/|$)"
+)
+# MIS-06: login-shaped paths a default-credential candidate is generated for.
+_LIVE_LOGIN_PATH = re.compile(
+    r"(?i)(?:^|/)(?:login|signin|auth|session|token)(?:/|$)"
+)
 
 
 def _live_auth_control_path(path: str) -> str:
@@ -278,6 +315,70 @@ def _live_auth_control_path(path: str) -> str:
     if not _LIVE_AUTH_PATH.search(parent.lower()):
         return ""
     return parent
+
+
+def _state_changing_class_rules(
+    path_lower: str, is_json: bool
+) -> tuple[tuple[str, str, str, str, str], ...]:
+    """The approval-bound state-changing candidates one endpoint is eligible for.
+
+    Unlike the read-only rules these candidates are inert without an approved,
+    fingerprint-bound researcher approval, so the shape gates only bound
+    hypothesis volume, not authorization.
+    """
+    rules: list[tuple[str, str, str, str, str]] = []
+    if is_json and _LIVE_WRITE_PATH.search(path_lower):
+        rules.extend(
+            (
+                (
+                    "AZ-03",
+                    "BROKEN_ACCESS_CONTROL",
+                    "generated-live-privilege-escalation",
+                    "Privilege escalation",
+                    "must not accept a privileged property from an identity "
+                    "that does not hold that privilege.",
+                ),
+                (
+                    "AZ-05",
+                    "BROKEN_ACCESS_CONTROL",
+                    "generated-live-mass-assignment",
+                    "Mass assignment",
+                    "must not accept and persist a privileged property the "
+                    "caller is not authorized to choose.",
+                ),
+            )
+        )
+    if _LIVE_RECOVERY_PATH.search(path_lower):
+        rules.append(
+            (
+                "AUTH-03",
+                "AUTHENTICATION",
+                "generated-live-password-reset",
+                "Password reset",
+                "must not disclose a recovery token in its response.",
+            )
+        )
+    if _LIVE_LOGIN_PATH.search(path_lower):
+        rules.append(
+            (
+                "MIS-06",
+                "MISCONFIGURATION",
+                "generated-live-default-credential",
+                "Default credential",
+                "must not accept a recognisable default credential at a login "
+                "endpoint.",
+            )
+        )
+    return tuple(rules)
+
+
+# Write-shaped JSON API paths an AZ-03/AZ-05 candidate is generated for. The
+# candidate stays inert until a fingerprint-bound approval exists, so the shape
+# gate only bounds hypothesis volume, not authorization.
+_LIVE_WRITE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:profile|settings|account|users?|roles?|admin|"
+    r"permissions?|privileges?|preferences|password|email)(?:/|$)"
+)
 
 
 def _live_class_rules(
@@ -484,6 +585,57 @@ def _live_class_rules(
                 "generated-live-backup-exposure",
                 "Backup exposure",
                 "should not expose a backup or sensitive file.",
+            )
+        )
+    if _LIVE_SENSITIVE_PATH.search(lower):
+        rules.append(
+            (
+                "MIS-01",
+                "MISCONFIGURATION",
+                "generated-live-sensitive-disclosure",
+                "Sensitive information disclosure",
+                "should not return a credential-shaped value to an unauthenticated request.",
+            )
+        )
+    if _LIVE_STORAGE_PATH.search(lower):
+        rules.append(
+            (
+                "MIS-03",
+                "MISCONFIGURATION",
+                "generated-live-storage-exposure",
+                "Storage exposure",
+                "should not serve an anonymous listing of a storage location.",
+            )
+        )
+    if _LIVE_ACCOUNT_CACHE_PATH.search(lower):
+        rules.append(
+            (
+                "MIS-07",
+                "MISCONFIGURATION",
+                "generated-live-cache-infra",
+                "Cache infrastructure",
+                "should not serve one identity's cached content to another identity.",
+            )
+        )
+    if is_document and _LIVE_FRAMEABLE_PATH.search(lower):
+        rules.append(
+            (
+                "BRW-03",
+                "BROWSER_SECURITY",
+                "generated-live-clickjacking",
+                "Clickjacking",
+                "should not serve a state-changing page without framing protection.",
+            )
+        )
+    if _LIVE_OAUTH_PATH.search(lower):
+        rules.append(
+            (
+                "AUTH-06",
+                "AUTHENTICATION",
+                "generated-live-oauth",
+                "OAuth/OIDC flaw",
+                "must not send an authorization credential to a destination "
+                "the client did not register.",
             )
         )
     if _LIVE_TRAVERSAL_PATH.search(lower):
@@ -954,6 +1106,55 @@ class HypothesisEngine:
                             "claim_scope": scope,
                         }
                     )
+                write_lower = unquote(str(path)).lower().split("?", 1)[0]
+                if (
+                    function_class not in {"GRAPHQL", "CLASS_FIXTURE", "BUSINESS_LOGIC"}
+                    and _is_json_response(evidence)
+                    and _LIVE_WRITE_PATH.search(write_lower)
+                ) or _LIVE_RECOVERY_PATH.search(
+                    write_lower
+                ) or _LIVE_LOGIN_PATH.search(
+                    write_lower
+                ):
+                    # Approval-bound state-changing candidates. Recon observes GET
+                    # responses only, so the candidate is gated on the endpoint's
+                    # write-shaped path, not on an observed POST: the probes are
+                    # inert without an approved, fingerprint-bound researcher
+                    # approval, and the scope records STATE_CHANGING so nothing
+                    # is mistaken for a read-only claim.
+                    for (
+                        subclass_id,
+                        vulnerability_class,
+                        source,
+                        title_prefix,
+                        claim_sentence,
+                    ) in _state_changing_class_rules(write_lower, _is_json_response(evidence)):
+                        scope = live_class_claim_scope(
+                            feature_name=str(feature["name"]),
+                            path_template=path,
+                            method="POST",
+                            subclass_id=subclass_id,
+                            vulnerability_class=vulnerability_class,
+                            source=source,
+                            operation="STATE_CHANGING",
+                        )
+                        candidates.append(
+                            {
+                                "mode": HypothesisGenerationMode.EVIDENCE,
+                                "title": f"{title_prefix}: {path}",
+                                "claim": (
+                                    f"POST {path} in {feature['name']} "
+                                    f"{claim_sentence}"
+                                ),
+                                "confidence": "LOW",
+                                "rationale": (
+                                    "Live endpoint observed; the claim is decided by "
+                                    f"the registered {subclass_id} verifier from the "
+                                    "approval-bound recorded exchanges."
+                                ),
+                                "claim_scope": scope,
+                            }
+                        )
                 continue
             methods = [
                 method for method in methods if method in {"GET", "HEAD"}
