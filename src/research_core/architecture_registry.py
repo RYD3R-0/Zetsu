@@ -685,7 +685,11 @@ _ATOMIC_SPLITS: dict[str, list[tuple[str, str, str]]] = {
 _SUPPLEMENTAL_TESTS: dict[str, list[str]] = {
     "ADP-01": ["test_every_category_has_mock_and_disabled_production_contract"],
     "ADP-02": ["test_every_category_has_mock_and_disabled_production_contract"],
-    "ADP-03": ["test_every_category_has_mock_and_disabled_production_contract"],
+    "ADP-03": [
+        "test_every_category_has_mock_and_disabled_production_contract",
+        "test_a_dom_canary_execution_is_confirmed_from_encrypted_evidence",
+        "test_real_browser_innerhtml_sink_is_vulnerable",
+    ],
     "ADP-04": ["test_mock_mailbox_adapter_uses_explicit_secret_handles"],
     "ADP-05": ["test_every_category_has_mock_and_disabled_production_contract"],
     "ADP-06": ["test_every_category_has_mock_and_disabled_production_contract"],
@@ -696,20 +700,57 @@ _SUPPLEMENTAL_TESTS: dict[str, list[str]] = {
     "ADP-11": ["test_every_category_has_mock_and_disabled_production_contract"],
     "ADP-12": ["test_every_category_has_mock_and_disabled_production_contract"],
     "ADP-13": ["test_every_category_has_mock_and_disabled_production_contract"],
-    "CLS-INJ": ["test_each_approved_class_fixture_executes_and_verifies"],
-    "CLS-XSS": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-INJ": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_a_dom_canary_execution_is_confirmed_from_encrypted_evidence",
+        "test_loopback_requires_explicit_local_lab",
+    ],
+    "CLS-XSS": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_a_dom_canary_execution_is_confirmed_from_encrypted_evidence",
+        "test_real_browser_innerhtml_sink_is_vulnerable",
+        "test_real_browser_textcontent_sink_is_safe",
+    ],
     "CLS-SSRF": [
         "test_each_approved_class_fixture_executes_and_verifies",
         "test_ssrf_seed_receives_a_correlated_callback_and_confirms",
         "test_without_an_oast_receiver_the_ssrf_probe_sends_nothing",
         "test_callback_evidence_must_correlate_to_the_probe_request_token",
     ],
-    "CLS-XXE": ["test_each_approved_class_fixture_executes_and_verifies"],
-    "CLS-TRAV": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-XXE": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_approved_xxe_post_with_correlated_callback_is_vulnerable",
+        "test_safe_xml_endpoint_without_callback_is_not_vulnerable",
+    ],
+    "CLS-TRAV": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_each_approved_class_fixture_executes_and_verifies",
+    ],
     "CLS-DESER": ["test_each_approved_class_fixture_executes_and_verifies"],
-    "CLS-MIS": ["test_each_approved_class_fixture_executes_and_verifies"],
-    "CLS-BRW": ["test_each_approved_class_fixture_executes_and_verifies"],
-    "CLS-CACHE": ["test_each_approved_class_fixture_executes_and_verifies"],
+    "CLS-MIS": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_each_approved_class_fixture_executes_and_verifies",
+    ],
+    "CLS-BRW": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_a_dom_canary_execution_is_confirmed_from_encrypted_evidence",
+    ],
+    "CLS-CACHE": [
+        "test_each_approved_class_fixture_executes_and_verifies",
+        "test_concurrent_double_redemption_is_confirmed_from_live_evidence",
+        "test_workflow_step_bypass_uses_approved_state_change",
+    ],
+    "CLS-AUTH-SESSION": [
+        "test_rotated_and_revoked_session_is_not_vulnerable",
+        "test_fixation_is_confirmed_when_preauth_token_is_reused",
+        "test_unrevoked_logout_is_confirmed",
+    ],
+    "CLS-BUSINESS": [
+        "test_concurrent_double_redemption_is_confirmed_from_live_evidence",
+        "test_serialized_one_time_redemption_is_not_vulnerable",
+        "test_workflow_step_bypass_uses_approved_state_change",
+        "test_missing_approval_refuses_before_any_request",
+    ],
     "CLS-CLOUD": ["test_observation_is_deterministic"],
     "MOCK-01": [
         "test_mock_only_assertion_and_default_selection",
@@ -770,7 +811,7 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "15. Browser Crawling and Full Traffic Capture",
         "anchor": "Browser-Driven Application Crawling",
-        "behavior": "A real read-only browser adapter exists over a host-discovered MCP browser server; it is opt-in for live recon capture and refuses unsafe code execution and form submission. Active browser DAST remains disabled.",
+        "behavior": "A real read-only browser adapter exists over a host-discovered MCP browser server; it is opt-in for live recon capture and a bounded two-navigation DOM XSS probe, and refuses unsafe code execution and form submission. Active browser DAST remains disabled.",
         "owner": "adapters",
         "implementation": "PARTIAL",
         "runtime": "LOCAL_REAL_IMPLEMENTATION",
@@ -779,10 +820,12 @@ SUPPLEMENTAL_REQUIREMENTS = [
             "src/research_core/adapters.py",
             "src/research_core/mcp_client.py",
             "src/research_core/dom_xss_verification.py",
+            "src/research_core/browser_dom_attempt.py",
             "tests/test_mcp_browser.py",
+            "tests/test_browser_dom_attempt.py",
         ],
         "dependencies": ["RE07", "RE09", "EE01"],
-        "remaining": "Active browser DAST, browser process isolation and full authenticated network interception remain gated; the read-only MCP adapter is opt-in only.",
+        "remaining": "Active browser DAST, browser process isolation and full authenticated network interception remain gated; the read-only MCP adapter and bounded DOM probe are opt-in only.",
     },
     {
         "id": "ADP-04",
@@ -958,7 +1001,10 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "anchor": "class-specific",
         "behavior": (
             "Every approved taxonomy subclass now has a class-specific verifier: the "
-            "verdict is derived from recorded evidence, not from a fixture. Injection is "
+            "verdict is derived from recorded evidence, not from a fixture. Read-only live "
+            "class probes cover 23 injection/access-control/misconfiguration/SSRF classes, "
+            "a governed browser DOM probe covers INJ-03, and governed loopback workflows "
+            "cover AUTH-05 and XXE body testing. Injection is "
             "decided by `injection_verification` (reflected, stored), "
             "`dom_xss_verification` (browser-rendered), `sql_verification` (boolean "
             "differential) and `class_verifiers` (NoSQL, SSTI, HTML, command, "
@@ -994,14 +1040,22 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "XSS/DOM classes remain taxonomy-only and fail closed until a dedicated runtime exists.",
+        "behavior": "XSS subclasses have deterministic verifiers: reflected/stored use response-context evidence, and DOM XSS uses a governed read-only browser probe with encrypted rendered-page Evidence, stored canary/marker binding and three-valued verification.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/taxonomy.py"],
+        "evidence": [
+            "src/research_core/taxonomy.py",
+            "src/research_core/dom_xss_verification.py",
+            "src/research_core/browser_dom_attempt.py",
+            "src/research_core/adapters.py",
+            "src/research_core/verification.py",
+            "tests/test_dom_xss_verification.py",
+            "tests/test_browser_dom_attempt.py",
+        ],
         "dependencies": ["RE07", "EE02"],
-        "remaining": "Browser/DOM runtime and payload Evidence.",
+        "remaining": "The DOM probe requires an explicitly configured host browser MCP server, is read-only/navigation-only, and does not perform active browser DAST or form submission.",
     },
     {
         "id": "CLS-SSRF",
@@ -1033,18 +1087,20 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "XXE has a deterministic verifier that can consume correlated OAST callback Evidence or file-content evidence, but no automatic live XML/body probe is executed by the read-only class sweep.",
+        "behavior": "XXE has a deterministic verifier and an approval-bound OAST-assisted XML request-body workflow: the exact XML POST produces a pending approval and sends nothing until approved, then one governed dispatch is correlated to callback Evidence and verified.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
         "evidence": [
             "src/research_core/class_verifiers.py",
             "src/research_core/oast.py",
+            "src/research_core/oast_body_probe.py",
             "tests/test_class_verifiers.py",
+            "tests/test_oast_body_probe.py",
         ],
         "dependencies": ["SRF-06"],
-        "remaining": "Live XXE parser probes require explicit approved request-body execution; the read-only sweep does not silently turn XML testing into a POST request.",
+        "remaining": "The body workflow is loopback-lab only in this release and requires an explicit OAST receiver plus exact researcher approval for every XML POST; the read-only sweep still sends no XML body.",
     },
     {
         "id": "CLS-TRAV",
@@ -1053,14 +1109,19 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "Path traversal remains taxonomy-only until a safe fixture and claim evaluator exist.",
+        "behavior": "Path traversal has a deterministic file-signature verifier and a read-only GET live probe with bounded traversal parameters and projected Evidence.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/taxonomy.py"],
+        "evidence": [
+            "src/research_core/taxonomy.py",
+            "src/research_core/class_verifiers.py",
+            "src/research_core/live_class_attempt.py",
+            "tests/test_live_orchestration.py",
+        ],
         "dependencies": ["SHE01"],
-        "remaining": "Filesystem fixture and containment Evidence.",
+        "remaining": "Only the read-only GET traversal probe is live-enabled; encoded/path-normalization matrix variants and traversal via state-changing operations remain outside the enabled sweep.",
     },
     {
         "id": "CLS-DESER",
@@ -1085,14 +1146,20 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "Misconfiguration subclasses remain taxonomy-only except the sensitive-data observation capability.",
+        "behavior": "Security header, debug-exposure and backup-exposure subclasses have deterministic verifiers and read-only live probes; sensitive data observation remains local, and cloud/storage remains observation-only.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/sensitive_data.py", "src/research_core/taxonomy.py"],
+        "evidence": [
+            "src/research_core/sensitive_data.py",
+            "src/research_core/taxonomy.py",
+            "src/research_core/class_verifiers.py",
+            "src/research_core/live_class_attempt.py",
+            "tests/test_live_orchestration.py",
+        ],
         "dependencies": ["EA07"],
-        "remaining": "Per-subclass fixtures and evaluators.",
+        "remaining": "Live probes are bounded to read-only GET checks for headers, debug paths and backup paths; cloud provider inventory and a distinct secret-exposure verifier remain unimplemented.",
     },
     {
         "id": "CLS-BRW",
@@ -1101,14 +1168,20 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "Browser/protocol classes remain taxonomy-only until live browser mediation is approved.",
+        "behavior": "CORS, open-redirect, host-header, cache-poisoning and cache-deception subclasses have deterministic verifiers and governed read-only live probes; DOM XSS uses the browser probe; clickjacking and request smuggling remain unrepresentable without framing/parser primitives.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/taxonomy.py"],
+        "evidence": [
+            "src/research_core/taxonomy.py",
+            "src/research_core/class_verifiers.py",
+            "src/research_core/dom_xss_verification.py",
+            "tests/test_live_orchestration.py",
+            "tests/test_dom_xss_verification.py",
+        ],
         "dependencies": ["RE07", "ADP-03"],
-        "remaining": "Live browser adapter and protocol fixtures.",
+        "remaining": "Clickjacking (BRW-03) and HTTP request smuggling (BRW-05) remain declared unrepresentable; no active browser DAST or parser-pair transport is enabled.",
     },
     {
         "id": "CLS-CACHE",
@@ -1117,14 +1190,18 @@ SUPPLEMENTAL_REQUIREMENTS = [
         "source": V07,
         "section": "17. Build Principles and Invariants",
         "anchor": "class-specific",
-        "behavior": "Cache/smuggling classes remain taxonomy-only and no transport differential is executed.",
+        "behavior": "Cache-poisoning (loopback-only probe) and cache-deception have deterministic verifiers and governed live probes; request smuggling remains unrepresentable without a front-end/back-end parser pair.",
         "owner": "class-runtimes",
         "implementation": "PARTIAL",
-        "runtime": "SYNTHETIC_OR_MOCK",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
         "governance": "APPROVED",
-        "evidence": ["src/research_core/taxonomy.py"],
+        "evidence": [
+            "src/research_core/taxonomy.py",
+            "src/research_core/class_verifiers.py",
+            "tests/test_live_orchestration.py",
+        ],
         "dependencies": ["EE01", "ODD-02"],
-        "remaining": "Transport differential design and egress mediation.",
+        "remaining": "Request smuggling remains declared unrepresentable; a parser-pair differential design and egress mediation are not implemented.",
     },
     {
         "id": "CLS-CLOUD",
@@ -1145,6 +1222,50 @@ SUPPLEMENTAL_REQUIREMENTS = [
         ],
         "dependencies": ["RA07", "ADP-02"],
         "remaining": "Live cloud inventory and provider metadata Evidence require an authorized provider adapter that does not exist in this phase.",
+    },
+    {
+        "id": "CLS-AUTH-SESSION",
+        "title": "Authentication session lifecycle governed workflow",
+        "parent": "D01",
+        "source": V07,
+        "section": "17. Build Principles and Invariants",
+        "anchor": "class-specific",
+        "behavior": "AUTH-05 session lifecycle is available as a governed loopback workflow over execute_live_request: pre-auth probe, approval-bound login, authenticated probe, approval-bound logout and revocation probe, with only hashed session references in Evidence.",
+        "owner": "class-runtimes",
+        "implementation": "PARTIAL",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
+        "governance": "APPROVED",
+        "evidence": [
+            "src/research_core/session_lifecycle.py",
+            "src/research_core/access_verifiers.py",
+            "src/research_core/execution.py",
+            "tests/test_session_lifecycle.py",
+        ],
+        "dependencies": ["EE01", "EE10", "ADP-01"],
+        "remaining": "The workflow is cookie-based and loopback-lab only in this release; raw cookies stay in process memory across the approved sequence, and MFA/SSO/browser session capture is not automated.",
+    },
+    {
+        "id": "CLS-BUSINESS",
+        "title": "Stateful and concurrent business-logic scenario runner",
+        "parent": "D01",
+        "source": V07,
+        "section": "17. Build Principles and Invariants",
+        "anchor": "class-specific",
+        "behavior": "A governed loopback scenario runner executes ordered or bounded-concurrent state-changing steps only with an exact researcher approval per step; BL-01/BL-03/BL-06 Evidence is read by deterministic verifiers after execution.",
+        "owner": "class-runtimes",
+        "implementation": "PARTIAL",
+        "runtime": "LOCAL_REAL_IMPLEMENTATION",
+        "governance": "APPROVED",
+        "evidence": [
+            "src/research_core/scenario_runner.py",
+            "src/research_core/access_verifiers.py",
+            "src/research_core/stateful_mock.py",
+            "src/research_core/lab_effect_execution.py",
+            "tests/test_scenario_runner.py",
+            "tests/test_stateful_phase1.py",
+        ],
+        "dependencies": ["EE01", "EE10", "ADP-01"],
+        "remaining": "The live runner is loopback-lab only, bounded to 20 steps and concurrency groups of 2-4 identical operations; broader business-logic scenario planning and non-loopback release require separate review.",
     },
     {
         "id": "MOCK-01",
@@ -1806,18 +1927,22 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
             "researcher browser opt-in."
         ),
         "restriction": (
-            "The adapter exposes only read-only browser capture tools; "
-            "`browser_run_code_unsafe` and form submission are refused except the "
-            "fixed cookie-install template used by session_page. Discovery "
-            "registers nothing, and the adapter is never the default selection. "
-            "External MCP tool catalog execution remains disabled."
+            "The adapter exposes only read-only browser capture tools and a bounded "
+            "two-navigation dom_probe; `browser_run_code_unsafe` and form submission "
+            "are refused except the fixed cookie-install template used by session_page. "
+            "The DOM XSS attempt service requires ACTIVE Engagement, reviewed policy, "
+            "scope/allowlist and explicit local-lab for loopback, and uses a stored "
+            "canary/marker claim. Discovery registers nothing, and external MCP tool "
+            "catalog execution remains disabled."
         ),
         "evidence": [
             "src/research_core/mcp_client.py",
             "src/research_core/adapters.py",
             "src/research_core/dom_xss_verification.py",
+            "src/research_core/browser_dom_attempt.py",
             "tests/test_mcp_browser.py",
             "tests/test_dom_xss_verification.py",
+            "tests/test_browser_dom_attempt.py",
         ],
     },
     "ADP-04": {
@@ -1926,24 +2051,26 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
         "evidence": ["docs/architecture/v0.7_architecture.md"],
     },
     "CLS-INJ": {
-        "status": "NOT_OPERATIONAL",
+        "status": "ACTIVE",
         "reason": (
-            "Reflected, stored, DOM and SQL injection are verifier-backed, as are "
-            "SSTI, NoSQL and HTML injection: each verdict is derived from recorded "
-            "evidence by `injection_verification`, `dom_xss_verification`, "
-            "`sql_verification` or `class_verifiers`. LDAP/XPath, command injection "
-            "and client-side data flow remain taxonomy-only, so the family as a whole "
-            "is not operational."
+            "Injection subclasses are verifier-backed and the read-only live sweep "
+            "covers reflected XSS, SQL, NoSQL, OS command, SSPTI, LDAP/XPath and HTML "
+            "injection; DOM XSS has a governed browser probe with stored canary "
+            "Evidence. Stored XSS and client-side data-flow INJ-10 remain limited."
         ),
-        "decision": "None required for the unbuilt subclasses.",
+        "decision": "Reviewed live class sweep and explicit browser DOM opt-in.",
         "restriction": (
-            "Unbuilt subclasses fail closed and cannot be promoted; the XSS "
-            "verifier can withhold a positive but never grant one."
+            "Live probes are GET/HEAD query probes only; DOM requires an explicitly "
+            "configured browser server; stored XSS lacks a state-changing live path; "
+            "INJ-10 remains unrepresentable without a source-to-sink model."
         ),
         "evidence": [
             "docs/architecture/v0.7_architecture.md",
             "src/research_core/injection_verification.py",
+            "src/research_core/class_verifiers.py",
+            "src/research_core/browser_dom_attempt.py",
             "tests/test_injection_verification.py",
+            "tests/test_browser_dom_attempt.py",
         ],
     },
     "CLS-SSRF": {
@@ -1971,43 +2098,118 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
         ],
     },
     "CLS-TRAV": {
-        "status": "NOT_OPERATIONAL",
-        "reason": "Path traversal is taxonomy-only pending a safe fixture and evaluator.",
-        "decision": "None required: no class engine exists.",
-        "restriction": "The class cannot be executed.",
-        "evidence": ["docs/architecture/v0.7_architecture.md"],
+        "status": "ACTIVE",
+        "reason": "Path traversal has a deterministic file-signature verifier and a governed read-only GET traversal probe with projected Evidence.",
+        "decision": "Reviewed read-only live class sweep.",
+        "restriction": "Only GET/HEAD traversal probes with bounded query parameters are enabled; state-changing and upload path traversal remain outside the sweep.",
+        "evidence": [
+            "docs/architecture/v0.7_architecture.md",
+            "src/research_core/class_verifiers.py",
+            "tests/test_live_orchestration.py",
+        ],
     },
     "CLS-XSS": {
-        "status": "NOT_OPERATIONAL",
-        "reason": "XSS/DOM classes are taxonomy-only and fail closed.",
-        "decision": "None required: no class engine exists.",
-        "restriction": "The class cannot be executed.",
-        "evidence": ["docs/architecture/v0.7_architecture.md"],
+        "status": "ACTIVE",
+        "reason": "Reflected XSS has a read-only live probe and deterministic verifier; DOM XSS has a governed browser DOM attempt service with encrypted rendered-page Evidence and stored canary/marker binding.",
+        "decision": "Reviewed live class sweep and explicit browser DOM opt-in.",
+        "restriction": "Stored XSS has no live state-changing path; DOM probing requires an explicitly configured host browser MCP server and is navigation-only.",
+        "evidence": [
+            "src/research_core/adapters.py",
+            "src/research_core/browser_dom_attempt.py",
+            "src/research_core/dom_xss_verification.py",
+            "tests/test_browser_dom_attempt.py",
+            "tests/test_dom_xss_verification.py",
+        ],
     },
     "CLS-XXE": {
-        "status": "NOT_OPERATIONAL",
+        "status": "ACTIVE",
         "reason": (
-            "The XXE verifier can decide from correlated OAST callback or file-content "
-            "Evidence, but no automatic live XML/body probe is implemented in the "
-            "read-only sweep."
+            "XXE has a deterministic verifier and an approval-bound OAST-assisted XML "
+            "request-body workflow: the exact POST creates a pending approval and sends "
+            "nothing until approved, then one governed dispatch is correlated to callback "
+            "Evidence and verified."
         ),
-        "decision": "Body-based live XML execution requires explicit approval and a separate design increment.",
-        "restriction": "The read-only sweep cannot send XML request bodies; XXE live execution remains gated.",
+        "decision": "docs/architecture/live-capability-design-and-review.md; body execution requires explicit per-operation approval.",
+        "restriction": "The body workflow is loopback-lab only in this release and requires an explicit OAST receiver; the read-only sweep still sends no XML body.",
         "evidence": [
             "src/research_core/class_verifiers.py",
             "src/research_core/oast.py",
+            "src/research_core/oast_body_probe.py",
             "tests/test_class_verifiers.py",
+            "tests/test_oast_body_probe.py",
         ],
     },
     "CLS-MIS": {
-        "status": "NOT_OPERATIONAL",
+        "status": "ACTIVE",
         "reason": (
-            "Misconfiguration subclasses are taxonomy-only apart from the "
-            "sensitive-data observation capability."
+            "Security-header, debug-exposure and backup-exposure subclasses have "
+            "deterministic verifiers and read-only live probes; sensitive-data "
+            "observation remains local and cloud/storage observation remains synthetic."
         ),
-        "decision": "None required: no class engine exists.",
-        "restriction": "Only the observation capability runs.",
-        "evidence": ["docs/architecture/v0.7_architecture.md"],
+        "decision": "Reviewed live class sweep for read-only misconfiguration probes.",
+        "restriction": "Live probes are GET-only with projected/scrubbed bodies; cloud provider inventory and a distinct secret-exposure verifier do not exist.",
+        "evidence": [
+            "docs/architecture/v0.7_architecture.md",
+            "src/research_core/class_verifiers.py",
+            "tests/test_live_orchestration.py",
+        ],
+    },
+    "CLS-AUTH-SESSION": {
+        "status": "ACTIVE",
+        "reason": (
+            "AUTH-05 session lifecycle has a governed loopback workflow with "
+            "approval-bound login/logout, in-memory cookie custody and hashed "
+            "session references in Evidence, plus a deterministic verifier."
+        ),
+        "decision": "Reviewed loopback live-request approval path; every state-changing step requires exact researcher approval.",
+        "restriction": "Loopback-lab only, cookie-based login/logout sequence; MFA/SSO/browser session capture is not automated and raw cookies never enter Evidence.",
+        "evidence": [
+            "src/research_core/session_lifecycle.py",
+            "src/research_core/access_verifiers.py",
+            "tests/test_session_lifecycle.py",
+        ],
+    },
+    "CLS-BUSINESS": {
+        "status": "ACTIVE",
+        "reason": (
+            "A governed loopback scenario runner executes sequential stateful steps "
+            "and bounded concurrent race groups only with exact per-step approvals, "
+            "and deterministic BL-01/BL-03/BL-06 verifiers read encrypted Evidence."
+        ),
+        "decision": "Reviewed loopback live-request approval path; no autonomous race sweep.",
+        "restriction": "Loopback-lab only, 20-step bound, 2-4 identical concurrent operations, explicit approval per state-changing step; no retry on uncertain outcome.",
+        "evidence": [
+            "src/research_core/scenario_runner.py",
+            "src/research_core/access_verifiers.py",
+            "tests/test_scenario_runner.py",
+        ],
+    },
+    "CLS-BRW": {
+        "status": "ACTIVE",
+        "reason": (
+            "CORS, open-redirect, host-header, cache-poisoning and cache-deception "
+            "subclasses have deterministic verifiers and governed read-only live probes; "
+            "DOM XSS has a governed browser probe; clickjacking and request smuggling "
+            "remain declared unrepresentable."
+        ),
+        "decision": "Reviewed read-only live class sweep and explicit browser DOM opt-in.",
+        "restriction": "Live probes are GET-only; DOM requires an explicitly configured host browser; BRW-03 and BRW-05 cannot be represented without framing/parser primitives.",
+        "evidence": [
+            "src/research_core/class_verifiers.py",
+            "src/research_core/dom_xss_verification.py",
+            "tests/test_live_orchestration.py",
+            "tests/test_dom_xss_verification.py",
+        ],
+    },
+    "CLS-CACHE": {
+        "status": "ACTIVE",
+        "reason": "Cache-poisoning (loopback-only) and cache-deception have deterministic verifiers and governed live probes; request smuggling remains unrepresentable.",
+        "decision": "Reviewed read-only live class sweep with BRW-07 loopback-only.",
+        "restriction": "Cache-poisoning is loopback-lab only in this release; request smuggling needs a parser pair and remains unrepresentable.",
+        "evidence": [
+            "src/research_core/class_verifiers.py",
+            "tests/test_live_orchestration.py",
+        ],
     },
     "CLS-CLOUD": {
         "status": "ACTIVE",

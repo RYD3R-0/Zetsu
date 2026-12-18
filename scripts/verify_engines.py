@@ -553,6 +553,41 @@ def check_live_gate() -> str:
         raise AssertionError("the live stack composed without an allowlist")
 
 
+def check_capability_completion() -> str:
+    from research_core.browser_dom_attempt import BrowserDomAttemptService
+    from research_core.claim_integrity import dom_xss_claim_scope
+    from research_core.oast_body_probe import XxeOastBodyService, build_xxe_payload
+    from research_core.scenario_runner import ScenarioExecutionService
+    from research_core.session_lifecycle import SessionLifecycleService
+    from research_core.vulnerability_coverage import build_universe
+
+    universe = build_universe()
+    assert universe["denominator"]["canonical_classes"] == 53
+    assert universe["denominator"]["total_universe_entries"] == 66
+    assert len(universe["operational_entries"]) == 30
+    assert all(
+        not item["unmapped_ids"]
+        for item in universe["framework_catalog"].values()
+    )
+    scope = dom_xss_claim_scope(
+        feature_name="DOM page", path_template="/dom"
+    )
+    assert scope["dimensions"]["canary"] and scope["dimensions"]["marker"]
+    payload = build_xxe_payload("http://127.0.0.1:8888/oast/token")
+    assert b"<!ENTITY xxe SYSTEM" in payload
+    for service in (
+        BrowserDomAttemptService,
+        SessionLifecycleService,
+        XxeOastBodyService,
+        ScenarioExecutionService,
+    ):
+        assert service is not None and service.__name__
+    return (
+        "coverage matrix 53 canonical/13 universe candidates/30 operational; "
+        "DOM/AUTH-05/XXE-body/scenario services wired and importable"
+    )
+
+
 CHECKS = (
     ("store", check_store),
     ("policy_scope", check_policy_scope),
@@ -565,6 +600,7 @@ CHECKS = (
     ("dashboard_search", check_dashboard_and_search),
     ("tool_catalog", check_tool_catalog),
     ("wordlist_and_oast", check_wordlist_and_oast),
+    ("capability_completion", check_capability_completion),
     ("live_gate", check_live_gate),
 )
 

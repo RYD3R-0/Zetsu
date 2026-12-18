@@ -22,7 +22,7 @@ under scope; state-changing requests require an exact researcher approval), and
 |---|---|
 | **Evidence first** | Each finding is backed by encrypted, hash-chained Evidence and a class-specific verifier. A `200` is never treated as proof. |
 | **Policy-gated execution** | Scope, Rules of Engagement, approvals, per-request permits, host-bound sessions, rate limits and a global kill switch gate what may run. |
-| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **23 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` or the dashboard **Live** page only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
+| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **23 read-only classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits. Additional governed capabilities are explicit opt-in and loopback-lab only in this release: a read-only browser DOM XSS probe (`INJ-03`), the AUTH-05 cookie session lifecycle, an approval-bound OAST XXE XML-body workflow, and a per-step-approved stateful/concurrent scenario runner. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` or the dashboard **Live** page only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
 | **Honest states** | `INCONCLUSIVE`, `UNSUPPORTED`, `NOT_VULNERABLE` and `BLOCKED` are first-class outcomes; a missing check is never dressed as a pass. |
 | **Human gate** | Findings move from deterministic verification through critic review and a role-separated panel; reports are drafts until a researcher approves. |
 | **Reproducible lab** | Deterministic loopback labs and a 34-seed / 34-control precision matrix make class correctness testable offline. |
@@ -193,8 +193,43 @@ callback token/evidence to the exact probe request, and the deterministic
 verifier confirms only when that correlated callback Evidence exists. Without an
 explicit OAST receiver/base URL the SSRF probe fails closed and sends nothing.
 Callback arrival proves a request was received and correlated to the probe; it
-does not by itself prove the server-side cause beyond that scope. Body-based XXE
-probes remain separate approval-gated work.
+does not by itself prove the server-side cause beyond that scope.
+
+Four additional governed paths are explicit opt-in and loopback-lab only in this
+release (all retain policy/scope/permit controls and generate encrypted
+Evidence; no active browser DAST, shell/scanner, or automatic exploit chain is
+enabled):
+
+- **Browser DOM probe (`INJ-03`)**: `BrowserDomAttemptService` requires a trusted
+  DOM claim with stored canary/marker, an ACTIVE Engagement, reviewed policy and
+  scope, an explicit host MCP browser server and explicit `local_lab=True`. One
+  bounded `dom_probe` captures a rendered snapshot and canary read for the inert
+  payload and a benign baseline; no form submission or arbitrary caller code is
+  allowed. `zetsu live dom-probe <engagement> --hypothesis-id ... --attempt-id
+  ... --local-lab` is the CLI entry point.
+- **AUTH-05 session lifecycle**: `SessionLifecycleService` sequences pre-auth
+  GET, approval-bound login POST, authenticated GET, approval-bound logout POST
+  and post-logout GET through `execute_live_request`. Raw cookies stay only in
+  process memory; Evidence stores hashed session references and status-only body
+  markers.
+- **Approval-bound OAST XXE body workflow**: `XxeOastBodyService` prepares one
+  fixed XML external-entity POST against an explicitly configured OAST receiver;
+  the first call sends nothing and creates a pending approval bound to the body
+  digest. After approval one dispatch occurs, the token-correlated encrypted
+  callback Evidence is consumed and the SRF-02 verifier decides.
+- **Stateful/concurrent scenario runner**: `ScenarioExecutionService` executes
+  up to 20 loopback steps or a 2-4 step concurrent group of identical
+  state-changing operations; every state-changing step needs its own exact
+  approval, uncertain outcomes become `RECOVERY_REQUIRED`, and deterministic
+  BL-01/BL-03/BL-06 verifiers read Evidence.
+
+The comprehensive coverage map (53 canonical classes plus 13 explicitly
+non-canonical universe candidates, mapped to CWE/WSTG/ASVS/API Top 10/CAPEC and
+competitor references, with support states and acceptance criteria) is in
+[`reports/vulnerability-coverage-matrix.md`](reports/vulnerability-coverage-matrix.md)
+and its machine-readable companion
+[`reports/vulnerability-coverage-matrix.json`](reports/vulnerability-coverage-matrix.json);
+`zetsu vulnerability-coverage` prints it.
 
 `AZ-04` is decided only when both sessions carry different, researcher-declared
 tenant labels. The labels are stored as researcher assertions, attached to the
@@ -379,12 +414,12 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   `./scripts/test.sh`, which uses a parallel per-class worker runner
   (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
   `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. The current
-  suite has **2,532 tests** (1 skipped) covering policy, transport (read-only
+  suite has **2,566 tests** (1 skipped) covering policy, transport (read-only
   and approved state-changing),
   verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
   suites.
-- **Requirement registry.** The generated registry contains 353 entries:
-  `20` complete, `332` partial and `1` missing. Most `partial` entries describe
+- **Requirement registry.** The generated registry contains 355 entries:
+  `20` complete, `334` partial and `1` missing. Most `partial` entries describe
   capabilities implemented and tested for the local/mock scope whose live or
   external portion remains intentionally gated.
 - **Additional hardening.** Seeded parser fuzzing for links/sitemap/URLs/headers;
@@ -410,10 +445,10 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   mock-only, observation-only, or need extra runtime capability.
 - **34 seeds + 34 controls** in the precision fixture matrix, covering those
   **23** live classes.
-- **353** requirement registry entries: **20 complete / 332 partial / 1 missing**
+- **355** requirement registry entries: **20 complete / 334 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
-- **2,532** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
+- **2,566** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
 
 ---
 
@@ -433,7 +468,7 @@ consolidated v1.0 document. The original cumulative specification files and
 machine-checked registry inputs are preserved because `architecture_registry.py`,
 `phase10_audit.py` and the test suite validate their paths and anchors:
 
-- [docs/architecture/architecture-requirement-registry.json](docs/architecture/architecture-requirement-registry.json) — generated requirement status (353 entries)
+- [docs/architecture/architecture-requirement-registry.json](docs/architecture/architecture-requirement-registry.json) — generated requirement status (355 entries)
 - [docs/architecture/remaining-work-analysis.md](docs/architecture/remaining-work-analysis.md) — registry-derived remaining-work analysis
 - [docs/architecture/v0.7_architecture.md](docs/architecture/v0.7_architecture.md) and [docs/architecture/v0.8_architecture_addendum.md](docs/architecture/v0.8_architecture_addendum.md) — original cumulative architecture specifications (preserved)
 - [docs/architecture/feature-implementation-matrix.md](docs/architecture/feature-implementation-matrix.md) — requirement matrix
@@ -488,10 +523,15 @@ precision/fuzz/soak/release tooling.
   configured by the researcher; without it the live SSRF probe fails closed and
   sends nothing. State-changing testing is explicit per operation through
   `zetsu live request` with researcher approval, recovery plan and Evidence.
-- `AUTH-05` still needs a session-lifecycle/state flow that the current session
-  contract does not fully automate. AZ-04 runs with two labelled researcher
-  sessions, but the tenant labels remain researcher assertions rather than
-  target-verified tenant identity.
+- `AUTH-05` has a governed loopback cookie-session workflow with approval-bound
+  login/logout, but MFA/SSO/browser session capture and non-loopback release are
+  not automated; AZ-04 runs with two labelled researcher sessions, but the tenant
+  labels remain researcher assertions rather than target-verified tenant
+  identity. The browser DOM probe, AUTH-05 workflow, XXE body workflow and
+  stateful/concurrent scenario runner are loopback-lab only in this release and
+  require explicit opt-in; active browser DAST, stored-XSS live execution,
+  clickjacking/request-smuggling primitives, GraphQL/WebSocket live execution
+  and cloud provider inventory remain open gaps (see the coverage matrix).
 - Adapter integrations that need external services or credentials remain
   contracts/disabled by design.
 - Higher-impact validation against a real authorized target requires fresh

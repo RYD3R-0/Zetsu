@@ -696,10 +696,17 @@ class McpBrowserAdapter(BaseAdapter):
             # no DOM write, no network call of its own, and no target-controlled code is
             # evaluated -- the expression is a constant supplied here.
             return self._page_text(context, payload)
+        if operation == "dom_probe":
+            # A bounded, read-only DOM XSS observation. One browser session captures
+            # the rendered snapshot and canary read for an inert payload URL and then
+            # the same page with a benign value. Only the navigation/snapshot/read-only
+            # evaluate tools are used; no form is submitted and no arbitrary code from
+            # the caller is evaluated.
+            return self._dom_probe(context, payload)
         if operation not in {"navigate", "execute"}:
             raise ValueError(
-                "The browser adapter supports 'navigate', 'execute', 'page_text' and "
-                f"'session_page', not {operation!r}"
+                "The browser adapter supports 'navigate', 'execute', 'page_text', "
+                f"'dom_probe' and 'session_page', not {operation!r}"
             )
         data = dict(payload or {})
         url = str(data.get("intent_url") or data.get("url") or "").strip()
@@ -747,6 +754,97 @@ class McpBrowserAdapter(BaseAdapter):
                 "tool": tool,
                 "navigation": call.text,
                 "snapshot": snapshot,
+                "console": console,
+                "external_effect": True,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "server": self.server_name,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+    def _dom_probe(
+        self,
+        context: AdapterCallContext,
+        payload: dict[str, object] | None,
+    ) -> AdapterResult:
+        """Capture a two-navigation rendered-page observation in one session.
+
+        The payload URL already contains the inert marker. The baseline URL is the
+        same page with a benign value. The canary expression is constructed from a
+        validated identifier by the verifier module; the caller cannot supply code.
+        """
+        import re as _re
+
+        from research_core.dom_xss_verification import read_canary_expression
+
+        data = dict(payload or {})
+        url = str(data.get("url") or "").strip()
+        baseline_url = str(data.get("baseline_url") or "").strip()
+        canary = str(data.get("canary") or "").strip()
+        if not url or not baseline_url:
+            raise ValueError("A DOM probe requires url and baseline_url")
+        if not _re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", canary):
+            raise ValueError("A DOM probe requires a valid canary identifier")
+        for candidate in (url, baseline_url):
+            if not candidate.startswith(("http://", "https://")):
+                raise ValueError("DOM probe URLs must be absolute http(s) URLs")
+        expression = read_canary_expression(canary)
+        with self._client_factory() as client:
+            client.initialize()
+            available = {item.name for item in client.list_tools()}
+            required = {"browser_navigate", "browser_evaluate"}
+            missing = sorted(required - available)
+            if missing:
+                raise AdapterUnavailable(
+                    "the MCP server does not expose read-only tool(s): "
+                    + ", ".join(missing)
+                )
+            def _navigate_and_read(target: str) -> tuple[str, str, str]:
+                nav = client.call_tool("browser_navigate", {"url": target})
+                if not nav.ok:
+                    raise AdapterUnavailable(
+                        f"browser_navigate failed: {nav.text[:400]}"
+                    )
+                snapshot = ""
+                if "browser_snapshot" in available:
+                    snap = client.call_tool("browser_snapshot", {})
+                    if snap.ok:
+                        snapshot = snap.text
+                evaluation = client.call_tool(
+                    "browser_evaluate", {"function": expression}
+                )
+                if not evaluation.ok:
+                    raise AdapterUnavailable(
+                        f"browser_evaluate failed: {evaluation.text[:400]}"
+                    )
+                return snapshot, evaluation.text, nav.text
+
+            snapshot, payload_evaluation, navigation = _navigate_and_read(url)
+            baseline_snapshot, baseline_evaluation, _baseline_navigation = (
+                _navigate_and_read(baseline_url)
+            )
+            console = ""
+            if "browser_console_messages" in available:
+                messages = client.call_tool("browser_console_messages", {})
+                if messages.ok:
+                    console = messages.text
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="BROWSER_DOM_OBSERVATION",
+            data={
+                "url": url,
+                "baseline_url": baseline_url,
+                "canary": canary,
+                "navigation": navigation,
+                "snapshot": snapshot,
+                "baseline_snapshot": baseline_snapshot,
+                "payload_evaluation": payload_evaluation,
+                "baseline_evaluation": baseline_evaluation,
                 "console": console,
                 "external_effect": True,
             },

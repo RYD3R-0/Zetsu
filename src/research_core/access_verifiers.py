@@ -343,8 +343,31 @@ def verify_session_management(scope: dict, mapping: dict) -> ClassVerdict:
     payloads = _all_payloads(mapping)
     if not payloads:
         return _verdict("AUTH-05", INCONCLUSIVE, "no recorded exchange")
-    sessions = [(payload, _request_header(payload, "cookie")) for payload in payloads]
-    sessions = [(payload, cookie) for payload, cookie in sessions if cookie]
+
+    def session_identifier(payload: dict) -> str:
+        """Request session reference/cookie, or a response's withdrawn/issued ref."""
+        request = _request(payload) or {}
+        ref = str(request.get("session_ref") or "").strip()
+        if ref:
+            return ref
+        cookie = _request_header(payload, "cookie")
+        if cookie:
+            return cookie
+        response = _response(payload) or {}
+        after = str(response.get("session_ref_after") or "").strip()
+        if after:
+            return after
+        return ""
+
+    def issued_session(payload: dict) -> str:
+        response = _response(payload) or {}
+        after = str(response.get("session_ref_after") or "").strip()
+        if after:
+            return after
+        return session_identifier(payload)
+
+    sessions = [(payload, session_identifier(payload)) for payload in payloads]
+    sessions = [(payload, ref) for payload, ref in sessions if ref]
     if len(sessions) < 2:
         return _verdict(
             "AUTH-05",
@@ -355,38 +378,35 @@ def verify_session_management(scope: dict, mapping: dict) -> ClassVerdict:
     # Failure to revoke: a later exchange still succeeds with a session that was
     # supposed to have been terminated. The recording marks the intent via the URL.
     revoked_at = None
-    for index, (payload, _cookie) in enumerate(sessions):
+    for index, (payload, _ref) in enumerate(sessions):
         if "logout" in _url(payload).lower() or "signout" in _url(payload).lower():
             revoked_at = index
             break
     if revoked_at is not None:
+        revoked_ref = issued_session(sessions[revoked_at][0]) or sessions[revoked_at][1]
         after = sessions[revoked_at + 1 :]
-        for payload, cookie in after:
-            if cookie != sessions[revoked_at][1] and not _succeeded(_response(payload)):
-                continue
-            if cookie == sessions[revoked_at][1] and _succeeded(_response(payload)):
+        for payload, ref in after:
+            if ref == revoked_ref and _succeeded(_response(payload)):
                 return _verdict(
                     "AUTH-05",
                     VULNERABLE,
                     "a session that was signed out still returned protected content",
                 )
 
-    # Fixation: the same cookie appears before and after an authentication exchange.
+    # Fixation: the session identifier established before authentication is the
+    # same one issued by the authentication response. Older fixtures did not carry
+    # response session references, so fall back to comparing request cookies.
     login_index = None
-    for index, (payload, _cookie) in enumerate(sessions):
+    for index, (payload, _ref) in enumerate(sessions):
         url = _url(payload).lower()
-        # "login" and "signin" identify the authentication exchange; "session" only
-        # identifies a session endpoint, which may be the unauthenticated probe that
-        # precedes it. Preferring the specific markers is what makes the rotation
-        # comparison compare the right two exchanges.
         if "login" in url or "signin" in url or "authenticate" in url:
             if _succeeded(_response(payload)):
                 login_index = index
                 break
     if login_index is not None and login_index > 0:
-        before = sessions[login_index - 1][1]
-        after = sessions[login_index][1]
-        if before and before == after:
+        before = issued_session(sessions[login_index - 1][0])
+        after = issued_session(sessions[login_index][0])
+        if before and after and before == after:
             return _verdict(
                 "AUTH-05",
                 VULNERABLE,
@@ -1574,7 +1594,23 @@ def verify_race_condition(scope: dict, mapping: dict) -> ClassVerdict:
         return _verdict("BL-03", NOT_VULNERABLE, "fewer than two exchanges succeeded")
     first_payload, first_body = successful[0]
     second_payload, second_body = successful[1]
-    if _request_body(first_payload) and _request_body(first_payload) == _request_body(second_payload):
+
+    def operation_material(payload: dict) -> str:
+        body = _request_body(payload)
+        if body:
+            return body
+        request = _request(payload) or {}
+        # Live Evidence does not retain the raw request body; it records the
+        # SHA-256 and byte length. Comparing that digest is the credential-safe
+        # way to establish that two concurrent exchanges carried one operation.
+        digest = str(request.get("request_body_sha256") or "").strip()
+        if digest and int(request.get("request_body_bytes") or 0) > 0:
+            return "sha256:" + digest
+        return ""
+
+    first_material = operation_material(first_payload)
+    second_material = operation_material(second_payload)
+    if first_material and first_material == second_material:
         if first_body.strip() == second_body.strip():
             return _verdict(
                 "BL-03",

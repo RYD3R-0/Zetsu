@@ -2,26 +2,26 @@
 
 ## Why this note exists
 
-The requirement registry holds 332 `PARTIAL` entries, which sounds like a large
+The requirement registry holds 334 `PARTIAL` entries, which sounds like a large
 backlog. Measured by `remaining_work`, it is not:
 
 Counts below were measured from the registry in this pass; they drift as entries
 are reworded, so re-measure rather than quoting these numbers from memory.
 
-- **0 of 332** carry the same placeholder string, which is now retired: every
+- **0 of 334** carry the same placeholder string, which is now retired: every
   entry carries either specific prose or a statement derived mechanically from
   registry facts (runtime status, cited test count, resolvable evidence paths)
   (`"See the implementation matrix and Phase 5 report ..."`).
-- **27** carry specific remaining work. Closed or decided items such as
+- **29** carry specific remaining work. Closed or decided items such as
   `DDR-02`, `DDR-05`, `D11` and `DDR-07` keep their residual notes only where
   open; the remaining **305** carry a derived statement assembled from verifiable
   registry facts instead of the retired shared sentence.
 - **4** `PARTIAL` entries cite no test at all; the rest cite at least one.
 
-So the useful backlog is 27 specific items, not 332; this note records what they
+So the useful backlog is 29 specific items, not 334; this note records what they
 are and why they are open, so planning does not mistake label count for work.
 
-## The 27 specific items
+## The 29 specific items
 
 **13 adapters (`ADP-01` … `ADP-13`)** — each concerns an external or platform
 integration: live engagement/gateway isolation, resolver and egress review,
@@ -36,16 +36,16 @@ adapters are contracts or local-only paths with their external integrations
 absent or deliberately disabled. Do not treat the registry-wide `DISABLED`
 count as an adapter count.
 
-**10 class-runtime entries (`CLS-*`)** — `CLS-INJ`, `CLS-XSS`, `CLS-SSRF`,
+**12 class-runtime entries (`CLS-*`)** — `CLS-INJ`, `CLS-XSS`, `CLS-SSRF`,
 `CLS-XXE`, `CLS-TRAV`, `CLS-DESER`, `CLS-BRW`, `CLS-CACHE`, `CLS-MIS`,
-`CLS-CLOUD`. Most remain `SYNTHETIC_OR_MOCK` and want live semantics such as a
-real parser, browser engine, egress mediation, callback evidence, transport
-differential design or provider metadata. `CLS-SSRF` has moved to a local real
-read-only path: an explicit OAST receiver yields correlated callback Evidence
-for the deterministic SSRF verifier, but it still requires per-engagement setup
-and does not cover body-based XXE. `CLS-XXE` has a verifier that can consume
-correlated callback/file Evidence, while automatic live XML body probes remain
-gated.
+`CLS-CLOUD`, `CLS-AUTH-SESSION`, `CLS-BUSINESS`. The reviewed read-only sweep
+covers 23 classes; DOM XSS uses a governed browser probe; AUTH-05 and XXE
+request bodies have approval-bound loopback workflows; and BL-01/BL-03/BL-06
+have a governed loopback scenario runner. Remaining limits are explicit: DOM
+probing needs an explicitly configured host browser, XXE body testing and
+AUTH-05/session and scenario workflows are loopback-only with exact approvals,
+clickjacking/request-smuggling/INJ-10 remain unrepresentable, and cloud provider
+inventory plus stored-XSS live execution are absent.
 
 **2 researcher-owned decisions with open work (`DDR-03`, `DDR-07`)** — both are
 now decided. `DDR-03`'s governance machinery (sanitisation, source registry,
@@ -75,11 +75,11 @@ making the investigation state machine consume finding qualification and
 requiring verified Evidence for `CONFIRMED_VULNERABILITY`; the Critic ownership,
 Evidence binding and review panel closed with `D11`.
 
-Totals: 13 + 10 + 2 + 2 = 27.
+Totals: 13 + 12 + 2 + 2 = 29.
 
 ## Conclusion
 
-Apart from those 27, the remaining `PARTIAL` labels reflect requirements whose
+Apart from those 29, the remaining `PARTIAL` labels reflect requirements whose
 local/mock portion is implemented and tested, with the remaining external or
 broader live capability unavailable by design. The honest statement is:
 
@@ -96,5 +96,5 @@ would increase the label count without increasing real capability.
 They no longer share one placeholder sentence, but they still distinguish only
 runtime status, cited tests and resolvable evidence paths; a derived description
 is not a judgement that the remaining live semantics are implemented. Keep the
-27 specific items and the per-requirement evidence fields as the engineering
+29 specific items and the per-requirement evidence fields as the engineering
 backlog, and re-measure after each capability increment.

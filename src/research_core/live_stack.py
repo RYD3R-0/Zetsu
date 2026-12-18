@@ -214,6 +214,7 @@ def build_live_execution_engine(
     *,
     stack: LiveStack,
     evidence_store: object,
+    response_observer: object | None = None,
 ) -> object:
     """An ExecutionEngine wired to the live stack.
 
@@ -233,11 +234,16 @@ def build_live_execution_engine(
 
     if not hasattr(stack, "runtime"):
         raise TypeError("A live execution engine requires a composed live stack")
+    runtime: object = stack.runtime
+    if response_observer is not None:
+        from research_core.live_runtime import ObservingLiveRuntime
+
+        runtime = ObservingLiveRuntime(stack.runtime, response_observer)  # type: ignore[arg-type]
     return ExecutionEngine(
         store,
         evidence_store,
         RequestPolicyGateway(store, PolicyEngine(store)),
-        stack.runtime,
+        runtime,
         broker_required=False,
         # The live issuer, presented under the contract the engine calls. Without this
         # the engine constructs `LocalEgressBroker`, which refuses every non-loopback

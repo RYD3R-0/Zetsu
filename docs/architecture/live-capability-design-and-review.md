@@ -57,6 +57,9 @@ The following was reviewed and decided:
 | Credential leakage | Forbidden headers, owner-only session files, redaction of request headers and Evidence scrubbing | `cli.py`, `execution.py`, `live_runtime.py` |
 | Blind callback attribution | Explicitly started receiver + base URL, per-attempt unguessable token with bounded TTL, redacted callback Evidence, and token-to-request correlation before confirmation | `oast.py`, `live_class_attempt.py`, `claim_integrity.py`, `class_verifiers.py`, `tests/test_live_oast.py` |
 | Fabricated findings | Mock runtimes refused on live assets; live findings require deterministic verifier + Evidence | `execution.py`, `orchestrator.py`, `verification.py` |
+| Browser DOM Evidence substitution | Stored canary/marker claim binding, attempt/Engagement binding and two-observation mapping before the DOM verifier; loopback-lab only with explicit opt-in | `browser_dom_attempt.py`, `claim_integrity.py`, `class_verifiers.py` |
+| Session credential leakage | Raw cookie only in process memory; Evidence projection records SHA-256 session references and status-only marker, never cookie/Set-Cookie values | `execution.py`, `session_lifecycle.py` |
+| Unapproved XML body or scenario state change | Prepared POST/steps create pending approval only; nothing sent until exact approval supplied; approval single-use/consumed at effect boundary; loopback-lab only | `oast_body_probe.py`, `scenario_runner.py`, `live_transport.py` |
 
 ---
 
@@ -96,6 +99,48 @@ The following was reviewed and decided:
   verifier confirm. Without that explicit configuration the probe fails closed
   and sends nothing. Callback receipt proves a request arrived and correlates to
   the probe; it does not by itself prove the server-side cause beyond that scope.
+- **Governed browser DOM probe (INJ-03)**: `browser_dom_attempt.py` closes the
+  verifier-to-workflow connection for DOM XSS without enabling active browser
+  DAST. It requires an ACTIVE Engagement, reviewed program policy, active scope
+  rules, a trusted INJ-03 claim scope carrying a stored canary and inert marker,
+  and an explicitly configured host MCP browser server. The destination is
+  loopback-lab only in this release and requires an explicit `local_lab=True`
+  (or `--local-lab`) because browser MCP navigation does not use the pinned
+  live resolver. Only a bounded two-navigation `dom_probe` runs (inert payload
+  URL then benign URL) using read-only navigate/snapshot/evaluate/console tools;
+  form submission and arbitrary caller code remain refused. Both rendered
+  observations are encrypted `BROWSER_DOM_OBSERVATION` Evidence bound to the
+  attempt/canary/marker and are mapped by `map_attempt_evidence` before the
+  deterministic DOM XSS verifier decides. No form submission, no active DAST,
+  no `browser_run_code_unsafe` in this path.
+- **Governed AUTH-05 session lifecycle**: `session_lifecycle.py` sequences a
+  bounded loopback cookie session flow through `execute_live_request`: pre-auth
+  GET, state-changing login POST (pending approval created; nothing sent until
+  approved), authenticated GET, state-changing logout POST (separate pending
+  approval), and post-logout GET. The raw cookie lives only in the service
+  instance in memory; the `AUTH-05` Evidence projection stores only SHA-256
+  session references and a status-only body marker. Every state-changing step
+  requires an exact researcher approval bound to its fingerprint and consumed
+  at the transport effect boundary; replay refuses. Loopback-lab only; MFA/SSO
+  and browser session capture are not automated.
+- **Approval-bound OAST XXE request-body workflow**: `oast_body_probe.py`
+  prepares a fixed inert XML document declaring an external entity pointing at
+  an explicitly configured OAST receiver token URL, calls `execute_live_request`
+  for the POST without approval (nothing sent, pending approval created bound to
+  the body digest), and on approval dispatches once, waits for a bounded
+  callback on that token, validates the token/engagement/callback Evidence, and
+  asks the deterministic `SRF-02` verifier to decide. Loopback-lab only in this
+  release; the read-only sweep never sends XML bodies.
+- **Governed loopback stateful/concurrent scenario runner**:
+  `scenario_runner.py` executes up to 20 ordered steps or a 2-4 step concurrent
+  group of identical state-changing operations, all loopback-only. Every
+  state-changing step requires its own exact researcher approval; each prepared
+  step has a distinct non-secret `X-Zetsu-Scenario-Step` header in its
+  fingerprint so concurrent identical-body requests are separate approved
+  operations rather than a replayed approval. Uncertain outcomes stop later
+  steps with `RECOVERY_REQUIRED`; no automatic retry. Deterministic BL-01/BL-03/
+  BL-06 verifiers read the encrypted Evidence; no autonomous race sweep or
+  exploit chain is enabled.
 - **Not enabled automatically**: autonomous state-changing class sweeps,
   exploit chains, shell/scanner execution, autonomous/public OOB callback
   infrastructure without an explicitly configured receiver, external research
@@ -129,5 +174,17 @@ The following was reviewed and decided:
 - [x] Live SSRF OAST tests prove no-OAST fail-closed behavior, callback-to-request
       correlation, encrypted callback Evidence, negative control behavior and a
       34/34 precision matrix with zero false positives.
+- [x] Governed browser DOM probe tests cover real-browser positive/negative
+      rendering, encrypted Evidence, attempt/canary binding, loopback opt-in and
+      kill-switch refusal.
+- [x] AUTH-05 session lifecycle tests cover governed approval flow, fixation and
+      logout revocation verdicts, credential non-persistence in Evidence and
+      loopback-only/kill-switch refusals.
+- [x] Approval-bound XXE OAST body tests cover no-send-before-approval, replay
+      refusal, token/callback correlation, encrypted callback Evidence and
+      positive/negative XML lab endpoints.
+- [x] Governed scenario/race tests cover per-step approvals, concurrent
+      double-redemption confirmation, serialized control, replay refusal,
+      missing-approval refusal and loopback-only validation.
 - [x] `AGENTS.md`, README, architecture documentation and the generated registry
       describe the enabled state accurately.

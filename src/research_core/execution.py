@@ -668,6 +668,42 @@ def evidence_marker(marker: str):
         _EVIDENCE_MARKER.reset(token)
 
 
+def _session_ref_from_cookie_header(value: str) -> str:
+    """A stable, non-secret reference for the session token(s) in a Cookie header."""
+    import hashlib
+
+    values: list[str] = []
+    for part in str(value or "").split(";"):
+        name, separator, item = part.strip().partition("=")
+        if separator and name.strip() and item.strip():
+            values.append(item.strip())
+    material = "|".join(values) if values else str(value or "").strip()
+    if not material:
+        return ""
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
+
+
+def _session_ref_from_set_cookie(value: str) -> str:
+    """A stable, non-secret reference for the session token(s) in Set-Cookie."""
+    import hashlib
+
+    values: list[str] = []
+    text = str(value or "")
+    # A folded duplicate Set-Cookie header is comma-joined upstream. Split only when
+    # the comma is followed by an attribute-free `name=` cookie pair.
+    import re as _re
+
+    for chunk in _re.split(r",\s*(?=[^;,=\s]+=[^;,\s]+)", text):
+        first = chunk.split(";", 1)[0].strip()
+        name, separator, item = first.partition("=")
+        if separator and name.strip() and item.strip():
+            values.append(item.strip())
+    material = "|".join(values) if values else text.strip()
+    if not material:
+        return ""
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
+
+
 def _project_exchange(
     exchange: object, projection: str, *, request: bool
 ) -> object:
@@ -675,6 +711,32 @@ def _project_exchange(
     if not isinstance(exchange, dict):
         return exchange
     record = dict(exchange)
+    session_fields: dict[str, object] = {}
+    if projection == "AUTH-05":
+        raw_headers = record.get("headers")
+        header_items: list[tuple[str, str]] = []
+        if isinstance(raw_headers, dict):
+            header_items = [(str(k), str(v)) for k, v in raw_headers.items()]
+        elif isinstance(raw_headers, (list, tuple)):
+            header_items = [
+                (str(item[0]), str(item[1]))
+                for item in raw_headers
+                if isinstance(item, (list, tuple)) and len(item) == 2
+            ]
+        if request:
+            cookie_header = next(
+                (v for k, v in header_items if k.lower() == "cookie"), ""
+            )
+            ref = _session_ref_from_cookie_header(cookie_header)
+            if ref:
+                session_fields["session_ref"] = ref
+        else:
+            set_cookie = next(
+                (v for k, v in header_items if k.lower() == "set-cookie"), ""
+            )
+            ref = _session_ref_from_set_cookie(set_cookie)
+            if ref:
+                session_fields["session_ref_after"] = ref
     allowed = _SAFE_REQUEST_HEADERS if request else _SAFE_RESPONSE_HEADERS
     headers = record.get("headers")
     if isinstance(headers, dict):
@@ -693,6 +755,7 @@ def _project_exchange(
         ]
     else:
         record["headers"] = {}
+    record.update(session_fields)
     if not request and isinstance(record.get("headers"), dict):
         record["headers"] = {
             key: _scrub_body(str(value))
@@ -831,6 +894,11 @@ def _project_exchange(
             f"[response: {len(raw)} bytes, "
             f"sha256 {hashlib.sha256(raw).hexdigest()}]"
         )
+    elif projection == "AUTH-05":
+        # The session verifier needs only whether the response was a success
+        # (to judge login/revocation) and never the protected body or credentials.
+        status = int(record.get("status") or 0)
+        record["body"] = "[auth response omitted]" if 200 <= status < 300 else ""
     else:
         record["body"] = ""
     return record

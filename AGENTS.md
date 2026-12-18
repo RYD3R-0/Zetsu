@@ -25,11 +25,20 @@
 - Do not add unrequested exploit automation, scanners, shell/terminal runners,
   active browser DAST, or agent tool loops as an incidental change. The reviewed
   controlled OAST callback receiver (`oast.py`), the OAST-backed read-only SSRF
-  class (requiring an explicit `--oast-base-url` and receiver) and bounded
-  read-only wordlist discovery with soft-404 calibration are explicitly opt-in
-  and must remain loopback-default, redacted, policy-gated and covered by
-  enforcement tests. Any new external-effect capability requires explicit
-  design, a safety review update, and enforcement tests before implementation.
+  class (requiring an explicit `--oast-base-url` and receiver), bounded read-only
+  wordlist discovery with soft-404 calibration, the governed loopback browser
+  DOM probe (`browser_dom_attempt.py`), the governed loopback AUTH-05 session
+  lifecycle (`session_lifecycle.py`), the approval-bound OAST XXE body workflow
+  (`oast_body_probe.py`) and the governed loopback stateful/concurrent scenario
+  runner (`scenario_runner.py`) are explicitly opt-in and must remain
+  loopback-default, redacted, policy-gated and covered by enforcement tests.
+  State-changing steps still require exact operation-bound approvals, raw
+  session cookies must never enter Evidence, browser probing must remain
+  read-only (no form submission, no active browser DAST, no arbitrary caller
+  code), and no path may bypass the policy gateway, permit issuer, effect
+  authoriser, scope/allowlist checks, activation token or Evidence store. Any
+  new external-effect capability requires explicit design, a safety review
+  update, and enforcement tests before implementation.
 - Keep raw evidence and local databases outside Git. Never add real credentials,
   cookies, tokens, or engagement evidence to fixtures or tests.
 - Preserve separate scope, eligibility, policy, execution, evidence, and

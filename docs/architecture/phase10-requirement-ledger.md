@@ -5,8 +5,8 @@ registry plus independent checks against the repository. The
 registry is the index; the classification below is derived by the
 rules in the generator, not copied from the registry status.
 
-- Entries: **353**
-- Named tests verified to exist: **338**
+- Entries: **355**
+- Named tests verified to exist: **340**
 - Entries citing at least one missing test: **0**
 - Entries with no test reference: **15**
 - Entries with weak/self-referential evidence: **15**
@@ -31,7 +31,7 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 |---|---|---|---|---|---|---|
 | ADP-01 | Target HTTP transport adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 14 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-02 | DNS and infrastructure intelligence adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
-| ADP-03 | Browser automation and network-event capture adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 1 | strong | PARTIALLY_IMPLEMENTED |
+| ADP-03 | Browser automation and network-event capture adapter | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-04 | Researcher mailbox and IMAP adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
 | ADP-05 | Test-account and authentication provider adapter | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | ADP-06 | LLM/model provider adapter | PARTIAL | DISABLED | 1 | strong | BLOCKED_OR_DEFERRED |
@@ -65,16 +65,18 @@ ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009,
 | CE02 | Evidence and Claim Challenge | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | CE03 | Independent Reasoning and Review Provenance | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | CE04 | Critic Authority Boundaries | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-BRW | Browser and protocol runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-CACHE | Cache and request-smuggling runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-AUTH-SESSION | Authentication session lifecycle governed workflow | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-BRW | Browser and protocol runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-BUSINESS | Stateful and concurrent business-logic scenario runner | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-CACHE | Cache and request-smuggling runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-CLOUD | Cloud and infrastructure web-security runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-DESER | Deserialization runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-INJ | Injection class runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-MIS | Security misconfiguration runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-INJ | Injection class runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-MIS | Security misconfiguration runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
 | CLS-SSRF | SSRF runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-TRAV | Path traversal runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-XSS | XSS and DOM/client-side runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
-| CLS-XXE | XXE and parser runtime readiness | PARTIAL | SYNTHETIC_OR_MOCK | 1 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-TRAV | Path traversal runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 2 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-XSS | XSS and DOM/client-side runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
+| CLS-XXE | XXE and parser runtime readiness | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 3 | strong | PARTIALLY_IMPLEMENTED |
 | D01 | V1 is focused on Web Bug Bounty; extensible later | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D02 | L3 investigation autonomy | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |
 | D02.01 | Bounded autonomous rounds execute without a manual per-round command. | PARTIAL | LOCAL_REAL_IMPLEMENTATION | 4 | strong | PARTIALLY_IMPLEMENTED |

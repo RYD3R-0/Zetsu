@@ -345,9 +345,9 @@ def live_class_claim_scope(
     """
     identifier = str(subclass_id).strip().upper()
     canonical_marker = LIVE_CLASS_MARKERS.get(identifier, "")
-    if marker and marker != canonical_marker:
-        raise ValueError("live class marker does not match the registered marker")
     if canonical_marker:
+        if marker and marker != canonical_marker:
+            raise ValueError("live class marker does not match the registered marker")
         marker = canonical_marker
     dimensions: dict[str, object] = {
         "feature": feature_name,
@@ -380,6 +380,77 @@ def live_class_claim_scope(
         },
         "source": source,
     }
+
+
+DOM_XSS_LIVE_SOURCE = "generated-live-dom-xss"
+
+
+def dom_xss_live_identity(scope: dict | None) -> str | None:
+    """Return INJ-03 for a trusted governed browser DOM scope, else None.
+
+    DOM XSS uses a separate governed browser path rather than the GET/HEAD
+    class-sweep registry, so its identity check lives beside (not inside)
+    ``LIVE_CLASS_SOURCES`` and still requires the exact source, class, operation,
+    verifier sentinel, canary and marker.
+    """
+    if not isinstance(scope, dict):
+        return None
+    conditions = scope.get("conclusion_conditions", {})
+    if not (isinstance(conditions, dict) and "LIVE_VERIFIER" in conditions):
+        return None
+    dimensions = scope.get("dimensions", {})
+    if not isinstance(dimensions, dict):
+        return None
+    if str(dimensions.get("operation", "")).upper() != "READ_ONLY":
+        return None
+    subclass_ids = dimensions.get("subclass_ids", [])
+    if not isinstance(subclass_ids, list) or subclass_ids != ["INJ-03"]:
+        return None
+    if str(scope.get("source", "")).strip() != DOM_XSS_LIVE_SOURCE:
+        return None
+    if str(scope.get("vulnerability_class", "")).strip().upper() != "INJECTION":
+        return None
+    if not str(dimensions.get("canary") or "").strip():
+        return None
+    if not str(dimensions.get("marker") or "").strip():
+        return None
+    return "INJ-03"
+
+
+def dom_xss_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str = "GET",
+    canary: str = "",
+    context: str = "html",
+    source: str = DOM_XSS_LIVE_SOURCE,
+) -> dict[str, object]:
+    """A DOM XSS live scope carrying a unique canary and inert payload marker.
+
+    The canary is verified from the rendered page; it must be stored in the claim
+    so a later verifier can distinguish an execution caused by this probe from a
+    page's own script.
+    """
+    from research_core.dom_xss_verification import new_canary, payload_marker
+
+    chosen_canary = str(canary or new_canary()).strip()
+    marker = payload_marker(chosen_canary, context=context)
+    scope = live_class_claim_scope(
+        feature_name=feature_name,
+        path_template=path_template,
+        method=method,
+        subclass_id="INJ-03",
+        vulnerability_class="INJECTION",
+        source=source,
+        marker=marker,
+    )
+    dimensions = scope.setdefault("dimensions", {})
+    if isinstance(dimensions, dict):
+        dimensions["subclass_id"] = "INJ-03"
+        dimensions["canary"] = chosen_canary
+        dimensions["dom_context"] = str(context)
+    return scope
 
 
 def _path_captures(template: str, actual: str) -> list[str]:
@@ -1823,6 +1894,82 @@ def map_attempt_evidence(
             mapped.append(item)
             continue
         metadata = json.loads(str(record.get("metadata_json") or "{}"))
+        if (
+            record["evidence_type"] == "BROWSER_DOM_OBSERVATION"
+            or metadata.get("browser_dom") is True
+        ):
+            if (
+                payload.get("source") != "browser-dom-observation"
+                or str(payload.get("engagement_id") or "") != engagement_id
+                or not str(payload.get("hypothesis_id") or "").strip()
+                or not str(payload.get("attempt_id") or "").strip()
+            ):
+                item["reasons"].append("Browser DOM Evidence payload is invalid")
+                mapped.append(item)
+                continue
+            payload_attempt = str(payload.get("attempt_id") or "")
+            expected_attempt = str(attempt.get("test_attempt_id") or "")
+            if expected_attempt and payload_attempt != expected_attempt:
+                item["reasons"].append(
+                    "Browser DOM Evidence belongs to a different test attempt"
+                )
+                mapped.append(item)
+                continue
+            request = payload.get("request")
+            response = payload.get("response")
+            if not isinstance(request, dict) or not isinstance(response, dict):
+                item["reasons"].append(
+                    "Browser DOM Evidence request/response structure is invalid"
+                )
+                mapped.append(item)
+                continue
+            actual_path = urlparse(str(request.get("url", ""))).path or "/"
+            if path_template and not _path_matches(path_template, actual_path):
+                item["reasons"].append(
+                    "Browser DOM Evidence endpoint does not match the claim endpoint"
+                )
+            if methods and str(request.get("method", "")).upper() not in methods:
+                item["reasons"].append(
+                    "Browser DOM Evidence method does not match the claim method"
+                )
+            from urllib.parse import unquote_plus
+
+            variation = str(payload.get("variation") or "")
+            role = (
+                "baseline"
+                if variation == "payload"
+                else "alternate"
+                if variation == "benign"
+                else None
+            )
+            marker = str(dimensions.get("marker") or "").strip()
+            if (
+                role == "baseline"
+                and marker
+                and marker not in unquote_plus(str(request.get("url", "")))
+            ):
+                item["reasons"].append(
+                    "Browser DOM Evidence does not contain the claim marker"
+                )
+            canary = str(dimensions.get("canary") or "").strip()
+            if canary and str(payload.get("canary") or "") != canary:
+                item["reasons"].append(
+                    "Browser DOM Evidence canary does not match the claim canary"
+                )
+            if role is None:
+                item["reasons"].append(
+                    "Browser DOM Evidence variation is not a claim-relevant context"
+                )
+            else:
+                item["role"] = role
+            item["integrity_verified"] = True
+            item["variation"] = variation
+            item["method"] = str(request.get("method", "")).upper()
+            item["path"] = actual_path
+            item["_payload"] = payload
+            item["valid"] = not item["reasons"]
+            mapped.append(item)
+            continue
         if record["evidence_type"] == "OAST_CALLBACK" or metadata.get("oast") is True:
             if (
                 payload.get("source") != "oast-callback"
@@ -2086,7 +2233,7 @@ def evaluate_attempt_adequacy(
     confirmed_conditions = conditions.get("CONFIRMED") if isinstance(conditions, dict) else None
     disproven_conditions = conditions.get("DISPROVEN") if isinstance(conditions, dict) else None
     result = str(attempt.get("result") or "")
-    live_subclass = live_class_identity(scope)
+    live_subclass = live_class_identity(scope) or dom_xss_live_identity(scope)
     if live_subclass is not None:
         from research_core.class_verifiers import verify as verify_class
 

@@ -323,6 +323,21 @@ def main(argv: list[str] | None = None) -> int:
     coverage_parser.add_argument("engagement_id")
     _add_data_dir(coverage_parser)
 
+    vuln_coverage_parser = subparsers.add_parser(
+        "vulnerability-coverage",
+        help=(
+            "print the comprehensive canonical/universe coverage matrix with "
+            "external framework mappings and explicit support states"
+        ),
+    )
+    vuln_coverage_parser.add_argument(
+        "--format", choices=["json", "markdown"], default="json"
+    )
+    vuln_coverage_parser.add_argument(
+        "--output", default="", help="optional file path to write the rendered matrix"
+    )
+    _add_data_dir(vuln_coverage_parser)
+
     traffic_parser = subparsers.add_parser(
         "traffic",
         help="analyze captured browser traffic for endpoint templates, anomalies and parameter types",
@@ -1206,6 +1221,28 @@ def main(argv: list[str] | None = None) -> int:
     live_browser.add_argument("--server", default="", help="server name from discovery")
     live_browser.add_argument("--url", default="", help="page to capture, if any")
     _add_data_dir(live_browser)
+    live_dom = live_commands.add_parser(
+        "dom-probe",
+        help=(
+            "run one governed read-only browser DOM XSS probe for an INJ-03 "
+            "live hypothesis with a stored canary/marker claim"
+        ),
+    )
+    live_dom.add_argument("engagement_id")
+    live_dom.add_argument("--hypothesis-id", required=True)
+    live_dom.add_argument("--attempt-id", required=True)
+    live_dom.add_argument(
+        "--query-param", default="q", help="query parameter carrying the inert marker"
+    )
+    live_dom.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="explicitly admit a loopback-lab destination for the browser probe",
+    )
+    live_dom.add_argument(
+        "--server", default="", help="MCP browser server name (host-declared)"
+    )
+    _add_data_dir(live_dom)
     live_status = live_commands.add_parser(
         "status", help="report whether the live path is composed and why not"
     )
@@ -1730,6 +1767,36 @@ def main(argv: list[str] | None = None) -> int:
             return _run_taxonomy_command(store, args)
         if args.command == "coverage-registry":
             return _run_coverage_registry_command(store, args)
+        if args.command == "vulnerability-coverage":
+            from research_core.vulnerability_coverage import (
+                build_universe,
+                render_markdown,
+            )
+            import json as _json
+            from pathlib import Path as _Path
+
+            document = build_universe()
+            rendered = (
+                _json.dumps(document, indent=2, sort_keys=False)
+                if args.format == "json"
+                else render_markdown(document)
+            )
+            output = str(getattr(args, "output", "") or "").strip()
+            if output:
+                target = _Path(output).expanduser()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(rendered + "\n", encoding="utf-8")
+                _print_json(
+                    {
+                        "written": str(target),
+                        "canonical_classes": document["denominator"]["canonical_classes"],
+                        "total_entries": document["denominator"]["total_universe_entries"],
+                        "operational_entries": len(document["operational_entries"]),
+                    }
+                )
+            else:
+                print(rendered)
+            return 0
         if args.command == "playbooks":
             return _run_playbooks_command(store, args)
         if args.command == "research":
@@ -3527,6 +3594,9 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     if args.live_action == "browser":
         return _run_live_browser(store, args)
 
+    if args.live_action == "dom-probe":
+        return _run_live_dom_probe(store, args)
+
     if args.live_action == "request":
         return _run_live_request_command(store, args)
 
@@ -4335,6 +4405,38 @@ def _run_live_browser(store: Store, args: argparse.Namespace) -> int:
         }
     )
     return 0
+
+
+def _run_live_dom_probe(store: Store, args: argparse.Namespace) -> int:
+    """Run one governed DOM probe for a stored INJ-03 hypothesis."""
+    from research_core.browser_dom_attempt import BrowserDomAttemptService
+    from research_core.evidence_crypto import EncryptedEvidenceStore, EvidenceKeyManager
+
+    root = Path(str(args.data_dir)).expanduser().resolve()
+    evidence = EncryptedEvidenceStore(
+        root / "evidence", store, EvidenceKeyManager(root / "keys")
+    )
+    try:
+        browser = _build_browser_adapter(store)
+    except Exception as exc:  # noqa: BLE001 - explicit refusal, no browser launch
+        print(f"error: no browser server is available ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "browser unavailable"})
+        return 2
+    service = BrowserDomAttemptService(store, evidence, browser)
+    try:
+        outcome = service.execute(
+            str(args.engagement_id),
+            hypothesis_id=str(args.hypothesis_id),
+            attempt_id=str(args.attempt_id),
+            local_lab=bool(args.local_lab),
+            query_param=str(args.query_param or "q"),
+        )
+    except Exception as exc:  # noqa: BLE001 - structured refusal, no traceback
+        print(f"error: {_safe_error(exc)}", file=sys.stderr)
+        _print_json({"error": _safe_error(exc)})
+        return 2
+    _print_json(outcome)
+    return 0 if outcome["verdict"]["verdict"] != "INCONCLUSIVE" else 2
 
 
 def _run_environment_command(store: Store, args: argparse.Namespace) -> int:

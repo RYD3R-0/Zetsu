@@ -54,7 +54,12 @@ from research_core.egress import EgressPermit
 from research_core.execution import ExecutionRuntime, RuntimeExchange
 from research_core.live_transport import RefusalReason, TransportResult
 
-__all__ = ["LiveClassRuntime", "LiveHttpRuntime", "LiveRuntimeRefused"]
+__all__ = [
+    "LiveClassRuntime",
+    "LiveHttpRuntime",
+    "LiveRuntimeRefused",
+    "ObservingLiveRuntime",
+]
 
 # Redactors receive one string and return one string. They are applied to the
 # response body and to every header value.
@@ -184,24 +189,27 @@ class LiveHttpRuntime(ExecutionRuntime):
                 redirect_location = self.redactor(redirect_location)
 
         request_body = bytes(getattr(intent, "request_body", b"") or b"")
-        return RuntimeExchange(
-            request={
-                "method": intent.method.upper(),
-                "url": intent.url,
-                "operation_id": operation_id,
-                "headers": {
-                    str(name): str(value)
-                    for name, value in intent.request_headers
-                },
-                "network": (
-                    "sent"
-                    if result.network_request_sent
-                    else "capability_not_exercised"
-                ),
-                "request_body_sha256": hashlib.sha256(request_body).hexdigest(),
-                "request_body_bytes": len(request_body),
-                "rollback_plan": str(getattr(intent, "rollback_plan", "") or ""),
+        request_record: dict[str, object] = {
+            "method": intent.method.upper(),
+            "url": intent.url,
+            "operation_id": operation_id,
+            "headers": {
+                str(name): str(value)
+                for name, value in intent.request_headers
             },
+            "network": (
+                "sent"
+                if result.network_request_sent
+                else "capability_not_exercised"
+            ),
+            "request_body_sha256": hashlib.sha256(request_body).hexdigest(),
+            "request_body_bytes": len(request_body),
+            "rollback_plan": str(getattr(intent, "rollback_plan", "") or ""),
+        }
+        if b"<!ENTITY" in request_body or b"<!DOCTYPE" in request_body:
+            request_record["request_body_declares_xml_entity"] = True
+        return RuntimeExchange(
+            request=request_record,
             response={
                 "status": int(result.status),
                 "headers": headers,
@@ -230,6 +238,34 @@ class LiveHttpRuntime(ExecutionRuntime):
                 "unredacted_target_output": not redacted,
             },
         )
+
+
+class ObservingLiveRuntime:
+    """Wrap a live runtime to expose an in-memory response observer.
+
+    The observer is intended for the governed session-lifecycle service, which
+    must read a Set-Cookie value in memory to continue a researcher-approved
+    sequence. The exchange handed to the observer is never persisted; Evidence
+    still goes through the engine's redaction/projection path.
+    """
+
+    def __init__(self, runtime: object, observer: Callable[[dict[str, object]], None]):
+        if not callable(getattr(runtime, "execute", None)):
+            raise TypeError("ObservingLiveRuntime requires an executable runtime")
+        if not callable(observer):
+            raise TypeError("ObservingLiveRuntime requires a callable observer")
+        self.runtime = runtime
+        self.observer = observer
+
+    @property
+    def is_mock(self) -> bool:
+        return bool(getattr(self.runtime, "is_mock", False))
+
+    def execute(self, intent: OperationIntent) -> RuntimeExchange:
+        exchange = self.runtime.execute(intent)
+        response = exchange.response if isinstance(exchange.response, dict) else {}
+        self.observer(dict(response))
+        return exchange
 
 
 AUTH_HEADER_NAMES = frozenset(

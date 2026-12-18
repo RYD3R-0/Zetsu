@@ -151,6 +151,7 @@ def execute_live_request(
     allow_hosts: Iterable[str] = (),
     local_lab: bool = False,
     agent_role: str = "EXECUTION",
+    response_observer: object | None = None,
 ) -> dict[str, object]:
     """Execute one exact live request through the composed policy-gated stack."""
     engagement = store.get_engagement(engagement_id)
@@ -196,7 +197,10 @@ def execute_live_request(
         sender=SocketSender(),
     )
     engine = build_live_execution_engine(
-        store, stack=stack, evidence_store=evidence_store
+        store,
+        stack=stack,
+        evidence_store=evidence_store,
+        response_observer=response_observer,
     )
     intent = OperationIntent(
         engagement_id=engagement_id,

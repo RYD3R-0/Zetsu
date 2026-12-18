@@ -790,7 +790,11 @@ def verify_xxe(scope: dict, mapping: dict) -> ClassVerdict:
     for payload in payloads:
         request = _request(payload) or {}
         sent = json.dumps(request)
-        if "<!ENTITY" not in sent and "<!DOCTYPE" not in sent:
+        if (
+            request.get("request_body_declares_xml_entity") is not True
+            and "<!ENTITY" not in sent
+            and "<!DOCTYPE" not in sent
+        ):
             continue
         sent_entity = True
         if callback is not None:
@@ -961,10 +965,72 @@ def verify_debug_exposure(scope: dict, mapping: dict) -> ClassVerdict:
     )
 
 
+# -- DOM XSS --------------------------------------------------------------
+def verify_dom_xss(scope: dict, mapping: dict) -> ClassVerdict:
+    """DOM XSS decided from a two-navigation rendered browser observation.
+
+    A plain server exchange cannot establish this class: the payload may never
+    appear in HTML and only executes after the page's own JavaScript runs. The
+    Evidence must therefore be a ``BROWSER_DOM_OBSERVATION`` containing a
+    rendered accessibility snapshot and both the payload and benign canary reads.
+    Without that shape the honest verdict is INCONCLUSIVE.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("INJ-03", INCONCLUSIVE, "no recorded browser observation")
+    payload = next(
+        (
+            item
+            for item in payloads
+            if isinstance(item.get("response"), dict)
+            and "snapshot" in item["response"]
+        ),
+        None,
+    )
+    if payload is None:
+        return _verdict(
+            "INJ-03",
+            INCONCLUSIVE,
+            "the recorded Evidence is not a rendered browser observation",
+        )
+    response = payload["response"]
+    dimensions = scope.get("dimensions", {}) if isinstance(scope, dict) else {}
+    canary = str(dimensions.get("canary") or payload.get("canary") or "")
+    marker = str(
+        dimensions.get("marker")
+        or dimensions.get("synthetic_payload")
+        or payload.get("marker")
+        or ""
+    )
+    if not canary:
+        return _verdict(
+            "INJ-03", INCONCLUSIVE, "the observation records no canary"
+        )
+    from research_core.dom_xss_verification import classify_rendered_page
+
+    finding = classify_rendered_page(
+        canary=canary,
+        snapshot=str(response.get("snapshot") or ""),
+        canary_value=response.get("canary_value"),
+        baseline_value=response.get("baseline_value"),
+        marker=marker,
+    )
+    return _verdict(
+        "INJ-03",
+        finding.verdict,
+        finding.reason,
+        marker_rendered_as_markup=finding.marker_rendered_as_markup,
+        canary_executed=finding.canary_executed,
+        canary_executes_without_payload=finding.canary_executes_without_payload,
+        sink_context=finding.sink_context,
+    )
+
+
 # -- the registry ---------------------------------------------------------
 Verifier = Callable[[dict, dict], ClassVerdict]
 
 VERIFIERS: dict[str, Verifier] = {
+    "INJ-03": verify_dom_xss,
     "INJ-05": verify_nosqli,
     "INJ-07": verify_ssti,
     "INJ-09": verify_html_injection,

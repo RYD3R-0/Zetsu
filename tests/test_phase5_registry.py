@@ -198,8 +198,6 @@ class ArchitectureRegistryTests(unittest.TestCase):
             "ADP-11",
             "ADP-12",
             "ADP-13",
-            "CLS-XSS",
-            "CLS-SQLI" if "CLS-SQLI" in entries else "CLS-INJ",
             "D06",
         ):
             self.assertEqual(
@@ -207,6 +205,15 @@ class ArchitectureRegistryTests(unittest.TestCase):
                 "NOT_OPERATIONAL",
                 identifier,
             )
+        # XSS and injection now have verifier-backed, reviewed live/DOM paths.
+        # They are active with restrictions rather than absent or merely disabled.
+        for identifier in ("CLS-XSS", "CLS-INJ", "CLS-XXE", "CLS-BRW"):
+            self.assertEqual(
+                entries[identifier]["operational_availability"],
+                "ACTIVE",
+                identifier,
+            )
+            self.assertTrue(entries[identifier]["availability_restriction"].strip())
 
     def test_inactive_and_deferred_entries_carry_their_authority(self) -> None:
         from research_core.architecture_registry import build_registry
