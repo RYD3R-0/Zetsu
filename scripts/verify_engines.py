@@ -432,6 +432,10 @@ def check_tool_catalog() -> str:
             "feature_lookup",
             "finding_lookup",
             "research_search",
+            "technology_lookup",
+            "bundle_surface_lookup",
+            "api_surface_lookup",
+            "traffic_event_lookup",
             "mcp:external",
         }
         assert expected <= names, sorted(names)
@@ -439,8 +443,8 @@ def check_tool_catalog() -> str:
         assert report["mock_only"] is True
         assert report["external_tools_without_executor"] == ["mcp:external"]
         return (
-            "six catalog entries, local read-only tools executable, external MCP "
-            "still disabled"
+            f"{len(names)} catalog entries, local read-only tools executable, "
+            "external MCP still disabled"
         )
 
 def check_wordlist_and_oast() -> str:

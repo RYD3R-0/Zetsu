@@ -287,7 +287,15 @@ class DiscoveryTests(_Base):
             # records, not findings.
             self.assertIn(
                 str(lead.get("category")),
-                {"FEATURE_DISCOVERY", "ENDPOINT"},
+                {
+                    "FEATURE_DISCOVERY",
+                    "ENDPOINT",
+                    "RECON_INPUT_SURFACE",
+                    "ROBOTS_DECLARED_PATH",
+                    "RECON_WEB_MANIFEST",
+                    "WEB_MANIFEST_ROUTE",
+                    "OPENAPI_DOCUMENT_OBSERVED",
+                },
             )
 
 

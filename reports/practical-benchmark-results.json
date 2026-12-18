@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "environment": "local loopback only; Python 3.12; host-discovered Playwright MCP where available",
   "methodology": "Controlled fixture benchmark: each scenario module drives Zetsu's real governed services/verifiers against loopback labs with positive detections and negative controls. It does not measure external-target performance or competitor parity.",
-  "scenario_count": 11,
-  "total_tests": 73,
-  "total_reported_seconds": 535.806,
+  "scenario_count": 15,
+  "total_tests": 104,
+  "total_reported_seconds": 544.284,
   "all_passed": true,
   "scenarios": [
     {
@@ -18,10 +18,10 @@
       "exit_code": 0,
       "tests": 3,
       "skipped": 0,
-      "reported_seconds": 497.035,
-      "wall_seconds": 497.436,
+      "reported_seconds": 499.371,
+      "wall_seconds": 499.767,
       "status": "PASS",
-      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 497.035s\n\nOK"
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 499.371s\n\nOK"
     },
     {
       "id": "browser_dom_xss",
@@ -34,10 +34,10 @@
       "exit_code": 0,
       "tests": 8,
       "skipped": 0,
-      "reported_seconds": 5.023,
-      "wall_seconds": 5.248,
+      "reported_seconds": 5.078,
+      "wall_seconds": 5.32,
       "status": "PASS",
-      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 5.023s\n\nOK"
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 5.078s\n\nOK"
     },
     {
       "id": "auth05_session_lifecycle",
@@ -50,10 +50,10 @@
       "exit_code": 0,
       "tests": 6,
       "skipped": 0,
-      "reported_seconds": 1.312,
-      "wall_seconds": 1.54,
+      "reported_seconds": 1.357,
+      "wall_seconds": 1.609,
       "status": "PASS",
-      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.312s\n\nOK"
+      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.357s\n\nOK"
     },
     {
       "id": "business_logic_and_race",
@@ -66,10 +66,10 @@
       "exit_code": 0,
       "tests": 12,
       "skipped": 0,
-      "reported_seconds": 2.357,
-      "wall_seconds": 2.621,
+      "reported_seconds": 2.388,
+      "wall_seconds": 2.627,
       "status": "PASS",
-      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.357s\n\nOK"
+      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.388s\n\nOK"
     },
     {
       "id": "xxe_oast_body",
@@ -82,10 +82,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 2.922,
-      "wall_seconds": 3.154,
+      "reported_seconds": 2.969,
+      "wall_seconds": 3.199,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.922s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.969s\n\nOK"
     },
     {
       "id": "ssrf_oast_read_only",
@@ -98,10 +98,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 4.099,
-      "wall_seconds": 4.353,
+      "reported_seconds": 4.082,
+      "wall_seconds": 4.339,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.099s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.082s\n\nOK"
     },
     {
       "id": "client_flow_inj10",
@@ -114,10 +114,10 @@
       "exit_code": 0,
       "tests": 10,
       "skipped": 0,
-      "reported_seconds": 6.964,
-      "wall_seconds": 7.197,
+      "reported_seconds": 7.069,
+      "wall_seconds": 7.308,
       "status": "PASS",
-      "output_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 6.964s\n\nOK"
+      "output_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 7.069s\n\nOK"
     },
     {
       "id": "parser_pair_brw05",
@@ -130,10 +130,10 @@
       "exit_code": 0,
       "tests": 7,
       "skipped": 0,
-      "reported_seconds": 4.726,
-      "wall_seconds": 4.932,
+      "reported_seconds": 3.719,
+      "wall_seconds": 3.943,
       "status": "PASS",
-      "output_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 4.726s\n\nOK"
+      "output_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 3.719s\n\nOK"
     },
     {
       "id": "autonomous_research_lifecycle",
@@ -146,10 +146,10 @@
       "exit_code": 0,
       "tests": 3,
       "skipped": 0,
-      "reported_seconds": 5.633,
-      "wall_seconds": 5.856,
+      "reported_seconds": 5.461,
+      "wall_seconds": 5.726,
       "status": "PASS",
-      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 5.633s\n\nOK"
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 5.461s\n\nOK"
     },
     {
       "id": "recon_intelligence_and_native_tools",
@@ -162,10 +162,74 @@
       "exit_code": 0,
       "tests": 6,
       "skipped": 0,
-      "reported_seconds": 1.176,
-      "wall_seconds": 1.433,
+      "reported_seconds": 1.184,
+      "wall_seconds": 1.464,
       "status": "PASS",
-      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.176s\n\nOK"
+      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.184s\n\nOK"
+    },
+    {
+      "id": "api_intelligence_and_autonomous_hypotheses",
+      "module": "tests.test_api_intelligence",
+      "kind": "controlled_schema_correlation_and_full_orchestrator_lifecycle",
+      "detection": "OpenAPI/Swagger operation/parameter/security/schema analysis, GraphQL SDL/introspection analysis, documented-vs-observed traffic correlation, Evidence-backed API leads, NEEDS_CONTEXT hypotheses and Lead-to-Hypothesis lifecycle including a full Orchestrator campaign on an unfamiliar imported schema",
+      "correct_rejection": "server userinfo/query secrets, schema examples and request/response values are never retained; external $refs are not dereferenced; clean/empty schemas do not fabricate operations; hypotheses stay NEEDS_CONTEXT and never auto-confirm",
+      "notes": "Native API intelligence integrated with SurfaceImport, HypothesisEngine, ToolCatalog and Orchestrator; no external schema retrieval.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_api_intelligence",
+      "exit_code": 0,
+      "tests": 13,
+      "skipped": 0,
+      "reported_seconds": 5.345,
+      "wall_seconds": 5.59,
+      "status": "PASS",
+      "output_tail": ".............\n----------------------------------------------------------------------\nRan 13 tests in 5.345s\n\nOK"
+    },
+    {
+      "id": "browser_research_model_and_forms",
+      "module": "tests.test_browser_research",
+      "kind": "controlled_passive_browser_model_and_recon_integration",
+      "detection": "rendered page/form/input/link/traffic model, dynamic routes, API call templates, multi-step workflow model, reproducible model digest, Evidence/leads/hypotheses and live-recon browser observation ingestion",
+      "correct_rejection": "input values and credentials are omitted; off-origin forms/links are isolated; static assets excluded; passive observation does not submit forms or claim active testing",
+      "notes": "Pairs with the real Playwright MCP browser tests that verify rendered form/input metadata capture without values.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_browser_research",
+      "exit_code": 0,
+      "tests": 4,
+      "skipped": 0,
+      "reported_seconds": 0.29,
+      "wall_seconds": 0.51,
+      "status": "PASS",
+      "output_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.290s\n\nOK"
+    },
+    {
+      "id": "traffic_replay_differential",
+      "module": "tests.test_traffic_replay",
+      "kind": "controlled_loopback_replay_plus_safe_summary_contracts",
+      "detection": "governed read-only and approval-bound state-changing replay through execute_live_request, request/response comparison, behavior-difference Evidence and lead creation, trailing CLI path and read-only tool lookup",
+      "correct_rejection": "redacted/placeholder URLs and missing recovery plans refuse before send; captured Authorization/Cookie headers are never replayed; consumed approvals do not permit a second request; summaries omit header/body/query values",
+      "notes": "Replay uses the existing single Execution Authority and approval/effect boundary; no alternate egress path.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_traffic_replay",
+      "exit_code": 0,
+      "tests": 9,
+      "skipped": 0,
+      "reported_seconds": 1.136,
+      "wall_seconds": 1.363,
+      "status": "PASS",
+      "output_tail": ".........\n----------------------------------------------------------------------\nRan 9 tests in 1.136s\n\nOK"
+    },
+    {
+      "id": "recon_metadata_and_input_surface",
+      "module": "tests.test_recon_metadata",
+      "kind": "controlled_metadata_parsers_and_live_recon_integration",
+      "detection": "HTML form/input/link/manifest analysis, robots policy/sensitive disallow analysis, web manifest route discovery, observed OpenAPI summary and deduplicated discovery leads embedded in feature Evidence",
+      "correct_rejection": "form values, secrets, off-origin links and credentials are not retained; robots and manifest declarations are not treated as findings or automatically fetched",
+      "notes": "Extends live recon metadata without adding unbounded requests or active form submission.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_recon_metadata",
+      "exit_code": 0,
+      "tests": 5,
+      "skipped": 0,
+      "reported_seconds": 0.121,
+      "wall_seconds": 0.34,
+      "status": "PASS",
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.121s\n\nOK"
     },
     {
       "id": "dynamic_capability_and_tool_selection",
@@ -178,10 +242,10 @@
       "exit_code": 0,
       "tests": 8,
       "skipped": 0,
-      "reported_seconds": 4.559,
-      "wall_seconds": 4.792,
+      "reported_seconds": 4.714,
+      "wall_seconds": 4.946,
       "status": "PASS",
-      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.559s\n\nOK"
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.714s\n\nOK"
     }
   ]
 }

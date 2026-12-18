@@ -402,6 +402,93 @@ would increase the label count without increasing real capability.
   `tests/test_mcp_tool_access.py` and the checked-in acceptance artifact that
   embeds benchmark results); both were fixed and the full suite rerun clean.
 
+## Implementation ledger — Advanced API, browser, replay and recon expansion (post-`94e87da`)
+
+- **Native API intelligence (`api_intelligence.py`):** OpenAPI 3.x/Swagger 2.x
+  analysis resolves bounded local `$ref`/`allOf` only, and extracts servers,
+  environment hints, version prefixes, security schemes/requirements, per-operation
+  parameters (location, type, required, enum count), request/response schema
+  fields, operation classes, public/security mismatch indicators, mass-assignment/
+  credential-query/file-upload/redirect/sensitive-response risk indicators, and
+  nested resource relationships. Server userinfo/query secrets, examples, and
+  response values are not retained. GraphQL SDL and introspection JSON analysis
+  extracts query/mutation/subscription operations, arguments, return fields,
+  authorization/risk directives, deprecation, sensitive return fields, sink/
+  pagination arguments, type counts, and object-field relationships. Both schema
+  forms are exposed through native read-only analysis and the granted/audited
+  `api_surface_lookup` tool.
+- **Schema-to-observation correlation and lifecycle integration:** the API service
+  correlates documented operations with captured endpoint templates and browser
+  traffic, reporting undocumented observed endpoints/methods/parameters,
+  documented-public-but-auth-observed differences, undocumented statuses/content
+  types/response fields, and documented-unobserved operations. Correlations are
+  stored as `API_BEHAVIOR_CORRELATION` Evidence, create deduplicated API Leads,
+  and turn undocumented observed endpoints into Evidence-backed Features
+  (`API_OBSERVED_ENDPOINT`). `SurfaceImportService` now enriches OpenAPI/GraphQL
+  feature Evidence with operation intelligence, preserves a scrubbed
+  `API_SCHEMA_SUMMARY`, and supports GraphQL SDL/introspection artefacts through
+  `context import` (including `context import-evidence` for a stored approved
+  live introspection response). `HypothesisEngine` turns operation/observation/browser
+  metadata into testable `NEEDS_CONTEXT` hypotheses and verifies then links the
+  matching Lead to the persisted Hypothesis (`OBSERVATION -> VERIFIED_LEAD ->
+  HYPOTHESIS`). `context report` shows the evidence-backed attack-surface map.
+- **Governed traffic replay and differential analysis (`traffic_replay.py`):**
+  captured browser exchanges produce credential-safe baselines (method, origin,
+  parameter template, header names, status/content type, length/hash, JSON key
+  names only). Replay executes only through `live_request.execute_live_request`,
+  inheriting scope, program policy, single-use permit, effect authoriser, kill
+  switch and exact state-changing approval consumption. Captured Authorization/
+  Cookie values are never replayed automatically; redacted/placeholder URLs and
+  missing recovery plans refuse before send. Response/request comparison records
+  `TRAFFIC_REPLAY_DIFF` Evidence and creates a `TRAFFIC_BEHAVIOR_DIFF` Lead on
+  behavioral change. `traffic replay` CLI and the read-only `traffic_event_lookup`
+  tool expose the workflow. State-changing replay was proven against a loopback
+  server: pending approval sends nothing, approved replay delivers the exact body
+  and consumes the approval, and reuse sends nothing.
+- **Browser-driven research (`browser_research.py` + adapters/live recon):**
+  real browser session capture now returns bounded per-page links, form actions/
+  methods, and input names/types/required/autocomplete metadata while excluding
+  input values and filtering risky side-effect links before navigation. Passive
+  browser modeling derives forms/risks, input surfaces, same-origin dynamic
+  routes, normalized API call templates, multi-step workflows, and a reproducible
+  model digest. Live recon stores the model in browser Evidence, persists
+  `BROWSER_RESEARCH_MODEL` Evidence, creates deduplicated browser discovery Leads,
+  and exposes browser candidates to `HypothesisEngine`. Active form submission
+  and client-side testing remain approval-bound; no active browser DAST was added.
+- **Recon metadata and input-surface analysis (`recon_metadata.py`):**
+  observed HTML responses yield bounded form/input/link/manifest/generator
+  metadata; `robots.txt` yields allow/disallow/sitemap/crawl-delay policy and
+  sensitive-looking disallow observations; `manifest.json` yields same-origin
+  start/scope/shortcut routes; observed OpenAPI documents yield a bounded schema
+  summary. Live recon embeds metadata in feature Evidence and creates
+  deduplicated discovery Leads without submitting forms, fetching declared
+  robots/manifest paths automatically, or treating declarations as findings.
+- **Tool ecosystem:** added two real local read-only grant-gated tools
+  (`api_surface_lookup`, `traffic_event_lookup`) with contracts, ownership checks,
+  audit events and result provenance; `mcp:external` remains disabled. No
+  ungoverned external scanner or shell tool was added.
+- **Tests/benchmark:** added `tests/test_api_intelligence.py` (13),
+  `tests/test_traffic_replay.py` (9), `tests/test_browser_research.py` (4) and
+  `tests/test_recon_metadata.py` (5), plus real Playwright MCP form/input capture
+  and CLI coverage; added four practical benchmark scenarios
+  (`api_intelligence_and_autonomous_hypotheses`,
+  `browser_research_model_and_forms`, `traffic_replay_differential`,
+  `recon_metadata_and_input_surface`).
+- **Verification results:** full suite `./scripts/test.sh` → **2667 tests OK
+  (skipped=1)** in 994.167s; practical benchmark **15 scenarios / 104 tests,
+  all PASS** (544.284s); the four new scenarios passed in 5.345s (API
+  intelligence + Orchestrator lifecycle), 0.290s (browser research model),
+  1.136s (traffic replay differential) and 0.121s (recon metadata). Class
+  acceptance artifact regenerated and checked: **53 canonical / 53
+  accepted-with-restrictions / 0 not accepted / 17 candidates**.
+  `verify_engines.py` passed **13/13**.
+- **Remaining restrictions:** GraphQL introspection analysis does not send a live
+  introspection POST automatically; any live fetch remains an approved request
+  through the single live path, followed by offline `import-evidence` analysis. API/browser/schema hypotheses remain `NEEDS_CONTEXT` until an
+  authorized, precise test context is established. Browser active testing,
+  external scanner orchestration, cloud inventory and unrestricted agent loops
+  remain intentionally absent.
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.

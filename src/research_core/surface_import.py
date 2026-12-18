@@ -1738,12 +1738,58 @@ class SurfaceImportService:
             str(label or source_path.name or "artifact"), limit=MAX_LABEL_CHARS
         ) or "artifact"
         digest = hashlib.sha256(raw).hexdigest()
-        parsed = parse_surface_artifact(
-            raw,
-            base_url=base_url,
-            name=source_path.name,
-            variables=variables,
+        from research_core.api_intelligence import (
+            ApiIntelligenceService,
+            ApiSchemaError,
+            analyze_schema_bytes,
+            detect_schema_kind,
         )
+
+        schema_kind = detect_schema_kind(raw, name=source_path.name)
+        if schema_kind.startswith("graphql"):
+            return ApiIntelligenceService(
+                self.store, self.evidence_store
+            ).record_graphql_import(
+                engagement_id,
+                raw=raw,
+                name=source_path.name,
+                base_url=base_url,
+                label=artifact_label,
+                digest=digest,
+            )
+        schema_analysis: dict[str, object] | None = None
+        schema_evidence_id = ""
+        if schema_kind == "openapi":
+            try:
+                schema_analysis = analyze_schema_bytes(
+                    raw,
+                    name=source_path.name,
+                    base_url=base_url,
+                )
+            except ApiSchemaError as exc:
+                parsed = parse_surface_artifact(
+                    raw,
+                    base_url=base_url,
+                    name=source_path.name,
+                    variables=variables,
+                )
+                parsed.notes.append(
+                    f"API schema analysis unavailable: {exc}"
+                )
+            else:
+                parsed = parse_surface_artifact(
+                    raw,
+                    base_url=base_url,
+                    name=source_path.name,
+                    variables=variables,
+                )
+        else:
+            parsed = parse_surface_artifact(
+                raw,
+                base_url=base_url,
+                name=source_path.name,
+                variables=variables,
+            )
         policy = ProgramPolicyIngestor(self.store)
         has_policy = policy.active_policy(engagement_id) is not None
         in_scope: list[SurfaceEndpoint] = []
@@ -1781,6 +1827,32 @@ class SurfaceImportService:
             str(item["asset_id"]): item
             for item in self.store.list_applications(engagement_id)
         }
+        api_service = ApiIntelligenceService(self.store, self.evidence_store)
+        operation_map: dict[tuple[str, str], dict[str, object]] = {}
+        operation_evidence_ids: dict[str, str] = {}
+        existing_lead_titles = (
+            api_service._existing_lead_titles(engagement_id)
+            if schema_analysis is not None
+            else set()
+        )
+        if schema_analysis is not None:
+            operation_map = {
+                (
+                    str(operation.get("method") or "").upper(),
+                    str(operation.get("path") or ""),
+                ): operation
+                for operation in schema_analysis.get("operations") or []
+                if isinstance(operation, dict)
+            }
+        if schema_analysis is not None and by_origin:
+            first_origin = sorted(by_origin)[0]
+            schema_evidence_id = api_service.save_schema_summary(
+                engagement_id,
+                schema_analysis,
+                label=artifact_label,
+                digest=digest,
+                metadata={"origin": first_origin},
+            )
         for origin, endpoints in sorted(by_origin.items()):
             targets = [parse_target_url(item.url) for item in endpoints]
             host = targets[0].host
@@ -1909,6 +1981,19 @@ class SurfaceImportService:
                         "query values were not retained."
                     ),
                 }
+                api_operation = operation_map.get(
+                    (endpoint.method.upper(), endpoint.path)
+                )
+                if api_operation is not None:
+                    observation_payload["api_intelligence"] = {
+                        "kind": "openapi_operation",
+                        "schema_evidence_id": schema_evidence_id,
+                        "operation": api_operation,
+                    }
+                    observation_payload["endpoints"][0]["function_class"] = "REST_API"
+                    observation_payload["endpoints"][0]["parameter_types"] = dict(
+                        endpoint.parameter_types
+                    )
                 evidence_id, _sha = self.evidence_store.save(
                     engagement_id=engagement_id,
                     evidence_type="CONTEXT_ARTIFACT_OBSERVATION",
@@ -1922,6 +2007,10 @@ class SurfaceImportService:
                         "source": endpoint.source,
                     },
                 )
+                if api_operation is not None:
+                    operation_evidence_ids[
+                        str(api_operation.get("operation_key") or "")
+                    ] = evidence_id
                 feature = self.store.add_feature(
                     engagement_id,
                     application_id=application_id,
@@ -1943,6 +2032,47 @@ class SurfaceImportService:
                     confidence="MEDIUM",
                 )
                 features_mapped += 1
+        api_intelligence_summary: dict[str, object] | None = None
+        if schema_analysis is not None:
+            results = api_service.record_mapped_schema(
+                engagement_id,
+                analysis=schema_analysis,
+                schema_evidence_id=schema_evidence_id,
+                operation_evidence_ids=operation_evidence_ids,
+                label=artifact_label,
+                digest=digest,
+                existing_titles=existing_lead_titles,
+            )
+            api_intelligence_summary = {
+                "schema_kind": str(schema_analysis.get("kind") or "openapi"),
+                "format": str(schema_analysis.get("format") or "openapi"),
+                "title": str(schema_analysis.get("title") or ""),
+                "api_version": str(schema_analysis.get("api_version") or ""),
+                "operation_count": int(schema_analysis.get("operation_count") or 0),
+                "summary": schema_analysis.get("summary"),
+                "environments": list(schema_analysis.get("environments") or [])[:10],
+                "version_hints": list(schema_analysis.get("version_hints") or [])[:10],
+                "security_schemes": sorted(
+                    (schema_analysis.get("security_schemes") or {}).keys()
+                )[:20],
+                "schema_evidence_id": schema_evidence_id,
+                "leads_created": results["leads_created"],
+                "correlation": {
+                    key: value
+                    for key, value in (results["correlation"] or {}).items()
+                    if key
+                    in {
+                        "documented_operation_count",
+                        "observed_endpoint_count",
+                        "matched_endpoint_count",
+                        "undocumented_endpoint_count",
+                        "differential_count",
+                        "differential_counts",
+                    }
+                },
+                "correlation_evidence_id": results["correlation_evidence_id"],
+                "features_created_from_traffic": results["features_created"],
+            }
         summary: dict[str, object] = {
             "engagement_id": engagement_id,
             "artifact_label": artifact_label,
@@ -1971,6 +2101,8 @@ class SurfaceImportService:
             "notes": list(parsed.notes),
             "network_request_sent": False,
         }
+        if api_intelligence_summary is not None:
+            summary["api_intelligence"] = api_intelligence_summary
         self.store.publish_event(
             engagement_id,
             event_type="CONTEXT_ARTIFACT_IMPORTED",

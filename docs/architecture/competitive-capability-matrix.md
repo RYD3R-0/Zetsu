@@ -204,3 +204,49 @@ remains blocked by missing provider keys/LLM runtimes, Docker/Neo4j/Postgres/
 LangGraph stacks, generated assets, and OpenCode runtime; competitor evidence is
 therefore static source/test inspection plus prior local probes, not an
 equivalent execution benchmark.
+
+## Advanced API, browser, replay and recon expansion (post-`94e87da`)
+
+The four checkouts were re-inspected at the same commits. Specific source
+locations reviewed in this round included Vigolium `pkg/apicontract`,
+`pkg/replay/{diff,mutate,send}.go`, `pkg/input/formats`, `pkg/graphqlx`,
+`pkg/jsext`; RedAmon `scanners/capture_proxy` and its replay/traffic tests plus
+the browser capture/session modules; Xalgorix `internal/attacksurface`; and
+AgntX-Hunter `pentest/framework/{scope,probe,validation}.py`. No competitor
+source, wordlist, or skill corpus was copied.
+
+| Capability area | Competitor technique observed | Zetsu native implementation now | Honest status/restriction |
+|---|---|---|---|
+| OpenAPI/Swagger intelligence | Vigolium `pkg/apicontract` plus input format modules; RedAmon API/postman ingestion | `api_intelligence.py`: bounded local-ref schema analysis for operations, parameters, request/response fields, security schemes/requirements, versions/environments, risk indicators, resource relationships; scrubbed `API_SCHEMA_SUMMARY` Evidence and enriched Feature observations | Operational; offline/supplied artifacts or observed responses only; local refs bounded, external refs never dereferenced |
+| GraphQL schema and introspection understanding | Vigolium `pkg/graphqlx`; Zetsu existing deterministic GraphQL intent validator | SDL + introspection JSON analyzers producing operations/args/return fields/directives/deprecation/sensitive fields/relationships; GraphQL import through `context import`; `context import-evidence` bridges an approved live `RUNTIME_EXCHANGE` introspection response into schema intelligence; Evidence/leads/NEEDS_CONTEXT hypotheses | Operational for supplied schema or stored approved live exchange response; live introspection POST remains an approval-bound request rather than an automatic action |
+| Documented-vs-observed API correlation | Unique gap in inspected competitor code; combines Vigolium proof/differential concepts with RedAmon captured corpus | `correlate_observed`: undocumented endpoints/methods/parameters, auth doc mismatch, undocumented status/content-type/response fields, documented-unobserved; `API_BEHAVIOR_CORRELATION` Evidence; traffic-derived `API_OBSERVED_ENDPOINT` Features and Leads linked to Hypotheses | Operational on captured endpoint templates/traffic and imported schemas; differences are leads, never auto-findings |
+| Replay and differential analysis | Vigolium `pkg/replay` diff/mutate/send; RedAmon capture proxy + replay tests and browser traffic corpus | `traffic_replay.py`: credential-safe baseline summaries, response/request diffing, governed replay exclusively through `execute_live_request`, approval-bound state-changing flow, `TRAFFIC_REPLAY_DIFF` Evidence, behavior-diff Leads, CLI replay and read-only event lookup tool | Operational and loopback-proven for read-only and state-changing; captured credentials never auto-replayed; redacted URLs require explicit override; approvals/permits remain single-use |
+| Browser research depth | RedAmon capture proxy/authenticated browser workflows; Vigolium browser/JS modules | Real Playwright MCP session capture now collects bounded links/form actions/input metadata without values; `browser_research.py` builds forms/inputs/dynamic routes/API templates/workflows/digest; live-recon Evidence/leads/browser hypotheses | Operational passive browser research with real browser test; active form submission and active browser DAST remain approval-bound/not added |
+| Recon metadata and input surface | RedAmon post-http-probe technology provenance/recon stages; Vigolium content discovery; Xalgorix attack-surface inventory | `recon_metadata.py`: HTML input/form/link/manifest metadata, robots policy/sensitive disallow observations, manifest route extraction, observed OpenAPI summary; embedded in live-recon Feature Evidence with deduplicated Leads | Operational bounded passive parsing; no automatic fetch of robots-disallowed/manifest paths; declarations are not findings |
+| API/browser tooling ecosystem | Vigolium server/proof tools; AgntX gateway receipts; RedAmon MCP servers | Two additional real read-only Tools (`api_surface_lookup`, `traffic_event_lookup`) with contracts, ownership checks, grants, audit and provenance; `mcp:external` disabled | Operational with grants; external scanner installation, shell execution, and untrusted MCP auto-execution deliberately rejected |
+| Autonomous research integration | Xalgorix agent autonomy; RedAmon LangGraph agents; Vigolium agent ecosystem; AgntX OpenCode dispatch | API/browser/schema metadata feeds existing Feature investigations; deterministic `HypothesisEngine` creates competing `NEEDS_CONTEXT` hypotheses; matching Leads move through `OBSERVATION -> VERIFIED_LEAD -> HYPOTHESIS`; Orchestrator end-to-end test on an unfamiliar imported schema | Operational without unrestricted LLM/shell loops; `NEEDS_CONTEXT` hypotheses are preserved and not auto-executed; generic plan-scope failures remain visible rather than hidden |
+
+### Verification and remaining limits for this expansion
+
+- New test modules cover 31 tests across schema/GraphQL analysis, correlation,
+  real browser metadata capture, governed loopback replay including approval
+  consumption, recon metadata parsing, approved Evidence introspection import,
+  CLI import/report/replay and tool grants. The expanded practical benchmark
+  passed **15 scenarios / 104 tests** (544.284s); the four new scenarios cover
+  API intelligence + Orchestrator lifecycle (5.345s), browser research model
+  (0.290s), traffic replay differential (1.136s) and recon metadata (0.121s).
+  Class acceptance artifact regenerated clean (53 canonical / 53
+  accepted-with-restrictions / 17 candidates); `verify_engines.py` passed 13/13;
+  full suite `./scripts/test.sh` passed **2667 tests OK (skipped=1)** in
+  994.167s. Baseline at `94e87da` was 2635 tests OK (skipped=1), 11 scenarios /
+  73 tests passing (535.806s).
+- The table above does not claim overall superiority. Direct equivalent
+  five-system execution remains blocked by the environment dependencies recorded
+  above; Zetsu's defensible lead remains governed verification, Evidence
+  integrity, and now deeper native schema-to-observation-to-hypothesis linkage.
+- Remaining gaps: convenience CLI wrapper for building the bounded introspection
+  request document (the generic approved `live request` path already works), API
+  protocol breadth beyond REST/GraphQL (gRPC/WebSocket schema adapters),
+  multi-node scale/queue service, richer report export formats, and
+  approval-gated active browser workflow execution beyond the existing
+  loopback/governed probes.

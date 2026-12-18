@@ -348,6 +348,31 @@ def main(argv: list[str] | None = None) -> int:
     traffic_analyze = traffic_commands.add_parser("analyze")
     traffic_analyze.add_argument("engagement_id")
     _add_data_dir(traffic_analyze)
+    traffic_replay = traffic_commands.add_parser(
+        "replay",
+        help=(
+            "replay one captured traffic event through the shared policy-gated live "
+            "request path and record an evidence-backed differential"
+        ),
+    )
+    traffic_replay.add_argument("engagement_id")
+    traffic_replay.add_argument("--event-id", required=True)
+    traffic_replay.add_argument("--purpose", required=True)
+    traffic_replay.add_argument(
+        "--method", default="", help="override method; defaults to captured method"
+    )
+    traffic_replay.add_argument(
+        "--url", default="", help="override URL (required when the capture is redacted)"
+    )
+    traffic_replay.add_argument("--header", action="append", default=[])
+    traffic_replay.add_argument("--header-file", default="")
+    traffic_replay.add_argument("--body", default="")
+    traffic_replay.add_argument("--body-file", default="")
+    traffic_replay.add_argument("--rollback-plan", default="")
+    traffic_replay.add_argument("--approval-id", default="")
+    traffic_replay.add_argument("--allow-host", action="append", default=[])
+    traffic_replay.add_argument("--local-lab", action="store_true")
+    _add_data_dir(traffic_replay)
 
     class_coverage_parser = subparsers.add_parser(
         "class-coverage", help="drive every representable subclass through the runtime"
@@ -857,8 +882,8 @@ def main(argv: list[str] | None = None) -> int:
         "context",
         help=(
             "import operator-supplied offline HTTP artefacts (HAR, OpenAPI JSON, "
-            "Postman JSON, Burp XML, raw HTTP request, cURL, URL list) into the "
-            "Engagement application map"
+            "GraphQL SDL/introspection, Postman JSON, Burp XML, raw HTTP request, "
+            "cURL, URL list) into the Engagement application map"
         ),
     )
     context_commands = context_parser.add_subparsers(
@@ -896,6 +921,28 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     _add_data_dir(context_import)
+    context_import_evidence = context_commands.add_parser(
+        "import-evidence",
+        help=(
+            "analyse a GraphQL introspection response stored in an approved "
+            "RUNTIME_EXCHANGE Evidence record without sending any new request"
+        ),
+    )
+    context_import_evidence.add_argument("engagement_id")
+    context_import_evidence.add_argument("evidence_id")
+    context_import_evidence.add_argument("--base-url", required=True)
+    context_import_evidence.add_argument("--label", default="")
+    context_import_evidence.add_argument("--endpoint-path", default="/graphql")
+    _add_data_dir(context_import_evidence)
+    context_report = context_commands.add_parser(
+        "report",
+        help=(
+            "show the evidence-backed API attack-surface map assembled from "
+            "schema, correlation, and browser research Evidence"
+        ),
+    )
+    context_report.add_argument("engagement_id")
+    _add_data_dir(context_report)
 
     live_parser = subparsers.add_parser(
         "live",
@@ -2377,12 +2424,73 @@ def _run_approvals_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _run_traffic_command(store: Store, args: argparse.Namespace) -> int:
-    if args.traffic_action != "analyze":
+    if args.traffic_action == "analyze":
+        system = build_mock_system(store, args.data_dir)
+        report = system["traffic_analysis"].analyze(args.engagement_id)
+        _print_json(report)
+        return 0
+    if args.traffic_action != "replay":
+        return 2
+    from research_core.live_stack import LiveStackRefused
+    from research_core.live_transport import LiveTransportDisabled
+    from research_core.traffic_replay import replay_traffic_event
+
+    try:
+        headers = _parse_live_request_headers(
+            getattr(args, "header", []), str(getattr(args, "header_file", "") or "")
+        )
+    except (OSError, ValueError, PermissionError) as exc:
+        _print_json({"error": "invalid request headers", "detail": type(exc).__name__})
+        return 2
+    body_text = str(getattr(args, "body", "") or "")
+    body_file = str(getattr(args, "body_file", "") or "")
+    if body_text and body_file:
+        _print_json({"error": "conflicting body options"})
+        return 2
+    try:
+        if body_file:
+            body = Path(body_file).expanduser().read_bytes()
+        elif body_text:
+            body = body_text.encode("utf-8")
+        else:
+            body = b""
+    except OSError as exc:
+        _print_json({"error": "body file unreadable", "detail": _safe_error(exc)})
         return 2
     system = build_mock_system(store, args.data_dir)
-    report = system["traffic_analysis"].analyze(args.engagement_id)
-    _print_json(report)
-    return 0
+    try:
+        payload = replay_traffic_event(
+            store=store,
+            evidence_store=system["evidence"],
+            engagement_id=str(args.engagement_id),
+            event_id=str(args.event_id),
+            purpose=str(args.purpose),
+            method=str(getattr(args, "method", "") or ""),
+            url=str(getattr(args, "url", "") or ""),
+            headers=headers,
+            body=body,
+            rollback_plan=str(getattr(args, "rollback_plan", "") or ""),
+            approval_id=str(getattr(args, "approval_id", "") or ""),
+            allow_hosts=tuple(getattr(args, "allow_host", []) or []),
+            local_lab=bool(getattr(args, "local_lab", False)),
+        )
+    except LiveTransportDisabled as exc:
+        print(f"error: live transport disabled ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live transport disabled"})
+        return 2
+    except LiveStackRefused as exc:
+        print(f"error: live stack refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live stack refused"})
+        return 2
+    except (ValueError, KeyError, PermissionError) as exc:
+        print(f"error: traffic replay refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "traffic replay refused", "status": "REFUSED"})
+        return 2
+    _print_json(payload)
+    live_result = payload.get("live_result") if isinstance(payload.get("live_result"), dict) else {}
+    if str(live_result.get("status")) in {"COMPLETED", "AWAITING_APPROVAL"}:
+        return 0
+    return 2
 
 
 def _render_report_html(report: dict[str, object], triage: dict[str, object] | None) -> str:
@@ -3652,6 +3760,40 @@ def _best_effort_await_researcher(
 
 
 def _run_context_command(store: Store, args: argparse.Namespace) -> int:
+    if args.context_action == "report":
+        from research_core.api_intelligence import ApiIntelligenceService
+
+        system = build_mock_system(store, args.data_dir)
+        report = ApiIntelligenceService(store, system["evidence"]).attack_surface_report(
+            args.engagement_id
+        )
+        _print_json(report)
+        return 0
+    if args.context_action == "import-evidence":
+        from research_core.api_intelligence import ApiIntelligenceService
+
+        system = build_mock_system(store, args.data_dir)
+        try:
+            summary = ApiIntelligenceService(
+                store, system["evidence"]
+            ).ingest_evidence_artifact(
+                str(args.engagement_id),
+                str(args.evidence_id),
+                base_url=str(args.base_url),
+                label=str(getattr(args, "label", "") or ""),
+                endpoint_path=str(
+                    getattr(args, "endpoint_path", "/graphql") or "/graphql"
+                ),
+            )
+        except (ValueError, KeyError, PermissionError) as exc:
+            print(
+                f"error: evidence schema import refused ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "evidence schema import refused", "status": "REFUSED"})
+            return 2
+        _print_json(summary)
+        return 0
     if args.context_action != "import":
         return 2
     from research_core.surface_import import (

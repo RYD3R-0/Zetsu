@@ -96,6 +96,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 document.getElementById("out").textContent =
   document.cookie.indexOf("approved=yes") >= 0 ? "AUTHENTICATED" : "ANONYMOUS";
 </script></body></html>"""
+        elif self.path == "/form":
+            body = b"""<html><head><title>Form Page</title></head><body>
+<a href="/next?action=delete">delete link</a>
+<a href="/next?view=ok">safe link</a>
+<form action="/api/profile" method="post">
+<input name="email" type="email" required>
+<input name="password" type="password" value="FORM_SECRET_VALUE">
+<input name="csrf_token" type="hidden" value="CSRF_SECRET_VALUE">
+<input name="avatar" type="file">
+</form></body></html>"""
         else:
             body = b"""<html><head><title>Initial</title></head><body>
 <div id="out">empty</div>
@@ -186,6 +196,37 @@ class BrowserTests(unittest.TestCase):
         self.assertFalse(any("/delete.php" in item for item in urls), urls)
         self.assertFalse(any("/index.php" in item for item in urls), urls)
         self.assertFalse(any("#" in item for item in urls), urls)
+
+    def test_a_rendered_page_captures_form_and_input_metadata_without_values(self) -> None:
+        url = f"http://127.0.0.1:{_PORT['value']}/form"
+        adapter = self._adapter()
+        result = adapter.execute(
+            self._context(),
+            operation="session_page",
+            payload={
+                "url": url,
+                "cookies": [{"name": "approved", "value": "no", "domain": "127.0.0.1"}],
+                "crawl_pages": 1,
+                "wait_ms": 200,
+            },
+        )
+        self.assertEqual(result.status, "SESSION_PAGE")
+        pages = result.data["pages"]
+        self.assertEqual(len(pages), 1, pages)
+        page = pages[0]
+        self.assertIn("/api/profile", [form["action"] for form in page["forms"]])
+        form = page["forms"][0]
+        self.assertEqual(form["method"], "POST")
+        self.assertEqual(
+            {item["name"] for item in form["inputs"]},
+            {"email", "password", "csrf_token", "avatar"},
+        )
+        self.assertTrue(any(item["type"] == "password" for item in form["inputs"]))
+        self.assertTrue(any(item["type"] == "file" for item in form["inputs"]))
+        self.assertIn("/next", page["links"])
+        serialized = json.dumps(result.data)
+        self.assertNotIn("FORM_SECRET_VALUE", serialized)
+        self.assertNotIn("CSRF_SECRET_VALUE", serialized)
 
     def test_a_quoted_then_framed_result_is_parsed(self) -> None:
         """The real tool frame is a quoted JSON string followed by the code it ran.

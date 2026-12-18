@@ -1631,6 +1631,60 @@ class HypothesisEngine:
             )
             created.append(hypothesis)
             existing.add(claim)
+        api_candidates: list[dict[str, object]] = []
+        from research_core.api_intelligence import (
+            api_hypothesis_candidates,
+            browser_research_candidates,
+        )
+
+        api_candidates.extend(
+            api_hypothesis_candidates(
+                feature_payload if isinstance(feature_payload, dict) else {},
+                feature_name=feature_name,
+            )
+        )
+        browser_model = (
+            feature_payload.get("browser_research")
+            if isinstance(feature_payload, dict)
+            else None
+        )
+        if isinstance(browser_model, dict):
+            api_candidates.extend(
+                browser_research_candidates(
+                    browser_model, feature_name=feature_name
+                )
+            )
+        for candidate in api_candidates:
+            claim = str(candidate["claim"])
+            if claim in existing:
+                continue
+            hypothesis = self.store.create_hypothesis(
+                engagement_id,
+                investigation_id=investigation_id,
+                title=str(candidate["title"]),
+                claim=claim,
+                mode=str(candidate["mode"]),
+                confidence=str(candidate["confidence"]),
+                evidence_ids=evidence_ids,
+                rationale=str(candidate["rationale"]),
+                claim_scope=candidate["claim_scope"],
+                initial_lifecycle=str(
+                    candidate.get("initial_lifecycle") or "NEEDS_CONTEXT"
+                ),
+            )
+            self._record_quality(
+                hypothesis,
+                confidence=str(candidate["confidence"]),
+                mode=str(candidate["mode"]),
+            )
+            self._link_api_lead(
+                engagement_id,
+                evidence_ids,
+                hypothesis,
+                lead_category=str(candidate.get("lead_category") or ""),
+            )
+            created.append(hypothesis)
+            existing.add(claim)
         if self.technique_knowledge is not None:
             try:
                 created.extend(
@@ -1654,6 +1708,70 @@ class HypothesisEngine:
                     payload={"error_class": type(exc).__name__},
                 )
         return created
+
+    def _link_api_lead(
+        self,
+        engagement_id: str,
+        evidence_ids: list[str],
+        hypothesis: dict[str, object],
+        *,
+        lead_category: str,
+    ) -> None:
+        """Link an API/browser discovery Lead to the hypothesis it produced.
+
+        This is a best-effort linkage: a Lead that is already confirmed or
+        reportable keeps its lifecycle, and an expected lifecycle refusal must
+        not discard a hypothesis that was already persisted.
+        """
+        if not lead_category:
+            return
+        from research_core.lead_intelligence import LeadLifecycleService
+
+        service = LeadLifecycleService(self.store, self.evidence_store)
+        wanted_evidence = set(evidence_ids)
+        for lead in self.store.list_leads(engagement_id):
+            if str(lead.get("category") or "") != lead_category:
+                continue
+            try:
+                lead_evidence = set(
+                    json.loads(str(lead.get("evidence_ids_json") or "[]"))
+                )
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if not (lead_evidence & wanted_evidence):
+                continue
+            if str(lead.get("lead_lifecycle") or "") in {
+                "CONFIRMED_VULNERABILITY",
+                "REPORTABLE_FINDING",
+            }:
+                continue
+            try:
+                if str(lead.get("lead_lifecycle") or "") == "OBSERVATION":
+                    service.verify(
+                        str(lead["lead_id"]),
+                        rationale=(
+                            "Evidence ownership and integrity verified while "
+                            "linking the API/browser intelligence hypothesis."
+                        ),
+                        idempotency_key=f"api-intel-verify:{lead['lead_id']}",
+                    )
+                service.link_hypothesis(
+                    str(lead["lead_id"]),
+                    str(hypothesis["hypothesis_id"]),
+                    rationale=(
+                        "API/browser intelligence candidate generated from the "
+                        "Lead's Evidence."
+                    ),
+                    linkage="SUPPORTING",
+                    idempotency_key=(
+                        f"api-intel:{lead['lead_id']}:{hypothesis['hypothesis_id']}"
+                    ),
+                )
+            except ValueError:
+                # A lifecycle transition refusal is recorded by the service's
+                # own event; the hypothesis remains valid.
+                continue
+            break
 
     def _technique_candidates(
         self,

@@ -355,6 +355,7 @@ class McpRegistrationViaBuilderTests(unittest.TestCase):
             self.assertEqual(
                 [item["tool_name"] for item in catalog.catalog()],
                 [
+                    "api_surface_lookup",
                     "bundle_surface_lookup",
                     "coverage_lookup",
                     "evidence_digest",
@@ -363,6 +364,7 @@ class McpRegistrationViaBuilderTests(unittest.TestCase):
                     "mcp:external",
                     "research_search",
                     "technology_lookup",
+                    "traffic_event_lookup",
                 ],
             )
             report = catalog.assert_mock_only()

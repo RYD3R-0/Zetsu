@@ -789,6 +789,140 @@ class SharedToolCatalog:
             },
         }
 
+    def _api_surface_lookup(self, call: ToolCall) -> dict[str, object]:
+        if self.evidence_store is None:
+            raise ToolDisabled("api_surface_lookup requires an Evidence store")
+        evidence_id = str(call.arguments.get("evidence_id", ""))
+        record = self.store.get_evidence(evidence_id)
+        if record is None or str(record["engagement_id"]) != call.engagement_id:
+            raise ToolDenied("api_surface_lookup Evidence is not in this Engagement")
+        evidence_type = str(record.get("evidence_type") or "")
+        if evidence_type not in {
+            "API_SCHEMA_SUMMARY",
+            "API_BEHAVIOR_CORRELATION",
+            "BROWSER_RESEARCH_MODEL",
+        }:
+            raise ToolDenied("Evidence is not an API or browser research model")
+        raw = self.evidence_store.read_verified(
+            evidence_id, accessor="tool-catalog", purpose="api_surface_lookup"
+        )
+        try:
+            import json as _json
+
+            payload = _json.loads(raw)
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        if evidence_type == "API_SCHEMA_SUMMARY":
+            analysis = payload.get("analysis") if isinstance(payload.get("analysis"), dict) else {}
+            operations = analysis.get("operations") if isinstance(analysis.get("operations"), list) else []
+            return {
+                "evidence_id": evidence_id,
+                "evidence_type": evidence_type,
+                "kind": str(analysis.get("kind") or ""),
+                "format": str(analysis.get("format") or ""),
+                "title": str(analysis.get("title") or ""),
+                "api_version": str(analysis.get("api_version") or ""),
+                "operation_count": int(analysis.get("operation_count") or 0),
+                "summary": analysis.get("summary") if isinstance(analysis.get("summary"), dict) else {},
+                "operations": [
+                    {
+                        "key": str(item.get("operation_key") or ""),
+                        "method": str(item.get("method") or ""),
+                        "path": str(item.get("path") or analysis.get("endpoint_path") or ""),
+                        "operation_class": str(item.get("operation_class") or ""),
+                        "appears_public": bool(item.get("appears_public")) if "appears_public" in item else None,
+                        "auth_requirement": str(item.get("auth_requirement") or ""),
+                        "risk_indicators": list(item.get("risk_indicators") or [])[:20],
+                    }
+                    for item in operations[:80]
+                    if isinstance(item, dict)
+                ],
+                "environments": list(analysis.get("environments") or [])[:10],
+                "version_hints": list(analysis.get("version_hints") or [])[:10],
+            }
+        if evidence_type == "API_BEHAVIOR_CORRELATION":
+            correlation = payload.get("correlation") if isinstance(payload.get("correlation"), dict) else {}
+            return {
+                "evidence_id": evidence_id,
+                "evidence_type": evidence_type,
+                "kind": "api_behavior_correlation",
+                "format": "correlation",
+                "title": str(payload.get("label") or ""),
+                "api_version": "",
+                "operation_count": int(correlation.get("documented_operation_count") or 0),
+                "summary": {
+                    key: correlation.get(key)
+                    for key in (
+                        "documented_operation_count",
+                        "observed_endpoint_count",
+                        "matched_endpoint_count",
+                        "undocumented_endpoint_count",
+                        "differential_count",
+                        "differential_counts",
+                    )
+                },
+                "operations": [],
+                "environments": [],
+                "version_hints": [],
+            }
+        summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
+        return {
+            "evidence_id": evidence_id,
+            "evidence_type": evidence_type,
+            "kind": "browser_research_model",
+            "format": "browser_model",
+            "title": "Browser research model",
+            "api_version": "",
+            "operation_count": int(summary.get("api_calls") or 0),
+            "summary": summary,
+            "operations": [
+                {
+                    "key": f"{item.get('method')} {item.get('template')}",
+                    "method": str(item.get("method") or ""),
+                    "path": str(item.get("template") or ""),
+                    "operation_class": "STATE_CHANGING" if item.get("state_changing") else "READ_ONLY",
+                    "appears_public": None,
+                    "auth_requirement": "OBSERVED_IN_BROWSER",
+                    "risk_indicators": [],
+                }
+                for item in (payload.get("api_calls") or [])[:80]
+                if isinstance(item, dict)
+            ],
+            "environments": [str(payload.get("origin") or "")],
+            "version_hints": [],
+        }
+
+    def _traffic_event_lookup(self, call: ToolCall) -> dict[str, object]:
+        if self.evidence_store is None:
+            raise ToolDisabled("traffic_event_lookup requires a browser traffic store")
+        event_id = str(call.arguments.get("event_id", ""))
+        for session in self.store.list_browser_sessions(call.engagement_id):
+            for event in self.store.list_browser_traffic(str(session["session_id"])):
+                if str(event.get("event_id")) != event_id:
+                    continue
+                from research_core.traffic_replay import baseline_from_event
+
+                baseline = baseline_from_event(event)
+                request = baseline.get("request") if isinstance(baseline.get("request"), dict) else {}
+                response = baseline.get("response") if isinstance(baseline.get("response"), dict) else {}
+                return {
+                    "event_id": event_id,
+                    "session_id": str(session["session_id"]),
+                    "method": str(request.get("method") or ""),
+                    "url_template": str(request.get("url_template") or ""),
+                    "origin": str(request.get("origin") or ""),
+                    "parameter_names": list(request.get("parameter_names") or []),
+                    "header_names": list(request.get("header_names") or []),
+                    "auth_header_present": bool(baseline.get("auth_header_present")),
+                    "status": int(response.get("status") or 0),
+                    "content_type": str(response.get("content_type") or ""),
+                    "body_length": int(response.get("body_length") or 0),
+                    "broadcast_ready": bool(request.get("method")),
+                }
+        raise ToolDenied("traffic_event_lookup event is not in this Engagement")
+
     def install_approved_tools(self) -> None:
         """Register the approved shared catalog and its local executors."""
         self.register(
@@ -903,6 +1037,63 @@ class SharedToolCatalog:
                 ),
             ),
             handler=self._bundle_surface_lookup,
+        )
+        self.register(
+            ToolContract(
+                tool_name="api_surface_lookup",
+                kind=ToolKind.LOCAL,
+                risk=RiskClass.READ_ONLY,
+                description=(
+                    "Read a stored API schema, API behavior-correlation, or browser "
+                    "research model Evidence summary (names/shapes only, no secrets)."
+                ),
+                requires_network=False,
+                required_permissions=("research:read",),
+                input_keys=("evidence_id",),
+                output_keys=(
+                    "evidence_id",
+                    "evidence_type",
+                    "kind",
+                    "format",
+                    "title",
+                    "api_version",
+                    "operation_count",
+                    "summary",
+                    "operations",
+                    "environments",
+                    "version_hints",
+                ),
+            ),
+            handler=self._api_surface_lookup,
+        )
+        self.register(
+            ToolContract(
+                tool_name="traffic_event_lookup",
+                kind=ToolKind.LOCAL,
+                risk=RiskClass.READ_ONLY,
+                description=(
+                    "Read the credential-safe baseline summary of a captured browser "
+                    "traffic event in this Engagement (no values or headers)."
+                ),
+                requires_network=False,
+                required_permissions=("research:read",),
+                input_keys=("event_id",),
+                output_keys=(
+                    "event_id",
+                    "session_id",
+                    "method",
+                    "url_template",
+                    "origin",
+                    "parameter_names",
+                    "header_names",
+                    "auth_header_present",
+                    "status",
+                    "content_type",
+                    "body_length",
+                    "broadcast_ready",
+                ),
+            ),
+            handler=self._traffic_event_lookup,
         )
         self.register(
             ToolContract(

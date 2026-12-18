@@ -404,6 +404,8 @@ class SharedToolCatalogTests(unittest.TestCase):
                 "evidence_digest",
                 "technology_lookup",
                 "bundle_surface_lookup",
+                "api_surface_lookup",
+                "traffic_event_lookup",
                 "mcp:external",
             },
         )

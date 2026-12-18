@@ -629,27 +629,40 @@ class LiveReconEngine:
         self._usage["traffic_requests"] += len(data.get("traffic") or [])
         observed_pages = data.get("pages") or []
         self._usage["browser_pages"] += len(observed_pages) if observed_pages else 1
-        if not (data.get("snapshot") or data.get("text")):
+        if not (data.get("snapshot") or data.get("text") or data.get("pages")):
             return None
-        raw = scrub(
-            json.dumps(
-                {
-                    "source": "live-recon-browser",
-                    "origin": origin,
-                    "url": scrub(data.get("url", url)),
-                    "title": scrub(data.get("title", "")),
-                    "snapshot": scrub(data.get("snapshot", "")),
-                    "text": scrub(data.get("text", "")),
-                    "network": scrub(data.get("network", "")),
-                    "traffic": data.get("traffic") or [],
-                    "pages": data.get("pages") or [],
-                    "console": scrub(data.get("console", "")),
-                    "navigation": scrub(data.get("navigation", "")),
-                    "parse_error": scrub(data.get("parse_error", "")),
-                    "authenticated": bool(cookies),
-                },
-                sort_keys=True,
+        try:
+            scrubbed_data = json.loads(
+                scrub(json.dumps(data, sort_keys=True, default=str))
             )
+        except (TypeError, ValueError, json.JSONDecodeError):
+            scrubbed_data = {}
+        if not isinstance(scrubbed_data, dict):
+            scrubbed_data = {}
+        browser_payload = {
+            "source": "live-recon-browser",
+            "origin": origin,
+            "url": scrub(data.get("url", url)),
+            "title": scrub(data.get("title", "")),
+            "snapshot": scrub(data.get("snapshot", "")),
+            "text": scrub(data.get("text", "")),
+            "network": scrub(data.get("network", "")),
+            "traffic": scrubbed_data.get("traffic") or [],
+            "pages": scrubbed_data.get("pages") or [],
+            "console": scrub(data.get("console", "")),
+            "navigation": scrub(data.get("navigation", "")),
+            "parse_error": scrub(data.get("parse_error", "")),
+            "authenticated": bool(cookies),
+        }
+        from research_core.browser_research import (
+            analyze_browser_observation,
+            record_browser_research,
+        )
+
+        browser_model = analyze_browser_observation(browser_payload, origin=origin)
+        browser_payload["browser_research"] = browser_model
+        raw = scrub(
+            json.dumps(browser_payload, sort_keys=True, default=str)
         ).encode("utf-8")
         evidence_id, _sha = self.evidence_store.save(
             engagement_id=engagement_id,
@@ -659,7 +672,15 @@ class LiveReconEngine:
                 "origin": origin,
                 "kind": "rendered-observation",
                 "authenticated": bool(cookies),
+                "browser_model_sha256": str(browser_model.get("model_sha256") or ""),
             },
+        )
+        record_browser_research(
+            self.store,
+            self.evidence_store,
+            engagement_id,
+            browser_model,
+            browser_evidence_id=evidence_id,
         )
         self._ingest_browser_traffic(
             engagement_id,
@@ -1762,13 +1783,24 @@ class LiveReconEngine:
         if _hostname(final_url) != _hostname(origin):
             return False
         status = int(response.get("status") or 0)
+        from research_core.recon_metadata import (
+            analyze_recon_metadata,
+            record_recon_metadata,
+        )
+
+        response_metadata = analyze_recon_metadata(
+            response, url=origin + path, origin=origin
+        )
+        feature_extra: dict[str, object] = {"path": path, "status": status}
+        if response_metadata:
+            feature_extra["recon_metadata"] = response_metadata
         evidence_id = self._save_observation(
             engagement_id,
             origin=origin,
             url=origin + path,
             label=label,
             response=response,
-            extra={"path": path, "status": status},
+            extra=feature_extra,
         )
         description = (
             f"Observed {status} at {path}. The surface exists and responded; "
@@ -1805,6 +1837,14 @@ class LiveReconEngine:
                 "Discovery is not a finding."
             ),
         )
+        if response_metadata:
+            record_recon_metadata(
+                self.store,
+                engagement_id,
+                response_metadata,
+                evidence_id=evidence_id,
+                url=origin + path,
+            )
         return True
 
     # -- transport ---------------------------------------------------------
@@ -2393,6 +2433,14 @@ class LiveReconEngine:
             ],
         }
         payload.update(extra)
+        if "recon_metadata" not in extra:
+            from research_core.recon_metadata import analyze_recon_metadata
+
+            response_metadata = analyze_recon_metadata(
+                response, url=final_url, origin=origin
+            )
+            if response_metadata:
+                payload["recon_metadata"] = response_metadata
         raw = self._scrub_session_secrets(
             json.dumps(payload, sort_keys=True)
         ).encode("utf-8")
