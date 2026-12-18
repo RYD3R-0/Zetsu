@@ -104,10 +104,9 @@ class CapabilityMatrixTests(unittest.TestCase):
         # impossible while it is implemented and tested.
         self.assertEqual(flat["INJ-03"]["level"], CapabilityLevel.VERIFIER_BACKED)
         self.assertTrue(flat["INJ-03"]["reason"])
-        # A class with no verifier and no browser path stays unrepresentable.
-        self.assertEqual(
-            flat["INJ-10"]["level"], CapabilityLevel.NOT_REPRESENTABLE
-        )
+        # INJ-10 is now verifier-backed and exercised by the governed browser
+        # client-flow service; no class remains declared unrepresentable.
+        self.assertEqual(flat["INJ-10"]["level"], CapabilityLevel.VERIFIER_BACKED)
         # MIS-01 is verifier-backed now: `verify_sensitive_disclosure` decides the
         # class from a recorded exchange's credential-shaped value signatures,
         # and the governed read-only live probe exercises it end to end.

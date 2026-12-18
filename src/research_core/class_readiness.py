@@ -306,19 +306,11 @@ NOT_MOCK_REPRESENTABLE: dict[str, str] = {
     # decides the class from a rendered page. Removing the declaration is the
     # honest change -- leaving it would say the capability is impossible while it is
     # implemented and tested.
-    "INJ-10": (
-        "Client-side data-flow/browser-API violations need a live DOM and browser "
-        "API surface, not a server-side fixture."
-    ),
     # BRW-03 is no longer here: the clickjacking question a server can answer --
     # whether a state-changing page is served frameable -- is now decided by
     # `verify_clickjacking_framing` from a recorded exchange. A live browser
     # framing demonstration would be stronger evidence, but the header/control
     # verdict is a real check, not an impossibility declaration.
-    "BRW-05": (
-        "HTTP request smuggling needs a real front-end/back-end HTTP parser pair; "
-        "a local fixture cannot create the parsing disagreement."
-    ),
 }
 
 

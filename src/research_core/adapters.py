@@ -696,6 +696,11 @@ class McpBrowserAdapter(BaseAdapter):
             # no DOM write, no network call of its own, and no target-controlled code is
             # evaluated -- the expression is a constant supplied here.
             return self._page_text(context, payload)
+        if operation == "flow_probe":
+            # A bounded, read-only client-side source-to-sink observation. A
+            # constant instrumentation script hooks common executing sinks before
+            # the page loads; no caller code is evaluated and no form is submitted.
+            return self._flow_probe(context, payload)
         if operation == "dom_probe":
             # A bounded, read-only DOM XSS observation. One browser session captures
             # the rendered snapshot and canary read for an inert payload URL and then
@@ -846,6 +851,136 @@ class McpBrowserAdapter(BaseAdapter):
                 "payload_evaluation": payload_evaluation,
                 "baseline_evaluation": baseline_evaluation,
                 "console": console,
+                "external_effect": True,
+            },
+            provenance={
+                "adapter_id": self.adapter_id,
+                "mode": self.mode.value,
+                "server": self.server_name,
+                "engagement_id": context.engagement_id,
+                "external_effect": True,
+            },
+            external_effect=True,
+        )
+
+    def _flow_probe(
+        self,
+        context: AdapterCallContext,
+        payload: dict[str, object] | None,
+    ) -> AdapterResult:
+        """Install bounded sink hooks and record observed client-side flows."""
+        data = dict(payload or {})
+        url = str(data.get("url") or "").strip()
+        baseline_url = str(data.get("baseline_url") or "").strip()
+        if not url or not baseline_url:
+            raise ValueError("A flow probe requires url and baseline_url")
+        for candidate in (url, baseline_url):
+            if not candidate.startswith(("http://", "https://")):
+                raise ValueError("Flow probe URLs must be absolute http(s) URLs")
+        try:
+            wait_ms = int(data.get("wait_ms") or 800)
+        except (TypeError, ValueError):
+            wait_ms = 800
+        wait_ms = max(0, min(wait_ms, 8_000))
+        hooks = (
+            "() => {"
+            " window.__zetsuFlows = [];"
+            " const push = (sink, value, context) => {"
+            "  try {"
+            "   if (!Array.isArray(window.__zetsuFlows) || window.__zetsuFlows.length >= 50) return;"
+            "   let text = (typeof value === 'string') ? value : String(value);"
+            "   if (text.length > 4096) text = text.slice(0, 4096);"
+            "   window.__zetsuFlows.push({sink: sink, value: text, context: String(context || ''), origin: window.location.origin, time_ms: Math.round((window.performance && performance.now) ? performance.now() : 0)});"
+            "  } catch (e) {}"
+            " };"
+            " window.__zetsuLastMessage = '';"
+            " window.addEventListener('message', (event) => {"
+            "  try { const d = (typeof event.data === 'string') ? event.data : JSON.stringify(event.data); window.__zetsuLastMessage = d; push('message_received', d, 'message'); } catch (e) {}"
+            " }, true);"
+            " try {"
+            "  const targets = [window.Element && Element.prototype, window.HTMLElement && HTMLElement.prototype].filter(Boolean);"
+            "  for (const proto of targets) {"
+            "   for (const name of ['innerHTML', 'outerHTML']) {"
+            "    const d = Object.getOwnPropertyDescriptor(proto, name);"
+            "    if (d && d.set) { Object.defineProperty(proto, name, { configurable: true, enumerable: d.enumerable, get: d.get, set: function(v) { push(name, v, this.tagName || ''); return d.set.call(this, v); } }); }"
+            "   }"
+            "   if (proto.insertAdjacentHTML) { const orig = proto.insertAdjacentHTML; proto.insertAdjacentHTML = function(pos, v) { push('insertAdjacentHTML', v, String(pos)); return orig.call(this, pos, v); }; }"
+            "  }"
+            "  if (window.Document && Document.prototype) { for (const name of ['write', 'writeln']) { const orig = Document.prototype[name]; if (orig) { Document.prototype[name] = function(...args) { push('document.' + name, args.join(''), ''); return orig.apply(this, args); }; } } }"
+            "  const origEval = window.eval; if (origEval) { window.eval = function(code) { push('eval', String(code), ''); return origEval.call(this, code); }; }"
+            "  const origTimeout = window.setTimeout; if (origTimeout) { window.setTimeout = function(fn, ...rest) { if (typeof fn === 'string') { push('setTimeout', fn, ''); } return origTimeout.call(this, fn, ...rest); }; }"
+            " } catch (e) {}"
+            "}"
+        )
+        script = (
+            "async (page) => {"
+            f" await page.addInitScript({hooks});"
+            f" await page.goto({json.dumps(url)}, {{waitUntil: 'domcontentloaded'}});"
+            f" await page.waitForTimeout({wait_ms});"
+            " const payload = await page.evaluate(() => ({flows: (window.__zetsuFlows || []).slice(0, 50), url: location.href, origin: location.origin}));"
+            f" await page.goto({json.dumps(baseline_url)}, {{waitUntil: 'domcontentloaded'}});"
+            f" await page.waitForTimeout({wait_ms});"
+            " const baseline = await page.evaluate(() => ({flows: (window.__zetsuFlows || []).slice(0, 50), url: location.href, origin: location.origin}));"
+            " return JSON.stringify({payload: payload, baseline: baseline});"
+            "}"
+        )
+        with self._client_factory() as client:
+            client.initialize()
+            available = {item.name for item in client.list_tools()}
+            if "browser_run_code_unsafe" not in available:
+                raise AdapterUnavailable(
+                    "the MCP server does not expose browser_run_code_unsafe; "
+                    "client-side flow instrumentation is unavailable"
+                )
+            call = client.call_tool("browser_run_code_unsafe", {"code": script})
+            if not call.ok:
+                raise AdapterUnavailable(
+                    f"flow instrumentation failed: {call.text[:400]}"
+                )
+            from research_core.program_discovery import unwrap_tool_text
+
+            raw = unwrap_tool_text(call.text)
+            decoded = _first_json_value(raw)
+            if isinstance(decoded, str):
+                decoded = _first_json_value(decoded)
+            if not isinstance(decoded, dict):
+                raise AdapterUnavailable(
+                    "the browser flow result could not be parsed"
+                )
+
+        def _clean(block: object) -> dict[str, object]:
+            item = block if isinstance(block, dict) else {}
+            flows = item.get("flows")
+            cleaned: list[dict[str, object]] = []
+            if isinstance(flows, list):
+                for flow in flows[:50]:
+                    if not isinstance(flow, dict):
+                        continue
+                    cleaned.append(
+                        {
+                            "sink": str(flow.get("sink") or "")[:64],
+                            "value": str(flow.get("value") or "")[:4096],
+                            "context": str(flow.get("context") or "")[:128],
+                            "origin": str(flow.get("origin") or "")[:256],
+                            "time_ms": int(flow.get("time_ms") or 0)
+                            if isinstance(flow.get("time_ms"), (int, float))
+                            else 0,
+                        }
+                    )
+            return {
+                "flows": cleaned,
+                "url": str(item.get("url") or "")[:2048],
+                "origin": str(item.get("origin") or "")[:256],
+            }
+
+        return AdapterResult(
+            adapter_id=self.adapter_id,
+            status="BROWSER_FLOW_OBSERVATION",
+            data={
+                "url": url,
+                "baseline_url": baseline_url,
+                "payload": _clean(decoded.get("payload")),
+                "baseline": _clean(decoded.get("baseline")),
                 "external_effect": True,
             },
             provenance={

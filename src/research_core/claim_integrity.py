@@ -356,6 +356,13 @@ LIVE_CLASS_SOURCES: dict[str, dict[str, str]] = {
         "source": "generated-live-cross-api",
         "vulnerability_class": "BROKEN_ACCESS_CONTROL",
     },
+    # AUTH-04 needs researcher-supplied MFA challenge/bypass context; the
+    # class is enabled but the attempt service refuses to send any probe until
+    # that context is supplied.
+    "AUTH-04": {
+        "source": "generated-live-mfa",
+        "vulnerability_class": "AUTHENTICATION",
+    },
 }
 
 # Inert markers shared by the hypothesis scope and the live probe. The verifier reads
@@ -561,6 +568,113 @@ def dom_xss_claim_scope(
         dimensions["canary"] = chosen_canary
         dimensions["dom_context"] = str(context)
     return scope
+
+
+CLIENT_FLOW_LIVE_SOURCE = "generated-live-client-flow"
+
+
+def client_flow_live_identity(scope: dict | None) -> str | None:
+    """Return INJ-10 for a trusted governed browser client-flow scope, else None."""
+    if not isinstance(scope, dict):
+        return None
+    conditions = scope.get("conclusion_conditions", {})
+    if not (isinstance(conditions, dict) and "LIVE_VERIFIER" in conditions):
+        return None
+    dimensions = scope.get("dimensions", {})
+    if not isinstance(dimensions, dict):
+        return None
+    if str(dimensions.get("operation", "")).upper() != "READ_ONLY":
+        return None
+    subclass_ids = dimensions.get("subclass_ids", [])
+    if not isinstance(subclass_ids, list) or subclass_ids != ["INJ-10"]:
+        return None
+    if str(scope.get("source", "")).strip() != CLIENT_FLOW_LIVE_SOURCE:
+        return None
+    if str(scope.get("vulnerability_class", "")).strip().upper() != "INJECTION":
+        return None
+    if not str(dimensions.get("canary") or "").strip():
+        return None
+    if not str(dimensions.get("marker") or "").strip():
+        return None
+    return "INJ-10"
+
+
+def client_flow_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str = "GET",
+    canary: str = "",
+    context: str = "html",
+    source: str = CLIENT_FLOW_LIVE_SOURCE,
+) -> dict[str, object]:
+    """A client-side flow scope carrying a unique canary and inert marker."""
+    from research_core.dom_xss_verification import new_canary, payload_marker
+
+    chosen_canary = str(canary or new_canary()).strip()
+    marker = payload_marker(chosen_canary, context=context)
+    scope = live_class_claim_scope(
+        feature_name=feature_name,
+        path_template=path_template,
+        method=method,
+        subclass_id="INJ-10",
+        vulnerability_class="INJECTION",
+        source=source,
+        marker=marker,
+    )
+    dimensions = scope.setdefault("dimensions", {})
+    if isinstance(dimensions, dict):
+        dimensions["subclass_id"] = "INJ-10"
+        dimensions["canary"] = chosen_canary
+        dimensions["flow_context"] = str(context)
+    return scope
+
+
+REQUEST_SMUGGLING_LIVE_SOURCE = "generated-live-request-smuggling"
+REQUEST_SMUGGLING_MARKER = "zetsu-smuggle-probe"
+
+
+def parser_pair_live_identity(scope: dict | None) -> str | None:
+    """Return BRW-05 for a trusted governed parser-pair scope, else None."""
+    if not isinstance(scope, dict):
+        return None
+    conditions = scope.get("conclusion_conditions", {})
+    if not (isinstance(conditions, dict) and "LIVE_VERIFIER" in conditions):
+        return None
+    dimensions = scope.get("dimensions", {})
+    if not isinstance(dimensions, dict):
+        return None
+    if str(dimensions.get("operation", "")).upper() != "STATE_CHANGING":
+        return None
+    subclass_ids = dimensions.get("subclass_ids", [])
+    if not isinstance(subclass_ids, list) or subclass_ids != ["BRW-05"]:
+        return None
+    if str(scope.get("source", "")).strip() != REQUEST_SMUGGLING_LIVE_SOURCE:
+        return None
+    if str(scope.get("vulnerability_class", "")).strip().upper() != "BROWSER_SECURITY":
+        return None
+    if str(dimensions.get("marker", "")).strip() != REQUEST_SMUGGLING_MARKER:
+        return None
+    return "BRW-05"
+
+
+def parser_pair_claim_scope(
+    *,
+    feature_name: str,
+    path_template: str,
+    method: str = "POST",
+    source: str = REQUEST_SMUGGLING_LIVE_SOURCE,
+) -> dict[str, object]:
+    return live_class_claim_scope(
+        feature_name=feature_name,
+        path_template=path_template,
+        method=method,
+        subclass_id="BRW-05",
+        vulnerability_class="BROWSER_SECURITY",
+        source=source,
+        marker=REQUEST_SMUGGLING_MARKER,
+        operation="STATE_CHANGING",
+    )
 
 
 def _path_captures(template: str, actual: str) -> list[str]:
@@ -2076,6 +2190,57 @@ def map_attempt_evidence(
             item["variation"] = variation
             item["method"] = str(request.get("method", "")).upper()
             item["path"] = actual_path
+            item["_payload"] = payload
+            item["valid"] = not item["reasons"]
+            mapped.append(item)
+            continue
+        if (
+            record["evidence_type"] == "PARSER_PAIR_OBSERVATION"
+            or metadata.get("parser_pair") is True
+        ):
+            if (
+                payload.get("source") != "parser-pair-observation"
+                or str(payload.get("engagement_id") or "") != engagement_id
+                or not str(payload.get("hypothesis_id") or "").strip()
+                or not str(payload.get("attempt_id") or "").strip()
+            ):
+                item["reasons"].append("Parser-pair Evidence payload is invalid")
+                mapped.append(item)
+                continue
+            payload_attempt = str(payload.get("attempt_id") or "")
+            expected_attempt = str(attempt.get("test_attempt_id") or "")
+            if expected_attempt and payload_attempt != expected_attempt:
+                item["reasons"].append(
+                    "Parser-pair Evidence belongs to a different test attempt"
+                )
+                mapped.append(item)
+                continue
+            request = payload.get("request")
+            response = payload.get("response")
+            if not isinstance(request, dict) or not isinstance(response, dict):
+                item["reasons"].append(
+                    "Parser-pair Evidence request/response structure is invalid"
+                )
+                mapped.append(item)
+                continue
+            marker = str((dimensions or {}).get("marker") or "").strip()
+            if marker and str(payload.get("marker") or "") != marker:
+                item["reasons"].append(
+                    "Parser-pair Evidence marker does not match the claim marker"
+                )
+            variation = str(payload.get("variation") or "")
+            role = "baseline" if variation == "probe" else (
+                "alternate" if variation == "control" else None
+            )
+            if role is None:
+                item["reasons"].append(
+                    "Parser-pair Evidence variation is not a claim-relevant context"
+                )
+            else:
+                item["role"] = role
+            item["integrity_verified"] = True
+            item["variation"] = variation
+            item["method"] = str(request.get("method", "")).upper()
             item["_payload"] = payload
             item["valid"] = not item["reasons"]
             mapped.append(item)

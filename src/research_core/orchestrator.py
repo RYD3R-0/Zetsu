@@ -210,6 +210,11 @@ _LIVE_CLASS_IMPACTS: dict[str, str] = {
         "The same resource was observed refused by one interface and returned "
         "by an equivalent discovered interface."
     ),
+    "AUTH-04": (
+        "A protected resource was observed returned to a first-factor-only "
+        "session when the researcher-supplied MFA skip context was applied, "
+        "while the same session was refused without it."
+    ),
 }
 
 
@@ -277,6 +282,8 @@ class MockOrchestrator:
         self.live_request_headers: tuple[tuple[str, str], ...] = ()
         self.live_alternate_request_headers: tuple[tuple[str, str], ...] = ()
         self.live_auth_hosts: tuple[str, ...] = ()
+        self.live_mfa_context: dict[str, object] | None = None
+        self.capability_router: object | None = None
         self.live_alternate_auth_hosts: tuple[str, ...] = ()
         # An explicitly configured OAST service (with a public/loopback
         # callback base URL) enables the SSRF live class. It is never created
@@ -1605,7 +1612,7 @@ class MockOrchestrator:
         *,
         feature_id: str | None = None,
         draft_reports: bool = False,
-        max_per_feature: int = 41,
+        max_per_feature: int = 42,
         max_hypotheses: int = 100,
         phases: tuple[int, ...] | None = None,
     ) -> dict[str, object]:
@@ -1717,6 +1724,7 @@ class MockOrchestrator:
             "INJ-02": 38,
             "AUTH-02": 39,
             "AZ-07": 40,
+            "AUTH-04": 41,
         }
         candidates: list[tuple[int, str, dict[str, object], str]] = []
         from research_core.assessment_phases import phase_for_subclass
@@ -1796,6 +1804,24 @@ class MockOrchestrator:
                 scope = _json.loads(str(hypothesis["claim_scope_json"]))
             except _json.JSONDecodeError:
                 continue
+            router = getattr(self, "capability_router", None)
+            if router is not None and callable(
+                getattr(router, "select_for_scope", None)
+            ):
+                selection = router.select_for_scope(
+                    engagement_id, scope
+                )
+                if selection.get("selected") is None:
+                    skipped.append(
+                        {
+                            "hypothesis_id": str(hypothesis["hypothesis_id"]),
+                            "reason": (
+                                "No configured capability matched the claim scope; "
+                                "a governed improvement proposal was recorded."
+                            ),
+                        }
+                    )
+                    continue
             outcome = self._execute_live_class_probe(
                 engagement_id, feature, attempt, scope
             )
@@ -1970,6 +1996,7 @@ class MockOrchestrator:
             approvals_by_fingerprint=dict(
                 getattr(self, "live_state_changing_approvals", None) or {}
             ),
+            mfa_context=getattr(self, "live_mfa_context", None),
         )
         attempt_id = str(attempt["test_attempt_id"])
         if outcome is None:

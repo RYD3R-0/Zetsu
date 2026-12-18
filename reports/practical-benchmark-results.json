@@ -2,26 +2,26 @@
   "schema_version": "1.0",
   "environment": "local loopback only; Python 3.12; host-discovered Playwright MCP where available",
   "methodology": "Controlled fixture benchmark: each scenario module drives Zetsu's real governed services/verifiers against loopback labs with positive detections and negative controls. It does not measure external-target performance or competitor parity.",
-  "scenario_count": 6,
-  "total_tests": 39,
-  "total_reported_seconds": 426.265,
+  "scenario_count": 10,
+  "total_tests": 67,
+  "total_reported_seconds": 479.136,
   "all_passed": true,
   "scenarios": [
     {
       "id": "live_readonly_precision_matrix",
       "module": "tests.test_precision_matrix",
       "kind": "controlled_live_loopback",
-      "detection": "54 seeded vulnerable cases across 41 live classes (29 read-only, 12 approval-bound)",
-      "correct_rejection": "53 secure control cases",
+      "detection": "55 seeded vulnerable cases across 42 live classes (30 read-only, 12 approval-bound)",
+      "correct_rejection": "54 secure control cases",
       "notes": "Loopback precision lab, explicit OAST receiver, two identities/tenants; curated fixture not population precision.",
       "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_precision_matrix",
       "exit_code": 0,
       "tests": 3,
       "skipped": 0,
-      "reported_seconds": 410.403,
-      "wall_seconds": 410.876,
+      "reported_seconds": 442.322,
+      "wall_seconds": 442.74,
       "status": "PASS",
-      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 410.403s\n\nOK"
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 442.322s\n\nOK"
     },
     {
       "id": "browser_dom_xss",
@@ -34,10 +34,10 @@
       "exit_code": 0,
       "tests": 8,
       "skipped": 0,
-      "reported_seconds": 5.142,
-      "wall_seconds": 5.378,
+      "reported_seconds": 4.995,
+      "wall_seconds": 5.224,
       "status": "PASS",
-      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 5.142s\n\nOK"
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.995s\n\nOK"
     },
     {
       "id": "auth05_session_lifecycle",
@@ -50,10 +50,10 @@
       "exit_code": 0,
       "tests": 6,
       "skipped": 0,
-      "reported_seconds": 1.337,
-      "wall_seconds": 1.586,
+      "reported_seconds": 1.321,
+      "wall_seconds": 1.547,
       "status": "PASS",
-      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.337s\n\nOK"
+      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.321s\n\nOK"
     },
     {
       "id": "business_logic_and_race",
@@ -66,10 +66,10 @@
       "exit_code": 0,
       "tests": 12,
       "skipped": 0,
-      "reported_seconds": 2.343,
-      "wall_seconds": 2.589,
+      "reported_seconds": 2.285,
+      "wall_seconds": 2.537,
       "status": "PASS",
-      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.343s\n\nOK"
+      "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.285s\n\nOK"
     },
     {
       "id": "xxe_oast_body",
@@ -82,10 +82,10 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 2.947,
-      "wall_seconds": 3.183,
+      "reported_seconds": 3.008,
+      "wall_seconds": 3.239,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.947s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 3.008s\n\nOK"
     },
     {
       "id": "ssrf_oast_read_only",
@@ -98,10 +98,74 @@
       "exit_code": 0,
       "tests": 5,
       "skipped": 0,
-      "reported_seconds": 4.093,
-      "wall_seconds": 4.345,
+      "reported_seconds": 4.182,
+      "wall_seconds": 4.427,
       "status": "PASS",
-      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.093s\n\nOK"
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.182s\n\nOK"
+    },
+    {
+      "id": "client_flow_inj10",
+      "module": "tests.test_client_flow_attempt",
+      "kind": "browser_real_playwright_mcp_and_fake_governance",
+      "detection": "async query marker reaches instrumented innerHTML sink",
+      "correct_rejection": "textContent safe control; origin mismatch; loopback-off; kill switch; marker tamper; non-executing message sink",
+      "notes": "Governed loopback browser flow instrumentation with bounded encrypted Evidence; inherited from INJ-03 DOM path but extended to client-side source-to-sink.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_client_flow_attempt",
+      "exit_code": 0,
+      "tests": 10,
+      "skipped": 0,
+      "reported_seconds": 6.942,
+      "wall_seconds": 7.173,
+      "status": "PASS",
+      "output_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 6.942s\n\nOK"
+    },
+    {
+      "id": "parser_pair_brw05",
+      "module": "tests.test_request_smuggling_attempt",
+      "kind": "controlled_native_parser_pair_loopback",
+      "detection": "CL/TE parser models agree on disagreement and smuggled request marker reaches back-end",
+      "correct_rejection": "strict parser pair rejects ambiguous framing; missing approval sends nothing; non-loopback/local_lab refused; malformed/oversized inputs bounded",
+      "notes": "Two independently implemented HTTP/1.1 parser models plus real loopback front/back TCP servers and exact approval consumer.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_request_smuggling_attempt",
+      "exit_code": 0,
+      "tests": 7,
+      "skipped": 0,
+      "reported_seconds": 4.242,
+      "wall_seconds": 4.455,
+      "status": "PASS",
+      "output_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 4.242s\n\nOK"
+    },
+    {
+      "id": "autonomous_research_lifecycle",
+      "module": "tests.test_autonomous_research_lifecycle",
+      "kind": "controlled_mock_application_full_lifecycle",
+      "detection": "discovery -> understanding -> competing hypotheses -> adaptive prioritization -> specialist assignment -> plan -> evidence-gated execution -> verification -> critic/panel -> report -> learning changes next campaign score -> new feature re-enters discovery",
+      "correct_rejection": "unproven hypotheses remain unresolved; inconclusive attempt rejects auto-apply and proposes REVISE_OR_REOPEN; tool/capability selection is advisory only",
+      "notes": "Deterministic local mock application and real harness services; not an external-target benchmark.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_autonomous_research_lifecycle",
+      "exit_code": 0,
+      "tests": 3,
+      "skipped": 0,
+      "reported_seconds": 5.142,
+      "wall_seconds": 5.37,
+      "status": "PASS",
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 5.142s\n\nOK"
+    },
+    {
+      "id": "dynamic_capability_and_tool_selection",
+      "module": "tests.test_capability_router",
+      "kind": "controlled_runtime_capability_router",
+      "detection": "ranked selection with reliability/evidence/cost/risk; contract-matched tool selection; catalog execution with grant and audit",
+      "correct_rejection": "unconfigured capability creates improvement proposal; redundant attempted capability avoided; external MCP excluded; conflicting results flagged for review",
+      "notes": "Advisory selection; policy gateway, permits, grants and approvals remain mandatory.",
+      "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_capability_router",
+      "exit_code": 0,
+      "tests": 8,
+      "skipped": 0,
+      "reported_seconds": 4.697,
+      "wall_seconds": 4.929,
+      "status": "PASS",
+      "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.697s\n\nOK"
     }
   ]
 }

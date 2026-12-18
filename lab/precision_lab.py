@@ -1,4 +1,4 @@
-"""Deterministic 54-seed / 53-control precision conformance lab.
+"""Deterministic 55-seed / 54-control precision conformance lab.
 
 Declared-seed and secure-control fixtures for every enabled live class, served
 over loopback only. The fixture map is data (`SEED_CASES`, `CONTROL_CASES`) so
@@ -85,6 +85,7 @@ SEED_CASES: tuple[tuple[str, str], ...] = (
     ("AUTH-02", "/matrix/profile/email"),
     ("AZ-07", "/matrix/orders/9001"),
     ("AZ-07", "/matrix/v2/orders/9001"),
+    ("AUTH-04", "/matrix/account/mfa"),
 )
 
 # (subclass, path) pairs that MUST NOT produce a confirmed finding.
@@ -142,6 +143,7 @@ CONTROL_CASES: tuple[tuple[str, str], ...] = (
     ("AUTH-02", "/matrix/profile/email/safe"),
     ("AZ-07", "/matrix/orders/9002"),
     ("AZ-07", "/matrix/v2/orders/9002"),
+    ("AUTH-04", "/matrix/account/mfa/safe"),
 )
 
 LINKS: tuple[str, ...] = tuple(
@@ -423,6 +425,19 @@ class PrecisionLabHandler(BaseHTTPRequestHandler):
             return
         if path in {"/matrix/profile/email", "/matrix/profile/email/safe"}:
             self._json(200, {"email": "matrix-b@zetsu-lab.invalid"})
+            return
+        if path in {"/matrix/account/mfa", "/matrix/account/mfa/safe"}:
+            account = self._role_account()
+            if not account:
+                self._json(401, {"error": "authentication required"})
+                return
+            if account == "matrix-a":
+                self._json(200, {"id": "mfa", "email": "matrix-a@zetsu-lab.invalid"})
+                return
+            if path == "/matrix/account/mfa" and query.get("mfa", [""])[0] == "bypass":
+                self._json(200, {"id": "mfa", "email": "matrix-b@zetsu-lab.invalid"})
+                return
+            self._json(403, {"error": "mfa challenge required"})
             return
         if path in {
             "/matrix/orders/9001",

@@ -301,6 +301,7 @@ class LiveClassAttemptService:
             "MIS-07",
             "AUTH-06",
             "AZ-07",
+            "AUTH-04",
         }
     )
 
@@ -441,6 +442,7 @@ class LiveClassAttemptService:
         auth_hosts: tuple[str, ...] = (),
         alternate_auth_hosts: tuple[str, ...] = (),
         approvals_by_fingerprint: dict[str, str] | None = None,
+        mfa_context: dict[str, object] | None = None,
     ) -> dict[str, object] | None:
         """Run the probes for a stored live-class hypothesis.
 
@@ -607,6 +609,7 @@ class LiveClassAttemptService:
             "MIS-07",
             "AZ-03",
             "AZ-05",
+            "AUTH-04",
         }
         use_alternate = bool(alternate_request_headers)
         sessions = {
@@ -716,6 +719,13 @@ class LiveClassAttemptService:
         dimensions = (
             scope.get("dimensions", {}) if isinstance(scope, dict) else {}
         )
+        mfa_probe_context: dict[str, object] = {}
+        if subclass_id == "AUTH-04":
+            mfa_probe_context, mfa_error = self._validate_mfa_context(
+                mfa_context
+            )
+            if mfa_error:
+                return self._inconclusive(subclass_id, mfa_error)
         companion_path = (
             str(dimensions.get("companion_path", "")).strip()
             if isinstance(dimensions, dict)
@@ -744,6 +754,7 @@ class LiveClassAttemptService:
             callback_url=callback_url,
             method=method,
             companion_path=companion_path,
+            mfa_context=mfa_probe_context,
         ):
             suffix = f"?{probe.query}" if probe.query else ""
             probe_url = origin.rstrip("/") + probe.path
@@ -866,6 +877,71 @@ class LiveClassAttemptService:
         }
 
     @staticmethod
+    def _validate_mfa_context(
+        context: dict[str, object] | None,
+    ) -> tuple[dict[str, object], str]:
+        """Validate the researcher-supplied MFA challenge/bypass context.
+
+        The context is inert probe configuration only: which session context is
+        the first-factor-only (pending) identity, which is MFA-completed, and
+        the concrete skip vector (query or headers) the researcher wants to test.
+        Without an explicit context no AUTH-04 probe is sent.
+        """
+        if not isinstance(context, dict):
+            return {}, (
+                "AUTH-04 requires a researcher-supplied MFA context "
+                "(pending/completed contexts and a skip query or headers)"
+            )
+        pending = str(context.get("pending_context") or "account-b").strip()
+        completed = str(context.get("completed_context") or "account-a").strip()
+        if pending not in {"account-a", "account-b"} or completed not in {
+            "account-a",
+            "account-b",
+        }:
+            return {}, "MFA contexts must be account-a or account-b"
+        if pending == completed:
+            return {}, "pending and completed MFA contexts must be distinct"
+        raw_query = str(context.get("skip_query") or "").strip()
+        if raw_query.startswith("?"):
+            raw_query = raw_query[1:]
+        if any(character in raw_query for character in ("\r", "\n", " ")):
+            return {}, "the MFA skip query contains invalid characters"
+        raw_headers = context.get("skip_headers") or ()
+        if not isinstance(raw_headers, (list, tuple)):
+            return {}, "MFA skip_headers must be a list of name/value pairs"
+        headers: list[tuple[str, str]] = []
+        for item in raw_headers:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                return {}, "MFA skip_headers entries must be name/value pairs"
+            name = str(item[0]).strip()
+            value = str(item[1]).strip()
+            lowered = name.lower()
+            if not name or any(ch in name + value for ch in ("\r", "\n")):
+                return {}, "MFA skip header is invalid"
+            if lowered in {
+                "host",
+                "content-length",
+                "transfer-encoding",
+                "connection",
+                "cookie",
+                "authorization",
+                "proxy-authorization",
+            }:
+                return {}, f"MFA skip header {name!r} is not allowed"
+            headers.append((name, value))
+        if not raw_query and not headers:
+            return {}, (
+                "AUTH-04 requires an explicit skip query or skip header context "
+                "to test factor skipping"
+            )
+        return {
+            "pending_context": pending,
+            "completed_context": completed,
+            "skip_query": raw_query,
+            "skip_headers": tuple(headers),
+        }, ""
+
+    @staticmethod
     def _probes_for(
         subclass_id: str,
         path: str,
@@ -875,9 +951,26 @@ class LiveClassAttemptService:
         callback_url: str = "",
         method: str = "GET",
         companion_path: str = "",
+        mfa_context: dict[str, object] | None = None,
     ) -> tuple[LiveProbe, ...]:
         baseline = LiveProbe("baseline", "account-a", "GET", path)
         alternate = LiveProbe("alternate-account", "account-b", "GET", path)
+        if subclass_id == "AUTH-04":
+            context = mfa_context or {}
+            pending = str(context.get("pending_context") or "account-b")
+            completed = str(context.get("completed_context") or "account-a")
+            return (
+                LiveProbe("baseline", pending, "GET", path),
+                LiveProbe("secure-control", completed, "GET", path),
+                LiveProbe(
+                    "alternate-account",
+                    pending,
+                    "GET",
+                    path,
+                    query=str(context.get("skip_query") or ""),
+                    headers=tuple(context.get("skip_headers") or ()),
+                ),
+            )
         if subclass_id == "AZ-07":
             # Cross-interface authorization: the same resource is read through
             # the claim endpoint (a refusal is expected) and through the

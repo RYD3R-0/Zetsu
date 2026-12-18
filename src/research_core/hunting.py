@@ -629,6 +629,17 @@ def _live_class_rules(
                 "should not return protected content to an unauthenticated request.",
             )
         )
+    if _LIVE_AUTH_PATH.search(lower) and not _LIVE_PUBLIC_SUFFIX.search(lower):
+        rules.append(
+            (
+                "AUTH-04",
+                "AUTHENTICATION",
+                "generated-live-mfa",
+                "MFA/2FA weakness",
+                "should not return protected content to a first-factor-only "
+                "session when the second factor has not been completed.",
+            )
+        )
     # An object-shaped JSON path can be tested with the two researcher identities.
     # Requiring a JSON response avoids probing every numeric HTML URL.
     if allow_object_authorization and _LIVE_OBJECT_PATH.search(lower):

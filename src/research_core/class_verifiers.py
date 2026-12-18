@@ -1026,11 +1026,164 @@ def verify_dom_xss(scope: dict, mapping: dict) -> ClassVerdict:
     )
 
 
+# -- INJ-10 client-side data-flow / DOM security ----------------------------
+# Sinks that actually execute markup or code in the page context. Assigning the
+# same value to textContent or an attribute does not reach this set, which is
+# what separates a real flow from a static string in the page.
+_CLIENT_FLOW_EXECUTING_SINKS = frozenset(
+    {
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "document.writeln",
+        "eval",
+        "setTimeout",
+    }
+)
+
+
+def verify_client_side_flow(scope: dict, mapping: dict) -> ClassVerdict:
+    """A marker reaching an executing client-side sink in the browser.
+
+    The verdict requires an observed source-to-sink flow from the instrumented
+    browser: a recorded sink invocation whose value carries the inert marker,
+    with the page origin matching the claimed endpoint. Static absence of a
+    sink call, or a marker reaching a safe text sink, is not a finding.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("INJ-10", INCONCLUSIVE, "no recorded browser flow exchange")
+    marker = _marker(scope)
+    if not marker:
+        return _verdict("INJ-10", INCONCLUSIVE, "the claim scope records no marker")
+    observed = False
+    for payload in payloads:
+        response = _response(payload)
+        if not isinstance(response, dict):
+            continue
+        flows = response.get("flows")
+        if not isinstance(flows, list):
+            continue
+        observed = True
+        page_origin = _origin(_url(payload))
+        for flow in flows[:50]:
+            if not isinstance(flow, dict):
+                continue
+            sink = str(flow.get("sink") or "").strip()
+            value = str(flow.get("value") or "")
+            origin = str(flow.get("origin") or "").strip().lower()
+            if sink not in _CLIENT_FLOW_EXECUTING_SINKS:
+                continue
+            if marker not in value:
+                continue
+            if origin and page_origin and origin.rstrip("/") != page_origin.rstrip("/"):
+                continue
+            return _verdict(
+                "INJ-10",
+                VULNERABLE,
+                "the inert marker reached an executing client-side sink",
+                sink=sink,
+                source=str(flow.get("source") or "url_query"),
+                execution_context=str(flow.get("context") or ""),
+                origin=origin or page_origin,
+            )
+    if observed:
+        return _verdict(
+            "INJ-10",
+            NOT_VULNERABLE,
+            "no observed client-side sink received the marker",
+        )
+    return _verdict(
+        "INJ-10", INCONCLUSIVE, "the browser observation carried no flow records"
+    )
+
+
+# -- BRW-05 HTTP request smuggling ----------------------------------------
+def verify_request_smuggling(scope: dict, mapping: dict) -> ClassVerdict:
+    """A real front/back-end parser disagreement plus observed smuggled request.
+
+    The verifier requires both halves: the two explicit parser models disagree
+    on the exact probe bytes' request boundaries, and the recorded response
+    contains the inert marker placed in the smuggled request path. An operator
+    disagreement without the observed marker is inconclusive, never verified.
+    """
+    payloads = _all_payloads(mapping)
+    if not payloads:
+        return _verdict("BRW-05", INCONCLUSIVE, "no recorded parser-pair exchange")
+    marker = _marker(scope)
+    if not marker:
+        return _verdict("BRW-05", INCONCLUSIVE, "the claim scope records no marker")
+    disagreement_seen = False
+    observed_any = False
+    for payload in payloads:
+        request = _request(payload) or {}
+        response = _response(payload) or {}
+        observed_any = True
+        disagreement = request.get("disagreement") is True
+        front = request.get("frontend_requests")
+        back = request.get("backend_requests")
+        if isinstance(front, list) and isinstance(back, list):
+            front_shapes = [
+                (str(item.get("method") or ""), str(item.get("target") or ""))
+                for item in front
+                if isinstance(item, dict)
+            ]
+            back_shapes = [
+                (str(item.get("method") or ""), str(item.get("target") or ""))
+                for item in back
+                if isinstance(item, dict)
+            ]
+            if front_shapes != back_shapes:
+                disagreement_seen = True
+        if disagreement:
+            disagreement_seen = True
+        smuggled = response.get("smuggled_marker_observed") is True
+        body = _body(response)
+        if disagreement and smuggled and (marker in body or not body):
+            return _verdict(
+                "BRW-05",
+                VULNERABLE,
+                "the two parser models disagreed on the request boundary and "
+                "the smuggled request marker reached the back end",
+                frontend_requests=len(front) if isinstance(front, list) else 0,
+                backend_requests=len(back) if isinstance(back, list) else 0,
+                smuggled_marker_observed=True,
+            )
+    if not observed_any:
+        return _verdict("BRW-05", INCONCLUSIVE, "no parser-pair exchange was observed")
+    if disagreement_seen:
+        if any(
+            isinstance(_response(payload), dict)
+            and _body(_response(payload))
+            and _response(payload).get("smuggled_marker_observed") is False
+            for payload in payloads
+        ):
+            return _verdict(
+                "BRW-05",
+                NOT_VULNERABLE,
+                "the target did not exhibit a smuggled request under its actual "
+                "parsers",
+            )
+        return _verdict(
+            "BRW-05",
+            INCONCLUSIVE,
+            "the parser models disagreed but no smuggled marker was observed",
+        )
+    return _verdict(
+        "BRW-05",
+        NOT_VULNERABLE,
+        "no parser boundary disagreement or smuggled request was observed",
+    )
+
+
 # -- the registry ---------------------------------------------------------
 Verifier = Callable[[dict, dict], ClassVerdict]
 
 VERIFIERS: dict[str, Verifier] = {
     "INJ-03": verify_dom_xss,
+    "INJ-10": verify_client_side_flow,
+    "BRW-05": verify_request_smuggling,
     "INJ-05": verify_nosqli,
     "INJ-07": verify_ssti,
     "INJ-09": verify_html_injection,

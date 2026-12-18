@@ -60,13 +60,12 @@ gateway, permit issuer, effect authoriser, approval, and Evidence contracts.
 - Replacing Zetsu's deterministic verifiers with LLM judgement or competitor
   proof recipes.
 - Copying any competitor source or embedded skill corpus (license/provenance).
-- Request-smuggling (BRW-05) raw parser-disagreement transport and client-side
-  data-flow browser primitives (INJ-10): not adopted this batch; they require a
-  real front/back-end parser pair and browser API surface respectively, which
-  remain evidence-backed blockers (no safe native primitive exists yet).
-- AUTH-04 MFA bypass: verifier requires a distinct "factor skipped" exchange
-  that a generic probe cannot derive without a researcher-supplied
-  challenge/bypass context; remains partial with this precise blocker.
+- Request-smuggling (BRW-05), client-side data-flow (INJ-10) and AUTH-04 MFA
+  bypass were closed after the initial four-repository comparison with native
+  Zetsu primitives (loopback native parser-pair probe; governed loopback browser
+  sink instrumentation; researcher-context-aware MFA-gate probe). No competitor
+  source was copied. See `remaining-work-analysis.md` Batch 6 for the exact
+  implementations and restrictions.
 
 ## Verification
 
@@ -76,7 +75,8 @@ gateway, permit issuer, effect authoriser, approval, and Evidence contracts.
   `tests/test_access_verifiers.py`, `tests/test_precision_matrix.py`
   exercise positive, negative, false-positive, approval, refusal, Evidence, and
   end-to-end paths.
-- Precision matrix: 54 seeds / 53 controls across 41 live classes (29 read-only,
-  12 approval-bound), 0 false positives, multi-pass exact-approval operator loop.
+- Precision matrix: 55 seeds / 54 controls across 42 live classes (30 read-only,
+  12 approval-bound) plus dedicated browser client-flow and parser-pair
+  scenarios, 0 false positives, multi-pass exact-approval operator loop.
 - Full suite, `scripts/verify_engines.py`, and practical benchmark results are
   recorded in the ledger.

@@ -144,6 +144,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "<a href='/comments/safe'>safe comments</a>"
                 "<a href='/profile/email'>profile email</a>"
                 "<a href='/profile/email/safe'>safe profile email</a>"
+                "<a href='/account/mfa'>mfa account</a>"
+                "<a href='/account/mfa/safe'>safe mfa account</a>"
                 "<a href='/orders/8001'>order 8001</a>"
                 "<a href='/api/orders/8001'>api order 8001</a>"
                 "<a href='/orders/8002'>order 8002</a>"
@@ -549,6 +551,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/orders/8002":
             status = 403
             body = '{"error":"forbidden"}'
+            content_type = "application/json"
+        elif path in {"/account/mfa", "/account/mfa/safe"}:
+            session = self.headers.get("Cookie", "")
+            if "session=lab-user-a" in session:
+                status = 200
+                body = '{"id":"mfa","email":"account-a@zetsu-lab.invalid"}'
+            elif "session=lab-user-b" in session:
+                if path == "/account/mfa" and "mfa=bypass" in parts.query:
+                    status = 200
+                    body = '{"id":"mfa","email":"account-b@zetsu-lab.invalid"}'
+                else:
+                    status = 403
+                    body = '{"error":"mfa challenge required"}'
+            else:
+                status = 401
+                body = '{"error":"authentication required"}'
             content_type = "application/json"
         elif path in {"/profile/email", "/profile/email/safe"}:
             status = 200
@@ -2787,6 +2805,113 @@ class LiveClassOrchestratorTests(_Base):
                         outcome["verdict"]["verdict"], "VULNERABLE",
                         outcome["verdict"],
                     )
+
+    def test_the_mfa_class_requires_researcher_context_and_confirms_end_to_end(self) -> None:
+        """AUTH-04 refuses without researcher MFA context, confirms the
+        factor-skip vector on the vulnerable fixture, and stays non-vulnerable
+        on the safe control."""
+        from urllib.parse import urlsplit
+
+        from research_core.live_class_attempt import LiveClassAttemptService
+        from research_core.program_policy import ProgramPolicyIngestor
+
+        orchestrator = self._live_orchestrator_deep()
+        host = urlsplit(self.origin).hostname or ""
+        orchestrator.live_request_headers = (("Cookie", "session=lab-user-a"),)
+        orchestrator.live_alternate_request_headers = (
+            ("Cookie", "session=lab-user-b"),
+        )
+        orchestrator.live_auth_hosts = (host,)
+        orchestrator.live_alternate_auth_hosts = (host,)
+        orchestrator.run_mock_engagement(self.engagement_id)
+        self.store.resume_engagement(self.engagement_id, reason="mfa sweep")
+        hypothesis, feature = self._live_hypothesis("/account/mfa", "AUTH-04")
+        service = LiveClassAttemptService(
+            self.store,
+            self.system["evidence"],
+            orchestrator.execution_engine,
+        )
+        plan = orchestrator.hypothesis_engine.create_test_plan(
+            self.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(plan["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="mfa without context",
+        )
+        before = len(_Handler.request_log)
+        missing = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            attempt_id=str(attempt["test_attempt_id"]),
+            request_headers=orchestrator.live_request_headers,
+            alternate_request_headers=orchestrator.live_alternate_request_headers,
+            auth_hosts=orchestrator.live_auth_hosts,
+            alternate_auth_hosts=orchestrator.live_alternate_auth_hosts,
+        )
+        self.assertIsNotNone(missing)
+        self.assertEqual(missing["verdict"]["verdict"], "INCONCLUSIVE")
+        self.assertIn("MFA context", missing["verdict"]["reason"])
+        self.assertEqual(len(_Handler.request_log), before)
+
+        # Invalid context (no skip vector) is also refused before sending.
+        plan2 = orchestrator.hypothesis_engine.create_test_plan(
+            self.engagement_id, str(hypothesis["hypothesis_id"])
+        )
+        attempt2 = self.store.create_test_attempt(
+            self.engagement_id,
+            test_plan_id=str(plan2["test_plan_id"]),
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            account_context="account-a",
+            notes="mfa invalid context",
+        )
+        invalid = service.execute(
+            self.engagement_id,
+            hypothesis_id=str(hypothesis["hypothesis_id"]),
+            attempt_id=str(attempt2["test_attempt_id"]),
+            request_headers=orchestrator.live_request_headers,
+            alternate_request_headers=orchestrator.live_alternate_request_headers,
+            auth_hosts=orchestrator.live_auth_hosts,
+            alternate_auth_hosts=orchestrator.live_alternate_auth_hosts,
+            mfa_context={"pending_context": "account-b", "completed_context": "account-a"},
+        )
+        self.assertEqual(invalid["verdict"]["verdict"], "INCONCLUSIVE")
+        self.assertEqual(len(_Handler.request_log), before)
+
+        orchestrator.live_mfa_context = {"skip_query": "mfa=bypass"}
+        sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            max_per_feature=42,
+            max_hypotheses=80,
+        )
+        self.assertEqual(sweep["status"], "COMPLETED")
+        titles = [
+            str(item.get("title"))
+            for item in self.store.list_findings(self.engagement_id)
+        ]
+        self.assertTrue(
+            any("AUTH-04" in title and "/account/mfa" == title.split()[-1] for title in titles),
+            titles,
+        )
+        safe_hypothesis, safe_feature = self._live_hypothesis(
+            "/account/mfa/safe", "AUTH-04"
+        )
+        safe_sweep = orchestrator.run_live_class_sweep(
+            self.engagement_id,
+            feature_id=str(safe_feature["feature_id"]),
+            max_per_feature=42,
+            max_hypotheses=80,
+        )
+        self.assertFalse(
+            any(
+                "AUTH-04" in str(item.get("title"))
+                and "/account/mfa/safe" in str(item.get("title"))
+                for item in safe_sweep["findings"]
+            )
+        )
 
     def test_the_live_class_sweep_refuses_a_mock_engine(self) -> None:
         result = self.system["orchestrator"].run_live_class_sweep(

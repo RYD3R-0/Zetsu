@@ -174,7 +174,7 @@ for _subclass in (
 # verifier run through the real orchestration and execution path in
 # tests/test_live_orchestration.py, and the verifier positive/negative controls
 # are exercised by tests/test_access_verifiers.py.
-for _subclass in ("MIS-01", "MIS-03", "MIS-07", "BRW-03", "AZ-03", "AZ-05", "AUTH-06", "AUTH-03", "MIS-06", "AUTH-07", "SRF-04", "SRF-06", "SRF-07", "BRW-01", "BRW-09", "INJ-02", "AUTH-02", "AZ-07"):
+for _subclass in ("MIS-01", "MIS-03", "MIS-07", "BRW-03", "AZ-03", "AZ-05", "AUTH-06", "AUTH-03", "MIS-06", "AUTH-07", "SRF-04", "SRF-06", "SRF-07", "BRW-01", "BRW-09", "INJ-02", "AUTH-02", "AZ-07", "AUTH-04", "INJ-10", "BRW-05"):
     _IMPLEMENTED[_subclass] = {
         "claim_scope_defined": "INTEGRATION_TESTED",
         "evidence_evaluator_defined": "INTEGRATION_TESTED",

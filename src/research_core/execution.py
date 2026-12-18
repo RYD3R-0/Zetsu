@@ -880,7 +880,7 @@ def _project_exchange(
             record["body"] = '"token": "disclosed-recovery-token"'
         else:
             record["body"] = _scrub_body(text[:4096]) if text else ""
-    elif projection in {"AZ-03", "AZ-05", "MIS-06", "AUTH-07", "SRF-04", "SRF-06", "SRF-07", "BRW-01", "BRW-09", "AUTH-02", "AZ-07"}:
+    elif projection in {"AZ-03", "AZ-05", "MIS-06", "AUTH-07", "SRF-04", "SRF-06", "SRF-07", "BRW-01", "BRW-09", "AUTH-02", "AZ-07", "AUTH-04"}:
         # The escalation/reset/credential verifiers compare what was submitted
         # with what the responses disclose. Keep a bounded, scrubbed excerpt;
         # account content beyond the deciding fields does not reach Evidence.

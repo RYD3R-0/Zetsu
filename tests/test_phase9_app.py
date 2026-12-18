@@ -896,18 +896,18 @@ class CoverageActionTests(_ConsoleHarness):
         self.assertEqual(self.store.list_findings(self.engagement.engagement_id), [])
 
     def test_coverage_gap_reason_is_shown(self) -> None:
-        """A declared gap carries its reason, and INJ-03 is no longer one.
+        """All canonical classes are runtime-supported and no gap list remains.
 
-        DOM XSS moved to verifier-backed once a browser engine existed, so the page
-        must report it in the supported table rather than the gap list. The gap that
-        remains -- client-side data flow -- still states why.
+        INJ-03 and INJ-10 both moved to verifier-backed governed browser paths;
+        the console must report them in the supported table and show the
+        observation-only/unrepresentable gap lists as empty.
         """
         page = self.get("/coverage")
         self.assertIn("INJ-10", page[2])
-        self.assertIn("Client-side data-flow", page[2])
-        # INJ-03 is reported as verifier-backed, not as a gap.
         self.assertIn("INJ-03", page[2])
         self.assertIn("VERIFIER_BACKED", page[2])
+        self.assertIn("Not representable", page[2])
+        self.assertIn("<div class=\"empty\">None.</div>", page[2])
 
 
 class EndToEndConsoleTests(_ConsoleHarness):

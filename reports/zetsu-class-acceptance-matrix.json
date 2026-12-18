@@ -8,13 +8,11 @@
     "total_universe_entries": 70
   },
   "canonical_class_count": 53,
-  "accepted_with_restrictions_count": 50,
-  "not_accepted_canonical_count": 3,
+  "accepted_with_restrictions_count": 53,
+  "not_accepted_canonical_count": 0,
   "candidate_count": 17,
   "acceptance_status_counts": {
-    "ACCEPTED_WITH_RESTRICTIONS": 50,
-    "NOT_ACCEPTED_PARTIAL": 1,
-    "NOT_ACCEPTED_UNREPRESENTABLE": 2
+    "ACCEPTED_WITH_RESTRICTIONS": 53
   },
   "canonical_classes": [
     {
@@ -153,8 +151,8 @@
       "class_id": "AUTH-04",
       "family": "AUTH",
       "name": "MFA/2FA weakness",
-      "support_state": "PARTIAL",
-      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
       "attack_surfaces": [
         "SURF-AUTH-FLOW",
         "SURF-WEB-UI"
@@ -165,15 +163,15 @@
       ],
       "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
       "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-04 class (mfa/2fa weakness). A second factor can be bypassed, replayed, or downgraded.",
-      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
-      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-mfa) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
       "verification": "Registered deterministic verifier dispatches on AUTH-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
       "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
-      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Read-only GET MFA-gate probe; requires researcher-supplied pending/completed session contexts and an explicit skip query/header; no probe is sent without that context.",
       "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
       "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
-      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
-      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
       "implementation_paths": [
         "src/research_core/access_verifiers.py",
         "src/research_core/auth_mock.py",
@@ -183,14 +181,14 @@
         "tests/test_access_verifiers.py",
         "tests/test_capability_vocabulary.py"
       ],
-      "practical_benchmark_scenario": "",
-      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
-      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET MFA-gate probe; requires researcher-supplied pending/completed session contexts and an explicit skip query/header; no probe is sent without that context.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
       "runtime_readiness": {
         "declared_readiness": "MOCK_SUPPORTED",
         "declared_runtime": "VERIFIER_BACKED",
         "verifier_present": true,
-        "live_class_enabled": false
+        "live_class_enabled": true
       }
     },
     {
@@ -1057,8 +1055,8 @@
       "class_id": "INJ-10",
       "family": "INJ",
       "name": "Client-side data-flow/DOM security",
-      "support_state": "UNREPRESENTABLE",
-      "acceptance_status": "NOT_ACCEPTED_UNREPRESENTABLE",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
       "attack_surfaces": [
         "SURF-WEB-UI",
         "SURF-API-REST"
@@ -1067,16 +1065,16 @@
         "RC-INPUT-HANDLING"
       ],
       "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
-      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-10 class (client-side data-flow/dom security). Client-side flows or browser APIs violate a trust boundary. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
-      "governed_execution": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
-      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
-      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
-      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
-      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-10 class (client-side data-flow/dom security). Client-side flows or browser APIs violate a trust boundary.",
+      "governed_execution": "Governed loopback read-only browser client-flow probe instruments common executing sinks with a constant script, records source-to-sink Evidence, and requires an explicitly configured MCP browser server; no form submission or active browser DAST.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-10; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Governed loopback read-only browser client-flow probe instruments common executing sinks with a constant script, records source-to-sink Evidence, and requires an explicitly configured MCP browser server; no form submission or active browser DAST.",
       "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
       "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
-      "safety_classification": "NOT_EXECUTABLE_MISSING_PRIMITIVE",
-      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
       "implementation_paths": [
         "src/research_core/dom_xss_verification.py",
         "src/research_core/adapters.py",
@@ -1085,14 +1083,14 @@
       "test_evidence": [
         "tests/test_phase8_class_coverage.py"
       ],
-      "practical_benchmark_scenario": "",
-      "known_limitations_or_gap": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
-      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Governed loopback read-only browser client-flow probe instruments common executing sinks with a constant script, records source-to-sink Evidence, and requires an explicitly configured MCP browser server; no form submission or active browser DAST.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
       "runtime_readiness": {
-        "declared_readiness": "NOT_MOCK_REPRESENTABLE",
-        "declared_runtime": "MISSING",
-        "verifier_present": false,
-        "live_class_enabled": false
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
       }
     },
     {
@@ -1605,8 +1603,8 @@
       "class_id": "BRW-05",
       "family": "BRW",
       "name": "HTTP request smuggling",
-      "support_state": "UNREPRESENTABLE",
-      "acceptance_status": "NOT_ACCEPTED_UNREPRESENTABLE",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
       "attack_surfaces": [
         "SURF-WEB-UI",
         "SURF-BROWSER-PROTOCOL"
@@ -1616,16 +1614,16 @@
         "RC-PARSER-DIFFERENTIAL"
       ],
       "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
-      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-05 class (http request smuggling). Request parser boundaries disagree. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
-      "governed_execution": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
-      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
-      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
-      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
-      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-05 class (http request smuggling). Request parser boundaries disagree.",
+      "governed_execution": "Loopback-only native parser-pair probe with two explicit HTTP/1.1 framing models, exact approval bound to the raw probe digest, scope/policy enforcement, and bounded sockets; no arbitrary external target is contacted.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on BRW-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Loopback-only native parser-pair probe with two explicit HTTP/1.1 framing models, exact approval bound to the raw probe digest, scope/policy enforcement, and bounded sockets; no arbitrary external target is contacted.",
       "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
       "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
-      "safety_classification": "NOT_EXECUTABLE_MISSING_PRIMITIVE",
-      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
       "implementation_paths": [
         "src/research_core/class_readiness.py",
         "src/research_core/live_transport.py",
@@ -1634,14 +1632,14 @@
       "test_evidence": [
         "tests/test_live_transport.py"
       ],
-      "practical_benchmark_scenario": "",
-      "known_limitations_or_gap": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
-      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Loopback-only native parser-pair probe with two explicit HTTP/1.1 framing models, exact approval bound to the raw probe digest, scope/policy enforcement, and bounded sockets; no arbitrary external target is contacted.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
       "runtime_readiness": {
-        "declared_readiness": "NOT_MOCK_REPRESENTABLE",
-        "declared_runtime": "MISSING",
-        "verifier_present": false,
-        "live_class_enabled": false
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
       }
     },
     {
@@ -2646,26 +2644,26 @@
     "schema_version": "1.0",
     "environment": "local loopback only; Python 3.12; host-discovered Playwright MCP where available",
     "methodology": "Controlled fixture benchmark: each scenario module drives Zetsu's real governed services/verifiers against loopback labs with positive detections and negative controls. It does not measure external-target performance or competitor parity.",
-    "scenario_count": 6,
-    "total_tests": 39,
-    "total_reported_seconds": 426.265,
+    "scenario_count": 10,
+    "total_tests": 67,
+    "total_reported_seconds": 479.136,
     "all_passed": true,
     "scenarios": [
       {
         "id": "live_readonly_precision_matrix",
         "module": "tests.test_precision_matrix",
         "kind": "controlled_live_loopback",
-        "detection": "54 seeded vulnerable cases across 41 live classes (29 read-only, 12 approval-bound)",
-        "correct_rejection": "53 secure control cases",
+        "detection": "55 seeded vulnerable cases across 42 live classes (30 read-only, 12 approval-bound)",
+        "correct_rejection": "54 secure control cases",
         "notes": "Loopback precision lab, explicit OAST receiver, two identities/tenants; curated fixture not population precision.",
         "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_precision_matrix",
         "exit_code": 0,
         "tests": 3,
         "skipped": 0,
-        "reported_seconds": 410.403,
-        "wall_seconds": 410.876,
+        "reported_seconds": 442.322,
+        "wall_seconds": 442.74,
         "status": "PASS",
-        "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 410.403s\n\nOK"
+        "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 442.322s\n\nOK"
       },
       {
         "id": "browser_dom_xss",
@@ -2678,10 +2676,10 @@
         "exit_code": 0,
         "tests": 8,
         "skipped": 0,
-        "reported_seconds": 5.142,
-        "wall_seconds": 5.378,
+        "reported_seconds": 4.995,
+        "wall_seconds": 5.224,
         "status": "PASS",
-        "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 5.142s\n\nOK"
+        "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.995s\n\nOK"
       },
       {
         "id": "auth05_session_lifecycle",
@@ -2694,10 +2692,10 @@
         "exit_code": 0,
         "tests": 6,
         "skipped": 0,
-        "reported_seconds": 1.337,
-        "wall_seconds": 1.586,
+        "reported_seconds": 1.321,
+        "wall_seconds": 1.547,
         "status": "PASS",
-        "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.337s\n\nOK"
+        "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.321s\n\nOK"
       },
       {
         "id": "business_logic_and_race",
@@ -2710,10 +2708,10 @@
         "exit_code": 0,
         "tests": 12,
         "skipped": 0,
-        "reported_seconds": 2.343,
-        "wall_seconds": 2.589,
+        "reported_seconds": 2.285,
+        "wall_seconds": 2.537,
         "status": "PASS",
-        "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.343s\n\nOK"
+        "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 2.285s\n\nOK"
       },
       {
         "id": "xxe_oast_body",
@@ -2726,10 +2724,10 @@
         "exit_code": 0,
         "tests": 5,
         "skipped": 0,
-        "reported_seconds": 2.947,
-        "wall_seconds": 3.183,
+        "reported_seconds": 3.008,
+        "wall_seconds": 3.239,
         "status": "PASS",
-        "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.947s\n\nOK"
+        "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 3.008s\n\nOK"
       },
       {
         "id": "ssrf_oast_read_only",
@@ -2742,10 +2740,74 @@
         "exit_code": 0,
         "tests": 5,
         "skipped": 0,
-        "reported_seconds": 4.093,
-        "wall_seconds": 4.345,
+        "reported_seconds": 4.182,
+        "wall_seconds": 4.427,
         "status": "PASS",
-        "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.093s\n\nOK"
+        "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 4.182s\n\nOK"
+      },
+      {
+        "id": "client_flow_inj10",
+        "module": "tests.test_client_flow_attempt",
+        "kind": "browser_real_playwright_mcp_and_fake_governance",
+        "detection": "async query marker reaches instrumented innerHTML sink",
+        "correct_rejection": "textContent safe control; origin mismatch; loopback-off; kill switch; marker tamper; non-executing message sink",
+        "notes": "Governed loopback browser flow instrumentation with bounded encrypted Evidence; inherited from INJ-03 DOM path but extended to client-side source-to-sink.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_client_flow_attempt",
+        "exit_code": 0,
+        "tests": 10,
+        "skipped": 0,
+        "reported_seconds": 6.942,
+        "wall_seconds": 7.173,
+        "status": "PASS",
+        "output_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 6.942s\n\nOK"
+      },
+      {
+        "id": "parser_pair_brw05",
+        "module": "tests.test_request_smuggling_attempt",
+        "kind": "controlled_native_parser_pair_loopback",
+        "detection": "CL/TE parser models agree on disagreement and smuggled request marker reaches back-end",
+        "correct_rejection": "strict parser pair rejects ambiguous framing; missing approval sends nothing; non-loopback/local_lab refused; malformed/oversized inputs bounded",
+        "notes": "Two independently implemented HTTP/1.1 parser models plus real loopback front/back TCP servers and exact approval consumer.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_request_smuggling_attempt",
+        "exit_code": 0,
+        "tests": 7,
+        "skipped": 0,
+        "reported_seconds": 4.242,
+        "wall_seconds": 4.455,
+        "status": "PASS",
+        "output_tail": ".......\n----------------------------------------------------------------------\nRan 7 tests in 4.242s\n\nOK"
+      },
+      {
+        "id": "autonomous_research_lifecycle",
+        "module": "tests.test_autonomous_research_lifecycle",
+        "kind": "controlled_mock_application_full_lifecycle",
+        "detection": "discovery -> understanding -> competing hypotheses -> adaptive prioritization -> specialist assignment -> plan -> evidence-gated execution -> verification -> critic/panel -> report -> learning changes next campaign score -> new feature re-enters discovery",
+        "correct_rejection": "unproven hypotheses remain unresolved; inconclusive attempt rejects auto-apply and proposes REVISE_OR_REOPEN; tool/capability selection is advisory only",
+        "notes": "Deterministic local mock application and real harness services; not an external-target benchmark.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_autonomous_research_lifecycle",
+        "exit_code": 0,
+        "tests": 3,
+        "skipped": 0,
+        "reported_seconds": 5.142,
+        "wall_seconds": 5.37,
+        "status": "PASS",
+        "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 5.142s\n\nOK"
+      },
+      {
+        "id": "dynamic_capability_and_tool_selection",
+        "module": "tests.test_capability_router",
+        "kind": "controlled_runtime_capability_router",
+        "detection": "ranked selection with reliability/evidence/cost/risk; contract-matched tool selection; catalog execution with grant and audit",
+        "correct_rejection": "unconfigured capability creates improvement proposal; redundant attempted capability avoided; external MCP excluded; conflicting results flagged for review",
+        "notes": "Advisory selection; policy gateway, permits, grants and approvals remain mandatory.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_capability_router",
+        "exit_code": 0,
+        "tests": 8,
+        "skipped": 0,
+        "reported_seconds": 4.697,
+        "wall_seconds": 4.929,
+        "status": "PASS",
+        "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 4.697s\n\nOK"
       }
     ]
   },

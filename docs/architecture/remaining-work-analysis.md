@@ -39,18 +39,19 @@ count as an adapter count.
 **12 class-runtime entries (`CLS-*`)** — `CLS-INJ`, `CLS-XSS`, `CLS-SSRF`,
 `CLS-XXE`, `CLS-TRAV`, `CLS-DESER`, `CLS-BRW`, `CLS-CACHE`, `CLS-MIS`,
 `CLS-CLOUD`, `CLS-AUTH-SESSION`, `CLS-BUSINESS`. The reviewed live class sweep
-covers 41 classes: 29 read-only (including MIS-01, MIS-03, MIS-07, BRW-03,
-AUTH-06 and AZ-07) and 12 approval-bound state-changing (AZ-03, AZ-05, AUTH-03,
-MIS-06, AUTH-07, SRF-04, SRF-06, SRF-07, BRW-01, BRW-09, INJ-02, AUTH-02).
+covers 42 classes: 30 read-only (including MIS-01, MIS-03, MIS-07, BRW-03,
+AUTH-06, AZ-07 and AUTH-04 with researcher MFA context) and 12 approval-bound
+state-changing (AZ-03, AZ-05, AUTH-03, MIS-06, AUTH-07, SRF-04, SRF-06, SRF-07,
+BRW-01, BRW-09, INJ-02, AUTH-02). INJ-10 uses a governed loopback browser
+client-flow probe and BRW-05 a governed loopback native parser-pair probe.
 DOM XSS uses a governed browser probe; AUTH-05 and XXE request bodies have
 approval-bound loopback workflows; and BL-01/BL-03/BL-06 have a governed
-loopback scenario runner. Remaining limits are explicit: DOM probing needs an
-explicitly configured host browser; XXE body testing and AUTH-05/session and
-scenario workflows are loopback-only with exact approvals; AUTH-04 requires a
-researcher-supplied MFA challenge/bypass context the generic plan cannot
-derive; request-smuggling (BRW-05) and INJ-10 remain unrepresentable because
-they need a real front/back-end HTTP parser pair and a browser API surface
-respectively; cloud provider inventory remains absent.
+loopback scenario runner. Remaining limits are explicit: DOM, client-flow and
+parser-pair probing require an explicitly configured browser or explicit
+loopback `local_lab=True`; XXE body testing, AUTH-05/session, scenario and
+parser-pair workflows are loopback-only with exact approvals; AUTH-04 requires
+a researcher-supplied pending/completed MFA context and skip vector; cloud
+provider inventory remains absent.
 
 **2 researcher-owned decisions with open work (`DDR-03`, `DDR-07`)** — both are
 now decided. `DDR-03`'s governance machinery (sanitisation, source registry,
@@ -273,6 +274,69 @@ would increase the label count without increasing real capability.
 - **Next task:** either add a researcher-declared MFA challenge/bypass context
   for AUTH-04, or leave it explicit; no competitor code was copied. See
   `docs/architecture/competitive-capability-matrix.md`.
+
+## Implementation ledger — Batch 6 (AUTH-04, INJ-10, BRW-05 closure)
+
+- **AUTH-04 MFA/2FA weakness:** implemented as a governed read-only live class
+  (`generated-live-mfa`) with researcher-supplied MFA context. The attempt
+  service refuses to send any probe until the researcher supplies distinct
+  pending/completed session contexts and an explicit skip query/header vector;
+  the plan then sends baseline (pending), control (completed) and
+  alternate-account (pending + skip vector) exchanges. Evidence stores only the
+  scrubbed response bodies; the verifier confirms only when the control succeeds,
+  the challenged baseline fails and the skipped exchange returns protected
+  content. Tests cover missing/invalid context (no request sent), positive,
+  safe control, origin/loopback/gate checks and the full orchestrator sweep.
+- **INJ-10 client-side data-flow/DOM security:** implemented a governed
+  loopback browser client-flow service (`browser_flow_attempt.py`) and adapter
+  operation `flow_probe` using a constant init-script that instruments
+  executing sinks (innerHTML, outerHTML, insertAdjacentHTML, document.write/
+  writeln, eval, string setTimeout, postMessage receipt). Evidence records
+  bounded/scrubbed source, transformation, sink, execution-context, origin,
+  marker value and timing. Verifier `verify_client_side_flow` only confirms a
+  marker reaching an executing sink in the claimed origin; textContent and
+  static presence are not findings. Tests include fake-adapter governance tests
+  and real Playwright MCP async-innerHTML vs safe textContent tests.
+- **BRW-05 HTTP request smuggling:** implemented a native parser-pair module
+  with two independently implemented HTTP/1.1 framing models (CL-preference
+  front-end vs TE-preference back-end), bounded parsing, malformed-input
+  refusal, probe construction and a loopback-only `ParserPairAttemptService`.
+  The service requires an active approved Engagement, scope, reviewed policy
+  permitting POST, kill switch off, explicit `local_lab=True`, and a single-use
+  researcher approval bound to the exact raw probe digest. Evidence stores both
+  models' parsed boundaries plus bounded response facts; the verifier requires
+  both model disagreement and an observed smuggled marker reaching the back end.
+  A real loopback front/back TCP lab (`lab/smuggling_lab.py`) uses the same
+  parser models independently; safe strict-parser control returns 400.
+- **Capability intelligence / dynamic tool selection:** added
+  `capability_router.py` with explicit capability profiles (input/output
+  contracts, limitations, trust, risk, reliability, cost, evidence quality,
+  restrictions, configured state), deterministic ranking, redundant-attempt
+  avoidance, missing-capability improvement proposals recorded as events,
+  contract-matched catalog tool recommendations (external MCP excluded) and
+  conflicting-result reconciliation. It is advisory only and never grants
+  authority; orchestrator live sweep records/uses it when configured.
+- **Autonomous lifecycle verification:** added
+  `tests/test_autonomous_research_lifecycle.py` proving discovery -> understanding
+  -> competing hypotheses -> adaptive prioritization -> specialist assignment
+  -> plan -> evidence-gated execution -> verification -> critic/panel -> report
+  -> learning boost changes the next campaign decision -> new discovered feature
+  re-enters recon and produces hypotheses, plus tool-catalog grant/audit
+  provenance and inconclusive-attempt REVISE_OR_REOPEN behavior.
+- **Benchmark:** added `client_flow_inj10`, `parser_pair_brw05`,
+  `autonomous_research_lifecycle` and `dynamic_capability_and_tool_selection`
+  scenarios to `scripts/run_practical_benchmark.py`.
+- **Status:** all 53 canonical classes now have a governed runtime/verifier
+  path with honest restrictions (revalidated through class readiness, coverage,
+  precision matrix and dedicated tests); no class remains declared
+  unrepresentable. Precision matrix: **55 seeds / 54 controls across 42 live
+  classes (30 read-only, 12 approval-bound)**, 0 false positives. Acceptance
+  matrix: **53 accepted-with-restrictions / 0 partial / 0 unrepresentable /
+  0 discovery-only**.
+- **Final verification:** `./scripts/test.sh` → **2624 tests OK (skipped=1)**;
+  practical benchmark → **10 scenarios / 67 tests, all PASS (479s)**;
+  `scripts/verify_engines.py` → **13/13**; coverage and acceptance artifacts
+  match generators; working tree clean at the implementation commit.
 
 ## Derived descriptions are not a substitute for engineering decisions
 

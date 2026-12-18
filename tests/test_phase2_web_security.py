@@ -1437,8 +1437,8 @@ class Phase2WebSecurityTests(unittest.TestCase):
         # subclasses that remain genuinely not mock-representable, and a supported
         # subclass is asserted to be accepted so the guard is not dead.
         for family, unsupported in (
-            ("INJECTION", "INJ-03"),
-            ("BROWSER", "BRW-05"),
+            ("INJECTION", "FAKE-99"),
+            ("BROWSER_SECURITY", "FAKE-99"),
         ):
             with self.assertRaises(ValueError):
                 self.system["coverage"].subclasses_for_claim_scope(

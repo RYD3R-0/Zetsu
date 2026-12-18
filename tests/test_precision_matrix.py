@@ -1,4 +1,4 @@
-"""Precision conformance matrix: 54 seeded issues and 53 controls.
+"""Precision conformance matrix: 55 seeded issues and 54 controls.
 
 Runs the real live pipeline (deep live recon → hypotheses → methodology live
 engine → live class probes → policy gateway/permit/transport → Evidence →
@@ -7,7 +7,7 @@ findings against the intended seed/control map:
 
 * no confirmed finding may be a false positive;
 * the Definition-of-Ready threshold is at least 80% recall; this deterministic
-  fixture asserts the stronger all-54 result and reports any missing seed or
+  fixture asserts the stronger all-55 result and reports any missing seed or
   confirmed control in the failure message.
 """
 from __future__ import annotations
@@ -165,6 +165,7 @@ class PrecisionMatrixTests(unittest.TestCase):
         orchestrator.live_auth_hosts = (host,)
         orchestrator.live_alternate_auth_hosts = (host,)
         orchestrator.live_oast_service = self.oast_service
+        orchestrator.live_mfa_context = {"skip_query": "mfa=bypass"}
         orchestrator.live_oast_callback_timeout = 5.0
         self.orchestrator = orchestrator
 
@@ -174,10 +175,10 @@ class PrecisionMatrixTests(unittest.TestCase):
     def test_ten_sets_and_classes_are_distinct(self) -> None:
         seeds = set(SEED_CASES)
         controls = set(CONTROL_CASES)
-        self.assertEqual(len(SEED_CASES), 54)
-        self.assertEqual(len(CONTROL_CASES), 53)
-        self.assertEqual(len(seeds), 54)
-        self.assertEqual(len(controls), 53)
+        self.assertEqual(len(SEED_CASES), 55)
+        self.assertEqual(len(CONTROL_CASES), 54)
+        self.assertEqual(len(seeds), 55)
+        self.assertEqual(len(controls), 54)
         self.assertEqual(seeds & controls, set())
         by_class = {subclass for subclass, _path in SEED_CASES}
         control_classes = {subclass for subclass, _path in CONTROL_CASES}

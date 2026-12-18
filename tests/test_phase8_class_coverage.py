@@ -146,8 +146,15 @@ class ClassCoverageInvariantTests(unittest.TestCase):
     # --- fail-closed behaviour ---------------------------------------------
     def test_non_representable_subclass_fails_closed_without_execution(self) -> None:
         readiness = ClassReadinessRegistry(self.store)
-        with self.assertRaises(UnsupportedVulnerabilityClass):
-            readiness.require_scope({"dimensions": {"subclass_ids": ["BRW-05"]}})
+        # BRW-05 now has a governed native parser-pair runtime; the fail-closed
+        # check below exercises an unsupported execution shape instead of a
+        # non-representable class.
+        self.assertEqual(
+            readiness.require_scope(
+                {"dimensions": {"subclass_ids": ["BRW-05"]}}
+            )[0]["subclass_id"],
+            "BRW-05",
+        )
         investigation = self.system["hunting"].start_feature_investigation(
             self.engagement.engagement_id,
             feature_id=str(self.feature["feature_id"]),
@@ -160,8 +167,7 @@ class ClassCoverageInvariantTests(unittest.TestCase):
                 "feature": str(self.feature["name"]),
                 "endpoint": {"path_template": "/synthetic/smuggling", "methods": ["GET"]},
                 "operation": "READ_ONLY",
-                "api_surface": "CLASS_FIXTURE",
-                "class_key": "unknown_smuggling",
+                "api_surface": "UNKNOWN",
                 "synthetic_payload": "marker",
                 "actor_context": "account-a",
                 "principal_context": "account-b",

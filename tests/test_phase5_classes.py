@@ -42,7 +42,10 @@ class ClassReadinessTests(unittest.TestCase):
         summary = self.readiness.summary()
         self.assertGreater(summary["taxonomy_registered"], 40)
         self.assertGreater(summary["runtime_supported"], 10)
-        self.assertGreater(summary["unsupported_count"], 0)
+        # Every canonical subclass now has an approved runtime (including the
+        # browser client-flow and loopback parser-pair classes), so none is
+        # declared unsupported.
+        self.assertEqual(summary["unsupported_count"], 0)
         for status in self.readiness.all_statuses():
             for stage in (
                 "reasoning",
@@ -67,10 +70,12 @@ class ClassReadinessTests(unittest.TestCase):
         browser_verified = self.readiness.status("INJ-03")
         self.assertTrue(browser_verified["runtime_supported"])
         self.assertEqual(browser_verified["runtime"], "VERIFIER_BACKED")
-        unsupported = self.readiness.status("INJ-10")
-        self.assertFalse(unsupported["runtime_supported"])
-        self.assertEqual(unsupported["readiness"], "NOT_MOCK_REPRESENTABLE")
-        self.assertTrue(unsupported["reason"])
+        client_flow = self.readiness.status("INJ-10")
+        self.assertTrue(client_flow["runtime_supported"])
+        self.assertEqual(client_flow["runtime"], "VERIFIER_BACKED")
+        smuggling = self.readiness.status("BRW-05")
+        self.assertTrue(smuggling["runtime_supported"])
+        self.assertEqual(smuggling["runtime"], "VERIFIER_BACKED")
         observation = self.readiness.status("MIS-01")
         self.assertTrue(observation["runtime_supported"])
         self.assertEqual(observation["runtime"], "VERIFIER_BACKED")
@@ -105,11 +110,13 @@ class ClassReadinessTests(unittest.TestCase):
         }
         statuses = self.readiness.require_scope(scope)
         self.assertEqual(statuses[0]["subclass_id"], "AZ-01")
-        with self.assertRaises(UnsupportedVulnerabilityClass):
-            # A class with no verifier and no browser path is still refused.
+        # The browser client-flow class is now supported and resolvable.
+        self.assertEqual(
             self.readiness.require_scope(
                 {"dimensions": {"subclass_ids": ["INJ-10"]}}
-            )
+            )[0]["subclass_id"],
+            "INJ-10",
+        )
         with self.assertRaises(UnsupportedVulnerabilityClass):
             self.readiness.require_scope({"dimensions": {"subclass_ids": []}})
         with self.assertRaises(UnsupportedVulnerabilityClass):
@@ -129,12 +136,12 @@ class ClassReadinessTests(unittest.TestCase):
         )
         scope = {
             "schema_version": 1,
-            "vulnerability_class": "BROKEN_ACCESS_CONTROL",
+            "vulnerability_class": "BROWSER_SECURITY",
             "dimensions": {
                 "feature": str(feature["name"]),
                 "endpoint": {"path_template": "/api/rest/accounts/{id}", "methods": ["GET"]},
                 "operation": "READ_ONLY",
-                "api_surface": "REST",
+                "api_surface": "UNKNOWN",
                 "actor_context": "account-a",
                 "principal_context": "account-b",
                 "security_invariant": "fixture",
