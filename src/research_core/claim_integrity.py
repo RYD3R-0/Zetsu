@@ -2523,6 +2523,25 @@ def evaluate_attempt_adequacy(
         from research_core.class_verifiers import verify as verify_class
 
         verdict = verify_class(live_subclass, scope, mapping)
+        if verdict is None and live_subclass in {"INJ-01", "INJ-02", "INJ-04"}:
+            # These reflection/differential classes use dedicated verifier
+            # modules rather than the class_verifiers registry. The independent
+            # conclusion evaluator must route to the same verifier as live
+            # attempt execution, otherwise a confirmed finding's hypothesis stays
+            # UNRESOLVED even after the finding itself is VERIFIED.
+            from types import SimpleNamespace
+
+            from research_core.verification import VerificationEngine
+
+            payload = VerificationEngine(
+                store, evidence_store
+            )._verify_injection_claim(scope=scope, mapping=mapping)
+            if isinstance(payload, dict):
+                verdict = SimpleNamespace(
+                    confirms=bool(payload.get("confirms")),
+                    verdict=str(payload.get("verdict") or "INCONCLUSIVE"),
+                    reason=str(payload.get("reason") or ""),
+                )
         adequate_positive = bool(
             validation["precise"]
             and mapping["coverage_complete"]

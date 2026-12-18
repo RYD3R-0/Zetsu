@@ -258,15 +258,53 @@ class NoveltyCheck(_PanelCheck):
 
     role = PanelRole.NOVELTY
 
+    def _identity(self, finding: dict[str, Any]) -> str:
+        """The vulnerability identity used for duplicate comparison.
+
+        When the finding is tied to a Hypothesis with a registered subclass id,
+        compare subclass identity rather than only the parent vulnerability class.
+        A reflected-XSS (INJ-01) finding and an HTML-injection (INJ-09) finding on
+        the same endpoint are distinct claims under the same INJECTION family;
+        treating them as duplicates silently blocks the second report.
+        """
+        hypothesis_id = str(finding.get("hypothesis_id") or "")
+        if hypothesis_id:
+            hypothesis = self.store.get_hypothesis(hypothesis_id)
+            if hypothesis is not None:
+                try:
+                    scope = json.loads(
+                        str(hypothesis.get("claim_scope_json") or "{}")
+                    )
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    scope = {}
+                dimensions = (
+                    scope.get("dimensions", {})
+                    if isinstance(scope, dict)
+                    else {}
+                )
+                if isinstance(dimensions, dict):
+                    raw_ids = dimensions.get("subclass_ids")
+                    ids = (
+                        [str(item) for item in raw_ids if str(item)]
+                        if isinstance(raw_ids, list)
+                        else []
+                    )
+                    single = str(dimensions.get("subclass_id") or "").strip()
+                    if single:
+                        ids.append(single)
+                    if ids:
+                        return f"subclass:{ids[0].upper()}"
+        return f"class:{str(finding['vulnerability_class'])}"
+
     def review(self, finding_id: str) -> PanelReview:
         finding = self._finding(finding_id)
-        vulnerability_class = str(finding["vulnerability_class"])
+        identity = self._identity(finding)
         endpoint = self._endpoint(finding)
         candidates = [
             item
             for item in self.store.list_findings(str(finding["engagement_id"]))
             if str(item["finding_id"]) != finding_id
-            and str(item["vulnerability_class"]) == vulnerability_class
+            and self._identity(item) == identity
         ]
         duplicates = [
             item
@@ -274,8 +312,8 @@ class NoveltyCheck(_PanelCheck):
             if self._endpoint(item) == endpoint and endpoint
         ]
         scope_note = (
-            f"Compared {len(candidates)} finding(s) of class "
-            f"{vulnerability_class} in this engagement; endpoint match "
+            f"Compared {len(candidates)} finding(s) of identity "
+            f"{identity} in this engagement; endpoint match "
             f"'{endpoint or 'unknown'}'. Cross-engagement and semantic "
             "similarity were not compared."
         )

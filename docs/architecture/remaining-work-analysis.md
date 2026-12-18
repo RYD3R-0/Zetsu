@@ -530,6 +530,60 @@ would increase the label count without increasing real capability.
   candidates). Full suite `./scripts/test.sh` → **2682 tests OK (skipped=1)** in
   988.587s (307 jobs, 4 workers).
 
+## Implementation ledger — Operational black-box qualification closure (post-`15c07a5`)
+
+- **Unfamiliar black-box labs and runner:** `lab/qualification_apps.py` provides
+  two independent loopback applications with only HTTP entry points (a
+  server-rendered freight portal and an SPA/API/browser chat app) and inert
+  seeded findings plus safe controls. `scripts/run_operational_qualification.py`
+  creates each Engagement from the origin URL only, activates it, ingests/reviews
+  the program policy, uses owner-only `0600` session files and `0700` data
+  directories, executes `zetsu live hunt --depth DEEP --resume --local-lab
+  --draft-reports` (with browser opt-in for the SPA), verifies persisted
+  runtime/Evidence, exercises real campaign research re-entry on a
+  late-discovered surface, and emits
+  `reports/operational-qualification-results.json` plus
+  `docs/architecture/operational-qualification-report.md`.
+- **Defects fixed during qualification:** same-origin redirect endpoint-path
+  preservation with cross-host served-path provenance; cross-mechanism Feature
+  deduplication; governed read-only probing of bundle WebSocket paths into
+  Features; independent injection verification over all mapped exchanges;
+  specialized INJ-01/02/04 conclusion adequacy routing; subclass-aware Novelty
+  review; bounded observed-surface `security_assumptions` in live
+  recon/browser Evidence so Feature Review can complete; and AZ-06
+  integration-tested coverage vector declaration consistent with its shared
+  runtime. Regression coverage lives in `tests/test_qualification_defects.py`
+  (7 tests) and updated expectations in `tests/test_phase0.py`,
+  `tests/test_live_recon.py`, and `tests/test_live_orchestration.py`.
+- **Qualification results:** 2 unfamiliar apps; **11/11 seeded findings
+  confirmed**, **0 false positives**, **0 false negatives**, **0 controls
+  confirmed**; 11/11 findings REPORTABLE with VERIFIED verification, critic
+  NO_OBJECTION, four-role panel PASS and READY draft reports; 314 hypotheses /
+  328 plans / 189 attempts / 31 feature paths; 518/518 Evidence records
+  integrity-verified; 0 sweep-skipped items; 1 real campaign re-entry event
+  creating 1 investigation + 4 hypotheses with `execution_authorized=false`;
+  all 523 operations read-only (479 ALLOW/COMPLETED, 44 DENY/BLOCKED_BY_POLICY);
+  0 approvals / 0 effect authorisations consumed; no auto-submission;
+  27.7s end-to-end runner wall time, child max RSS 198856 KB.
+- **Verification:** targeted reduction/coverage/live tests **284 tests OK**;
+  `scripts/verify_engines.py` **14/14**; `scripts/architecture_registry.py
+  --check` OK; full suite `./scripts/test.sh` **2689 tests OK (skipped=1)** in
+  723.881s (308 jobs, 4 workers).
+  Class acceptance artifact remains **53 canonical / 53
+  accepted-with-restrictions / 0 not accepted / 17 candidates**.
+- **Honest restrictions:** controlled loopback labs only (no external-target or
+  competitor-equivalent benchmark; competitor harnesses remain dependency-gated
+  by provider keys/LLM, Docker/graph stack, generated assets and OpenCode
+  runtime); 17 of 53 classes received live attempts, 10 were confirmed and 36
+  remain unexercised black-box (30 live-enabled without authored unfamiliar-app
+  scenarios, 6 with default live path disabled/approval-bound); read-only live
+  hunt only (no live state-changing approvals consumed); one browser identity;
+  draft reports require researcher review/CVSS triage before submission. The
+  full 53-row matrix, per-app lifecycle traces, TP/FP/FN/control detail,
+  Evidence hashes/integrity, governance/performance metrics, QF-01..QF-08 gap
+  dispositions and pre-bounty steps are in
+  `docs/architecture/operational-qualification-report.md`.
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.

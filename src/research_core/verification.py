@@ -623,6 +623,9 @@ class VerificationEngine:
                 candidates.extend(
                     item for item in value if isinstance(item, dict)
                 )
+        saw_not_vulnerable: dict[str, object] | None = None
+        saw_inconclusive: dict[str, object] | None = None
+        evaluated = 0
         for item in candidates:
             payload = item.get("_payload") if isinstance(item, dict) else None
             if not isinstance(payload, dict):
@@ -640,7 +643,18 @@ class VerificationEngine:
                 )
             except Exception:
                 continue
-            return {"confirms": finding.verdict == "VULNERABLE", **finding.to_dict()}
+            evaluated += 1
+            result = {"confirms": finding.verdict == "VULNERABLE", **finding.to_dict()}
+            if finding.verdict == "VULNERABLE":
+                return result
+            if finding.verdict == "INCONCLUSIVE":
+                saw_inconclusive = result
+            elif saw_not_vulnerable is None:
+                saw_not_vulnerable = result
+        if saw_inconclusive is not None:
+            return saw_inconclusive
+        if saw_not_vulnerable is not None:
+            return saw_not_vulnerable
         return {
             "confirms": False,
             "verdict": "INCONCLUSIVE",

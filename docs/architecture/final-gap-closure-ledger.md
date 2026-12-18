@@ -30,9 +30,9 @@ an explicit disposition for every subsystem and capability.
 | Orchestrator control plane and autonomous lifecycle | `orchestrator.py`, `agent_runtime.py`, `hunting.py`, `campaign.py`, `campaign_loop.py` | COMPLETE_AND_VERIFIED | Per-stage dependency tasks from discovery through investigation, hypotheses, plans, execution, verification, critic/panel, qualification, report, learning, adaptive reassessment and handoff. Unfamiliar imported-schema campaign test exercises the real control plane; bounded work remains queued/visible rather than silently dropped. |
 | Single Execution Authority and policy/permits/approvals | `execution.py`, `policy.py`, `live_transport.py`, `live_request.py`, `authority.py`, `effect_authorisation.py`, `live_stack.py` | COMPLETE_AND_VERIFIED / GOVERNANCE_RESTRICTED | No engine/adapter/agent bypasses scope, ROE/program policy, single-use permits, effect authoriser, activation token, kill switch or operation-bound approval. State-changing HTTP requires recovery plan + exact body-bound approval consumed at send; reuse/uncertain effects fail closed. |
 | Encrypted Evidence, integrity, provenance, backup and freshness | `evidence_crypto.py`, `evidence_backup.py`, `evidence_lifecycle.py`, `provenance.py`, `research_store.py` | COMPLETE_AND_VERIFIED | Encrypted local evidence with hash chain/access audit/ownership/freshness; new API, protocol, browser, metadata and replay records store bounded names/shapes/hashes only. Raw secrets never enter fixtures or new evidence. |
-| Canonical 53-class verification and truthful coverage | `taxonomy.py`, `class_verifiers.py`, `access_verifiers.py`, `claim_integrity.py`, `live_class_attempt.py`, `coverage.py`, `vulnerability_coverage.py` | COMPLETE_AND_VERIFIED | All 53 canonical classes are accepted-with-restrictions; 42 live classes exercise 30 read-only and 12 approval-bound state-changing paths. Verification remains deterministic, Evidence-bound and fail-closed; Coverage counts are not inflated by registration or schema parsing. |
+| Canonical 53-class verification and truthful coverage | `taxonomy.py`, `class_verifiers.py`, `access_verifiers.py`, `claim_integrity.py`, `live_class_attempt.py`, `coverage.py`, `vulnerability_coverage.py` | COMPLETE_AND_VERIFIED | All 53 canonical classes are accepted-with-restrictions; 42 live classes exercise 30 read-only and 12 approval-bound state-changing paths. Verification remains deterministic, Evidence-bound and fail-closed; Coverage counts are not inflated by registration or schema parsing. Post-`15c07a5` qualification aligned AZ-06 coverage with its shared live verifier runtime and routed INJ-01/02/04 conclusion adequacy through their specialized verifiers. |
 | Critic, Review Panel and draft report lifecycle | `verification.py`, `review_panel.py`, `review_agent.py`, `reporting.py`, `report_library.py`, `report_render.py` | COMPLETE_AND_VERIFIED | Derived critic floor cannot be cleared by payload; role-separated panel; reports remain drafts behind researcher approval. |
-| Live recon / attack surface: well-known paths, sitemap, crawl, bundles, wordlist, wildcard DNS, metadata | `live_recon.py`, `recon_metadata.py`, `js_analysis.py`, `technology.py`, `local_resolver.py`, `live_sender.py` | COMPLETE_AND_VERIFIED / GOVERNANCE_RESTRICTED | GET/HEAD bounded; same-origin only; soft-404 calibration; secret values scrubbed; HTML form/input/link/manifest/robots/OpenAPI metadata now analyzed and converted to Leads/Evidence. No automatic fetch of robots-disallowed/manifest paths; wildcard DNS only under wildcard scope. |
+| Live recon / attack surface: well-known paths, sitemap, crawl, bundles, wordlist, wildcard DNS, metadata | `live_recon.py`, `recon_metadata.py`, `js_analysis.py`, `technology.py`, `local_resolver.py`, `live_sender.py` | COMPLETE_AND_VERIFIED / GOVERNANCE_RESTRICTED | GET/HEAD bounded; same-origin only; soft-404 calibration; secret values scrubbed; HTML form/input/link/manifest/robots/OpenAPI metadata now analyzed and converted to Leads/Evidence. No automatic fetch of robots-disallowed/manifest paths; wildcard DNS only under wildcard scope. Post-`15c07a5` black-box qualification fixes preserve same-origin redirect requested paths while recording the final served path, deduplicate Features across discovery mechanisms, probe bundle WebSocket paths read-only into Features, and record bounded observed-surface security assumptions so Feature Review can evaluate live surfaces honestly. |
 | API intelligence: OpenAPI/Swagger, GraphQL SDL/introspection, correlation, hypotheses | `api_intelligence.py`, `surface_import.py`, `hunting.py`, `cli.py` | COMPLETE_AND_VERIFIED / DEPENDENCY_GATED | Native bounded parser models operations, parameters, request/response fields, security, servers/environments/versions, risk indicators, resource relationships and GraphQL types. Correlates with captured traffic, stores scrubbed Evidence, creates API Leads/Features and `NEEDS_CONTEXT` hypotheses with Lead lifecycle linkage. Live introspection requires an approved `live request`; `context import-evidence` analyses the stored `RUNTIME_EXCHANGE` body without new I/O. External `$ref`/schema retrieval is intentionally not performed. |
 | Protocol intelligence: gRPC/Protobuf | `protocol_intelligence.py`, `surface_import.py`, `hunting.py`, `tool_catalog.py` | COMPLETE_AND_VERIFIED (offline/captured) / GOVERNANCE_RESTRICTED | Native `.proto` parser extracts packages, services, RPCs, streaming flags, `google.api.http` bindings, input/output message fields, maps/oneofs, message relationships and risk indicators; imports features/leads/correlation/Evidence and generates `NEEDS_CONTEXT` proto hypotheses. No live gRPC method invocation/reflection scanning was added; that would require an approved new transport/probe design. Binary FileDescriptorSet decoding is not implemented. |
 | Protocol intelligence: WebSocket / stream flow | `protocol_intelligence.py`, `traffic_analysis.py`, `cli.py`, `tool_catalog.py` | COMPLETE_AND_VERIFIED (transcript/persisted streams) / DEPENDENCY_GATED | Transcript JSON and persisted `browser_stream_events` are analysed into message types, directions, field shapes, transitions, correlation-id presence, handshake auth/query flags and risk indicators; creates Evidence/features/leads/`NEEDS_CONTEXT` hypotheses. Real-time live browser WebSocket frame capture depends on Playwright MCP exposing frames and is unverified/absent; no active WS frame injection or CSWSH probe is enabled. |
@@ -43,7 +43,7 @@ an explicit disposition for every subsystem and capability.
 | Specialist agents and collaboration | `specialists.py`, `agent_ecosystem.py`, `research_agents.py`, `agents.py`, `review_agent.py` | COMPLETE_AND_VERIFIED | Specialists remain advisory with durable work products and Evidence links; assignment, conflict/contradiction preservation, review panel and execution-authority separation are tested. |
 | Model Gateway and provider assignment | `providers.py`, `model_catalogue.py`, `agent_models.py`, `provider_readiness.py`, `reasoning_contract.py`, `factory.py` | COMPLETE_AND_VERIFIED (local deterministic) / DEPENDENCY_GATED (external) | Model selection authority is shared by agent tasks and gateways; local deterministic provider invocation records telemetry; reasoning contract rejects authority fields/ungrounded claims; external providers are disabled by policy until credentials/privacy approval. No silent external fallback or fake external invocation. |
 | Learning, adaptive reassessment, hypothesis evolution and synthesis | `learning.py`, `adaptive.py`, `hypothesis_evolution.py`, `research_synthesis.py`, `investigation_planner.py` | COMPLETE_AND_VERIFIED | Learning changes later prioritization; adaptive reassessment distinguishes inconclusive/refuted/confirmed; safe action application auto-applies only plans; investigation planner consumes finding qualification; contradictions/chains retained. |
-| Automatic research re-entry | `research_reentry.py`, `campaign_loop.py`, `factory.py` | COMPLETE_AND_VERIFIED | Bounded snapshot/detect/apply over new Features/Leads/Evidence creates missing investigations and hypotheses through existing engines, audits `RESEARCH_REENTRY_APPLIED`, is idempotent/bounded, grants no execution authority, and is invoked after campaign rounds. |
+| Automatic research re-entry | `research_reentry.py`, `campaign_loop.py`, `factory.py` | COMPLETE_AND_VERIFIED | Bounded snapshot/detect/apply over new Features/Leads/Evidence creates missing investigations and hypotheses through existing engines, audits `RESEARCH_REENTRY_APPLIED`, is idempotent/bounded, grants no execution authority, and is invoked after campaign rounds. The post-`15c07a5` qualification exercised a real `CampaignLoopService`/`ResearchCampaignService` round with a late-discovered lab surface, creating one investigation and four hypotheses with `execution_authorized=false`. |
 | Persistence, scheduler, checkpoints, recovery and soak | `store.py`, `research_store.py`, `research_schema.py`, `scheduler.py`, `scheduler_service.py`, `checkpoint.py`, `recovery.py`, `live_recovery.py`, `soak.py` | COMPLETE_AND_VERIFIED (single-node) | Durable SQLite state, leases/fencing, checkpoints, recovery epochs, operation cancellation, in-flight reconciliation without replay, backup/restore and soak harness exist. Distributed multi-worker/multi-tenant service architecture remains a future architecture decision. |
 | CLI and loopback dashboard | `cli.py`, `web_ui.py`, `app_pages.py`, `dashboard.py`, `research_workflow.py` | COMPLETE_AND_VERIFIED | CLI and dashboard share service paths for engagements, policy, recon, hunt, live request, approvals, evidence, coverage, campaigns, context import/report, protocol streams and reports. Dashboard is loopback-only and local-first. |
 | Installation, configuration and portability | `pyproject.toml`, `scripts/zetsu`, `scripts/test.sh`, `scripts/release_check.sh`, `README.md`, `docs/` | COMPLETE_AND_VERIFIED (local Python) / DEPENDENCY_GATED | Requires Python ≥3.12 and `cryptography`; executable wrapper `scripts/zetsu`; data directory contains SQLite/Evidence/keys; Playwright MCP and OAST receiver are optional explicit dependencies; live transport still needs active policy/scope/approvals. No hosted/multi-user deployment target is claimed. |
@@ -65,6 +65,62 @@ an explicit disposition for every subsystem and capability.
    `research_reentry.py`, wired into `CampaignLoopService` and the factory,
    creates missing investigations/hypotheses for new surfaces/Evidence during
    campaign rounds without granting execution authority.
+
+## Operational black-box qualification closure (post-`15c07a5`)
+
+A controlled operational qualification was executed on two previously unseen
+loopback applications built in `lab/qualification_apps.py`:
+`BorealisFreightHandler` (server-rendered HTML, JS bundle, cookie sessions,
+robots/sitemap metadata, REST order resource and WebSocket 405 surface) and
+`HeliosChatHandler` (SPA shell, browser-rendered forms/routes, bundle API,
+GraphQL/WebSocket 405 surfaces, cookie/bearer sessions and server-rendered
+welcome/redirect routes). The runner `scripts/run_operational_qualification.py`
+created each Engagement from its origin URL only, activated it, ingested and
+reviewed a GET/HEAD/POST program policy, supplied owner-only `0600` session
+files, and ran the real `zetsu live hunt --resume --draft-reports` CLI (with
+browser opt-in for Helios). No schemas, HAR files, endpoint inventories or
+attack-surface records were imported. Runtime state and encrypted Evidence were
+inspected after the run, and one real campaign round exercised
+`ResearchReentryService` on a late-discovered endpoint (`/shipments/audit`).
+
+Qualification-discovered defects fixed:
+
+| ID | Defect | Fix / regression coverage |
+|---|---|---|
+| QF-01 | Same-origin redirects replaced the requested path with the final target path, hiding redirect endpoints. | Preserve requested URL alongside final URL; same-origin endpoint keeps requested path (cross-host keeps served path). `tests/test_qualification_defects.py` + existing redirect provenance test. |
+| QF-02 | The same endpoint discovered via crawl/sitemap/bundle produced duplicate Features. | Deduplicate Feature creation by `(application_id, requested_path)`. |
+| QF-03 | Bundle WebSocket paths were ignored by probing/planning. | Read-only GET probe of safe bundle WebSocket paths; handshake-required statuses become WebSocket Features. |
+| QF-04 | Independent injection verification stopped on the first baseline exchange. | Evaluate all mapped exchanges, preferring VULNERABLE over an early baseline NOT_VULNERABLE. |
+| QF-05 | INJ-01/02/04 conclusion adequacy ignored their specialized verifier modules. | Route conclusion adequacy through the specialized injection verifier; INJ-01 reaches CONFIRMED conclusion. |
+| QF-06 | Novelty review treated distinct subclasses at one endpoint as duplicates. | Compare subclass identity from claim scope when present (INJ-01 vs INJ-09; AZ-01/AZ-04/AZ-06). |
+| QF-07 | Live observations omitted security assumptions, forcing Feature Review to `UNDERSTANDING_INVALID` and blocking pipeline reporting. | Record bounded observed-surface assumptions in live recon/browser Evidence; pipelines now qualify/report honestly. |
+| QF-08 | AZ-06 had a live verifier/runtime but coverage vector stayed NOT_IMPLEMENTED, aborting report drafting after verification. | Declare AZ-06 integration-tested coverage consistent with readiness/AZ-01/AZ-04 shared runtime. |
+
+Qualification result: **11/11 seeded findings confirmed** (9 Borealis + 2
+Helios), **0 false positives, 0 false negatives, 0 safe controls confirmed**,
+**11/11 REPORTABLE findings** with independent VERIFIED verification, critic
+NO_OBJECTION, all four review-panel roles PASS and READY draft reports; 314
+hypotheses, 328 plans, 189 attempts, 31 feature paths, 518/518 Evidence records
+decrypted and digest-verified, 0 sweep-skipped items, and 1 real campaign
+re-entry event (`execution_authorized=false`). All 523 execution operations were
+read-only (479 ALLOW/COMPLETED, 44 policy DENY/BLOCKED_BY_POLICY); no approvals
+or effect authorisations were consumed and no report was auto-submitted.
+Qualification wall time was 27.7s (child max RSS 198856 KB). Full details are
+in `docs/architecture/operational-qualification-report.md` and
+`reports/operational-qualification-results.json`.
+
+Verification for this closure batch: `scripts/verify_engines.py` **14/14**,
+`scripts/architecture_registry.py --check` OK, targeted regression suite
+**284 tests OK**, and full `./scripts/test.sh` **2689 tests OK (skipped=1)** in
+723.881s (308 jobs, 4 workers).
+The class acceptance matrix remains **53 canonical / 53
+accepted-with-restrictions / 0 not accepted / 17 candidates**. Explicit
+restrictions remain: controlled loopback labs only (no external-target or
+competitor-equivalent benchmark), 17 of 53 classes live-attempted with 10
+confirmed and 36 not exercised black-box, read-only live probes (no live
+state-changing approvals consumed), one browser identity, and draft reports
+only. See the qualification report for the complete 53-class matrix and
+pre-bounty checklist.
 
 ## Operational integration map
 
@@ -119,3 +175,12 @@ Researcher handoff / dashboard / CLI / audit trail
   approval/permit, Evidence integrity, live loopback, browser real-MCP,
   protocol intelligence, research re-entry, CLI/dashboard, documentation and
   architecture checks.
+- Post-`15c07a5` operational qualification closure: two unfamiliar loopback
+  black-box apps, 11/11 seeds confirmed, 0 false positives/false negatives/control
+  confirmations, 11/11 REPORTABLE with panel PASS + READY drafts, 518/518
+  Evidence integrity checks, 1 real campaign research re-entry; full suite
+  **2689 tests OK (skipped=1)** in 723.881s (308 jobs, 4 workers);
+  `verify_engines.py` **14/14**; architecture
+  registry OK; class acceptance remains 53 accepted-with-restrictions / 17
+  candidates. Restrictions are recorded in
+  `docs/architecture/operational-qualification-report.md`.

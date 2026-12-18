@@ -270,3 +270,28 @@ Final verification for this closure batch: practical benchmark **17 scenarios /
 artifact clean (53 canonical / 53 accepted-with-restrictions / 17 candidates).
 Full regression suite `./scripts/test.sh` passed **2682 tests OK (skipped=1)**
 in 988.587s.
+
+## Operational black-box qualification closure (post-`15c07a5`)
+
+A first controlled end-to-end operational qualification validated Zetsu from a
+single origin URL on two previously unseen loopback applications (server-rendered
+portal and SPA/API/browser app) without imported schemas or endpoint inventories.
+It closed eight concrete workflow defects (redirect path provenance, Feature
+deduplication, bundle WebSocket Features, multi-exchange injection verification,
+specialized conclusion adequacy, subclass-aware novelty review, live Feature
+Review assumptions, and AZ-06 coverage declaration) and produced **11/11
+confirmed seeded findings, 0 false positives/false negatives/controls, 11/11
+REPORTABLE findings with VERIFIED verification + critic + four-role panel PASS +
+READY drafts, 518/518 encrypted Evidence integrity checks, and one real campaign
+research re-entry event** with `execution_authorized=false`. Full results and the
+53-class coverage matrix are in
+`docs/architecture/operational-qualification-report.md`.
+
+This does not change the comparison verdict: it demonstrates governed black-box
+operation on controlled unfamiliar apps, not equivalence to Vigolium/Xalgorix/
+RedAmon/AgntX breadth or an external-target benchmark. Competitor runs remain
+blocked by the same dependency gaps (provider keys/LLM runtimes, Docker/Neo4j/
+Postgres/LangGraph stack, generated assets, OpenCode runtime). Zetsu's defensible
+lead remains fail-closed governance, deterministic Evidence-bound verification,
+encrypted/audited Evidence, and repeatable local/black-box proof; 17 classes were
+live-attempted (10 confirmed) and 36 were not exercised black-box in this round.

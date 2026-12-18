@@ -1522,7 +1522,9 @@ class LiveClassOrchestratorTests(_Base):
         finding = cache[0]
         self.assertIn("/cache", str(finding["title"]))
         self.assertEqual(finding["vulnerability_class"], "CACHE_POISONING")
-        self.assertEqual(finding["qualification"], "CONFIRMED")
+        # The standard pipeline now qualifies live findings whose Feature Review
+        # is valid, so a drafted-eligible finding may already be REPORTABLE.
+        self.assertIn(finding["qualification"], {"CONFIRMED", "REPORTABLE"})
         hypothesis = self.store.get_hypothesis(str(finding["hypothesis_id"]))
         self.assertEqual(hypothesis["conclusion"], "CONFIRMED")
         attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
@@ -1806,7 +1808,7 @@ class LiveClassOrchestratorTests(_Base):
         finding = bypass[0]
         self.assertIn("/private/broken", str(finding["title"]))
         self.assertEqual(finding["vulnerability_class"], "AUTHENTICATION")
-        self.assertEqual(finding["qualification"], "CONFIRMED")
+        self.assertIn(finding["qualification"], {"CONFIRMED", "REPORTABLE"})
         attempt = self.store.get_test_attempt(str(finding["test_attempt_id"]))
         self.assertEqual(attempt["result"], "SUPPORTED")
         verifications = self.store.list_verifications(str(finding["finding_id"]))
@@ -2234,8 +2236,9 @@ class LiveClassOrchestratorTests(_Base):
                 ]
                 self.assertEqual(len(matching), 1, titles)
                 self.assertIn(expected_path, str(matching[0]["title"]))
-                self.assertEqual(
-                    matching[0]["qualification"], "CONFIRMED"
+                self.assertIn(
+                    matching[0]["qualification"],
+                    {"CONFIRMED", "REPORTABLE"},
                 )
                 verifications = self.store.list_verifications(
                     str(matching[0]["finding_id"])

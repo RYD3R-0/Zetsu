@@ -653,6 +653,11 @@ class LiveReconEngine:
             "navigation": scrub(data.get("navigation", "")),
             "parse_error": scrub(data.get("parse_error", "")),
             "authenticated": bool(cookies),
+            "security_assumptions": [
+                "A browser observed this rendered client surface; client-side "
+                "behaviour, authentication and authorization controls have not "
+                "been established by the observation."
+            ],
         }
         from research_core.browser_research import (
             analyze_browser_observation,
@@ -1593,6 +1598,7 @@ class LiveReconEngine:
         import hashlib
 
         discovered: list[str] = []
+        websocket_candidates: list[str] = []
         path_budget = max(
             0, budget["api_paths"] - self._usage["api_paths_found"]
         )
@@ -1686,6 +1692,18 @@ class LiveReconEngine:
                     future_use="Candidate GraphQL operation for inspection.",
                 )
             for ws_path in analysis.websocket_paths[:10]:
+                if (
+                    not isinstance(ws_path, str)
+                    or not ws_path.startswith("/")
+                    or ws_path.startswith("//")
+                    or "{" in ws_path
+                    or "}" in ws_path
+                    or is_state_changing_path(ws_path)
+                    or is_traversal_path(ws_path)
+                ):
+                    continue
+                if ws_path not in websocket_candidates and len(websocket_candidates) < 10:
+                    websocket_candidates.append(ws_path)
                 extra_lead_count += 1
                 if extra_lead_count > 24:
                     break
@@ -1694,7 +1712,8 @@ class LiveReconEngine:
                     title=f"WebSocket endpoint declared in bundle: {ws_path}",
                     fact=(
                         f"The bundle at {url} declares WebSocket endpoint {ws_path}. "
-                        "No connection was attempted by reconnaissance."
+                        "No WebSocket upgrade/connection was attempted; a bounded "
+                        "read-only GET probe may observe endpoint status."
                     ),
                     category="WEBSOCKET",
                     confidence="LOW",
@@ -1734,11 +1753,17 @@ class LiveReconEngine:
                     future_use="Review only through the approved secret-handling workflow.",
                 )
         discovered = discovered[: budget["api_paths"]]
+        ws_discovered = [
+            path for path in websocket_candidates if path not in discovered
+        ]
+        probe_entries = [(path, "api") for path in discovered] + [
+            (path, "websocket") for path in ws_discovered
+        ]
 
         probe_budget = max(0, budget["api_probes"] - self._usage["api_probes"])
         probed = 0
-        for path in discovered:
-            if probed >= probe_budget or len(discovered) > path_budget:
+        for path, kind in probe_entries:
+            if probed >= probe_budget or len(probe_entries) > path_budget:
                 break
             target = origin + path
             if not self._url_is_in_scope(engagement_id, target):
@@ -1750,7 +1775,12 @@ class LiveReconEngine:
             if response is None:
                 continue
             status = int(response.get("status") or 0)
-            if not (200 <= status < 300 or status in {401, 403, 405}):
+            accepted = (
+                {400, 401, 403, 405, 426}
+                if kind == "websocket"
+                else {401, 403, 405}
+            )
+            if not (200 <= status < 300 or status in accepted):
                 continue
             if self._discover_feature(
                 engagement_id,
@@ -1758,12 +1788,56 @@ class LiveReconEngine:
                 application_id=application_id,
                 origin=origin,
                 path=path,
-                label=f"API endpoint {path}",
+                label=(
+                    f"WebSocket endpoint {path}"
+                    if kind == "websocket"
+                    else f"API endpoint {path}"
+                ),
                 response=response,
                 requests_made=1,
             ):
                 self._usage["api_endpoints"] += 1
-        return requests_made, discovered
+        return requests_made, discovered + ws_discovered
+
+    def _recorded_feature_keys(self, engagement_id: str) -> set[tuple[str, str]]:
+        """Feature endpoint paths already persisted for this Engagement/run.
+
+        Both bundle probing and link crawling can reach the same route. Recording
+        it once keeps the application map and live-probe selection free of
+        duplicate Features/findings; the first observation wins and later
+        observations are no-ops. The cache is invalidated when this engine adds a
+        Feature so repeated calls remain accurate.
+        """
+        cache = getattr(self, "_feature_path_cache", None)
+        if cache is not None and cache[0] == engagement_id:
+            return cache[1]
+        keys: set[tuple[str, str]] = set()
+        for feature in self.store.list_features(engagement_id):
+            evidence_id = str(feature.get("evidence_id") or "")
+            if not evidence_id:
+                continue
+            try:
+                payload = json.loads(
+                    self.evidence_store.read_verified(
+                        evidence_id,
+                        accessor="live-recon",
+                        purpose="feature-deduplication",
+                    )
+                )
+            except Exception:
+                continue
+            if not isinstance(payload, dict):
+                continue
+            for endpoint in payload.get("endpoints", []):
+                if isinstance(endpoint, dict) and endpoint.get("path_template"):
+                    keys.add(
+                        (
+                            str(feature.get("application_id") or ""),
+                            str(endpoint["path_template"]),
+                        )
+                    )
+        self._feature_path_cache = (engagement_id, keys)
+        return keys
 
     def _discover_feature(
         self,
@@ -1781,6 +1855,11 @@ class LiveReconEngine:
         # it under this application would attribute another asset's page to this one.
         final_url = str(response.get("final_url") or origin + path)
         if _hostname(final_url) != _hostname(origin):
+            return False
+        requested_path = _normalised_path(origin + path)
+        if (str(application_id), requested_path) in self._recorded_feature_keys(
+            engagement_id
+        ):
             return False
         status = int(response.get("status") or 0)
         from research_core.recon_metadata import (
@@ -1837,6 +1916,9 @@ class LiveReconEngine:
                 "Discovery is not a finding."
             ),
         )
+        cache = getattr(self, "_feature_path_cache", None)
+        if cache is not None and cache[0] == engagement_id:
+            cache[1].add((str(application_id), requested_path))
         if response_metadata:
             record_recon_metadata(
                 self.store,
@@ -2304,6 +2386,13 @@ class LiveReconEngine:
                 )
             return response
         self.redirects_followed.append(f"{url} -> {target}")
+        # The followed response came from the redirect target, but this surface is
+        # the URL that was requested: keep both so live probes re-request the
+        # original endpoint (an open-redirect probe must send its parameter to the
+        # redirecting path) while final_url/reporting still names where the bytes
+        # were served.
+        followed = dict(followed)
+        followed["requested_url"] = response.get("requested_url") or url
         return followed
 
     def _scope_classification(
@@ -2401,6 +2490,10 @@ class LiveReconEngine:
         } if isinstance(headers, dict) else {}
         final_url = self._scrub_session_secrets(final_url)
         requested_url = self._scrub_session_secrets(requested_url)
+        same_host_redirect = _hostname(requested_url) == _hostname(final_url)
+        endpoint_path = _normalised_path(
+            requested_url if same_host_redirect else final_url
+        )
         payload = {
             "source": "live-recon",
             "origin": origin,
@@ -2421,7 +2514,8 @@ class LiveReconEngine:
             # actually answered are claimed.
             "endpoints": [
                 {
-                    "path_template": _normalised_path(final_url),
+                    "path_template": endpoint_path,
+                    "observed_final_path": _normalised_path(final_url),
                     "methods": ["GET"] if status < 500 else [],
                     "function_class": _function_class(status),
                     "security_notes": (
@@ -2430,6 +2524,17 @@ class LiveReconEngine:
                     ),
                     "class_key": "",
                 }
+            ],
+            # Feature Review requires Evidence-backed security assumptions. A
+            # live read-only observation establishes only that this surface
+            # exists and answers; it does not establish any control. Stating
+            # that limitation explicitly lets the independent reconstruction
+            # review the surface instead of marking every live Feature's
+            # understanding invalid because the list was omitted.
+            "security_assumptions": [
+                "Live read-only reconnaissance observed this surface answering "
+                "a request; authentication, authorization and vulnerability "
+                "status have not been established by the observation."
             ],
         }
         payload.update(extra)

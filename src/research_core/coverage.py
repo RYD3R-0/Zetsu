@@ -152,6 +152,21 @@ _IMPLEMENTED = {
         "positive_verification_supported": "IMPLEMENTED_UNTESTED",
         "negative_verification_supported": "IMPLEMENTED_UNTESTED",
     },
+    # AZ-06 shares the cross-identity object-authorization runtime with
+    # AZ-01/AZ-04 and is readiness-supported and live-enabled. Its coverage
+    # vector had been left at the initial NOT_IMPLEMENTED defaults, so a
+    # verified AZ-06 conclusion (and any campaign planner scoring it) hit
+    # ``Claim subclass runtime is not implemented: AZ-06`` and aborted report
+    # drafting after Evidence and verification already existed.
+    "AZ-06": {
+        "claim_scope_defined": "INTEGRATION_TESTED",
+        "evidence_evaluator_defined": "INTEGRATION_TESTED",
+        "test_plan_defined": "INTEGRATION_TESTED",
+        "mock_runtime_defined": "INTEGRATION_TESTED",
+        "orchestrator_integrated": "INTEGRATION_TESTED",
+        "positive_verification_supported": "IMPLEMENTED_UNTESTED",
+        "negative_verification_supported": "IMPLEMENTED_UNTESTED",
+    },
 }
 
 for _subclass in (

@@ -123,7 +123,11 @@ class Phase0Tests(unittest.TestCase):
             if item["vector"].get("orchestrator_integrated") == "INTEGRATION_TESTED"
         }
         # The governed live classes integrated so far; the rest are not.
-        self.assertEqual(integrated, {"AZ-01", "AZ-03", "AZ-05", "AZ-07"})
+        # AZ-06 shares the object-authorization runtime and was proven through
+        # the Orchestrator/black-box qualification path.
+        self.assertEqual(
+            integrated, {"AZ-01", "AZ-03", "AZ-05", "AZ-06", "AZ-07"}
+        )
         updated = self.coverage.update_capability(
             "AZ-01",
             "composite_chain_supported",
