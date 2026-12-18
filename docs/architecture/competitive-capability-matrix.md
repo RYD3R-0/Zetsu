@@ -250,3 +250,23 @@ source, wordlist, or skill corpus was copied.
   multi-node scale/queue service, richer report export formats, and
   approval-gated active browser workflow execution beyond the existing
   loopback/governed probes.
+
+## Final protocol and re-entry closure (post-`de87e75`)
+
+Fresh source inspection again confirmed Vigolium native `grpc_surface_audit` /
+`websocket_security` / `ws_cswsh` / `ws_injection` modules, Xalgorix gRPC and
+WebSocket skill/security references, RedAmon capture/recon/session modules, and
+AgntX scope/probe/validation primitives. No competitor code or corpus was copied.
+
+| Area | Competitor state | Zetsu final state | Restriction / disposition |
+|---|---|---|---|
+| gRPC/Protobuf analysis | Vigolium has active gRPC-Web audit module; Xalgorix has skill guidance; RedAmon/AgntX lack comparable native schema analyzer | Native `.proto` parser with services/RPCs/streaming/HTTP transcoding/message fields/relationships/risk indicators; Evidence/Features/Leads/correlation/`NEEDS_CONTEXT` hypotheses; CLI/ToolCatalog integration | Offline/captured schema only; no live gRPC method invocation or reflection scan; binary descriptor sets not parsed (governance/dependency boundary) |
+| WebSocket message-flow analysis | Vigolium websocket security modules and tests; Xalgorix skill guidance | Native transcript + persisted stream analysis of directions/types/transitions/field shapes/sensitive fields/state-changing actions/handshake/query risks; Evidence/Leads/hypotheses/TrafficAnalysis/CLI/tool lookup | Passive transcript/stream evidence only; live browser WS frame capture depends on Playwright MCP; no active frame injection/CSWSH probe |
+| Automatic research re-entry | Competitor autonomy is LLM agent-loop or planner driven | Deterministic bounded snapshot/detect/apply on new Features/Leads/Evidence; creates investigations/hypotheses for new surfaces; wired into campaign loop with audit and no execution authority | Queue-only re-entry through existing control plane; no autonomous external actions |
+| Combined practical lead | Broad scanner/skill/platform breadth across four systems | Strongest fail-closed governance, deterministic Evidence-bound verification across 53 classes with explicit restrictions, encrypted Evidence, native schema/protocol/browser/replay linkage, repeatable local benchmark | Overall-superiority claim withheld: direct five-system equivalent execution remains blocked by provider/LLM, Docker/graph stack, build assets, and OpenCode runtime dependencies |
+
+Final verification for this closure batch: practical benchmark **17 scenarios /
+119 tests all PASS** (506.343s); `verify_engines.py` **14/14**; class acceptance
+artifact clean (53 canonical / 53 accepted-with-restrictions / 17 candidates).
+Full regression suite `./scripts/test.sh` passed **2682 tests OK (skipped=1)**
+in 988.587s.

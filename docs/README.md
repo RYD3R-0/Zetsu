@@ -21,6 +21,7 @@ paths, headings and line anchors. They are also consolidated into
 | [architecture/architecture-requirement-registry.json](architecture/architecture-requirement-registry.json) | Generated status of all 353 requirements |
 | [architecture/feature-implementation-matrix.md](architecture/feature-implementation-matrix.md) | Requirement matrix used by the registry |
 | [architecture/remaining-work-analysis.md](architecture/remaining-work-analysis.md) | Registry-derived remaining-work analysis |
+| [architecture/final-gap-closure-ledger.md](architecture/final-gap-closure-ledger.md) | Final subsystem/capability gap dispositions, integration map and blockers |
 | [architecture/adr/](architecture/adr/) | Implementation decision records (ADR-010..ADR-014) |
 | [architecture/live-capability-design-and-review.md](architecture/live-capability-design-and-review.md) | Reviewed live-capability design, controls and sign-off |
 | [architecture/decisions/phase0-ddr-review.md](architecture/decisions/phase0-ddr-review.md) | Researcher decision review |

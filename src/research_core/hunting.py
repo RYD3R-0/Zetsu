@@ -1636,9 +1636,18 @@ class HypothesisEngine:
             api_hypothesis_candidates,
             browser_research_candidates,
         )
+        from research_core.protocol_intelligence import (
+            protocol_hypothesis_candidates,
+        )
 
         api_candidates.extend(
             api_hypothesis_candidates(
+                feature_payload if isinstance(feature_payload, dict) else {},
+                feature_name=feature_name,
+            )
+        )
+        api_candidates.extend(
+            protocol_hypothesis_candidates(
                 feature_payload if isinstance(feature_payload, dict) else {},
                 feature_name=feature_name,
             )

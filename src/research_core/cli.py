@@ -881,9 +881,10 @@ def main(argv: list[str] | None = None) -> int:
     context_parser = subparsers.add_parser(
         "context",
         help=(
-            "import operator-supplied offline HTTP artefacts (HAR, OpenAPI JSON, "
-            "GraphQL SDL/introspection, Postman JSON, Burp XML, raw HTTP request, "
-            "cURL, URL list) into the Engagement application map"
+            "import operator-supplied offline artefacts (HAR, OpenAPI JSON, "
+            "GraphQL SDL/introspection, Protobuf .proto, WebSocket transcripts, "
+            "Postman JSON, Burp XML, raw HTTP request, cURL, URL list) into the "
+            "Engagement application map"
         ),
     )
     context_commands = context_parser.add_subparsers(
@@ -934,6 +935,19 @@ def main(argv: list[str] | None = None) -> int:
     context_import_evidence.add_argument("--label", default="")
     context_import_evidence.add_argument("--endpoint-path", default="/graphql")
     _add_data_dir(context_import_evidence)
+    context_import_stream = context_commands.add_parser(
+        "import-stream",
+        help=(
+            "analyse persisted browser stream events for a session into WebSocket "
+            "protocol Evidence, leads and Features without sending a request"
+        ),
+    )
+    context_import_stream.add_argument("engagement_id")
+    context_import_stream.add_argument("session_id")
+    context_import_stream.add_argument("--base-url", required=True)
+    context_import_stream.add_argument("--label", default="")
+    context_import_stream.add_argument("--endpoint-path", default="")
+    _add_data_dir(context_import_stream)
     context_report = context_commands.add_parser(
         "report",
         help=(
@@ -3768,6 +3782,29 @@ def _run_context_command(store: Store, args: argparse.Namespace) -> int:
             args.engagement_id
         )
         _print_json(report)
+        return 0
+    if args.context_action == "import-stream":
+        from research_core.protocol_intelligence import ProtocolIntelligenceService
+
+        system = build_mock_system(store, args.data_dir)
+        try:
+            summary = ProtocolIntelligenceService(
+                store, system["evidence"]
+            ).ingest_stream_events(
+                str(args.engagement_id),
+                str(args.session_id),
+                base_url=str(args.base_url),
+                label=str(getattr(args, "label", "") or ""),
+                endpoint_path=str(getattr(args, "endpoint_path", "") or ""),
+            )
+        except (ValueError, KeyError, PermissionError) as exc:
+            print(
+                f"error: stream evidence import refused ({_safe_error(exc)})",
+                file=sys.stderr,
+            )
+            _print_json({"error": "stream evidence import refused", "status": "REFUSED"})
+            return 2
+        _print_json(summary)
         return 0
     if args.context_action == "import-evidence":
         from research_core.api_intelligence import ApiIntelligenceService

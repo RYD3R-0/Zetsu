@@ -592,6 +592,59 @@ def check_capability_completion() -> str:
     )
 
 
+def check_protocol_and_reentry() -> str:
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from research_core.domain import ScopeRule
+    from research_core.factory import build_mock_system
+    from research_core.protocol_intelligence import (
+        analyze_proto_schema,
+        analyze_websocket_transcript,
+    )
+    from research_core.research_reentry import ResearchReentryService
+    from research_core.store import Store
+
+    proto = analyze_proto_schema(
+        'syntax = "proto3"; message Req { string id = 1; string role = 2; } '
+        'message Res { string access_token = 1; } '
+        'service S { rpc Update(Req) returns (Res) { '
+        'option (google.api.http) = { post: "/v1/update/{id}" }; } }'
+    )
+    assert proto["operation_count"] == 1
+    assert proto["operations"][0]["operation_class"] == "STATE_CHANGING"
+    ws = analyze_websocket_transcript(
+        {
+            "endpoint": "wss://app.example.test/ws?token=SECRET",
+            "messages": [
+                {"direction": "client", "data": {"action": "deleteItem", "token": "SECRET"}},
+                {"direction": "server", "data": {"type": "deleted"}},
+            ],
+        }
+    )
+    assert ws["summary"]["state_changing_client_type_count"] == 1
+    blob = json.dumps({"proto": proto, "ws": ws})
+    assert "SECRET" not in blob
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        store = Store(root / "state.sqlite3")
+        engagement = store.create_engagement(
+            "verify-protocol",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="verify")],
+        )
+        store.activate_engagement(
+            engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+        )
+        system = build_mock_system(store, root)
+        assert isinstance(system["research_reentry"], ResearchReentryService)
+        assert system["campaign_loop"].reentry is system["research_reentry"]
+    return (
+        "gRPC/Protobuf and WebSocket transcript analysis are bounded and "
+        "secret-free; research re-entry is wired into campaign loops"
+    )
+
+
 CHECKS = (
     ("store", check_store),
     ("policy_scope", check_policy_scope),
@@ -606,6 +659,7 @@ CHECKS = (
     ("wordlist_and_oast", check_wordlist_and_oast),
     ("capability_completion", check_capability_completion),
     ("live_gate", check_live_gate),
+    ("protocol_and_reentry", check_protocol_and_reentry),
 )
 
 

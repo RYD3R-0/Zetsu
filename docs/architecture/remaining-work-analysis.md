@@ -489,6 +489,47 @@ would increase the label count without increasing real capability.
   external scanner orchestration, cloud inventory and unrestricted agent loops
   remain intentionally absent.
 
+## Implementation ledger — Final protocol intelligence and re-entry closure (post-`de87e75`)
+
+- **gRPC/Protobuf intelligence:** `protocol_intelligence.py` parses bounded
+  proto2/proto3 schemas into packages, services, RPCs, client/server/
+  bidirectional streaming, google.api.http transcoding bindings, request/
+  response message fields (including maps, oneofs, nested fields), enums,
+  message relationships, semantic operation class, and risk indicators
+  (state-changing RPC, streaming, privileged input fields, sensitive output
+  fields, URL/file sink arguments, deprecated/transcoded RPC). `SurfaceImportService`
+  auto-detects `.proto` artifacts; imports create scrubbed
+  `PROTO_SCHEMA_SUMMARY`/`PROTO_OPERATION_OBSERVATION` Evidence, Features,
+  deduplicated Leads and traffic correlation; `HypothesisEngine` creates
+  competing `NEEDS_CONTEXT` RPC hypotheses and links matching Leads.
+- **WebSocket / stream message-flow intelligence:** transcript JSON and persisted
+  `browser_stream_events` are analyzed into bounded message types, directions,
+  ordered steps, transitions, top-level field shapes (no values), sensitive-field
+  names, state-changing client action types, correlation-id presence, handshake
+  auth/header-name properties, and query credential-name risk. Imports create
+  `WEBSOCKET_FLOW_MODEL`/`WEBSOCKET_FLOW_OBSERVATION` Evidence, Features, Leads
+  and `NEEDS_CONTEXT` hypotheses; `TrafficAnalysis` includes stream-flow
+  summaries; CLI `context import-stream` analyses stored browser sessions;
+  `api_surface_lookup` reads protocol/WebSocket Evidence. No payload, header,
+  endpoint credential or query values are retained.
+- **Automatic research re-entry:** `research_reentry.py` snapshots Features,
+  Leads and Evidence; detects new surfaces; creates missing Feature
+  Investigations and runs the existing Hypothesis Engine for new Features
+  (bounded max 10 per call, idempotent, no execution authority, audit event
+  `RESEARCH_REENTRY_APPLIED`). Wired into `CampaignLoopService`: each campaign
+  round is bracketed by a snapshot and new surface work is queued for the next
+  governed round rather than lost to `NO_PROGRESS`; factory exposes
+  `research_reentry`.
+- **Tests/benchmark:** added `tests/test_protocol_intelligence.py` (11) and
+  `tests/test_research_reentry.py` (4); benchmark adds
+  `protocol_intelligence_and_stream_evidence` and
+  `research_reentry_and_campaign_loop` (17 scenarios / 119 tests, all PASS in
+  506.343s; protocol scenario 0.948s, re-entry scenario 0.500s).
+  `verify_engines.py` adds a protocol/re-entry check (14/14); acceptance artifact
+  regenerated and checked (53 canonical / 53 accepted-with-restrictions / 17
+  candidates). Full suite `./scripts/test.sh` → **2682 tests OK (skipped=1)** in
+  988.587s (307 jobs, 4 workers).
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.

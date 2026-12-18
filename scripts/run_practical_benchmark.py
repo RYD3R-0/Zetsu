@@ -134,6 +134,22 @@ SCENARIOS = (
         "notes": "Extends live recon metadata without adding unbounded requests or active form submission.",
     },
     {
+        "id": "protocol_intelligence_and_stream_evidence",
+        "module": "tests.test_protocol_intelligence",
+        "kind": "controlled_proto_websocket_parser_and_import_integration",
+        "detection": "gRPC/Protobuf services/RPCs/streaming/HTTP transcoding/message fields/relationships, WebSocket transcript and persisted browser stream message-flow analysis, Evidence/leads/NEEDS_CONTEXT hypotheses, CLI and ToolCatalog lookup",
+        "correct_rejection": "proto comments/options values, WebSocket endpoints credentials/query values, handshake values and message payloads are never retained; out-of-scope/missing base URLs refuse; projection/analysis stays offline without new network requests",
+        "notes": "Closes native protocol intelligence gaps with integration into SurfaceImport, HypothesisEngine, API report, TrafficAnalysis and tools.",
+    },
+    {
+        "id": "research_reentry_and_campaign_loop",
+        "module": "tests.test_research_reentry",
+        "kind": "controlled_campaign_reentry_and_factory_wiring",
+        "detection": "bounded snapshot/detect/apply of new Features/Leads/Evidence, investigation/hypothesis creation, audit event, CampaignLoopService re-entry round and factory wiring",
+        "correct_rejection": "existing investigations are not duplicated; invalid bounds are refused; re-entry grants no execution authority and remains queue-only for the governed planner",
+        "notes": "Closes automatic research re-entry when new surfaces appear during campaign rounds.",
+    },
+    {
         "id": "dynamic_capability_and_tool_selection",
         "module": "tests.test_capability_router",
         "kind": "controlled_runtime_capability_router",

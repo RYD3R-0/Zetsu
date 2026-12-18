@@ -32,10 +32,12 @@ class CampaignLoopService:
         store: Store,
         campaign: object,
         notifications: object | None = None,
+        reentry: object | None = None,
     ):
         self.store = store
         self.campaign = campaign
         self.notifications = notifications
+        self.reentry = reentry
 
     # Researcher controls ------------------------------------------------------
     def pause(self, engagement_id: str, *, reason: str) -> dict[str, object]:
@@ -291,20 +293,38 @@ class CampaignLoopService:
                         )
                         + 1
                     )
+                reentry_snapshot = (
+                    self.reentry.snapshot(engagement_id)
+                    if self.reentry is not None
+                    else None
+                )
                 result = self.campaign.run_round(
                     engagement_id,
                     execute_read_only_plan=execute_read_only_plan,
                     max_actions=remaining,
                     round_number=next_round,
                 )
-                round_summaries.append(
-                    {
-                        "campaign_id": result.get("campaign_id"),
-                        "status": result.get("status"),
-                        "resumed": result.get("resumed", False),
-                        "summary": result.get("summary", {}),
-                    }
-                )
+                round_entry = {
+                    "campaign_id": result.get("campaign_id"),
+                    "status": result.get("status"),
+                    "resumed": result.get("resumed", False),
+                    "summary": result.get("summary", {}),
+                }
+                reentry_applied = False
+                if self.reentry is not None and reentry_snapshot is not None:
+                    detected = self.reentry.detect(engagement_id, reentry_snapshot)
+                    if detected.get("requires_reentry"):
+                        reentry_result = self.reentry.apply(
+                            engagement_id,
+                            reentry_snapshot,
+                            reason=f"CAMPAIGN_ROUND:{str(result.get('summary', {}).get('stop_reason', ''))}",
+                        )
+                        round_entry["reentry"] = reentry_result
+                        reentry_applied = bool(
+                            int(reentry_result.get("investigations_created") or 0)
+                            or int(reentry_result.get("hypotheses_created") or 0)
+                        )
+                round_summaries.append(round_entry)
                 rounds_run += 1
                 summary = result.get("summary", {})
                 action_count += int(summary.get("planned", 0))
@@ -316,12 +336,16 @@ class CampaignLoopService:
                     stop_reason = "BLOCKED"
                     break
                 if round_stop == "NO_EXECUTABLE_WORK":
+                    if reentry_applied:
+                        continue
                     stop_reason = "NO_PROGRESS"
                     break
                 if (
                     int(summary.get("executed", 0)) == 0
                     and int(summary.get("applied", 0)) == 0
                 ):
+                    if reentry_applied:
+                        continue
                     stop_reason = "NO_PROGRESS"
                     break
         if stop_reason is None:

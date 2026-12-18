@@ -801,8 +801,10 @@ class SharedToolCatalog:
             "API_SCHEMA_SUMMARY",
             "API_BEHAVIOR_CORRELATION",
             "BROWSER_RESEARCH_MODEL",
+            "PROTO_SCHEMA_SUMMARY",
+            "WEBSOCKET_FLOW_MODEL",
         }:
-            raise ToolDenied("Evidence is not an API or browser research model")
+            raise ToolDenied("Evidence is not an API, protocol or browser research model")
         raw = self.evidence_store.read_verified(
             evidence_id, accessor="tool-catalog", purpose="api_surface_lookup"
         )
@@ -814,7 +816,7 @@ class SharedToolCatalog:
             payload = {}
         if not isinstance(payload, dict):
             payload = {}
-        if evidence_type == "API_SCHEMA_SUMMARY":
+        if evidence_type in {"API_SCHEMA_SUMMARY", "PROTO_SCHEMA_SUMMARY"}:
             analysis = payload.get("analysis") if isinstance(payload.get("analysis"), dict) else {}
             operations = analysis.get("operations") if isinstance(analysis.get("operations"), list) else []
             return {
@@ -841,6 +843,35 @@ class SharedToolCatalog:
                 ],
                 "environments": list(analysis.get("environments") or [])[:10],
                 "version_hints": list(analysis.get("version_hints") or [])[:10],
+            }
+        if evidence_type == "WEBSOCKET_FLOW_MODEL":
+            analysis = payload.get("analysis") if isinstance(payload.get("analysis"), dict) else {}
+            message_types = analysis.get("message_types") if isinstance(analysis.get("message_types"), list) else []
+            path = str(analysis.get("endpoint_path") or "/ws")
+            return {
+                "evidence_id": evidence_id,
+                "evidence_type": evidence_type,
+                "kind": "websocket",
+                "format": "websocket_transcript",
+                "title": f"WebSocket flow {path}",
+                "api_version": "",
+                "operation_count": len(message_types),
+                "summary": analysis.get("summary") if isinstance(analysis.get("summary"), dict) else {},
+                "operations": [
+                    {
+                        "key": f"WEBSOCKET {item.get('message_type')}",
+                        "method": "MESSAGE",
+                        "path": path,
+                        "operation_class": "STATE_CHANGING" if item.get("state_changing") else "READ_ONLY",
+                        "appears_public": None,
+                        "auth_requirement": "OBSERVED_MESSAGE_FLOW",
+                        "risk_indicators": ["sensitive_fields"] if item.get("sensitive_fields") else [],
+                    }
+                    for item in message_types[:80]
+                    if isinstance(item, dict)
+                ],
+                "environments": [],
+                "version_hints": [],
             }
         if evidence_type == "API_BEHAVIOR_CORRELATION":
             correlation = payload.get("correlation") if isinstance(payload.get("correlation"), dict) else {}
@@ -1044,8 +1075,9 @@ class SharedToolCatalog:
                 kind=ToolKind.LOCAL,
                 risk=RiskClass.READ_ONLY,
                 description=(
-                    "Read a stored API schema, API behavior-correlation, or browser "
-                    "research model Evidence summary (names/shapes only, no secrets)."
+                    "Read a stored API/protocol schema, API behavior-correlation, "
+                    "WebSocket flow, or browser research model Evidence summary "
+                    "(names/shapes only, no secrets)."
                 ),
                 requires_network=False,
                 required_permissions=("research:read",),

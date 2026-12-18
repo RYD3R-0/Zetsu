@@ -137,6 +137,34 @@ class TrafficAnalysis:
                         "response": response,
                     }
                 )
+        stream_analyses: list[dict[str, object]] = []
+        from research_core.protocol_intelligence import (
+            analyze_websocket_transcript,
+            websocket_transcript_from_stream_events,
+        )
+
+        for session in sessions:
+            stream_events = self.store.list_browser_stream_events(
+                str(session["session_id"])
+            )
+            if not stream_events:
+                continue
+            transcript = websocket_transcript_from_stream_events(stream_events)
+            try:
+                analysis = analyze_websocket_transcript(transcript)
+            except ValueError:
+                continue
+            stream_analyses.append(
+                {
+                    "session_id": str(session["session_id"]),
+                    "endpoint_path": analysis.get("endpoint_path", "/ws"),
+                    "flow_sha256": analysis.get("flow_sha256", ""),
+                    "summary": analysis.get("summary", {}),
+                    "risk_indicators": analysis.get("risk_indicators", []),
+                    "message_types": analysis.get("message_types", []),
+                    "transitions": analysis.get("transitions", []),
+                }
+            )
         anomaly_report = detect_response_anomalies(anomaly_records)
         parameter_rows = [
             {
@@ -159,6 +187,7 @@ class TrafficAnalysis:
                 "sessions": len(sessions),
                 "anomaly_count": anomaly_report["anomaly_count"],
                 "parameter_templates": len(parameter_rows),
+                "stream_flows": len(stream_analyses),
             },
         )
         return {
@@ -175,6 +204,7 @@ class TrafficAnalysis:
             "anomaly_count": anomaly_report["anomaly_count"],
             "baselined_groups": anomaly_report["baselined_groups"],
             "parameters": parameter_rows,
+            "streams": stream_analyses,
             "parsing": "deterministic-baseline",
             "original_preserved": True,
             "advisory_only": True,

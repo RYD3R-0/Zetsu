@@ -3556,17 +3556,32 @@ class ApiIntelligenceService:
             for item in self.store.list_leads(engagement_id)
             if str(item.get("category") or "").startswith(("API_", "GRAPHQL_"))
         ]
+        from research_core.protocol_intelligence import protocol_surface_summary
+
+        protocol = protocol_surface_summary(
+            self.store, self.evidence_store, engagement_id
+        )
         return {
             "engagement_id": engagement_id,
             "schema_summaries": summaries,
+            "protocol_summaries": protocol["protocol_summaries"],
+            "websocket_flows": protocol["websocket_flows"],
             "correlations": correlations,
             "api_leads": api_leads[:200],
             "api_lead_count": len(api_leads),
             "relationships": [
                 item
                 for item in self.store.list_relationships(engagement_id)
-                if str(item.get("source_type") or "") in {"api_resource", "api_type"}
-                or str(item.get("target_type") or "") in {"api_resource", "api_type"}
+                if str(item.get("source_type") or "") in {
+                    "api_resource",
+                    "api_type",
+                    "proto_message",
+                }
+                or str(item.get("target_type") or "") in {
+                    "api_resource",
+                    "api_type",
+                    "proto_message",
+                }
             ][:200],
             "network_request_sent": False,
         }

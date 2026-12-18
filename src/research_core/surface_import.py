@@ -1738,6 +1738,34 @@ class SurfaceImportService:
             str(label or source_path.name or "artifact"), limit=MAX_LABEL_CHARS
         ) or "artifact"
         digest = hashlib.sha256(raw).hexdigest()
+        from research_core.protocol_intelligence import (
+            ProtocolIntelligenceService,
+            detect_protocol_kind,
+        )
+
+        protocol_kind = detect_protocol_kind(raw, name=source_path.name)
+        if protocol_kind == "proto":
+            return ProtocolIntelligenceService(
+                self.store, self.evidence_store
+            ).record_proto_import(
+                engagement_id,
+                raw=raw,
+                name=source_path.name,
+                base_url=base_url,
+                label=artifact_label,
+                digest=digest,
+            )
+        if protocol_kind == "websocket_transcript":
+            return ProtocolIntelligenceService(
+                self.store, self.evidence_store
+            ).record_websocket_import(
+                engagement_id,
+                raw=raw,
+                name=source_path.name,
+                base_url=base_url,
+                label=artifact_label,
+                digest=digest,
+            )
         from research_core.api_intelligence import (
             ApiIntelligenceService,
             ApiSchemaError,

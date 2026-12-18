@@ -405,7 +405,10 @@ def build_mock_system(
         handoff=handoff,
         class_readiness=class_readiness,
     )
-    campaign_loop = CampaignLoopService(store, campaign)
+    from research_core.research_reentry import ResearchReentryService
+
+    research_reentry = ResearchReentryService(store, evidence_store, hunting, hypothesis)
+    campaign_loop = CampaignLoopService(store, campaign, reentry=research_reentry)
     notifications = NotificationService(store)
     specialists = SpecialistOrchestrationService(store, evidence_store)
     provenance = PlaybookProvenanceService(store)
@@ -662,6 +665,7 @@ def build_mock_system(
         "sensitive_data": sensitive_data,
         "campaign": campaign,
         "campaign_loop": campaign_loop,
+        "research_reentry": research_reentry,
         "handoff": handoff,
         "researcher_handoff": researcher_handoff,
         "notifications": notifications,
