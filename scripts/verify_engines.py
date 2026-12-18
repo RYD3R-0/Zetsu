@@ -563,7 +563,7 @@ def check_capability_completion() -> str:
 
     universe = build_universe()
     assert universe["denominator"]["canonical_classes"] == 53
-    assert universe["denominator"]["total_universe_entries"] == 66
+    assert universe["denominator"]["total_universe_entries"] == 70
     assert len(universe["operational_entries"]) == 30
     assert all(
         not item["unmapped_ids"]

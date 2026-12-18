@@ -1243,6 +1243,51 @@ def main(argv: list[str] | None = None) -> int:
         "--server", default="", help="MCP browser server name (host-declared)"
     )
     _add_data_dir(live_dom)
+    live_scenario = live_commands.add_parser(
+        "scenario",
+        help=(
+            "governed loopback stateful/concurrent scenario workflow: prepare "
+            "per-step approvals without sending, then execute with exact approvals"
+        ),
+    )
+    scenario_commands = live_scenario.add_subparsers(
+        dest="scenario_action", required=True
+    )
+    scenario_prepare = scenario_commands.add_parser(
+        "prepare", help="validate steps and create pending approvals; sends nothing"
+    )
+    scenario_prepare.add_argument("engagement_id")
+    scenario_prepare.add_argument(
+        "--steps-file", required=True, help="JSON list of scenario step objects"
+    )
+    _add_data_dir(scenario_prepare)
+    scenario_execute = scenario_commands.add_parser(
+        "execute", help="execute steps with exact per-step researcher approvals"
+    )
+    scenario_execute.add_argument("engagement_id")
+    scenario_execute.add_argument(
+        "--steps-file", required=True, help="JSON list of scenario step objects"
+    )
+    scenario_execute.add_argument(
+        "--approval",
+        action="append",
+        default=[],
+        metavar="STEP_ID=APPROVAL_ID",
+        help="approval id for a state-changing step; repeatable",
+    )
+    scenario_execute.add_argument(
+        "--concurrent",
+        action="append",
+        default=[],
+        metavar="STEP_ID",
+        help="step id in a bounded concurrent group; repeat 2-4 times",
+    )
+    scenario_execute.add_argument(
+        "--subclass-id",
+        default="",
+        help="optional canonical subclass verifier id (e.g. BL-03)",
+    )
+    _add_data_dir(scenario_execute)
     live_status = live_commands.add_parser(
         "status", help="report whether the live path is composed and why not"
     )
@@ -3597,6 +3642,9 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
     if args.live_action == "dom-probe":
         return _run_live_dom_probe(store, args)
 
+    if args.live_action == "scenario":
+        return _run_live_scenario_command(store, args)
+
     if args.live_action == "request":
         return _run_live_request_command(store, args)
 
@@ -4437,6 +4485,62 @@ def _run_live_dom_probe(store: Store, args: argparse.Namespace) -> int:
         return 2
     _print_json(outcome)
     return 0 if outcome["verdict"]["verdict"] != "INCONCLUSIVE" else 2
+
+
+def _run_live_scenario_command(store: Store, args: argparse.Namespace) -> int:
+    """Prepare or execute a governed loopback scenario."""
+    import json as _json
+    from research_core.evidence_crypto import (
+        EncryptedEvidenceStore,
+        EvidenceKeyManager,
+    )
+    from research_core.scenario_runner import (
+        ScenarioExecutionService,
+        ScenarioRefused,
+    )
+
+    steps_path = Path(str(args.steps_file)).expanduser()
+    try:
+        if not steps_path.is_file() or steps_path.stat().st_size > 1_048_576:
+            raise ValueError("steps file missing or larger than 1 MiB")
+        steps = _json.loads(steps_path.read_text(encoding="utf-8"))
+        if not isinstance(steps, list):
+            raise ValueError("steps file must contain a JSON list")
+    except (OSError, ValueError, _json.JSONDecodeError) as exc:
+        _print_json({"error": "invalid steps file", "detail": _safe_error(exc)})
+        return 2
+    root = Path(str(args.data_dir)).expanduser().resolve()
+    evidence = EncryptedEvidenceStore(
+        root / "evidence", store, EvidenceKeyManager(root / "keys")
+    )
+    service = ScenarioExecutionService(store, evidence)
+    try:
+        if args.scenario_action == "prepare":
+            result = service.prepare(str(args.engagement_id), steps)
+        else:
+            approvals: dict[str, str] = {}
+            for item in getattr(args, "approval", []) or []:
+                step_id, separator, approval_id = str(item).partition("=")
+                if not separator or not step_id.strip() or not approval_id.strip():
+                    raise ScenarioRefused(
+                        "--approval must be written STEP_ID=APPROVAL_ID"
+                    )
+                approvals[step_id.strip()] = approval_id.strip()
+            result = service.execute(
+                str(args.engagement_id),
+                steps,
+                approvals=approvals,
+                concurrent_group=list(getattr(args, "concurrent", []) or []) or None,
+                subclass_id=str(getattr(args, "subclass_id", "") or ""),
+            )
+    except ScenarioRefused as exc:
+        _print_json({"error": "scenario refused", "reason": _safe_error(exc)})
+        return 2
+    except Exception as exc:  # noqa: BLE001 - structured refusal, no traceback
+        _print_json({"error": "scenario failed", "detail": _safe_error(exc)})
+        return 2
+    _print_json(result)
+    return 0
 
 
 def _run_environment_command(store: Store, args: argparse.Namespace) -> int:

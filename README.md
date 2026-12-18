@@ -221,7 +221,10 @@ enabled):
   up to 20 loopback steps or a 2-4 step concurrent group of identical
   state-changing operations; every state-changing step needs its own exact
   approval, uncertain outcomes become `RECOVERY_REQUIRED`, and deterministic
-  BL-01/BL-03/BL-06 verifiers read Evidence.
+  BL-01/BL-02/BL-03/BL-04/BL-05/BL-06 verifiers read Evidence. The CLI exposes
+  `zetsu live scenario prepare <engagement> --steps-file steps.json` and
+  `zetsu live scenario execute <engagement> --steps-file steps.json
+  --approval STEP_ID=APPROVAL_ID ... --concurrent STEP_ID ... --subclass-id BL-03`.
 
 The comprehensive coverage map (53 canonical classes plus 13 explicitly
 non-canonical universe candidates, mapped to CWE/WSTG/ASVS/API Top 10/CAPEC and
@@ -229,7 +232,9 @@ competitor references, with support states and acceptance criteria) is in
 [`reports/vulnerability-coverage-matrix.md`](reports/vulnerability-coverage-matrix.md)
 and its machine-readable companion
 [`reports/vulnerability-coverage-matrix.json`](reports/vulnerability-coverage-matrix.json);
-`zetsu vulnerability-coverage` prints it.
+`zetsu vulnerability-coverage` prints it. The controlled practical benchmark
+corpus is reproducible with `python3 scripts/run_practical_benchmark.py`
+(results in `reports/practical-benchmark-results.json`).
 
 `AZ-04` is decided only when both sessions carry different, researcher-declared
 tenant labels. The labels are stored as researcher assertions, attached to the
@@ -414,7 +419,7 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   `./scripts/test.sh`, which uses a parallel per-class worker runner
   (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
   `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. The current
-  suite has **2,566 tests** (1 skipped) covering policy, transport (read-only
+  suite has **2,571 tests** (1 skipped) covering policy, transport (read-only
   and approved state-changing),
   verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
   suites.
@@ -448,7 +453,7 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 - **355** requirement registry entries: **20 complete / 334 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
-- **2,566** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
+- **2,571** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
 
 ---
 

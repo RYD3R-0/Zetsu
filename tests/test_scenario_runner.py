@@ -62,6 +62,18 @@ class _ScenarioHandler(http.server.BaseHTTPRequestHandler):
             if self.path == "/checkout/step/2":
                 self._send(200, {"ok": True, "step": 2})
                 return
+            if self.path == "/checkout/price":
+                self._send(200, {"order_id": "o-1", "total": -5})
+                return
+            if self.path == "/checkout/price-safe":
+                self._send(200, {"order_id": "o-1", "total": 25})
+                return
+            if self.path == "/auth/revoke":
+                self._send(200, {"revoked": True})
+                return
+            if self.path.startswith("/replay"):
+                self._send(200, {"redeemed": True})
+                return
             if self.path == "/logout":
                 self._send(200, {"ok": True})
                 return
@@ -70,7 +82,10 @@ class _ScenarioHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         with type(self).lock:
             type(self).requests.append(("GET", self.path))
-        self._send(200, {"ok": True})
+        if self.path == "/auth/use":
+            self._send(200, {"data": "used-after-revocation"})
+            return
+        self._send(200, {"ok": True, "checked": True})
 
     def log_message(self, *args: object) -> None:
         return
@@ -259,6 +274,105 @@ class ScenarioRunnerTests(unittest.TestCase):
         )
         self.assertEqual(outcome["verdict"]["verdict"], "VULNERABLE", outcome)
 
+    def test_negative_economic_total_is_confirmed(self) -> None:
+        steps = [
+            {
+                "step_id": "price",
+                "method": "POST",
+                "url": self.origin + "/checkout/price",
+                "purpose": "submit negative client-side price",
+                "body": b'{"quantity":1,"price":-5}',
+                "headers": [("Content-Type", "application/json")],
+                "rollback_plan": "reset the lab order state",
+            }
+        ]
+        approvals = self._prepare_and_approve(steps)
+        outcome = self.service.execute(
+            self.engagement_id,
+            steps,
+            approvals=approvals,
+            subclass_id="BL-02",
+        )
+        self.assertEqual(outcome["verdict"]["verdict"], "VULNERABLE", outcome)
+
+    def test_safe_economic_total_is_not_confirmed(self) -> None:
+        steps = [
+            {
+                "step_id": "price-safe",
+                "method": "POST",
+                "url": self.origin + "/checkout/price-safe",
+                "purpose": "submit client-side price to secure endpoint",
+                "body": b'{"quantity":1,"price":-5}',
+                "headers": [("Content-Type", "application/json")],
+                "rollback_plan": "reset the lab order state",
+            }
+        ]
+        approvals = self._prepare_and_approve(steps)
+        outcome = self.service.execute(
+            self.engagement_id,
+            steps,
+            approvals=approvals,
+            subclass_id="BL-02",
+        )
+        self.assertNotEqual(outcome["verdict"]["verdict"], "VULNERABLE", outcome)
+
+    def test_check_revoke_use_toctou_sequence_is_confirmed(self) -> None:
+        steps = [
+            {
+                "step_id": "check",
+                "method": "GET",
+                "url": self.origin + "/auth/check",
+                "purpose": "verify permission before revocation",
+            },
+            {
+                "step_id": "revoke",
+                "method": "POST",
+                "url": self.origin + "/auth/revoke",
+                "purpose": "revoke the checked permission",
+                "body": b"{}",
+                "headers": [("Content-Type", "application/json")],
+                "rollback_plan": "restore the lab permission fixture",
+            },
+            {
+                "step_id": "use",
+                "method": "GET",
+                "url": self.origin + "/auth/use",
+                "purpose": "use the permission after revocation",
+            },
+        ]
+        approvals = self._prepare_and_approve(steps)
+        outcome = self.service.execute(
+            self.engagement_id,
+            steps,
+            approvals=approvals,
+            subclass_id="BL-04",
+        )
+        self.assertEqual(outcome["verdict"]["verdict"], "VULNERABLE", outcome)
+        self.assertEqual(len(outcome["evidence_ids"]), 3)
+
+    def test_replayed_url_token_is_confirmed(self) -> None:
+        steps = []
+        for index in (1, 2):
+            steps.append(
+                {
+                    "step_id": f"replay-{index}",
+                    "method": "POST",
+                    "url": self.origin + "/replay?nonce=token123",
+                    "purpose": "reuse a single-use nonce",
+                    "body": b"{}",
+                    "headers": [("Content-Type", "application/json")],
+                    "rollback_plan": "reset the lab replay fixture",
+                }
+            )
+        approvals = self._prepare_and_approve(steps)
+        outcome = self.service.execute(
+            self.engagement_id,
+            steps,
+            approvals=approvals,
+            subclass_id="BL-05",
+        )
+        self.assertEqual(outcome["verdict"]["verdict"], "VULNERABLE", outcome)
+
     def test_non_loopback_scenario_is_refused(self) -> None:
         steps = [
             {
@@ -270,6 +384,86 @@ class ScenarioRunnerTests(unittest.TestCase):
         ]
         with self.assertRaises(ScenarioRefused):
             self.service.prepare(self.engagement_id, steps)
+
+    def test_cli_scenario_prepare_and_execute_roundtrip(self) -> None:
+        import contextlib
+        import io
+
+        from research_core.cli import main
+
+        steps_file = self.root / "steps.json"
+        steps_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "step_id": "race-1",
+                        "method": "POST",
+                        "url": self.origin + "/race-vuln",
+                        "purpose": "cli concurrent attempt one",
+                        "body": '{"coupon":"SAVE10"}',
+                        "headers": [["Content-Type", "application/json"]],
+                        "rollback_plan": "reset the lab fixture",
+                    },
+                    {
+                        "step_id": "race-2",
+                        "method": "POST",
+                        "url": self.origin + "/race-vuln",
+                        "purpose": "cli concurrent attempt two",
+                        "body": '{"coupon":"SAVE10"}',
+                        "headers": [["Content-Type", "application/json"]],
+                        "rollback_plan": "reset the lab fixture",
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        def run(argv):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(argv + ["--data-dir", str(self.root)])
+            return code, json.loads(out.getvalue())
+
+        code, prepared = run(
+            [
+                "live",
+                "scenario",
+                "prepare",
+                self.engagement_id,
+                "--steps-file",
+                str(steps_file),
+            ]
+        )
+        self.assertEqual(code, 0, prepared)
+        self.assertEqual(prepared["status"], "PREPARED")
+        self.assertEqual(_ScenarioHandler.requests, [])
+        for approval_id in prepared["approvals"].values():
+            self.store.decide_approval(
+                approval_id, approved=True, approver="researcher-1"
+            )
+        code, executed = run(
+            [
+                "live",
+                "scenario",
+                "execute",
+                self.engagement_id,
+                "--steps-file",
+                str(steps_file),
+                "--approval",
+                f"race-1={prepared['approvals']['race-1']}",
+                "--approval",
+                f"race-2={prepared['approvals']['race-2']}",
+                "--concurrent",
+                "race-1",
+                "--concurrent",
+                "race-2",
+                "--subclass-id",
+                "BL-03",
+            ]
+        )
+        self.assertEqual(code, 0, executed)
+        self.assertEqual(executed["status"], "COMPLETED", executed)
+        self.assertEqual(executed["verdict"]["verdict"], "VULNERABLE", executed)
 
     def test_concurrent_group_rejects_different_operations(self) -> None:
         steps = self._steps("/race-vuln")

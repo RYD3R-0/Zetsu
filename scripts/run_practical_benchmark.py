@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Run Zetsu's controlled practical benchmark corpus and write JSON results.
+
+The benchmark corpus consists of loopback-only labs exercised through Zetsu's
+real governed runtime and verifier paths. It is deliberately a controlled
+fixture benchmark, not an external-target performance claim. Every scenario
+entry records the command, observed result, duration, and whether the test is a
+positive detection or a negative control.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+SCENARIOS = (
+    {
+        "id": "live_readonly_precision_matrix",
+        "module": "tests.test_precision_matrix",
+        "kind": "controlled_live_loopback",
+        "detection": "34 seeded vulnerable cases across 23 read-only live classes",
+        "correct_rejection": "34 secure control cases",
+        "notes": "Loopback precision lab, explicit OAST receiver, two identities/tenants; curated fixture not population precision.",
+    },
+    {
+        "id": "browser_dom_xss",
+        "module": "tests.test_browser_dom_attempt",
+        "kind": "browser_real_playwright_mcp",
+        "detection": "innerHTML sink canary execution",
+        "correct_rejection": "textContent sink inert; loopback-off/kill-switch/marker-tamper refusals",
+        "notes": "Uses host-discovered Playwright MCP server; fake-adapter governance tests plus real-browser positive/negative.",
+    },
+    {
+        "id": "auth05_session_lifecycle",
+        "module": "tests.test_session_lifecycle",
+        "kind": "controlled_stateful_live_loopback",
+        "detection": "session fixation and failure-to-revoke logout",
+        "correct_rejection": "rotated+revoked secure server",
+        "notes": "Approval-bound login/logout through execute_live_request; raw cookies absent from Evidence.",
+    },
+    {
+        "id": "business_logic_and_race",
+        "module": "tests.test_scenario_runner",
+        "kind": "controlled_stateful_and_concurrent_loopback",
+        "detection": "workflow bypass BL-01, negative economic total BL-02, double redemption BL-03, TOCTOU BL-04, token replay BL-05",
+        "correct_rejection": "serialized redemption, safe economic total, missing-approval/non-loopback/different-operation refusals",
+        "notes": "Every state-changing step has its own exact approval; bounded concurrency 2-4.",
+    },
+    {
+        "id": "xxe_oast_body",
+        "module": "tests.test_oast_body_probe",
+        "kind": "controlled_oast_live_loopback",
+        "detection": "approved XML external entity resolves controlled callback",
+        "correct_rejection": "safe endpoint without callback; missing approval/replay/non-loopback refusals",
+        "notes": "Exact body-digest approval, callback token/Engagement/Evidence correlation.",
+    },
+    {
+        "id": "ssrf_oast_read_only",
+        "module": "tests.test_live_oast",
+        "kind": "controlled_oast_live_loopback",
+        "detection": "server-side GET fetches per-attempt callback URL",
+        "correct_rejection": "safe endpoint; no-OAST fail-closed; mismatched token",
+        "notes": "Existing SRF-01 regression corpus.",
+    },
+)
+
+
+def run_module(module: str) -> dict[str, object]:
+    env = dict(os.environ)
+    env["PYTHONPATH"] = "src:tests"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    started = time.monotonic()
+    completed = subprocess.run(
+        [sys.executable, "-m", "unittest", module],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    elapsed = round(time.monotonic() - started, 3)
+    output = completed.stdout + "\n" + completed.stderr
+    match = re.search(r"Ran (\d+) tests? in ([0-9.]+)s", output)
+    tests = int(match.group(1)) if match else 0
+    reported_seconds = float(match.group(2)) if match else elapsed
+    skipped = 0
+    skip_match = re.search(r"OK \(skipped=(\d+)\)", output)
+    if skip_match:
+        skipped = int(skip_match.group(1))
+    return {
+        "command": f"PYTHONPATH=src:tests python3 -m unittest {module}",
+        "exit_code": completed.returncode,
+        "tests": tests,
+        "skipped": skipped,
+        "reported_seconds": reported_seconds,
+        "wall_seconds": elapsed,
+        "status": "PASS" if completed.returncode == 0 else "FAIL",
+        "output_tail": "\n".join(output.strip().splitlines()[-8:]),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output",
+        default=str(ROOT / "reports" / "practical-benchmark-results.json"),
+    )
+    args = parser.parse_args()
+    results = []
+    total_tests = 0
+    total_seconds = 0.0
+    for scenario in SCENARIOS:
+        row = {**scenario, **run_module(scenario["module"])}
+        results.append(row)
+        total_tests += int(row["tests"])
+        total_seconds += float(row["reported_seconds"])
+    document = {
+        "schema_version": "1.0",
+        "environment": "local loopback only; Python 3.12; host-discovered Playwright MCP where available",
+        "methodology": (
+            "Controlled fixture benchmark: each scenario module drives Zetsu's real "
+            "governed services/verifiers against loopback labs with positive detections and "
+            "negative controls. It does not measure external-target performance or competitor parity."
+        ),
+        "scenario_count": len(results),
+        "total_tests": total_tests,
+        "total_reported_seconds": round(total_seconds, 3),
+        "all_passed": all(item["status"] == "PASS" for item in results),
+        "scenarios": results,
+    }
+    target = Path(args.output)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(document, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    print(json.dumps({"output": str(target), "all_passed": document["all_passed"], "total_tests": total_tests, "seconds": document["total_reported_seconds"]}, indent=2))
+    return 0 if document["all_passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
