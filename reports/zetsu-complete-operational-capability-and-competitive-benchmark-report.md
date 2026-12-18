@@ -426,7 +426,7 @@ Totals: **6 scenarios, 39 tests, 52.856 reported seconds, all passed.** This is 
 - **Starting commit:** `246d2e9` (`Record final verification results and commit reference in capability completion report`).
 - **Branch:** `main`; starting clean, 5 commits ahead of `origin/main`.
 - **Implementation changes this phase:** expanded universe candidates, scenario CLI, additional distinct business-logic scenario tests, practical benchmark runner/artifact, README update.
-- **Final implementation commit:** FINAL_COMMIT_PLACEHOLDER
+- **Final implementation commit:** `e93331b` (expanded vulnerability universe, scenario CLI and competitive benchmark report; report-finalization commit follows on `main`).
 - **Report-finalization commit:** follows on `main`.
 - **Remote:** not pushed.
 - **Working tree:** clean after final commit.
