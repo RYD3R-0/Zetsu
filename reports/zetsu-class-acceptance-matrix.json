@@ -1,0 +1,2754 @@
+{
+  "schema_version": "1.0",
+  "taxonomy_version": 1,
+  "source_coverage_schema": "1.0",
+  "denominator": {
+    "canonical_classes": 53,
+    "universe_only_candidates": 17,
+    "total_universe_entries": 70
+  },
+  "canonical_class_count": 53,
+  "accepted_with_restrictions_count": 32,
+  "not_accepted_canonical_count": 21,
+  "candidate_count": 17,
+  "acceptance_status_counts": {
+    "ACCEPTED_WITH_RESTRICTIONS": 32,
+    "NOT_ACCEPTED_PARTIAL": 16,
+    "NOT_ACCEPTED_UNREPRESENTABLE": 3,
+    "NOT_ACCEPTED_DISCOVERY_ONLY": 2
+  },
+  "canonical_classes": [
+    {
+      "class_id": "AUTH-01",
+      "family": "AUTH",
+      "name": "Authentication bypass",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-01 class (authentication bypass). Authentication controls can be bypassed.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-auth-bypass) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-01; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. GET/HEAD probes only; authenticated baseline requires a researcher-supplied host-bound session.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "GET/HEAD probes only; authenticated baseline requires a researcher-supplied host-bound session.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "AUTH-02",
+      "family": "AUTH",
+      "name": "Account takeover",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-02 class (account takeover). Identity ownership can be transferred without authorization.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AUTH-03",
+      "family": "AUTH",
+      "name": "Password reset/recovery flaw",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-03 class (password reset/recovery flaw). Recovery tokens or channels are unsafe.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-03; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/auth_mock.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_capability_vocabulary.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AUTH-04",
+      "family": "AUTH",
+      "name": "MFA/2FA weakness",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-04 class (mfa/2fa weakness). A second factor can be bypassed, replayed, or downgraded.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/auth_mock.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_capability_vocabulary.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AUTH-05",
+      "family": "AUTH",
+      "name": "Session management flaw",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-05 class (session management flaw). Session issuance, rotation, or revocation is unsafe.",
+      "governed_execution": "Loopback-governed session lifecycle service exercises cookie login/rotation/logout through execute_live_request with exact per-operation approvals; raw cookies stay in memory and Evidence stores only hashed session references.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Loopback-governed session lifecycle service exercises cookie login/rotation/logout through execute_live_request with exact per-operation approvals; raw cookies stay in memory and Evidence stores only hashed session references.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "STATE_CHANGING_EXACT_APPROVAL_REQUIRED_LOOPBACK_ONLY",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/session_lifecycle.py",
+        "src/research_core/auth_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_session_lifecycle.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "auth05_session_lifecycle",
+      "known_limitations_or_gap": "Loopback-governed session lifecycle service exercises cookie login/rotation/logout through execute_live_request with exact per-operation approvals; raw cookies stay in memory and Evidence stores only hashed session references.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "AUTH-06",
+      "family": "AUTH",
+      "name": "OAuth/OIDC flaw",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-06 class (oauth/oidc flaw). Federation parameters or token trust are insufficient.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/hunting.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AUTH-07",
+      "family": "AUTH",
+      "name": "Registration/lifecycle flaw",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-AUTH-FLOW",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-TOKEN-BINDING",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AUTH-07 class (registration/lifecycle flaw). Identity creation or lifecycle verification is unsafe.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AUTH-07; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint accepts the unauthorised auth/recovery/session transition and the verifier confirms from recorded exchanges; a safe control refuses or rotates/revokes as required. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Safe login/session fixtures require rotation, revoke after logout and reject incorrect factors/reset tokens; the same verifier returns NOT_VULNERABLE or INCONCLUSIVE.",
+      "false_positive_risks": "A public/login page returning 200 can look like authentication bypass; verifiers require protected-content comparison, session rotation/revocation comparison, or factor boundary evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/auth_mock.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AZ-01",
+      "family": "AZ",
+      "name": "IDOR/BOLA",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-01 class (idor/bola). Object-level authorization is missing or inconsistent.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-idor) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on AZ-01; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. GET/HEAD probes only; requires two host-bound identities and named testing eligibility.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "GET/HEAD probes only; requires two host-bound identities and named testing eligibility.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "AZ-02",
+      "family": "AZ",
+      "name": "BFLA",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-02 class (bfla). Function/action-level authorization is missing or inconsistent.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-bfla) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on AZ-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. GET/HEAD probes only; anonymous/privilege comparison requires two bound identities.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "GET/HEAD probes only; anonymous/privilege comparison requires two bound identities.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "AZ-03",
+      "family": "AZ",
+      "name": "Horizontal/vertical privilege escalation",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-03 class (horizontal/vertical privilege escalation). An identity gains unauthorized privilege.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AZ-03; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/access_control.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AZ-04",
+      "family": "AZ",
+      "name": "Tenant isolation failure",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-04 class (tenant isolation failure). Cross-tenant access or state change is possible.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-tenant-isolation) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on AZ-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. GET/HEAD probes only; requires two tenant-bound identities.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "GET/HEAD probes only; requires two tenant-bound identities.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "AZ-05",
+      "family": "AZ",
+      "name": "Mass assignment/property authorization",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-05 class (mass assignment/property authorization). Privileged properties can be written without authorization.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AZ-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "AZ-06",
+      "family": "AZ",
+      "name": "Object/function/property authorization",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-06 class (object/function/property authorization). A resource, action, or field lacks the required authorization boundary.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-object-boundary) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on AZ-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. GET/HEAD probes only; requires two bound identities and a protected-object control.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "GET/HEAD probes only; requires two bound identities and a protected-object control.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "AZ-07",
+      "family": "AZ",
+      "name": "Cross-API authorization inconsistency",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-API-GRAPHQL",
+        "SURF-WORKFLOW",
+        "SURF-FILE-RETRIEVAL"
+      ],
+      "root_causes": [
+        "RC-AUTHZ-OBJECT",
+        "RC-AUTHZ-FUNCTION",
+        "RC-TENANT-SCOPE",
+        "RC-AUTHZ-PROPERTY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical AZ-07 class (cross-api authorization inconsistency). Equivalent resources are authorized differently across interfaces.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on AZ-07; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The insecure fixture/endpoint returns or mutates the target resource across the identity/tenant boundary while a protected/public control refuses or is not applicable. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Public anonymous controls and control endpoints prove protection; same-identity/same-tenant controls cannot establish a boundary crossing.",
+      "false_positive_risks": "An object intentionally shared by both identities or a missing control can look like IDOR/BFLA; verifiers require distinct identities, same resource and a protected anonymous/public control.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/graphql_protocol.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase5_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "INJ-01",
+      "family": "INJ",
+      "name": "Reflected XSS",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-01 class (reflected xss). Untrusted input executes in an immediate response context.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-reflected-xss) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-01; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET query marker probe; no POST/body/stored XSS.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/injection_verification.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_injection_verification.py",
+        "tests/test_verifier_integration.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET query marker probe; no POST/body/stored XSS.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-02",
+      "family": "INJ",
+      "name": "Stored XSS",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-02 class (stored xss). Persisted untrusted content executes in a later context.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on INJ-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/injection_verification.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/verification.py"
+      ],
+      "test_evidence": [
+        "tests/test_injection_verification.py",
+        "tests/test_verifier_integration.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "INJ-03",
+      "family": "INJ",
+      "name": "DOM XSS",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-03 class (dom xss). Client-side source-to-sink flow executes untrusted data.",
+      "governed_execution": "Governed read-only browser DOM probe requires an explicitly configured MCP browser server; only inert marker/canary navigation is automated; no form submission or active browser DAST.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-03; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Governed read-only browser DOM probe requires an explicitly configured MCP browser server; only inert marker/canary navigation is automated; no form submission or active browser DAST.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_BROWSER_OPT_IN_LOOPBACK_ONLY",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/dom_xss_verification.py",
+        "src/research_core/browser_dom_attempt.py",
+        "src/research_core/adapters.py",
+        "src/research_core/verification.py"
+      ],
+      "test_evidence": [
+        "tests/test_dom_xss_verification.py",
+        "tests/test_browser_dom_attempt.py",
+        "tests/test_verifier_integration.py"
+      ],
+      "practical_benchmark_scenario": "browser_dom_xss",
+      "known_limitations_or_gap": "Governed read-only browser DOM probe requires an explicitly configured MCP browser server; only inert marker/canary navigation is automated; no form submission or active browser DAST.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-04",
+      "family": "INJ",
+      "name": "SQL injection",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-04 class (sql injection). Untrusted input changes SQL query semantics.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-sql-injection) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET boolean-differential probe; no POST/body/error-based/time-based automation.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/sql_verification.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_sql_verification.py",
+        "tests/test_verifier_integration.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET boolean-differential probe; no POST/body/error-based/time-based automation.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-05",
+      "family": "INJ",
+      "name": "NoSQL injection",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-05 class (nosql injection). Untrusted input changes NoSQL query semantics.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-nosql) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET operator-differential probe; JSON/API surface coverage is narrow.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET operator-differential probe; JSON/API surface coverage is narrow.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-06",
+      "family": "INJ",
+      "name": "OS command injection",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-06 class (os command injection). Untrusted input reaches command execution.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-command-injection) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET query probe; no blind/OAST command execution or state-changing inputs.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET query probe; no blind/OAST command execution or state-changing inputs.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-07",
+      "family": "INJ",
+      "name": "Server-side template injection",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-07 class (server-side template injection). Untrusted input is evaluated by a template engine.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-ssti) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-07; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET arithmetic probe; no code-execution payload families.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET arithmetic probe; no code-execution payload families.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-08",
+      "family": "INJ",
+      "name": "LDAP/XPath injection",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-08 class (ldap/xpath injection). Untrusted input changes directory or XML query semantics.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-ldap-xpath) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-08; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET query probe for LDAP/XPath filters; no blind exfiltration.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET query probe for LDAP/XPath filters; no blind exfiltration.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-09",
+      "family": "INJ",
+      "name": "HTML injection",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-09 class (html injection). Untrusted markup is rendered without script execution.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-html-injection) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on INJ-09; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Read-only GET HTML marker probe.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/injection_verification.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_precision_matrix.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET HTML marker probe.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "INJ-10",
+      "family": "INJ",
+      "name": "Client-side data-flow/DOM security",
+      "support_state": "UNREPRESENTABLE",
+      "acceptance_status": "NOT_ACCEPTED_UNREPRESENTABLE",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-API-REST"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical INJ-10 class (client-side data-flow/dom security). Client-side flows or browser APIs violate a trust boundary. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
+      "governed_execution": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
+      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
+      "positive_controls": "The vulnerable fixture/endpoint evaluates, reflects or executes the marker/differential in the class-specific context while a benign/escaped control does not. Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "negative_controls": "Escaped/benign/marker-free controls return no execution or differential; payload-only text in a text node is not treated as markup.",
+      "false_positive_risks": "Echoed payload source text, pre-existing numbers/markers or generic errors can look like execution; verifiers require an executing context, predicate differential, signature attribution or class-specific effect.",
+      "safety_classification": "NOT_EXECUTABLE_MISSING_PRIMITIVE",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/dom_xss_verification.py",
+        "src/research_core/adapters.py",
+        "src/research_core/class_readiness.py"
+      ],
+      "test_evidence": [
+        "tests/test_phase8_class_coverage.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "NOT_MOCK_REPRESENTABLE",
+        "declared_runtime": "MISSING",
+        "verifier_present": false,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "SRF-01",
+      "family": "SRF",
+      "name": "SSRF",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-01 class (ssrf). A server-side request can be redirected to an unauthorized destination.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-ssrf) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on SRF-01; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Read-only GET probe only and fails closed unless an explicit OAST receiver/base URL is configured.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/oast.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_verifiers.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_oast.py",
+        "tests/test_precision_matrix.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "ssrf_oast_read_only",
+      "known_limitations_or_gap": "Read-only GET probe only and fails closed unless an explicit OAST receiver/base URL is configured.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "SRF-02",
+      "family": "SRF",
+      "name": "XXE",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-02 class (xxe). An XML parser resolves external entities unexpectedly.",
+      "governed_execution": "Approval-bound OAST-assisted XML request-body probe sends one exact approved POST; automatic unapproved XML probing remains disabled.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on SRF-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Approval-bound OAST-assisted XML request-body probe sends one exact approved POST; automatic unapproved XML probing remains disabled.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "STATE_CHANGING_EXACT_APPROVAL_REQUIRED_OAST_LOOPBACK_ONLY",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/oast_body_probe.py",
+        "src/research_core/class_verifiers.py",
+        "src/research_core/oast.py"
+      ],
+      "test_evidence": [
+        "tests/test_oast_body_probe.py",
+        "tests/test_class_verifiers.py",
+        "tests/test_precision_matrix.py"
+      ],
+      "practical_benchmark_scenario": "xxe_oast_body",
+      "known_limitations_or_gap": "Approval-bound OAST-assisted XML request-body probe sends one exact approved POST; automatic unapproved XML probing remains disabled.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "SRF-03",
+      "family": "SRF",
+      "name": "Path traversal",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-03 class (path traversal). Path containment is broken.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-path-traversal) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on SRF-03; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Read-only GET traversal probe; file signature extraction is bounded.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/claim_integrity.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_precision_matrix.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET traversal probe; file signature extraction is bounded.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "SRF-04",
+      "family": "SRF",
+      "name": "Unsafe file upload",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-04 class (unsafe file upload). Upload authorization, type, or processing is unsafe.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on SRF-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_stateful_phase1.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "SRF-05",
+      "family": "SRF",
+      "name": "File retrieval/ownership flaw",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-05 class (file retrieval/ownership flaw). Stored-file identity or ownership is not enforced.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-file-ownership) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on SRF-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Read-only GET two-identity file ownership probe.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET two-identity file ownership probe.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "SRF-06",
+      "family": "SRF",
+      "name": "File processing/parser flaw",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-06 class (file processing/parser flaw). Processing of file content or metadata is unsafe.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on SRF-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_stateful_phase1.py",
+        "tests/test_access_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "SRF-07",
+      "family": "SRF",
+      "name": "Insecure deserialization",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-API-REST",
+        "SURF-FILE-UPLOAD",
+        "SURF-FILE-RETRIEVAL",
+        "SURF-FILE-PROCESSING"
+      ],
+      "root_causes": [
+        "RC-INPUT-HANDLING",
+        "RC-PARSER-DIFFERENTIAL",
+        "RC-FILE-IDENTITY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical SRF-07 class (insecure deserialization). Serialized input is trusted across a security boundary.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on SRF-07; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint resolves the external entity, traverses to file content or fetches the controlled callback while a safe/baseline control does not. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Benign queries and non-resolving parsers return no callback/file signature; body/entity declarations without effect are not confirmed.",
+      "false_positive_risks": "Generic parser errors or pre-existing file fragments can look like exploitation; verifiers require marker-bound traversal signatures, correlated OAST callbacks or external-entity evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/stateful_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BRW-01",
+      "family": "BRW",
+      "name": "CSRF",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-01 class (csrf). A state-changing request lacks anti-CSRF protection.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BRW-01; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/hunting.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BRW-02",
+      "family": "BRW",
+      "name": "CORS misconfiguration",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-02 class (cors misconfiguration). Origin trust allows unauthorized browser reads.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-cors) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on BRW-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Read-only GET Origin probe; no credentialed browser-side exploit.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET Origin probe; no credentialed browser-side exploit.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "BRW-03",
+      "family": "BRW",
+      "name": "Clickjacking",
+      "support_state": "UNREPRESENTABLE",
+      "acceptance_status": "NOT_ACCEPTED_UNREPRESENTABLE",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-03 class (clickjacking). Framing enables UI redress. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
+      "governed_execution": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
+      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "NOT_EXECUTABLE_MISSING_PRIMITIVE",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/class_readiness.py",
+        "src/research_core/adapters.py",
+        "src/research_core/dom_xss_verification.py"
+      ],
+      "test_evidence": [
+        "tests/test_mcp_browser.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "NOT_MOCK_REPRESENTABLE",
+        "declared_runtime": "MISSING",
+        "verifier_present": false,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BRW-04",
+      "family": "BRW",
+      "name": "Open redirect",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-04 class (open redirect). An untrusted destination is followed or trusted.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-open-redirect) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on BRW-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Read-only GET redirect probe; redirects are returned, never followed automatically.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET redirect probe; redirects are returned, never followed automatically.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "BRW-05",
+      "family": "BRW",
+      "name": "HTTP request smuggling",
+      "support_state": "UNREPRESENTABLE",
+      "acceptance_status": "NOT_ACCEPTED_UNREPRESENTABLE",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-05 class (http request smuggling). Request parser boundaries disagree. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
+      "governed_execution": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
+      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "NOT_EXECUTABLE_MISSING_PRIMITIVE",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/class_readiness.py",
+        "src/research_core/live_transport.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_transport.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "Declared not representable with a server-side mock primitive; requires a browser/transport/cloud capability.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "NOT_MOCK_REPRESENTABLE",
+        "declared_runtime": "MISSING",
+        "verifier_present": false,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BRW-06",
+      "family": "BRW",
+      "name": "Host header vulnerability",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-06 class (host header vulnerability). Host/forwarded input violates a trust boundary.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-host-header) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on BRW-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Read-only GET forwarded-host marker probe.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET forwarded-host marker probe.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "BRW-07",
+      "family": "BRW",
+      "name": "Cache poisoning",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-07 class (cache poisoning). Unkeyed input is stored and served to another context.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-cache-poisoning) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on BRW-07; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Loopback-only cache-poisoning probe in this release; never enabled against arbitrary hosts.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE_LOOPBACK_ONLY",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Loopback-only cache-poisoning probe in this release; never enabled against arbitrary hosts.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "BRW-08",
+      "family": "BRW",
+      "name": "Cache deception",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-08 class (cache deception). Authenticated content is cached as public.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-cache-deception) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on BRW-08; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Read-only GET cache-deception probe; requires approved policy/scope.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET cache-deception probe; requires approved policy/scope.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "BRW-09",
+      "family": "BRW",
+      "name": "Origin/Referer validation flaw",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-WEB-UI",
+        "SURF-BROWSER-PROTOCOL"
+      ],
+      "root_causes": [
+        "RC-TRUST-BOUNDARY",
+        "RC-PARSER-DIFFERENTIAL"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BRW-09 class (origin/referer validation flaw). Browser-supplied headers are trusted unsafely.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BRW-09; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint reflects/trusts the untrusted browser input or caches it while a same-origin/benign control does not. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Own-origin, benign, cache-miss and non-reflected controls do not satisfy verifier conditions.",
+      "false_positive_risks": "Reflected parameters/headers without a trust consequence, or a 200 response without cache/origin directives, can look like a finding; verifiers require a redirect/origin/cache consequence tied to the marker.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/hunting.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BL-01",
+      "family": "BL",
+      "name": "Workflow bypass",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WORKFLOW",
+        "SURF-API-WORKFLOW"
+      ],
+      "root_causes": [
+        "RC-STATE-VALIDATION",
+        "RC-RACE-ORDER"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BL-01 class (workflow bypass). Workflow ordering or preconditions can be bypassed.",
+      "governed_execution": "Governed loopback multi-step scenario runner executes ordered operations only with exact approval per state-changing step and fail-closed recovery handling.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BL-01; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable workflow/stateful fixture violates the declared invariant/ordering while a secure control rejects the invalid transition or returns the idempotent result. Governed loopback multi-step scenario runner executes ordered operations only with exact approval per state-changing step and fail-closed recovery handling.",
+      "negative_controls": "Idempotent second responses, correct step ordering and denied preconditions produce NOT_VULNERABLE or INCONCLUSIVE rather than false confirmation.",
+      "false_positive_risks": "Two successful requests with identical idempotent results or unrecorded workflow steps can look like a race/bypass; verifiers require distinct results, same-operation digests or explicit step ordering.",
+      "safety_classification": "STATE_CHANGING_EXACT_APPROVAL_REQUIRED_LOOPBACK_ONLY",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/scenario_runner.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_scenario_runner.py"
+      ],
+      "practical_benchmark_scenario": "business_logic_and_race",
+      "known_limitations_or_gap": "Governed loopback multi-step scenario runner executes ordered operations only with exact approval per state-changing step and fail-closed recovery handling.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BL-02",
+      "family": "BL",
+      "name": "Price/quantity/transaction manipulation",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WORKFLOW",
+        "SURF-API-WORKFLOW"
+      ],
+      "root_causes": [
+        "RC-STATE-VALIDATION",
+        "RC-RACE-ORDER"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BL-02 class (price/quantity/transaction manipulation). Economic values or transaction results are client-controlled.",
+      "governed_execution": "Governed loopback business-logic scenario runner plus deterministic economic verifier; live runner is guarded by per-step approvals and loopback-lab restriction.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BL-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable workflow/stateful fixture violates the declared invariant/ordering while a secure control rejects the invalid transition or returns the idempotent result. Governed loopback business-logic scenario runner plus deterministic economic verifier; live runner is guarded by per-step approvals and loopback-lab restriction.",
+      "negative_controls": "Idempotent second responses, correct step ordering and denied preconditions produce NOT_VULNERABLE or INCONCLUSIVE rather than false confirmation.",
+      "false_positive_risks": "Two successful requests with identical idempotent results or unrecorded workflow steps can look like a race/bypass; verifiers require distinct results, same-operation digests or explicit step ordering.",
+      "safety_classification": "STATE_CHANGING_EXACT_APPROVAL_REQUIRED_LOOPBACK_ONLY",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/scenario_runner.py"
+      ],
+      "test_evidence": [
+        "tests/test_stateful_phase1.py",
+        "tests/test_access_verifiers.py",
+        "tests/test_scenario_runner.py"
+      ],
+      "practical_benchmark_scenario": "business_logic_and_race",
+      "known_limitations_or_gap": "Governed loopback business-logic scenario runner plus deterministic economic verifier; live runner is guarded by per-step approvals and loopback-lab restriction.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BL-03",
+      "family": "BL",
+      "name": "Race condition",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WORKFLOW",
+        "SURF-API-WORKFLOW"
+      ],
+      "root_causes": [
+        "RC-STATE-VALIDATION",
+        "RC-RACE-ORDER"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BL-03 class (race condition). Concurrent operations violate an invariant.",
+      "governed_execution": "Governed loopback scenario runner executes concurrent requests only when each exact operation is approved; no autonomous race sweep against arbitrary targets.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BL-03; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable workflow/stateful fixture violates the declared invariant/ordering while a secure control rejects the invalid transition or returns the idempotent result. Governed loopback scenario runner executes concurrent requests only when each exact operation is approved; no autonomous race sweep against arbitrary targets.",
+      "negative_controls": "Idempotent second responses, correct step ordering and denied preconditions produce NOT_VULNERABLE or INCONCLUSIVE rather than false confirmation.",
+      "false_positive_risks": "Two successful requests with identical idempotent results or unrecorded workflow steps can look like a race/bypass; verifiers require distinct results, same-operation digests or explicit step ordering.",
+      "safety_classification": "STATE_CHANGING_EXACT_APPROVAL_REQUIRED_LOOPBACK_ONLY",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/scenario_runner.py",
+        "src/research_core/stateful_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_scenario_runner.py",
+        "tests/test_stateful_phase1.py"
+      ],
+      "practical_benchmark_scenario": "business_logic_and_race",
+      "known_limitations_or_gap": "Governed loopback scenario runner executes concurrent requests only when each exact operation is approved; no autonomous race sweep against arbitrary targets.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BL-04",
+      "family": "BL",
+      "name": "TOCTOU",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WORKFLOW",
+        "SURF-API-WORKFLOW"
+      ],
+      "root_causes": [
+        "RC-STATE-VALIDATION",
+        "RC-RACE-ORDER"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BL-04 class (toctou). State changes between a check and its use.",
+      "governed_execution": "Governed loopback scenario runner records check/revocation/use Evidence and the deterministic BL-04 TOCTOU verifier decides; requires per-step approvals and loopback-only release.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BL-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable workflow/stateful fixture violates the declared invariant/ordering while a secure control rejects the invalid transition or returns the idempotent result. Governed loopback scenario runner records check/revocation/use Evidence and the deterministic BL-04 TOCTOU verifier decides; requires per-step approvals and loopback-only release.",
+      "negative_controls": "Idempotent second responses, correct step ordering and denied preconditions produce NOT_VULNERABLE or INCONCLUSIVE rather than false confirmation.",
+      "false_positive_risks": "Two successful requests with identical idempotent results or unrecorded workflow steps can look like a race/bypass; verifiers require distinct results, same-operation digests or explicit step ordering.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/scenario_runner.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_stateful_phase1.py",
+        "tests/test_scenario_runner.py"
+      ],
+      "practical_benchmark_scenario": "business_logic_and_race",
+      "known_limitations_or_gap": "Governed loopback scenario runner records check/revocation/use Evidence and the deterministic BL-04 TOCTOU verifier decides; requires per-step approvals and loopback-only release.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BL-05",
+      "family": "BL",
+      "name": "Replay/token reuse",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WORKFLOW",
+        "SURF-API-WORKFLOW"
+      ],
+      "root_causes": [
+        "RC-STATE-VALIDATION",
+        "RC-RACE-ORDER"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BL-05 class (replay/token reuse). A nonce, token, or operation can be reused.",
+      "governed_execution": "Governed loopback scenario runner executes two approved token-bearing requests and the deterministic BL-05 replay verifier decides from Evidence; requires per-step approvals and loopback-only release.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BL-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable workflow/stateful fixture violates the declared invariant/ordering while a secure control rejects the invalid transition or returns the idempotent result. Governed loopback scenario runner executes two approved token-bearing requests and the deterministic BL-05 replay verifier decides from Evidence; requires per-step approvals and loopback-only release.",
+      "negative_controls": "Idempotent second responses, correct step ordering and denied preconditions produce NOT_VULNERABLE or INCONCLUSIVE rather than false confirmation.",
+      "false_positive_risks": "Two successful requests with identical idempotent results or unrecorded workflow steps can look like a race/bypass; verifiers require distinct results, same-operation digests or explicit step ordering.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/class_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_stateful_phase1.py"
+      ],
+      "practical_benchmark_scenario": "business_logic_and_race",
+      "known_limitations_or_gap": "Governed loopback scenario runner executes two approved token-bearing requests and the deterministic BL-05 replay verifier decides from Evidence; requires per-step approvals and loopback-only release.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "BL-06",
+      "family": "BL",
+      "name": "State-transition/multi-step authorization flaw",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-WORKFLOW",
+        "SURF-API-WORKFLOW"
+      ],
+      "root_causes": [
+        "RC-STATE-VALIDATION",
+        "RC-RACE-ORDER"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical BL-06 class (state-transition/multi-step authorization flaw). Authorization or state is inconsistent across workflow steps.",
+      "governed_execution": "Governed loopback multi-step scenario runner plus deterministic state-transition verifier; requires exact per-step approvals.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on BL-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable workflow/stateful fixture violates the declared invariant/ordering while a secure control rejects the invalid transition or returns the idempotent result. Governed loopback multi-step scenario runner plus deterministic state-transition verifier; requires exact per-step approvals.",
+      "negative_controls": "Idempotent second responses, correct step ordering and denied preconditions produce NOT_VULNERABLE or INCONCLUSIVE rather than false confirmation.",
+      "false_positive_risks": "Two successful requests with identical idempotent results or unrecorded workflow steps can look like a race/bypass; verifiers require distinct results, same-operation digests or explicit step ordering.",
+      "safety_classification": "STATE_CHANGING_EXACT_APPROVAL_REQUIRED_LOOPBACK_ONLY",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/stateful_mock.py",
+        "src/research_core/scenario_runner.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_stateful_phase1.py",
+        "tests/test_scenario_runner.py"
+      ],
+      "practical_benchmark_scenario": "business_logic_and_race",
+      "known_limitations_or_gap": "Governed loopback multi-step scenario runner plus deterministic state-transition verifier; requires exact per-step approvals.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "MIS-01",
+      "family": "MIS",
+      "name": "Sensitive information disclosure",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "NOT_ACCEPTED_DISCOVERY_ONLY",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-01 class (sensitive information disclosure). Sensitive data is exposed to an unauthorized context. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
+      "governed_execution": "Observation/fixture coverage exists; no deterministic verifier or governed test.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
+      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Observation/fixture coverage exists; no deterministic verifier or governed test.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/live_recon.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/class_readiness.py"
+      ],
+      "test_evidence": [
+        "tests/test_phase8_class_coverage.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "Observation/playbook capability exists, but no deterministic verifier or governed test.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "OBSERVATION_ONLY",
+        "declared_runtime": "OBSERVATION_ONLY",
+        "verifier_present": false,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "MIS-02",
+      "family": "MIS",
+      "name": "Debug/administrative exposure",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-02 class (debug/administrative exposure). Debug or admin functionality is exposed.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-debug-exposure) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on MIS-02; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Read-only GET debug-exposure probe with projected/scrubbed body Evidence.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/live_recon.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET debug-exposure probe with projected/scrubbed body Evidence.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "MIS-03",
+      "family": "MIS",
+      "name": "Insecure cloud/storage configuration",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "NOT_ACCEPTED_DISCOVERY_ONLY",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-03 class (insecure cloud/storage configuration). Storage or cloud permissions are over-broad. Investigation guidance is present, but automatic end-to-end use is limited or absent.",
+      "governed_execution": "Observation/fixture coverage exists; no deterministic verifier or governed test.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "No registered deterministic verifier; cannot produce a confirmed finding.",
+      "reporting_learning": "Not reportable as a confirmed finding without a deterministic verifier.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Observation/fixture coverage exists; no deterministic verifier or governed test.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/class_mock.py",
+        "src/research_core/cloud_observation.py",
+        "src/research_core/class_readiness.py"
+      ],
+      "test_evidence": [
+        "tests/test_phase8_class_coverage.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "Observation/playbook capability exists, but no deterministic verifier or governed test.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "OBSERVATION_ONLY",
+        "declared_runtime": "OBSERVATION_ONLY",
+        "verifier_present": false,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "MIS-04",
+      "family": "MIS",
+      "name": "Security header/browser policy weakness",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-04 class (security header/browser policy weakness). Browser policy headers are insufficient.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-security-headers) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on MIS-04; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Read-only GET security-header probe.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/hunting.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET security-header probe.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "MIS-05",
+      "family": "MIS",
+      "name": "Backup/sensitive file exposure",
+      "support_state": "OPERATIONAL_WITH_RESTRICTIONS",
+      "acceptance_status": "ACCEPTED_WITH_RESTRICTIONS",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-05 class (backup/sensitive file exposure). Sensitive backup or configuration files are exposed.",
+      "governed_execution": "Enabled through the reviewed live class sweep (generated-live-backup-exposure) with GET/HEAD probes only.",
+      "evidence_integration": "Encrypted Evidence records projected credential-safe exchanges and is bound to an execution operation; raw target bodies are bounded/scrubbed by class projection.",
+      "verification": "Registered deterministic verifier dispatches on MIS-05; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Read-only GET backup-path probe; body is stored only as a bounded hash marker.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "READ_ONLY_GOVERNED_LIVE",
+      "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it.",
+      "implementation_paths": [
+        "src/research_core/class_verifiers.py",
+        "src/research_core/live_class_attempt.py",
+        "src/research_core/live_recon.py"
+      ],
+      "test_evidence": [
+        "tests/test_live_orchestration.py",
+        "tests/test_class_verifiers.py"
+      ],
+      "practical_benchmark_scenario": "live_readonly_precision_matrix",
+      "known_limitations_or_gap": "Read-only GET backup-path probe; body is stored only as a bounded hash marker.",
+      "acceptance_criteria": "Retain current governed controls and verify class precision/controls after any change.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": true
+      }
+    },
+    {
+      "class_id": "MIS-06",
+      "family": "MIS",
+      "name": "Authentication/configuration mistake",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-06 class (authentication/configuration mistake). Unsafe defaults or configuration weaken authentication.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on MIS-06; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/auth_mock.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    },
+    {
+      "class_id": "MIS-07",
+      "family": "MIS",
+      "name": "Caching/infrastructure misconfiguration",
+      "support_state": "PARTIAL",
+      "acceptance_status": "NOT_ACCEPTED_PARTIAL",
+      "attack_surfaces": [
+        "SURF-ADMIN-DEBUG",
+        "SURF-CLOUD-STORAGE",
+        "SURF-WEB-UI"
+      ],
+      "root_causes": [
+        "RC-CONFIGURATION",
+        "RC-TRUST-BOUNDARY"
+      ],
+      "discovery": "Live recon/feature mapping identifies candidate endpoints for this class where the class is live-enabled; fixture discovery otherwise.",
+      "investigation": "Hypothesis generation and claim-scope binding supported by the canonical MIS-07 class (caching/infrastructure misconfiguration). Shared infrastructure or caches leak or confuse data.",
+      "governed_execution": "Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "evidence_integration": "Deterministic fixture Evidence and/or unit-level recorded exchanges exercise the control plane; no live target Evidence path is enabled.",
+      "verification": "Registered deterministic verifier dispatches on MIS-07; it can confirm only from recorded Evidence and withholds on ambiguity.",
+      "reporting_learning": "Eligible for finding/verification/critic/review-panel workflow when the class verifier confirms from valid Evidence; no automatic submission.",
+      "positive_controls": "The vulnerable fixture/endpoint exposes the missing header/debug/backup content while a benign/gated/HTML catch-all control does not establish exposure. Deterministic verifier, claim scope and playbook/mock fixture exist, but no governed live class probe is enabled for this subclass.",
+      "negative_controls": "Present headers, gated without disclosure and catch-all HTML pages are rejected by the verifier.",
+      "false_positive_risks": "Catch-all 200/403 pages and gated admin pages can look exposed; verifiers require debug markers, missing security headers, source-like backup content or non-page response evidence.",
+      "safety_classification": "NO_GOVERNED_LIVE_EXECUTION_PATH",
+      "required_prerequisites": "Deterministic fixture or recorded-evidence verification context; no governed live probe is enabled for this subclass.",
+      "implementation_paths": [
+        "src/research_core/access_verifiers.py",
+        "src/research_core/class_mock.py",
+        "src/research_core/live_recon.py"
+      ],
+      "test_evidence": [
+        "tests/test_access_verifiers.py",
+        "tests/test_phase2_web_security.py"
+      ],
+      "practical_benchmark_scenario": "",
+      "known_limitations_or_gap": "No governed live execution path for this subclass; only deterministic verification/mock coverage exists.",
+      "acceptance_criteria": "Close the stated gap with a real implementation connected through scope, policy, approval/method boundaries, encrypted Evidence, deterministic verification, and loopback tests.",
+      "runtime_readiness": {
+        "declared_readiness": "MOCK_SUPPORTED",
+        "declared_runtime": "VERIFIER_BACKED",
+        "verifier_present": true,
+        "live_class_enabled": false
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "universe_id": "CAND-PROTOTYPE-POLLUTION",
+      "name": "Prototype pollution",
+      "mapped_canonical_ids": [
+        "INJ-10"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Distinct object-merge/client-server pollution weakness; propose a new canonical subclass in the INJ family through DDR-02 rather than merging it into DOM XSS or generic injection.",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No canonical subclass, verifier, or governed test path; playbook exists only as methodology guidance.",
+      "acceptance_criteria": "A DDR-02 approved subclass or alias, deterministic positive/negative verifier, loopback enforcement tests, and governed execution through the policy/approval path."
+    },
+    {
+      "universe_id": "CAND-JWT-WEAKNESS",
+      "name": "JWT signing/validation weakness",
+      "mapped_canonical_ids": [
+        "AUTH-01",
+        "AUTH-06"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Distinct token-validation/cryptographic trust weakness; propose a new AUTH-family subclass through DDR-02; overlaps AUTH-01/AUTH-06 only at the access effect, not at root cause.",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No canonical JWT subclass or verifier; credential-preserving comparison is intentionally absent.",
+      "acceptance_criteria": "DDR-02 proposal decision plus a credential-safe verifier that compares token semantics without persisting raw tokens and loopback tests."
+    },
+    {
+      "universe_id": "CAND-RATE-LIMIT-BRUTE-FORCE",
+      "name": "Missing rate limiting / brute force",
+      "mapped_canonical_ids": [
+        "AUTH-01",
+        "AUTH-04"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Retain mapped to AUTH-01/AUTH-04 as an abuse-control condition and an explicit approved safety restriction; not promoted to an autonomous testing class without a reviewed low-volume design.",
+      "support_state": "DISABLED_BY_APPROVED_DESIGN",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No automated brute-force/rate-limit class by approved safety design; only defensive rate limiting exists.",
+      "acceptance_criteria": "Any future capability requires an explicit safety-review update allowing bounded, researcher-approved low-volume rate tests without credential stuffing."
+    },
+    {
+      "universe_id": "CAND-CRLF-RESPONSE-SPLITTING",
+      "name": "CRLF / response splitting",
+      "mapped_canonical_ids": [
+        "BRW-06",
+        "INJ-10"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Distinct response/header parsing injection weakness; propose a new BRW-family subclass through DDR-02; existing BRW-06/INJ-10 only cover overlapping surface effects.",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No verifier or safe encoding-differential execution; transport correctly blocks raw header injection.",
+      "acceptance_criteria": "DDR-02 mapping decision plus a loopback HTML/header encoding differential verifier and approval-bound execution contract."
+    },
+    {
+      "universe_id": "CAND-EMAIL-HEADER-INJECTION",
+      "name": "Email header injection",
+      "mapped_canonical_ids": [
+        "BRW-06",
+        "INJ-10"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Mapped as an input-boundary consequence of BRW-06/INJ-10 with an external-mailbox dependency; not a separate canonical class until a controlled local mail-transport validator exists.",
+      "support_state": "DISABLED_BY_APPROVED_DESIGN",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "External mailbox/email delivery tests are disabled; synthetic mailbox cannot model email header injection.",
+      "acceptance_criteria": "Explicit safety review for a controlled local SMTP/mailbox test server and a deterministic header-injection verifier."
+    },
+    {
+      "universe_id": "CAND-GRAPHQL-ABUSE",
+      "name": "GraphQL authorization/introspection abuse",
+      "mapped_canonical_ids": [
+        "AZ-01",
+        "AZ-02",
+        "AZ-07"
+      ],
+      "governance_status": "CANDIDATE_OVERLAP_EXISTING_CLASSES",
+      "disposition": "GraphQL is an API attack surface, not a vulnerability class; object/function/property issues map to existing AZ classes and the GraphQL-specific discovery/transport gap is tracked as surface coverage.",
+      "support_state": "PARTIAL",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "Live GraphQL discovery/post execution absent; offline GraphQL fixtures and mapped verifiers exist.",
+      "acceptance_criteria": "Governed POST/body GraphQL probe using exact approval/body digest, schema-bounded query set, loopback tests, and mapped canonical verifier integration."
+    },
+    {
+      "universe_id": "CAND-INSECURE-TLS",
+      "name": "TLS/certificate weakness",
+      "mapped_canonical_ids": [
+        "MIS-04",
+        "MIS-01"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Security/transport configuration weakness mapped to MIS-04/MIS-01; retain as universe-only until a bounded read-only TLS observation adapter and verifier are designed.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "Native TLS posture assessment is not implemented; do not add scanner parity without explicit design.",
+      "acceptance_criteria": "Explicit design for a read-only TLS observation probe and verifier, loopback certificate tests, and safety-review update if external effect changes."
+    },
+    {
+      "universe_id": "CAND-SUBDOMAIN-TAKEOVER",
+      "name": "Subdomain takeover",
+      "mapped_canonical_ids": [
+        "MIS-03",
+        "BRW-06"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Distinct dangling-DNS/service-binding weakness; propose a new MIS-family subclass through DDR-02 once bounded DNS/provider-fingerprint verification is designed.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No DNS intelligence/takeover detection; intentionally not added as a scanner.",
+      "acceptance_criteria": "Explicit DNS observation design with bounded resolver use, provider fingerprint Evidence, deterministic verifier, and loopback/DNS-fixture tests."
+    },
+    {
+      "universe_id": "CAND-SECRET-EXPOSURE",
+      "name": "Secret/credential exposure in responses or bundles",
+      "mapped_canonical_ids": [
+        "MIS-01",
+        "MIS-05"
+      ],
+      "governance_status": "CANDIDATE_OVERLAP_EXISTING_CLASSES",
+      "disposition": "Information-disclosure subtype mapped to MIS-01/MIS-05; not separate canonical class while raw secrets are scrubbed and no credential-safe oracle exists.",
+      "support_state": "PARTIAL",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "Discovery/scrubbing exist, but there is no credential-safe validation oracle and no canonical secret-exposure class distinct from MIS-01/MIS-05.",
+      "acceptance_criteria": "Credential-safe proof format (e.g., hash/prefix or local validation stub) and a verifier mapped to MIS-01/MIS-05 with loopback tests."
+    },
+    {
+      "universe_id": "CAND-WEBSOCKET-AUTH",
+      "name": "WebSocket handshake/authz flaw",
+      "mapped_canonical_ids": [
+        "AUTH-01",
+        "AZ-02",
+        "BRW-02"
+      ],
+      "governance_status": "CANDIDATE_OVERLAP_EXISTING_CLASSES",
+      "disposition": "WebSocket is a realtime attack surface; handshake authorization flaws map to AUTH-01/AZ-02/BRW-02 and the missing WebSocket transport/capture is tracked as surface coverage.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No governed WebSocket client, origin/cookie handshake model, or frame capture.",
+      "acceptance_criteria": "Explicit WebSocket transport design using the same scope/allowlist/permit/Evidence controls and loopback handshake tests."
+    },
+    {
+      "universe_id": "CAND-HTTP-PARAM-POLLUTION",
+      "name": "HTTP parameter pollution",
+      "mapped_canonical_ids": [
+        "INJ-04",
+        "INJ-10",
+        "BRW-06"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Parser/parameter-confusion weakness overlapping INJ-04/BRW-06; propose a distinct parser differential class only after a deterministic duplicate-parameter oracle is implemented.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No canonical class or deterministic parameter-parser differential.",
+      "acceptance_criteria": "DDR-02 decision, loopback duplicate-parameter parser fixture, and verifier confirming an authorization/business effect rather than mere echo."
+    },
+    {
+      "universe_id": "CAND-POSTMESSAGE-ORIGIN",
+      "name": "postMessage origin validation flaw",
+      "mapped_canonical_ids": [
+        "BRW-09",
+        "INJ-10"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Mapped to origin/trust boundary classes BRW-09 and INJ-10; message-event runtime probing is a browser surface capability rather than a separate top-level family.",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No postMessage origin-boundary browser probe or deterministic handler-effect verifier.",
+      "acceptance_criteria": "DDR-02 mapping decision, controlled two-origin browser fixture, runtime event injection without arbitrary caller script, and deterministic effect verifier."
+    },
+    {
+      "universe_id": "CAND-DOM-CLOBBERING",
+      "name": "DOM clobbering",
+      "mapped_canonical_ids": [
+        "INJ-10"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Client-side data-flow subclass of INJ-10; needs the INJ-10 source-to-sink model before it can be represented as a distinct bounded subclass.",
+      "support_state": "DISCOVERY_ONLY",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No DOM clobbering probe or verifier; blocked by missing source-to-sink model.",
+      "acceptance_criteria": "INJ-10 source-to-sink model plus a loopback browser fixture proving a clobbered global changes a security-sensitive sink, with negative control."
+    },
+    {
+      "universe_id": "CAND-EMAIL-AUTH-SPF-DKIM-DMARC",
+      "name": "Email authentication/domain policy weakness",
+      "mapped_canonical_ids": [
+        "MIS-04",
+        "MIS-06"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Security-configuration/DNS policy weakness mapped to MIS-04/MIS-06; needs a bounded DNS observer and impact oracle, otherwise it would be header-only meaningless configuration checking.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No DNS/email-policy discovery or verifier; DNS enumeration design must be explicit and bounded.",
+      "acceptance_criteria": "Bounded DNS observation adapter, deterministic policy parser/verifier, loopback/fixture tests, and explicit safety review for any external DNS effect."
+    },
+    {
+      "universe_id": "CAND-CMS-PLUGIN-EXPOSURE",
+      "name": "CMS component/plugin exposure or known weakness",
+      "mapped_canonical_ids": [
+        "MIS-05",
+        "MIS-03"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Curated component/version fingerprint surface mapping to MIS-05/MIS-03; not a standalone vulnerability class and requires a provenance-safe component database and deterministic verifier.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No CMS/plugin inventory or vulnerability matcher; avoid copying external scanner dependencies without review.",
+      "acceptance_criteria": "Explicit design for bounded CMS fingerprint/version observation, local provenance-safe component database, deterministic verifier and loopback tests."
+    },
+    {
+      "universe_id": "CAND-DEPENDENCY-SUPPLY-CHAIN",
+      "name": "Dependency/supply-chain weakness",
+      "mapped_canonical_ids": [
+        "MIS-03"
+      ],
+      "governance_status": "PROPOSED_CANDIDATE_PENDING_DDR02",
+      "disposition": "Distinct software-composition/supply-chain weakness; propose a new MIS-family subclass through DDR-02 with a local manifest observer before any registry integration.",
+      "support_state": "NOT_SUPPORTED",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "No dependency inventory, vulnerability matching, or supply-chain verification path.",
+      "acceptance_criteria": "Explicit design for a local dependency-manifest/version observer with provenance, no unapproved external registry calls, and deterministic matching tests."
+    },
+    {
+      "universe_id": "CAND-PATH-NORMALIZATION-BYPASS",
+      "name": "Path/URL normalization bypass",
+      "mapped_canonical_ids": [
+        "BRW-06",
+        "SRF-03"
+      ],
+      "governance_status": "CANDIDATE_OVERLAP_EXISTING_CLASSES",
+      "disposition": "Cross-cutting root cause affecting SRF-03/BRW-06 authorization/path boundaries; not a duplicate class but requires an encoding/normalization matrix verifier rather than a new top-level label.",
+      "support_state": "PARTIAL",
+      "acceptance_status": "CANDIDATE_DISPOSITION_RECORDED",
+      "known_gap": "Encoding/normalization matrix and front-end/back-end differential not implemented.",
+      "acceptance_criteria": "Loopback path-normalization fixture, bounded encoding variants, verifier requiring an authorization/traversal effect, and policy-gated read-only tests."
+    }
+  ],
+  "benchmark_results": {
+    "schema_version": "1.0",
+    "environment": "local loopback only; Python 3.12; host-discovered Playwright MCP where available",
+    "methodology": "Controlled fixture benchmark: each scenario module drives Zetsu's real governed services/verifiers against loopback labs with positive detections and negative controls. It does not measure external-target performance or competitor parity.",
+    "scenario_count": 6,
+    "total_tests": 39,
+    "total_reported_seconds": 52.856,
+    "all_passed": true,
+    "scenarios": [
+      {
+        "id": "live_readonly_precision_matrix",
+        "module": "tests.test_precision_matrix",
+        "kind": "controlled_live_loopback",
+        "detection": "34 seeded vulnerable cases across 23 read-only live classes",
+        "correct_rejection": "34 secure control cases",
+        "notes": "Loopback precision lab, explicit OAST receiver, two identities/tenants; curated fixture not population precision.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_precision_matrix",
+        "exit_code": 0,
+        "tests": 3,
+        "skipped": 0,
+        "reported_seconds": 32.971,
+        "wall_seconds": 33.278,
+        "status": "PASS",
+        "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 32.971s\n\nOK"
+      },
+      {
+        "id": "browser_dom_xss",
+        "module": "tests.test_browser_dom_attempt",
+        "kind": "browser_real_playwright_mcp",
+        "detection": "innerHTML sink canary execution",
+        "correct_rejection": "textContent sink inert; loopback-off/kill-switch/marker-tamper refusals",
+        "notes": "Uses host-discovered Playwright MCP server; fake-adapter governance tests plus real-browser positive/negative.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_browser_dom_attempt",
+        "exit_code": 0,
+        "tests": 8,
+        "skipped": 0,
+        "reported_seconds": 6.009,
+        "wall_seconds": 6.326,
+        "status": "PASS",
+        "output_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 6.009s\n\nOK"
+      },
+      {
+        "id": "auth05_session_lifecycle",
+        "module": "tests.test_session_lifecycle",
+        "kind": "controlled_stateful_live_loopback",
+        "detection": "session fixation and failure-to-revoke logout",
+        "correct_rejection": "rotated+revoked secure server",
+        "notes": "Approval-bound login/logout through execute_live_request; raw cookies absent from Evidence.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_session_lifecycle",
+        "exit_code": 0,
+        "tests": 6,
+        "skipped": 0,
+        "reported_seconds": 1.887,
+        "wall_seconds": 2.257,
+        "status": "PASS",
+        "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 1.887s\n\nOK"
+      },
+      {
+        "id": "business_logic_and_race",
+        "module": "tests.test_scenario_runner",
+        "kind": "controlled_stateful_and_concurrent_loopback",
+        "detection": "workflow bypass BL-01, negative economic total BL-02, double redemption BL-03, TOCTOU BL-04, token replay BL-05",
+        "correct_rejection": "serialized redemption, safe economic total, missing-approval/non-loopback/different-operation refusals",
+        "notes": "Every state-changing step has its own exact approval; bounded concurrency 2-4.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_scenario_runner",
+        "exit_code": 0,
+        "tests": 12,
+        "skipped": 0,
+        "reported_seconds": 3.1,
+        "wall_seconds": 3.41,
+        "status": "PASS",
+        "output_tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 3.100s\n\nOK"
+      },
+      {
+        "id": "xxe_oast_body",
+        "module": "tests.test_oast_body_probe",
+        "kind": "controlled_oast_live_loopback",
+        "detection": "approved XML external entity resolves controlled callback",
+        "correct_rejection": "safe endpoint without callback; missing approval/replay/non-loopback refusals",
+        "notes": "Exact body-digest approval, callback token/Engagement/Evidence correlation.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_oast_body_probe",
+        "exit_code": 0,
+        "tests": 5,
+        "skipped": 0,
+        "reported_seconds": 3.122,
+        "wall_seconds": 3.396,
+        "status": "PASS",
+        "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 3.122s\n\nOK"
+      },
+      {
+        "id": "ssrf_oast_read_only",
+        "module": "tests.test_live_oast",
+        "kind": "controlled_oast_live_loopback",
+        "detection": "server-side GET fetches per-attempt callback URL",
+        "correct_rejection": "safe endpoint; no-OAST fail-closed; mismatched token",
+        "notes": "Existing SRF-01 regression corpus.",
+        "command": "PYTHONPATH=src:tests python3 -m unittest tests.test_live_oast",
+        "exit_code": 0,
+        "tests": 5,
+        "skipped": 0,
+        "reported_seconds": 5.767,
+        "wall_seconds": 6.072,
+        "status": "PASS",
+        "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 5.767s\n\nOK"
+      }
+    ]
+  },
+  "notes": "An entry is ACCEPTED_WITH_RESTRICTIONS only when it is OPERATIONAL_WITH_RESTRICTIONS or FULLY_OPERATIONAL in the coverage matrix and has traceable runtime/test evidence. No canonical class is fully unrestricted."
+}

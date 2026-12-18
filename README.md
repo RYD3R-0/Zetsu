@@ -419,7 +419,7 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
   `./scripts/test.sh`, which uses a parallel per-class worker runner
   (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
   `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. The current
-  suite has **2,571 tests** (1 skipped) covering policy, transport (read-only
+  suite has **2,575 tests** (1 skipped) covering policy, transport (read-only
   and approved state-changing),
   verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
   suites.
@@ -453,7 +453,7 @@ into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
 - **355** requirement registry entries: **20 complete / 334 partial / 1 missing**
   (partial includes local/mock scope implemented and tested, with the live or
   external portion gated).
-- **2,571** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
+- **2,575** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
 
 ---
 
