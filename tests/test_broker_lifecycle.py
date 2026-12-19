@@ -84,6 +84,34 @@ sys.exit(0)
             pass
         self.fail("the broker outlived the client that spawned it")
 
+    def test_broker_starts_without_caller_pythonpath_env(self) -> None:
+        """A script-launched caller may only have the package on in-process sys.path.
+
+        The broker child must still be able to import research_core; otherwise it
+        fails closed and every mock operation silently loses its Evidence.
+        """
+        client_script = """
+import sys
+sys.path.insert(0, "src")
+from research_core.broker_client import BrokerClient
+client = BrokerClient()
+client.start()
+print("BROKER_READY", flush=True)
+client.stop()
+"""
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        env.pop("PYTHONPATH", None)
+        completed = subprocess.run(
+            [sys.executable, "-c", client_script],
+            cwd=str(_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=env,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("BROKER_READY", completed.stdout)
+
     def test_the_client_passes_its_pid(self) -> None:
         """Read the spawn command: a missing pid would make the broker unable to follow."""
         source = (_ROOT / "src/research_core/broker_client.py").read_text(encoding="utf-8")

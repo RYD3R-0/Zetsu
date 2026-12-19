@@ -91,11 +91,25 @@ class BrokerClient:
         command.extend(["--parent-pid", str(os.getpid())])
         if self.database_path is not None:
             command.extend(["--db", str(self.database_path)])
+        # The broker is launched as ``python -m research_core.broker_process``.
+        # Callers that run a script with the package only on in-process
+        # ``sys.path`` (for example ``python scripts/verify_engines.py`` after
+        # its own path setup) do not necessarily export PYTHONPATH. Without
+        # this explicit package path the child cannot import the module, the
+        # broker fails closed and every mock operation loses its Evidence.
+        child_env = os.environ.copy()
+        package_parent = str(Path(__file__).resolve().parent.parent)
+        existing_pythonpath = child_env.get("PYTHONPATH", "")
+        child_env["PYTHONPATH"] = (
+            package_parent
+            + (os.pathsep + existing_pythonpath if existing_pythonpath else "")
+        )
         self.process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            env=child_env,
         )
         assert self.process.stdout is not None
         line = self.process.stdout.readline().strip()
