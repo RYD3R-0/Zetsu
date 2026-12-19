@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-19T05:21:06Z",
+  "generated_at": "2026-12-19T06:32:46Z",
   "environment": {
     "python": "3.12.3",
     "opencode_binary": "opencode",
@@ -97,20 +97,32 @@
       "zetsu-assign-model",
       "zetsu-report-show",
       "zetsu-report-export",
-      "zetsu-evidence-view"
+      "zetsu-evidence-view",
+      "zetsu-engagement",
+      "zetsu-policy",
+      "zetsu-session",
+      "zetsu-campaign",
+      "zetsu-recon",
+      "zetsu-research",
+      "zetsu-execution",
+      "zetsu-approval",
+      "zetsu-findings",
+      "zetsu-report",
+      "zetsu-dashboard",
+      "zetsu-diagnostics"
     ],
-    "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
+    "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
     "status": {
       "engagements": [
         {
-          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
           "name": "OpenCode Plugin Qualification Lab",
           "policy_approved": true,
           "policy_version": 2,
           "state": "ACTIVE"
         },
         {
-          "engagement_id": "ae2bc446-e3c1-49fe-9fee-fca0e4652cbd",
+          "engagement_id": "6601c471-6ed1-49b0-8c35-c8e88183a178",
           "name": "Other Engagement Isolation Check",
           "policy_approved": false,
           "policy_version": 1,
@@ -208,9 +220,9 @@
           "bound": false,
           "engagement": null,
           "engagement_id": null,
-          "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ"
+          "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC"
         },
-        "launch_session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ"
+        "launch_session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC"
       },
       "plugin_runtime": {
         "ready": true,
@@ -239,16 +251,16 @@
       ]
     },
     "bind": {
-      "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
+      "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
       "directory": "<isolated-temp-root>/opencode-profile/home",
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
       "identity": {
         "agent": "",
         "directory": "<isolated-temp-root>/opencode-profile/home",
         "outcome": "",
-        "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
+        "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
         "title": "Zetsu plugin qualification",
-        "updated_at": 1797657676338
+        "updated_at": 1797661974999
       },
       "note": "bound explicitly by the researcher",
       "state": "CONFIRMED"
@@ -257,11 +269,11 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T05:21:18.159480+00:00",
-          "confirmed_at": "2026-12-19T05:21:18.159495+00:00",
+          "bound_at": "2026-12-19T06:32:56.837086+00:00",
+          "confirmed_at": "2026-12-19T06:32:56.837099+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
-          "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
+          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+          "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -273,7 +285,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+        "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -282,8 +294,8 @@
       "evidence": [],
       "findings": [
         {
-          "created_at": "2026-12-19T05:21:09.271268+00:00",
-          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
+          "created_at": "2026-12-19T06:32:48.942023+00:00",
+          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -293,12 +305,12 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
+          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "42369ae5-ac4e-41a1-be12-d810f368710a",
+          "report_id": "5db37df6-74f2-4fd9-875b-84695ae09678",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T05:21:09.272331+00:00"
+          "updated_at": "2026-12-19T06:32:48.943139+00:00"
         }
       ]
     },
@@ -1975,9 +1987,9 @@
     },
     "assign_model": {
       "assignment": {
-        "assigned_by": "opencode-ses_d7340bb19ffezi6pLCw1WrGcJQ",
-        "assignment_id": "cc113d4d-3471-4d5a-9315-4b6b6dcdb32d",
-        "created_at": "2026-12-19T05:21:30.291254+00:00",
+        "assigned_by": "opencode-ses_d72ff23bfffemH7URGAM1Tb2sC",
+        "assignment_id": "2ca20fbd-cbbd-4a6b-ae42-a038dcaf6943",
+        "created_at": "2026-12-19T06:33:08.780752+00:00",
         "model_id": "quallab/model-one",
         "provider": "quallab",
         "rationale": "opencode plugin qualification",
@@ -1998,66 +2010,66 @@
     },
     "live_get": {
       "approval_id": null,
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
-      "evidence_id": "225cdb48-ff2b-4363-b59e-b4a232ebb213",
-      "evidence_sha256": "f794b48cd823b8a16b2dd5dd62ad0e52dd29c51506dcf629ed768a13ff74c883",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "evidence_id": "f02dd27f-7294-4d4e-8733-14c0f60b4970",
+      "evidence_sha256": "e15a1a5dace046b3f0e6ab8b283bcf3f53c17c96238610a84cd929d24c3fee3b",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "GET",
       "network_request_sent": true,
       "operation_class": "READ_ONLY",
-      "operation_id": "1a461257-948c-4e9d-8302-a8540be6e549",
+      "operation_id": "ee455942-e544-4b13-98e8-303684e8351e",
       "policy_outcome": "ALLOW",
       "policy_reason": "Exact scope match and a read-only GET/HEAD intent.",
       "state_changing": false,
       "status": "COMPLETED"
     },
     "live_post_pending": {
-      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "method": "POST",
       "network_request_sent": false,
-      "next_step": "review and approve the request with `zetsu approvals approve d209c968-39cd-4d49-b415-25cc3d0580d1`, then re-run with `--approval-id d209c968-39cd-4d49-b415-25cc3d0580d1`",
+      "next_step": "review and approve the request with `zetsu approvals approve 9688f14c-4c87-444d-a956-2333a5de040e`, then re-run with `--approval-id 9688f14c-4c87-444d-a956-2333a5de040e`",
       "operation_class": "STATE_CHANGING",
-      "operation_id": "b02eae28-1357-40dd-918d-94fccf3a7a50",
+      "operation_id": "da476f2d-a7b5-4442-96a7-cf7f7c8b1230",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
       "status": "AWAITING_APPROVAL"
     },
     "approval_decision": {
-      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
-      "decided_by": "opencode-ses_d7340bb19ffezi6pLCw1WrGcJQ",
-      "operation_fingerprint": "5d746e9079ba98173b97aa23e21a6614577e4ef08c43ef93d598d691ac334337",
+      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
+      "decided_by": "opencode-ses_d72ff23bfffemH7URGAM1Tb2sC",
+      "operation_fingerprint": "c3f8a87787ca4cf777396f558bcf62ce015350012805135bca8b7544d694ddd8",
       "state": "APPROVED"
     },
     "live_post_approved": {
-      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
-      "evidence_id": "baa45c40-5722-495c-830f-4ce283caeff4",
-      "evidence_sha256": "6f49702def05a18195b8fcbcb9ef9a9621292c625b0ce3150ad1c24f919ceda4",
+      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "evidence_id": "58f1a915-f9b6-4d8d-af49-8843e87db61c",
+      "evidence_sha256": "c4e09d09c400e95a3bb5deae1e91ce7371208bd51de8bdc8bb078133452f1403",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "POST",
       "network_request_sent": true,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "ae766c76-cbf2-4d6f-b9e4-a2eb7eef73de",
+      "operation_id": "14c36a96-6ca8-4134-a4a5-cb1f713dafa6",
       "policy_outcome": "ALLOW",
       "policy_reason": "Operation approved for this exact context.",
       "state_changing": true,
       "status": "COMPLETED"
     },
     "approval_replay_refusal": {
-      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Approval rejected: Approval is not approved",
       "method": "POST",
       "network_request_sent": false,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "500eb0fc-1244-47e0-a4a2-d7a6fde075bd",
+      "operation_id": "7ad42474-485f-4e28-bfb5-c692f650e8a5",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
@@ -2066,14 +2078,14 @@
     },
     "out_of_scope_refusal": {
       "approval_id": null,
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Destination is OUT_OF_SCOPE; active operation denied.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "9887a0f8-f00d-40b9-aa48-78da7353d4b7",
+      "operation_id": "c4ae5ce7-aa6a-42ea-9443-20a51490b845",
       "policy_outcome": "DENY",
       "policy_reason": "Destination is OUT_OF_SCOPE; active operation denied.",
       "state_changing": false,
@@ -2082,14 +2094,14 @@
     },
     "kill_switch_refusal": {
       "approval_id": null,
-      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Global kill switch is active; new execution is stopped.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "995dd0d5-8ac1-460f-b395-1db40dff6546",
+      "operation_id": "81159285-805c-4b85-bce4-f2bd22caad61",
       "policy_outcome": "DENY",
       "policy_reason": "Global kill switch is active; new execution is stopped.",
       "state_changing": false,
@@ -2099,13 +2111,13 @@
     "model_tool_invocation": {
       "attempted": true,
       "returncode": 0,
-      "seconds": 18.355,
+      "seconds": 22.833,
       "zetsu_tool_completed": true,
       "final_text": "true",
       "tool_events": [
-        "{\"type\": \"tool_use\", \"timestamp\": 1797657727590, \"sessionID\": \"ses_d73402627ffenxp7y2l51raAkz\", \"part\": {\"partID\": \"prt_28cc00d99002yhX9oz8rBvW0Px\", \"sessionID\": \"ses_d73402627ffenxp7y2l51raAkz\", \"messageID\": \"msg_28cbfe182001V92ilx9YKlEBBM\", \"type\": \"tool\", \"id\": \"5f44074b-8082-40a0-b365-a59886a2f010\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"const found = search({ query: \\\"zetsu_status\\\", namespace: \\\"zetsu\\\" });\\nconst path = found.items[0]?.path;\\nif (!path) return { error: \\\"not found\\\", found };\\nconst result = await tools.zetsu.status();\\nreturn result;\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"5e6168ef-f30e-4383-8dff-d86a301c54c0\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n      \\\"engagement_id\\\": \\\"ae2bc446-e3c1-49fe-9fee-fca0e4652cbd\\\",\\n      \\\"name\\\": \\\"Other Engagement Isolation Check\\\",\\n      \\\"policy_approved\\\": false,\\n      \\\"policy_version\\\": 1,\\n      \\\"state\\\": \\\"DRAFT\\\"\\n    }\\n  ],\\n  \\\"health_contract\\\": \\\"zetsu.local-health.v1\\\",\\n  \\\"models\\\": {\\n    \\\"available_model_count\\\": 1,\\n    \\\"external_model_execution\\\": \\\"DISABLED_BY_POLICY\\\",\\n    \\\"model_count\\\": 62,\\n    \\\"provider_count\\\": 3\\n  },\\n  \\\"opencode\\\": {\\n    \\\"error\\\": \\\"\\\",\\n    \\\"hostname\\\": \\\"ryder-VirtualBox\\\",\\n    \\\"reachable\\\": true,\\n    \\\"version\\\": \\\"2.4.4\\\"\\n  },\\n  \\\"ready\\\": true,\\n  \\\"runtime\\\": {\\n    \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"executable\\\": \\\"/usr"
+        "{\"type\": \"tool_use\", \"timestamp\": 1797662030817, \"sessionID\": \"ses_d72fe8f11ffemTfVYl20KzkR4o\", \"part\": {\"partID\": \"prt_28d01b834002P22jj8mEyeoj6c\", \"sessionID\": \"ses_d72fe8f11ffemTfVYl20KzkR4o\", \"messageID\": \"msg_28d017972001HPizkmkzBD9tMn\", \"type\": \"tool\", \"id\": \"0c284837-1983-4199-bafb-0d919803b181\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"const result = await tools.zetsu.status();\\nreturn result;\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"db39fe97-7ae2-40cf-8d7c-bbbf39be49a4\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n      \\\"engagement_id\\\": \\\"6601c471-6ed1-49b0-8c35-c8e88183a178\\\",\\n      \\\"name\\\": \\\"Other Engagement Isolation Check\\\",\\n      \\\"policy_approved\\\": false,\\n      \\\"policy_version\\\": 1,\\n      \\\"state\\\": \\\"DRAFT\\\"\\n    }\\n  ],\\n  \\\"health_contract\\\": \\\"zetsu.local-health.v1\\\",\\n  \\\"models\\\": {\\n    \\\"available_model_count\\\": 1,\\n    \\\"external_model_execution\\\": \\\"DISABLED_BY_POLICY\\\",\\n    \\\"model_count\\\": 62,\\n    \\\"provider_count\\\": 3\\n  },\\n  \\\"opencode\\\": {\\n    \\\"error\\\": \\\"\\\",\\n    \\\"hostname\\\": \\\"ryder-VirtualBox\\\",\\n    \\\"reachable\\\": true,\\n    \\\"version\\\": \\\"2.4.4\\\"\\n  },\\n  \\\"ready\\\": true,\\n  \\\"runtime\\\": {\\n    \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"executable\\\": \\\"/usr/bin/python3\\\",\\n    \\\"kill_switch_active\\\": false,\\n    \\\"live_transport\\\": {\\n      \\\"activation_requires_explicit_token\\\": true,\\n      \\\"enabled\\\": true,\\n   "
       ],
-      "output_tail": "      \\\"real-dns-strict\\\"\\n          ],\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"schema\\\": {\\n          \\\"missing_tables\\\": [],\\n          \\\"status\\\": \\\"PASS\\\"\\n        }\\n      },\\n      \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n      \\\"non_pass\\\": {},\\n      \\\"platform\\\": {\\n        \\\"core_failures\\\": [],\\n        \\\"disabled_or_external\\\": [\\n          \\\"external_model_providers\\\",\\n          \\\"external_mcp_tools\\\"\\n        ],\\n        \\\"missing_optional\\\": [\\n          \\\"browser_mcp\\\"\\n        ],\\n        \\\"network_request_sent\\\": false,\\n        \\\"overall\\\": \\\"READY_WITH_OPTIONAL_GAPS\\\"\\n      },\\n      \\\"status\\\": \\\"PASS\\\"\\n    },\\n    \\\"platform\\\": \\\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\\\",\\n    \\\"python\\\": \\\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d73402627ffenxp7y2l51raAkz\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d73402627ffenxp7y2l51raAkz\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"const found = search({ query: \\\\\\\"zetsu_status\\\\\\\", namespace: \\\\\\\"zetsu\\\\\\\" });\\\\nconst path = found.items[0]?.path;\\\\nif (!path) return { error: \\\\\\\"not found\\\\\\\", found };\\\\nconst result = await tools.zetsu.status();\\\\nreturn result;\\\"}\"},\"time\":{\"start\":1797657726361,\"end\":1797657727590}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797657727599,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc0126f001vzaTogc0EaXMI4\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cbfe182001V92ilx9YKlEBBM\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":1386,\"output\":73,\"reasoning\":505,\"cache\":{\"read\":4096,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797657729963,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc01bab001MynyCG3zEuB373\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cc0128a001ctpa3udEgrYZAE\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797657730518,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc01dc9001g0lfZMBgEkfo58\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cc0128a001ctpa3udEgrYZAE\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797657730505,\"end\":1797657730518}}}\n{\"type\":\"step_finish\",\"timestamp\":1797657730525,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc01ddd001q1i5z8O4pWSsi4\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cc0128a001ctpa3udEgrYZAE\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1404,\"output\":12,\"reasoning\":21,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
+      "output_tail": "      \\\"note\\\": \\\"Real adapters may be registered and ready; none is a default and none executes without an explicit, authorised call.\\\",\\n          \\\"ready_adapters\\\": [\\n            \\\"real-dns-strict\\\"\\n          ],\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"schema\\\": {\\n          \\\"missing_tables\\\": [],\\n          \\\"status\\\": \\\"PASS\\\"\\n        }\\n      },\\n      \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n      \\\"non_pass\\\": {},\\n      \\\"platform\\\": {\\n        \\\"core_failures\\\": [],\\n        \\\"disabled_or_external\\\": [\\n          \\\"external_model_providers\\\",\\n          \\\"external_mcp_tools\\\"\\n        ],\\n        \\\"missing_optional\\\": [\\n          \\\"browser_mcp\\\"\\n        ],\\n        \\\"network_request_sent\\\": false,\\n        \\\"overall\\\": \\\"READY_WITH_OPTIONAL_GAPS\\\"\\n      },\\n      \\\"status\\\": \\\"PASS\\\"\\n    },\\n    \\\"platform\\\": \\\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\\\",\\n    \\\"python\\\": \\\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d72fe8f11ffemTfVYl20KzkR4o\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d72fe8f11ffemTfVYl20KzkR4o\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"const result = await tools.zetsu.status();\\\\nreturn result;\\\"}\"},\"time\":{\"start\":1797662029876,\"end\":1797662030817}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797662030823,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01bbe7001Z4FrfoH3HIpU4x\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d017972001HPizkmkzBD9tMn\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":366,\"output\":28,\"reasoning\":812,\"cache\":{\"read\":5120,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797662032874,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01c3ea0018Hf94zDug8puLb\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d01bbfe001acfnnDeusXrqQU\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797662033670,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01c6fe001wpXkKRxHX9MhdE\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d01bbfe001acfnnDeusXrqQU\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797662033662,\"end\":1797662033670}}}\n{\"type\":\"step_finish\",\"timestamp\":1797662033672,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01c708001Pn8ypV3ALK675E\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d01bbfe001acfnnDeusXrqQU\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1383,\"output\":12,\"reasoning\":24,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
       "stderr_tail": "",
       "success": true
     },
@@ -2113,20 +2125,20 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T05:22:16.680132+00:00",
-          "confirmed_at": "2026-12-19T05:22:16.680147+00:00",
+          "bound_at": "2026-12-19T06:33:59.681768+00:00",
+          "confirmed_at": "2026-12-19T06:33:59.681812+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
-          "session_id": "ses_d733fd03effeA36fbXvZJqNuau",
+          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+          "session_id": "ses_d72fe28a1ffecAIOw4s1t6SGYp",
           "title": "Post-restart qualification"
         },
         {
           "agent": "",
-          "bound_at": "2026-12-19T05:21:18.159480+00:00",
-          "confirmed_at": "2026-12-19T05:21:18.159495+00:00",
+          "bound_at": "2026-12-19T06:32:56.837086+00:00",
+          "confirmed_at": "2026-12-19T06:32:56.837099+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
-          "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
+          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+          "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -2138,7 +2150,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+        "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -2147,21 +2159,21 @@
       "evidence": [
         {
           "created_at": null,
-          "evidence_id": "225cdb48-ff2b-4363-b59e-b4a232ebb213",
+          "evidence_id": "f02dd27f-7294-4d4e-8733-14c0f60b4970",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "f794b48cd823b8a16b2dd5dd62ad0e52dd29c51506dcf629ed768a13ff74c883"
+          "sha256": "e15a1a5dace046b3f0e6ab8b283bcf3f53c17c96238610a84cd929d24c3fee3b"
         },
         {
           "created_at": null,
-          "evidence_id": "baa45c40-5722-495c-830f-4ce283caeff4",
+          "evidence_id": "58f1a915-f9b6-4d8d-af49-8843e87db61c",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "6f49702def05a18195b8fcbcb9ef9a9621292c625b0ce3150ad1c24f919ceda4"
+          "sha256": "c4e09d09c400e95a3bb5deae1e91ce7371208bd51de8bdc8bb078133452f1403"
         }
       ],
       "findings": [
         {
-          "created_at": "2026-12-19T05:21:09.271268+00:00",
-          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
+          "created_at": "2026-12-19T06:32:48.942023+00:00",
+          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -2171,12 +2183,12 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
+          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "42369ae5-ac4e-41a1-be12-d810f368710a",
+          "report_id": "5db37df6-74f2-4fd9-875b-84695ae09678",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T05:21:09.272331+00:00"
+          "updated_at": "2026-12-19T06:32:48.943139+00:00"
         }
       ]
     },
@@ -2188,5 +2200,5 @@
   "passed": 57,
   "total": 57,
   "verdict": "PASS",
-  "wall_seconds": 81.092
+  "wall_seconds": 82.161
 }

@@ -754,6 +754,18 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
             "zetsu-report-show",
             "zetsu-report-export",
             "zetsu-evidence-view",
+            "zetsu-engagement",
+            "zetsu-policy",
+            "zetsu-session",
+            "zetsu-campaign",
+            "zetsu-recon",
+            "zetsu-research",
+            "zetsu-execution",
+            "zetsu-approval",
+            "zetsu-findings",
+            "zetsu-report",
+            "zetsu-dashboard",
+            "zetsu-diagnostics",
         }
         missing_commands = sorted(expected_commands - set(commands))
         check(

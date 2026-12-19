@@ -1678,6 +1678,18 @@ def main(argv: list[str] | None = None) -> int:
     opencode_clear.add_argument("--by", required=True)
     opencode_clear.add_argument("--rationale", required=True)
     _add_data_dir(opencode_clear)
+    opencode_invoke = opencode_commands.add_parser(
+        "invoke",
+        help=(
+            "invoke a typed OpenCode workflow adapter action over real Zetsu "
+            "services (policy, research state, approvals, reports, campaigns, "
+            "dashboard and diagnostics)"
+        ),
+    )
+    opencode_invoke.add_argument("--action", required=True)
+    opencode_invoke.add_argument("--payload", default="{}")
+    opencode_invoke.add_argument("--session-id", default="")
+    _add_data_dir(opencode_invoke)
 
     environment_parser = subparsers.add_parser(
         "environment", help="discover the host environment and assess capability"
@@ -5254,6 +5266,32 @@ def _run_opencode_command(store: Store, args: argparse.Namespace) -> int:
     from research_core import opencode_integration
 
     action = args.opencode_action
+    if action == "invoke":
+        from research_core.opencode_workflow import WorkflowError, dispatch_operation
+
+        try:
+            payload = json.loads(str(getattr(args, "payload", "{}") or "{}"))
+            if not isinstance(payload, dict):
+                raise WorkflowError("--payload must be a JSON object")
+            result = dispatch_operation(
+                store,
+                args.data_dir,
+                str(getattr(args, "action", "") or ""),
+                payload,
+                session_id=str(getattr(args, "session_id", "") or ""),
+            )
+        except (WorkflowError, KeyError, ValueError, PermissionError) as exc:
+            message = str(exc) or type(exc).__name__
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        except Exception as exc:  # noqa: BLE001 - structured refusal, no traceback
+            message = f"{type(exc).__name__}: {exc}"
+            print(f"error: {message}", file=sys.stderr)
+            _print_json({"error": message})
+            return 2
+        _print_json(result)
+        return 0
     if action == "status":
         _print_json(opencode_integration.status(store, args.data_dir))
         return 0

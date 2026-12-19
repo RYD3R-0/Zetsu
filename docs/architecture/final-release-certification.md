@@ -265,7 +265,7 @@ See [opencode-plugin-qualification.md](opencode-plugin-qualification.md) and
   (`opencode-plugin/`, ESM, no npm dependencies, exports `src/index.js`) using
   documented `ctx.command.transform`, `ctx.tool.transform`,
   `ctx.session.synthetic`, `ctx.storage.set`, `ctx.options`, `ctx.location` and
-  `setup` cleanup; registers 11 commands and 14 tools under the `zetsu`
+  `setup` cleanup; registers 23 commands and 26 tools under the `zetsu`
   namespace. It is a governed control surface over the installed Zetsu CLI
   (fixed argv, `shell: false`, no HTTP/shell/fetch), with explicit session
   binding checks. The existing dashboard session-binding bridge remains
@@ -273,7 +273,7 @@ See [opencode-plugin-qualification.md](opencode-plugin-qualification.md) and
 - **Runtime qualification:** clean isolated OpenCode `2.4.4` profile on a
   temporary HOME/XDG tree, ephemeral service port and loopback target; **57/57
   checks PASS, 0 failures** (re-run after the health-consistency and paged
-  catalogue fixes; see the qualification document for the 57-check breakdown). Demonstrated plugin discovery/active state, 11 native
+  catalogue fixes; see the qualification document for the 57-check breakdown). Demonstrated plugin discovery/active state, 23 native
   commands, real OpenCode model tool call (`tools.zetsu.status()` via
   `opencode/big-pickle`, final answer `true` and completed tool event), session
   bind/cross-engagement/unbound refusals, governed loopback GET and

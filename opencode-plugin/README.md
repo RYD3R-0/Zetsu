@@ -64,23 +64,51 @@ opencode api get /api/command
 - `/zetsu-report-show {"engagement_id":"...","report_id":"..."}`
 - `/zetsu-report-export {"engagement_id":"...","report_id":"...","format":"pdf","output":"/tmp/report.pdf"}`
 - `/zetsu-evidence-view {"engagement_id":"...","evidence_id":"...","purpose":"..."}`
+- `/zetsu-engagement {"action":"list|show|config|validate_scope|assets|create|activate|pause|await_researcher|resume|complete", ...}` — engagement lifecycle/configuration/scope validation (activation still requires exact `ACTIVATE <id>` confirmation).
+- `/zetsu-policy {"action":"ingest|list|analyze|show|review|reject|check", ...}` — policy import, analysis and researcher-controlled review.
+- `/zetsu-session {"action":"profile_inspect|header_inspect|import_cookies|list|register", ...}` — owner-only identity/session file validation and metadata without returning credential values.
+- `/zetsu-campaign {"action":"start|status|list|show|pause|resume|stop|run_round|recover|pending|history|decisions", ...}` — autonomous campaign lifecycle (detached background starts through the durable scheduler).
+- `/zetsu-recon {"action":"live_recon|live_hunt|import_context|context_report|traffic_analyze|browser", ...}` — governed recon/hunt, offline context import and browser opt-in.
+- `/zetsu-research {"action":"overview|features|leads|hypotheses|investigations|plans|attempts|lineage|relationships|learning|recon|search|handoff|reentry|reentry_trigger", ...}`
+- `/zetsu-execution {"action":"capabilities|verifiers|operations_list|operation_show|recovery|scenario_prepare|scenario_execute|dom_probe|flow_probe|parser_pair_probe|graphql_introspect|traffic_replay", ...}`
+- `/zetsu-approval {"action":"list|history|detail|decide", ...}` — approval context/fingerprint/risk inspection and explicit researcher decisions.
+- `/zetsu-findings {"action":"list|detail|critic|panel|triage_list|triage_get|triage_set", ...}` — findings, Critic, four-role Review Panel and triage.
+- `/zetsu-report {"action":"list|show|profiles|revisions|status|draft|export", ...}` — draft generation, review and redacted exports.
+- `/zetsu-dashboard [status|health|start|open|restart|stop|recover]` — check/start/open the existing loopback Dashboard and return its signed clickable URL; automatic host browser opening is not exposed by OpenCode 2.4.4 so the URL is presented for browser handoff.
+- `/zetsu-diagnostics [doctor|adapters|recovery|environment|runtime_health]` — diagnostics.
 
 ## Tools
 
-The plugin registers the `zetsu` tool namespace (`zetsu_status`,
-`zetsu_list_engagements`, `zetsu_bind_session`, `zetsu_current_binding`,
-`zetsu_engagement_summary`, `zetsu_list_approvals`, `zetsu_decide_approval`,
-`zetsu_live_request`, `zetsu_models`, `zetsu_assign_model`,
-`zetsu_clear_model`, `zetsu_report_show`, `zetsu_report_export`,
-`zetsu_evidence_view`). `zetsu_models` accepts optional `cursor`, `limit`
-(1–100), `provider`, `search` and `detail_model` arguments; structured results
-are always emitted as complete valid JSON (never silently truncated). Engagement-scoped actions require the invoking
-OpenCode session to be bound to the requested engagement; cross-engagement
-calls are refused.
+The plugin registers 26 tools in the `zetsu` namespace. The original 14 remain:
+`status`, `list_engagements`, `bind_session`, `current_binding`,
+`engagement_summary`, `list_approvals`, `decide_approval`, `live_request`,
+`models`, `assign_model`, `clear_model`, `report_show`, `report_export`,
+`evidence_view`. The 12 native workflow tools added for the Primary Agent are:
+
+- `engagement_manage` — `config`, `validate_scope`, `assets`, `list`, `show`, `create`, `activate`, `pause`, `await_researcher`, `resume`, `complete`.
+- `policy_manage` — `ingest` (`text` or `file`), `list`, `analyze`, `show`, `review` (researcher role/rationale and ambiguity resolutions), `reject`, `check`.
+- `session_identity_manage` — `profile_inspect`, `header_inspect`, `import_cookies`, `list`, `register`; never returns header/cookie values.
+- `campaign_manage` — `list`, `show`, `status`, `start` (detached background scheduler worker), `run_round`, `pause`, `resume`, `stop`, `recover`, `pending`, `history`, `decisions`.
+- `recon_manage` — `live_recon`, `live_hunt`, `import_context`, `context_report`, `traffic_analyze`, `browser`.
+- `research_state` — `overview`, `features`, `leads`, `hypotheses`, `investigations`, `plans`, `attempts`, `lineage`, `relationships`, `learning`, `recon`, `search`, `handoff`, `reentry`, `reentry_trigger`.
+- `execution_manage` — `capabilities`, `verifiers`, `operations_list`, `operation_show`, `recovery`, `scenario_prepare`, `scenario_execute`, `dom_probe`, `flow_probe`, `parser_pair_probe`, `graphql_introspect`, `traffic_replay`.
+- `approval_manage` — `list`, `history`, `detail`, `decide` (explicit researcher instruction only).
+- `finding_manage` — `list`, `detail`, `critic`, `panel`, `triage_list`, `triage_get`, `triage_set`.
+- `report_manage` — `list`, `show`, `profiles`, `revisions`, `status`, `draft`, `export`.
+- `dashboard_manage` — `status`, `health`, `start`, `restart`, `stop`, `url`, `open`, `recover` (loopback-only authenticated launch URL; no duplicate server).
+- `diagnostics_manage` — `doctor`, `adapters`, `recovery`, `environment`, `runtime_health`.
+
+Structured results are always emitted as complete valid JSON (never silently
+truncated; large results are compact JSON). Engagement-scoped actions require
+the invoking OpenCode session to be bound to the requested engagement;
+cross-engagement calls are refused. Read-only state-changing actions preserve
+scope, policy, permit, approval, Evidence, Critic, Review Panel and kill-switch
+controls in the runtime; plugin tools never execute HTTP/browser/shell/scanner
+operations directly.
 
 ## Security notes
 
-- No raw shell, arbitrary HTTP client, scanner or credential store is exposed.
+- No raw shell, arbitrary HTTP client, scanner or credential store is exposed. The Primary Agent permissions also deny shell, direct web fetch/search and browser tools so research operations remain inside Zetsu governance.
 - Header files must be owner-only (`chmod 600`) paths outside Git; raw header
   values are never accepted through the plugin.
 - Model assignments validate the catalogue and credential presence and store

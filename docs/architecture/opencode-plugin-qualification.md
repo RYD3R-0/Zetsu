@@ -34,8 +34,8 @@ documented interfaces:
    - `src/index.js`: default export `{ id: "zetsu", async setup(ctx) }` using the
      plugin server lifecycle (`ctx.command.transform`, `ctx.tool.transform`,
      `ctx.session.synthetic`, `ctx.storage.set`, `ctx.options`,
-     `ctx.location`, cleanup return from `setup`). It registers 11 native
-     OpenCode commands and the `zetsu` tool namespace (14 tools). It has no HTTP
+     `ctx.location`, cleanup return from `setup`). It registers 23 native
+     OpenCode commands and the `zetsu` tool namespace (26 tools). It has no HTTP
      client, shell runner, scanner or alternate execution path: every action
      invokes the installed Zetsu CLI executable with a fixed argv array
      (`shell: false`).
@@ -68,18 +68,31 @@ critic/panel/report gates and kill switch remain authoritative.
 
 ### Plugin commands
 
-`zetsu-status`, `zetsu-bind`, `zetsu-summary`, `zetsu-approvals`,
+Existing: `zetsu-status`, `zetsu-bind`, `zetsu-summary`, `zetsu-approvals`,
 `zetsu-decide-approval`, `zetsu-live-request`, `zetsu-models`,
 `zetsu-assign-model`, `zetsu-report-show`, `zetsu-report-export`,
 `zetsu-evidence-view`.
 
+Native research operations added: `zetsu-engagement`, `zetsu-policy`,
+`zetsu-session`, `zetsu-campaign`, `zetsu-recon`, `zetsu-research`,
+`zetsu-execution`, `zetsu-approval`, `zetsu-findings`, `zetsu-report`,
+`zetsu-dashboard`, `zetsu-diagnostics`.
+
 ### Plugin tools (`zetsu` namespace)
 
-`zetsu_status`, `zetsu_list_engagements`, `zetsu_bind_session`,
-`zetsu_current_binding`, `zetsu_engagement_summary`, `zetsu_list_approvals`,
-`zetsu_decide_approval`, `zetsu_live_request`, `zetsu_models`,
-`zetsu_assign_model`, `zetsu_clear_model`, `zetsu_report_show`,
-`zetsu_report_export`, `zetsu_evidence_view`.
+Original 14: `status`, `list_engagements`, `bind_session`, `current_binding`,
+`engagement_summary`, `list_approvals`, `decide_approval`, `live_request`,
+`models`, `assign_model`, `clear_model`, `report_show`, `report_export`,
+`evidence_view`.
+
+Native workflow tools added: `engagement_manage`, `policy_manage`,
+`session_identity_manage`, `campaign_manage`, `recon_manage`, `research_state`,
+`execution_manage`, `approval_manage`, `finding_manage`, `report_manage`,
+`dashboard_manage`, `diagnostics_manage`.
+
+The complete real-agent workflow qualification is documented in
+[opencode-primary-agent.md](opencode-primary-agent.md), with machine-readable
+results in `reports/opencode-workflow-qualification-results.json`.
 
 ## Clean-profile qualification procedure
 
@@ -100,7 +113,7 @@ program policy against that loopback origin only.
 
 - `plugin_discovered_and_active` — `/api/plugin` shows plugin id `zetsu`, source
   local directory, state `active`.
-- `native_commands_registered` — `/api/command` lists all 11 expected
+- `native_commands_registered` — `/api/command` lists all 23 expected
   `/zetsu-*` commands in addition to built-ins.
 - `status_command_executes` — `/zetsu-status` invoked through OpenCode's
   session command route returns a real Zetsu status document.

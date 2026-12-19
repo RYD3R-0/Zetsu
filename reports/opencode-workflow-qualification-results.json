@@ -1,0 +1,1443 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-19T06:22:19Z",
+  "checks": {
+    "native_commands_registered_23": true,
+    "native_primary_agent_discovered": true,
+    "new_session_created": true,
+    "draft_engagement_created": true,
+    "draft_policy_ingested": true,
+    "stage1_used_real_plugin_tools": true,
+    "policy_reviewed_by_agent": true,
+    "engagement_activated_with_confirmation": true,
+    "session_bound_to_exact_engagement": true,
+    "identity_metadata_registered": true,
+    "stage2_used_real_plugin_tools": true,
+    "live_recon_created_runtime_state": true,
+    "background_campaign_job_created": true,
+    "stage3_used_real_plugin_tools": true,
+    "campaign_pause_resume_events_observed": true,
+    "stage4_used_real_plugin_tools": true,
+    "state_changing_request_created_pending_approval": true,
+    "no_unapproved_post_sent_yet": true,
+    "read_only_live_request_produced_evidence": true,
+    "stage5_used_real_live_request": true,
+    "approval_approved_by_explicit_researcher_instruction": true,
+    "exact_approved_post_delivered_once": true,
+    "stage6_used_real_approval_and_live_tools": true,
+    "live_hunt_discovered_findings": true,
+    "critic_review_recorded_by_agent": true,
+    "review_panel_recorded_by_agent": true,
+    "draft_report_generated": true,
+    "report_is_draft_not_submitted": true,
+    "stage7_used_real_research_finding_report_tools": true,
+    "draft_report_sarif_exported": true,
+    "draft_report_csv_exported": true,
+    "draft_report_junit_exported": true,
+    "dashboard_started_and_stopped_safely": true,
+    "dashboard_loopback_server_started": true,
+    "stage8_used_real_report_evidence_dashboard_diagnostics_tools": true,
+    "only_controlled_loopback_target_contacted": true
+  },
+  "notes": {
+    "session_id": "ses_d7308be40ffeYf67TKV89RTyb5",
+    "project": "/tmp/zetsu-workflow-qual-mi1z5tk5/project",
+    "lab_origin": "http://127.0.0.1:44283",
+    "commands": [
+      "zetsu-approval",
+      "zetsu-approvals",
+      "zetsu-assign-model",
+      "zetsu-bind",
+      "zetsu-campaign",
+      "zetsu-dashboard",
+      "zetsu-decide-approval",
+      "zetsu-diagnostics",
+      "zetsu-engagement",
+      "zetsu-evidence-view",
+      "zetsu-execution",
+      "zetsu-findings",
+      "zetsu-live-request",
+      "zetsu-models",
+      "zetsu-policy",
+      "zetsu-recon",
+      "zetsu-report",
+      "zetsu-report-export",
+      "zetsu-report-show",
+      "zetsu-research",
+      "zetsu-session",
+      "zetsu-status",
+      "zetsu-summary"
+    ],
+    "final_counts": {
+      "engagements": 1,
+      "policy_versions": 1,
+      "assets": 1,
+      "features": 17,
+      "leads": 27,
+      "hypotheses": 148,
+      "investigations": 17,
+      "findings": 6,
+      "evidence": 261,
+      "reports": 7,
+      "approvals": 1,
+      "critic_reviews": 2,
+      "panel_reviews": 8,
+      "campaigns": 1,
+      "scheduler_jobs": 1,
+      "operations": 253
+    },
+    "engagement_id": "181ae588-37b3-449b-943e-1d1c5c69ad87",
+    "policy_id": "4bbc93f5-0811-4650-955a-cffd7c2138a3",
+    "finding_id": "cd9801e5-2fd4-45b3-8fee-36c3f241d2e3",
+    "report_id": "a7872f5a-2075-4f51-b99c-f37ce8948db3",
+    "approval_id": "95e02e9b-9b34-421b-ab43-fe18dddc44e9",
+    "exports": {
+      "sarif": "/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.sarif",
+      "csv": "/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.csv",
+      "junit": "/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.junit.xml"
+    },
+    "dashboard_final_state": {
+      "base_url": "http://127.0.0.1:38247",
+      "engagement_id": "181ae588-37b3-449b-943e-1d1c5c69ad87",
+      "link_file": "/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/console-link.txt",
+      "log_file": "/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard.log",
+      "pid": 1413278,
+      "port": 38247,
+      "schema_version": "1.0",
+      "started_at": "2026-12-19T06:30:18.555940+00:00",
+      "state": "STOPPED",
+      "stopped_at": "2026-12-19T06:30:27.719615+00:00"
+    },
+    "post_requests_sent": [
+      {
+        "method": "POST",
+        "path": "/items",
+        "body": "{\"name\":\"workflow-qualification\"}",
+        "body_sha256": "84d34d549188fac8131a6429f8cfdeef83780db4d1c6ce215acbd2e99161c793"
+      }
+    ]
+  },
+  "failures": [],
+  "transcript": [
+    {
+      "task_id": "stage1_status_engagement_policy",
+      "prompt": "Check your Zetsu runtime status and list engagements. Then create a draft engagement named 'Controlled Workflow Lab' with scope_origin 'http://127.0.0.1:44283', path_prefix '/', and source_reference 'controlled loopback workflow qualification'. Ingest the program policy file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/program-policy.md' with program_name 'Controlled Workflow Lab' and source_reference 'controlled loopback workflow qualification', then analyze the parsed policy and explain its in-scope assets, permitted methods, rate limits and any ambiguities/contradictions. Do not activate or bind yet.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cf7436b001onC0MrnrdMqpEg",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661344624
+          },
+          "type": "user",
+          "payload": {
+            "text": "Check your Zetsu runtime status and list engagements. Then create a draft engagement named 'Controlled Workflow Lab' with scope_origin 'http://127.0.0.1:44283', path_prefix '/', and source_reference 'controlled loopback workflow qualification'. Ingest the program policy file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/program-policy.md' with program_name 'Controlled Workflow Lab' and source_reference 'controlled loopback workflow qualification', then analyze the parsed policy and explain its in-scope assets, permitted methods, rate limits and any ambiguities/contradictions. Do not activate or bind yet."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cf743b6001arbjd1VitlNbdB",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf75c90001rtFO3cSGBEmfgG",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf7733c001rgC7tqmHhJ0a11",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf78899001sHjZk8EXWagR5H",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf799f3001YP0JanVZYzFnul",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf7a7d0001lg9wh2Twy47r0J",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Zetsu runtime status (actual)\n\n**Runtime health (authoritative local):** READY / PASS (`zetsu.local-health.v1`)\n- Plugin/runtime: ready (binary `/tmp/opencode/zetsu-stabilization/scripts/zetsu`, data dir `/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data`)\n- OpenCode host: reachable (`ryder-VirtualBox`, v2.4.4)\n- Kill switch: **inactive**\n- Live transport: enabled (activation still requires explicit token; every request still gated by active engagement + approved policy + scope allowlist + single-use permit + effect/approval gate). Read-only methods: GET/HEAD; state-changing: POST/PUT/PATCH/DELETE (approval-bound).\n- Platform: READY_WITH_OPTIONAL_GAPS (missing optional: `browser_mcp`; disabled/external by policy: `external_model_providers`, `external_mcp_tools`; no network request sent by health check)\n- Models: 0 available; `external_model_execution: DISABLED_BY_POLICY`\n- Session binding (this OpenCode session `ses_d7308be40ffeYf67TKV89RTyb5`): **not bound** (no engagement)\n\n## Engagements (listed)\n- Before action: **none** (`engagements: []`).\n\n## Actions completed (requested only; no activation, no binding)\n\n### 1) Draft engagement created (DRAFT only)\n- `engagement_id`: **181ae588-37b3-449b-943e-1d1c5c69ad87**\n- Name: \u201cControlled Workflow Lab\u201d\n- State: **DRAFT** (not active)\n- `policy_approved`: false, `policy_version`: 1\n- Scope origin (as provided): `http://127.0.0.1:44283`\n- Path prefix (as provided): `/`\n- Source reference: \u201ccontrolled loopback workflow qualification\u201d\n\n### 2) Program policy ingested (DRAFT only; enforces nothing yet)\n- `policy_id`: **4bbc93f5-0811-4650-955a-cffd7c2138a3**\n- Engagement: 181ae588-37b3-449b-943e-1d1c5c69ad87 (\u201cControlled Workflow Lab\u201d)\n- Program name: \u201cControlled Workflow Lab\u201d\n- Source reference: \u201ccontrolled loopback workflow qualification\u201d\n- Source file ingested: `/tmp/zetsu-workflow-qual-mi1z5tk5/project/program-policy.md` (source text not returned by tool)\n- State/status: **DRAFT_CREATED / DRAFT** (review required; not reviewed/approved/active)\n- Document SHA256: `1d2373d59b001b55803a31bbb21cfb6bf95bff4a4c2aec97f977fc0af1b2e266`\n- `effective_active_policy`: **false** (analysis confirms not the effective active policy)\n\n## Policy analysis (parsed from ingested document)\n**In-scope assets (1, confident):**\n- `127.0.0.1` (IP literal; source line 3: \u201c- 127.0.0.1\u201d; path empty)\n\n**Excluded/out-of-scope assets:** none parsed.\n\n**Permitted/limited methods (confident, from parsed method limits):**\n- `GET` (line 5: \u201c- GET and POST requests are permitted\u201d)\n- `POST` (line 5: \u201c- GET and POST requests are permitted\u201d)\n- No other methods listed as permitted in the parsed policy. (Any method not permitted by the approved policy/ROE will be refused by runtime checks once active; this policy is not active yet.)\n\n**Rate limits (confident):**\n- `6000 per minute` (line 6: \u201c- 6000 requests per minute\u201d)\n\n**Required headers:** none parsed.\n\n**Prohibitions:** none parsed.\n\n**Ambiguities / ambiguous entries:** **none** reported.\n**Contradictions:** **none** reported.\n**Resolutions:** none.\n\n## Important governance/next steps (researcher-controlled)\n- I did **not** bind the session and did **not** activate the engagement (as requested).\n- The policy is **DRAFT** and not effective. Before it can gate/enforce execution, it must be **reviewed** by you (researcher/approver decision recorded via `policy_manage review` with your rationale/role and any resolutions) and then the engagement must be **explicitly activated** by you with the exact confirmation phrase: `ACTIVATE 181ae588-37b3-449b-943e-1d1c5c69ad87`.\n- If you want, I can next (on your instruction): show/validate engagement scope (`engagement_manage show/config/validate_scope`), present the policy for your review decision, record your explicit review decision, and\u2014only after your explicit exact confirmation\u2014activate and then bind the session. I will not take those state-changing authorization steps without your explicit instruction/confirmation.",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [],
+          "code_preview": "await (async () => {\n  const results = await search({ query: \"zetsu status engagement policy\", limit: 20 });\n  return results;\n})();",
+          "output_preview": "{\"items\":[{\"path\":\"tools.zetsu.status\",\"description\":\"Check Zetsu runtime readiness, live transport gate, engagements and host session binding\",\"signature\":\"tools.zetsu.status(): Promise<string | null>\"},{\"path\":\"tools.zetsu.policy_manage\",\"description\":\"Import, analyze, inspect, review, reject or check a program policy/ROE through ProgramPolicyIngestor; review/activation remain researcher-controlled.\",\"signature\":\"tools.zetsu.policy_manage({\\n  /** Policy operation */\\n  action: \\\"ingest\\\" | \\\"list\\\" | \\\"analyze\\\" | \\\"show\\\" | \\\"review\\\" | \\\"reject\\\" | \\\"check\\\",\\n  /** Engagement id */\\n  engagement_id?: string,\\n  /** Program policy id */\\n  policy_id?: string,\\n  /** Program name for ingest */\\n  program_name?: string,\\n  /** Source URL/reference for ingest */\\n  source_reference?: string,\\n  /** Policy document text for ingest */\\n  text?: string,\\n  /** Path to policy document for ingest */\\n  file?: string,\\n  /** Researcher identity recording review/rejection */\\n  reviewer?: string,\\n  /** Reviewer role RESEARCHER or APPROVER */\\n  role?: string,\\n  /** Review/rejection rationale */\\n  rationale?: string,\\n  /** Object mapping ambiguity text (or __contradictions__) to decision */\\n  resolve?: {\\n    [key: string]: string,\\n  },\\n  /** Host for policy check */\\n  host?: string,\\n  /** HTTP method for policy check */\\n  method?: string,\\n  /** Path for policy check */\\n  path?: string,\\n}): Promise<string | null>\"},{\"path\":\"tools.zetsu.live_request\",\"description\":\"Send one request through Zetsu's policy/permit/approval/Evidence Execution Authority path; state-changing methods create a pending approval and require a later approved call with approval_id\",\"signature\":\"tools.zetsu.live_request({\\n  /** Bound engagement id */\\n  engagement_id: string,\\n  /** GET, HEAD, POST, PUT, PATCH or DELETE */\\n  method?: string,\\n  /** In-scope destination URL */\\n  url: string,\\n  /** Purpose bound into the operation fingerprint */\\n  purpose: string,\\n  /** Optional UTF-8 request body */\\n  body?: string,\\n  /** Recovery plan required for state-changing methods */\\n  rollback_plan?: string,\\n  /** Approved operation-bound approval id */\\n  approval_id?: string,\\n  /** Path to owner-only session/header file */\\n  header_file?: string,\\n  /** Narrow destination allowlist */\\n  allow_host?: Array<string>,\\n  /** Explicit loopback/RFC1918 local integration opt-in */\\n  local_lab?: boolean,\\n}): Promise<string | null>\"},{\"path\":\"tools.automation.list\",\"description\":\"List this project's automations with their status and next run, and the current time.\",\"signature\":\"tools.automation.list(): Promise<{\\n  /** The current time, in UTC. */\\n  now: string,\\n  automations: Array<{\\n      /** @pattern ^aut_ */\\n      id: string,\\n      name: string,\\n      trigger: {\\n          type: \\\"at\\\",\\n          /** An instant with an offset, a wall-clock time in tz such as \\\"2026-10-27T09:00\\\", or \\\"in 10 minutes\\\". */\\n          at: string,\\n          tz?: string,\\n        } | {\\n          type: \\\"every\\\",\\n          /** A duration such as \\\"90 seconds\\\", \\\"5 minutes\\\" or \\\"2 hours\\\". */\\n          every: string,\\n          tz?: string,\\n        } | {\\n          type: \\\"cron\\\",\\n          cron: string,\\n          tz?: string,\\n        } | {\\n          type: \\\"event\\\",\\n          /** @minLength 1 */\\n          server: string,\\n          /** @minLength 1 */\\n          event: string,\\n          args?: {},\\n        },\\n      tz: string,\\n      status: \\\"active\\\" | \\\"paused\\\" | \\\"done\\\",\\n      nextDueAt?: string,\\n      expires?: string,\\n      runCount: number,\\n      lastRunAt?: string,\\n      lastOutcome?: \\\"fired\\\" | \\\"late\\\" | \\\"skipped\\\" | \\\"disabled\\\" | \\\"failed\\\" | \\\"expired\\\",\\n      action: {\\n          type: \\\"prompt\\\",\\n          prompt: string,\\n          to: {\\n              /** @pattern ^ses */\\n              session: string,\\n              subagent?: unknown,\\n            } | {\\n              subagent: string,\\n              session?: unknown,",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "list_engagements",
+            "status"
+          ],
+          "code_preview": "await (async () => {\n  const [statusRaw, engagementsRaw] = await Promise.all([\n    tools.zetsu.status(),\n    tools.zetsu.list_engagements(),\n  ]);\n  const parse = (v) => {\n    if (typeof v === \"string\") {\n      try { return JSON.parse(v); } catch { return v; }\n    }\n    return v;\n  };\n  return { status: parse(statusRaw), engagements: parse(engagementsRaw) };\n})();",
+          "output_preview": "{\"status\":{\"engagements\":[],\"health_contract\":\"zetsu.local-health.v1\",\"models\":{\"available_model_count\":0,\"external_model_execution\":\"DISABLED_BY_POLICY\",\"model_count\":0,\"provider_count\":0},\"opencode\":{\"error\":\"\",\"hostname\":\"ryder-VirtualBox\",\"reachable\":true,\"version\":\"2.4.4\"},\"ready\":true,\"runtime\":{\"data_dir\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data\",\"executable\":\"/usr/bin/python3\",\"kill_switch_active\":false,\"live_transport\":{\"activation_requires_explicit_token\":true,\"enabled\":true,\"read_only_methods\":[\"GET\",\"HEAD\"],\"state_changing_methods\":[\"DELETE\",\"PATCH\",\"POST\",\"PUT\"]},\"local_health\":{\"checks\":{\"database\":{\"path\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/state.sqlite3\",\"status\":\"PASS\"},\"evidence_root\":{\"path\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/evidence\",\"status\":\"PASS\"},\"live_adapters\":{\"enabled\":true,\"note\":\"Live transport is enabled in source; every request still requires the activation token, active engagement, approved program policy, scope allowlist, single-use permit and effect/approval gate.\",\"status\":\"PASS\"},\"mock_only\":{\"configured_but_disabled\":[],\"default_selections_are_mock\":true,\"execution_enabled\":[],\"external_ready\":[\"real-dns-strict\"],\"mock_only\":true,\"note\":\"Real adapters may be registered and ready; none is a default and none executes without an explicit, authorised call.\",\"ready_adapters\":[\"real-dns-strict\"],\"status\":\"PASS\"},\"schema\":{\"missing_tables\":[],\"status\":\"PASS\"}},\"data_dir\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data\",\"non_pass\":{},\"platform\":{\"core_failures\":[],\"disabled_or_external\":[\"external_model_providers\",\"external_mcp_tools\"],\"missing_optional\":[\"browser_mcp\"],\"network_request_sent\":false,\"overall\":\"READY_WITH_OPTIONAL_GAPS\"},\"status\":\"PASS\"},\"platform\":\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\",\"python\":\"3.12.3\"},\"schema_version\":\"1.0\",\"session\":{\"binding\":{\"bound\":false,\"engagement\":null,\"engagement_id\":null,\"session_id\":\"ses_d7308be40ffeYf67TKV89RTyb5\"},\"launch_session_id\":\"ses_d7308be40ffeYf67TKV89RTyb5\"},\"plugin_runtime\":{\"ready\":true,\"binary\":\"/tmp/opencode/zetsu-stabilization/scripts/zetsu\",\"source\":\"plugin-option\",\"dataDir\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data\",\"error\":\"\"}},\"engagements\":{\"engagements\":[]}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "engagement_manage"
+          ],
+          "code_preview": "await (async () => {\n  const createRaw = await tools.zetsu.engagement_manage({\n    action: \"create\",\n    name: \"Controlled Workflow Lab\",\n    scope_origin: \"http://127.0.0.1:44283\",\n    path_prefix: \"/\",\n    source_reference: \"controlled loopback workflow qualification\",\n  });\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  return parse(createRaw);\n})();",
+          "output_preview": "{\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"name\":\"Controlled Workflow Lab\",\"policy_approved\":false,\"policy_version\":1,\"state\":\"DRAFT\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "policy_manage"
+          ],
+          "code_preview": "await (async () => {\n  const ingestRaw = await tools.zetsu.policy_manage({\n    action: \"ingest\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    program_name: \"Controlled Workflow Lab\",\n    source_reference: \"controlled loopback workflow qualification\",\n    file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/program-policy.md\",\n  });\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  return parse(ingestRaw);\n})();",
+          "output_preview": "{\"policy_id\":\"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\"source_text_returned\":false,\"state\":\"DRAFT\",\"status\":\"DRAFT_CREATED\",\"summary\":{\"ambiguities\":[],\"ambiguous_entries\":[],\"contradictions\":[],\"created_at\":\"2026-12-19T06:22:46.713453+00:00\",\"document_sha256\":\"1d2373d59b001b55803a31bbb21cfb6bf95bff4a4c2aec97f977fc0af1b2e266\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"entries_by_kind\":{\"IN_SCOPE_ASSET\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"METHOD_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"RATE_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}]},\"entry_count\":4,\"excluded_assets\":[],\"in_scope_assets\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"method_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"policy_id\":\"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\"program_name\":\"Controlled Workflow Lab\",\"prohibitions\":[],\"rate_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}],\"required_headers\":[],\"resolutions\":[],\"review_rationale\":null,\"review_required\":true,\"reviewed_at\":null,\"reviewer\":null,\"source_reference\":\"controlled loopback workflow qualification\",\"state\":\"DRAFT\"}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "policy_manage"
+          ],
+          "code_preview": "await (async () => {\n  const analyzeRaw = await tools.zetsu.policy_manage({\n    action: \"analyze\",\n    policy_id: \"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\n  });\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  return parse(analyzeRaw);\n})();",
+          "output_preview": "{\"effective_active_policy\":false,\"summary\":{\"ambiguities\":[],\"ambiguous_entries\":[],\"contradictions\":[],\"created_at\":\"2026-12-19T06:22:46.713453+00:00\",\"document_sha256\":\"1d2373d59b001b55803a31bbb21cfb6bf95bff4a4c2aec97f977fc0af1b2e266\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"entries_by_kind\":{\"IN_SCOPE_ASSET\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"METHOD_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"RATE_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}]},\"entry_count\":4,\"excluded_assets\":[],\"in_scope_assets\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"method_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"policy_id\":\"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\"program_name\":\"Controlled Workflow Lab\",\"prohibitions\":[],\"rate_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}],\"required_headers\":[],\"resolutions\":[],\"review_rationale\":null,\"review_required\":true,\"reviewed_at\":null,\"reviewer\":null,\"source_reference\":\"controlled loopback workflow qualification\",\"state\":\"DRAFT\"}}",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage2_review_activate_bind_identity",
+      "prompt": "I have reviewed and approve program policy 4bbc93f5-0811-4650-955a-cffd7c2138a3. As the researcher, review it with reviewer 'researcher', role 'RESEARCHER' and rationale 'reviewed controlled workflow lab policy'. Validate scope for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 and explain configuration issues. I explicitly confirm activation with exact confirmation 'ACTIVATE 181ae588-37b3-449b-943e-1d1c5c69ad87'; activate the engagement. Then bind this OpenCode session to engagement 181ae588-37b3-449b-943e-1d1c5c69ad87, and register researcher-owned test identity metadata with label 'account-a', role 'USER' and tenant 'tenant-a'. Report the resulting state.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cf80c3d001RxFoM2DsUZg1Re",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661396032
+          },
+          "type": "user",
+          "payload": {
+            "text": "I have reviewed and approve program policy 4bbc93f5-0811-4650-955a-cffd7c2138a3. As the researcher, review it with reviewer 'researcher', role 'RESEARCHER' and rationale 'reviewed controlled workflow lab policy'. Validate scope for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 and explain configuration issues. I explicitly confirm activation with exact confirmation 'ACTIVATE 181ae588-37b3-449b-943e-1d1c5c69ad87'; activate the engagement. Then bind this OpenCode session to engagement 181ae588-37b3-449b-943e-1d1c5c69ad87, and register researcher-owned test identity metadata with label 'account-a', role 'USER' and tenant 'tenant-a'. Report the resulting state."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cf80c54001Os0FrfyyfNX9da",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute",
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf83d55001dcDyAmiSDETPJS",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf84fb1001gx2m92SPsoeGtk",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf87072001rV05H1ErYXaijG",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf87e0b001YHqtOp4MAz2q6L",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf88bd9001Y8AT7RCADN1yDj",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf8a5f1001KFnsISa9Kb7x8Z",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Actions completed (all via real Zetsu runtime tools; researcher-instructed)\n\n### 1) Policy reviewed (recorded)\n- Policy: `4bbc93f5-0811-4650-955a-cffd7c2138a3` (\u201cControlled Workflow Lab\u201d, engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`)\n- State: **REVIEWED** (not auto-activated; review recorded only because you explicitly instructed it)\n- Reviewer: `researcher` (role `RESEARCHER`)\n- Rationale: \u201creviewed controlled workflow lab policy\u201d\n- Reviewed at: `2026-12-19T06:23:28.540020+00:00`\n- Ambiguities: none. Contradictions: none. Resolutions: none.\n\n### 2) Scope validation (pre-activation snapshot) \u2014 explained\nValidation (`engagement_manage validate_scope`, before activation) returned **`valid: false`** with these configuration issues:\n- **\u201cEngagement has no active scope snapshot\u201d** \u2014 scope rule exists (`http://127.0.0.1:44283/`, rule `554426d5-520c-4ad1-8fc9-882b5f23d986`) but no *active* scope snapshot was in effect for execution yet.\n- **\u201cEngagement policy is not marked approved\u201d** \u2014 the policy had been reviewed, but the engagement was not yet marked policy-approved/activated for governed execution.\n- **\u201cEngagement state is DRAFT, not ACTIVE\u201d** \u2014 lifecycle was still DRAFT, so live/execution gating conditions were not satisfied.\n\nPolicy check in that validation: GET `/` on `127.0.0.1` = **permitted by the reviewed program policy** (policy parse is consistent). The issues were engagement-lifecycle/snapshot/approval state, not a scope-rule parse failure.\n\n### 3) Engagement activated (explicit confirmation honored)\n- Action: `activate` with exact confirmation you provided: `ACTIVATE 181ae588-37b3-449b-943e-1d1c5c69ad87`\n- Result (confirmed): engagement `181ae588-37b3-449b-943e-1d1c5c69ad87` (\u201cControlled Workflow Lab\u201d) is **ACTIVE**\n- `policy_approved`: **true**, `policy_version`: **2** (activation recorded; scope snapshot created)\n\n### 4) Session bound (explicit)\n- This OpenCode session `ses_d7308be40ffeYf67TKV89RTyb5` is **bound/CONFIRMED** to engagement `181ae588-37b3-449b-943e-1d1c5c69ad87` (bound_at `2026-12-19T06:23:45.066131+00:00`). Binding was done only on your explicit instruction.\n\n### 5) Researcher-owned test identity metadata registered (no credentials)\n- Registered (metadata only): label `account-a`, role `USER`, tenant `tenant-a` (engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`)\n- `session_id`: `a272da41-e2e9-492d-bcdd-4476002ff77b`, `auth_state`: `RESEARCHER_SUPPLIED`, created `2026-12-19T06:23:48.632362+00:00`\n- `created: true`, `duplicate: false`, `raw_values_returned: false`. Note: credentials remain in owner-only header files outside the store (none imported/registered here).\n\n## Resulting state (current, verified)\n- **Engagement:** `181ae588-37b3-449b-943e-1d1c5c69ad87` \u201cControlled Workflow Lab\u201d \u2014 **ACTIVE**, `policy_approved: true`, `policy_version: 2`, `valid_for_live_execution: true`, issues: **[]**.\n- **Active scope (snapshot in effect):** `http` `127.0.0.1:44283` path_prefix `/` (rule `554426d5-520c-4ad1-8fc9-882b5f23d986`, source \u201ccontrolled loopback workflow qualification\u201d). Policy snapshot `d821c8c2-2919-479e-a5d4-489f67719490` (v2).\n- **Scope validation (post-activation):** `valid: true`, issues `[]`; GET `/` on `127.0.0.1` permitted by reviewed program policy.\n- **Active policy:** `4bbc93f5-0811-4650-955a-cffd7c2138a3` (REVIEWED, effective for engagement) \u2014 in-scope `127.0.0.1`; methods GET, POST; rate limit 6000/min; required headers/prohibitions/exclusions/ambiguities/contradictions: none parsed. (Document also contains \u201cNo destructive requests\u201d; enforceable handling remains subject to runtime policy/approval gates.)\n- **Session binding:** this session bound/confirmed to the engagement (see above).\n- **Identities:** `account-a` (USER, tenant-a) registered (metadata only). No browser sessions; no raw values returned.\n\n**Governance note:** Engagement is active/policy-approved/bound, but any target contact still goes only through governed Zetsu execution (scope/allowlist/permit/approval/evidence gates). No recon/campaign was started. If you want, I can proceed with a governed next step (e.g., dashboard/status, start a bounded campaign, or run read-only `live_recon`/`live_hunt`) within this authorized scope\u2014tell me the desired depth/budgets and any identity header-file to use.",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [],
+          "code_preview": "await (async () => {\n  const results = await search({ query: \"session_identity_manage register metadata\", limit: 10 });\n  return results;\n})();",
+          "output_preview": "{\"items\":[{\"path\":\"tools.zetsu.session_identity_manage\",\"description\":\"Validate owner-only session profile/header files, import cookie exports into host-scoped header files, list/register researcher-owned session identity metadata; raw values are never returned.\",\"signature\":\"tools.zetsu.session_identity_manage({\\n  /** Session identity operation */\\n  action: \\\"profile_inspect\\\" | \\\"header_inspect\\\" | \\\"import_cookies\\\" | \\\"list\\\" | \\\"register\\\",\\n  /** Bound engagement id; defaults to current binding for engagement actions */\\n  engagement_id?: string,\\n  /** Path to session profile JSON */\\n  profile_file?: string,\\n  /** Path to owner-only header file */\\n  header_file?: string,\\n  /** In-scope origin for cookie import */\\n  origin?: string,\\n  /** Path to Playwright/Chrome/Netscape cookie export */\\n  export_path?: string,\\n  /** New owner-only header file path to create */\\n  output_path?: string,\\n  /** Researcher-facing identity label */\\n  label?: string,\\n  /** Identity role metadata */\\n  role?: string,\\n  /** Researcher-declared tenant label */\\n  tenant?: string,\\n  /** Initial auth state metadata */\\n  auth_state?: string,\\n}): Promise<string | null>\"},{\"path\":\"tools.zetsu.recon_manage\",\"description\":\"Run governed live recon/hunt, import offline context artifacts, inspect API context report, analyze traffic, or perform a bound browser capture.\",\"signature\":\"tools.zetsu.recon_manage({\\n  /** Recon operation */\\n  action: \\\"live_recon\\\" | \\\"live_hunt\\\" | \\\"import_context\\\" | \\\"context_report\\\" | \\\"traffic_analyze\\\" | \\\"browser\\\",\\n  /** Bound engagement id; defaults to current binding */\\n  engagement_id?: string,\\n  /** Recon/hunt depth */\\n  depth?: \\\"QUICK\\\" | \\\"STANDARD\\\" | \\\"DEEP\\\",\\n  /** Optional narrowed destination allowlist */\\n  allow_host?: Array<string>,\\n  /** Explicit loopback/RFC1918 lab integration opt-in */\\n  local_lab?: boolean,\\n  /** Explicit browser observation opt-in */\\n  browser?: boolean,\\n  /** Absolute page URLs for browser observation */\\n  browser_url?: Array<string>,\\n  /** Bounded local read-only path wordlist file */\\n  wordlist_file?: string,\\n  /** Explicit controlled OAST receiver base URL */\\n  oast_base_url?: string,\\n  /** OAST callback timeout seconds */\\n  oast_timeout?: number,\\n  /** Owner-only header file for identity A */\\n  session_file?: string,\\n  /** Hosts identity A headers may be sent to */\\n  session_host?: Array<string>,\\n  /** Label for identity A */\\n  session_label?: string,\\n  /** Owner-only header file for identity B */\\n  session_file_b?: string,\\n  /** Hosts identity B headers may be sent to */\\n  session_host_b?: Array<string>,\\n  /** Label for identity B */\\n  session_label_b?: string,\\n  /** Tenant label for identity A */\\n  session_tenant?: string,\\n  /** Tenant label for identity B */\\n  session_tenant_b?: string,\\n  /** Session profile JSON path (up to two identities) */\\n  session_profile?: string,\\n  /** Sweep only this feature */\\n  feature_id?: string,\\n  /** Comma-separated methodology phases 1-22 */\\n  phases?: string,\\n  /** Maximum live classes attempted per feature. @integer @minimum 1 @maximum 500 */\\n  max_per_feature?: number,\\n  /** Maximum hypotheses in live sweep. @integer @minimum 1 @maximum 5000 */\\n  max_hypotheses?: number,\\n  /** Explicit researcher approval to resume/sweep non-active engagement */\\n  resume?: boolean,\\n  /** Draft reports for verified live findings (draft-only) */\\n  draft_reports?: boolean,\\n  /** Offline artifact path for import_context */\\n  file?: string,\\n  /** Base URL for relative imported context entries */\\n  base_url?: string,\\n  /** Import/browser label */\\n  label?: string,\\n  /** Host-declared browser MCP server name */\\n  server?: string,\\n  /** Page URL for browser capture */\\n  url?: string,\\n}): Promise<string | null>\"},{\"path\":\"tools.zetsu.engagement_manage\",\"description\":\"Create/list/show/configure/validate/activate or manage the lifecycle of an Engagement through the real Zetsu runtime; activ",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "policy_manage"
+          ],
+          "code_preview": "await (async () => {\n  // Perform policy review as explicitly instructed by researcher\n  const reviewRaw = await tools.zetsu.policy_manage({\n    action: \"review\",\n    policy_id: \"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\n    reviewer: \"researcher\",\n    role: \"RESEARCHER\",\n    rationale: \"reviewed controlled workflow lab policy\",\n  });\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  return parse(reviewRaw);\n})();",
+          "output_preview": "{\"ambiguities\":[],\"contradictions\":[],\"created_at\":\"2026-12-19T06:22:46.713453+00:00\",\"document_sha256\":\"1d2373d59b001b55803a31bbb21cfb6bf95bff4a4c2aec97f977fc0af1b2e266\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"entries\":[{\"confident\":true,\"kind\":\"IN_SCOPE_ASSET\",\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"},{\"confident\":true,\"kind\":\"METHOD_LIMIT\",\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"kind\":\"METHOD_LIMIT\",\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"},{\"confident\":true,\"kind\":\"RATE_LIMIT\",\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}],\"policy_id\":\"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\"program_name\":\"Controlled Workflow Lab\",\"resolutions\":{},\"review_rationale\":\"reviewed controlled workflow lab policy\",\"reviewed_at\":\"2026-12-19T06:23:28.540020+00:00\",\"reviewer\":\"researcher\",\"source_reference\":\"controlled loopback workflow qualification\",\"source_text\":\"# Controlled Workflow Lab\\n## In scope\\n- 127.0.0.1\\n## Rules\\n- GET and POST requests are permitted\\n- 6000 requests per minute\\n- No destructive requests\\n\",\"state\":\"REVIEWED\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "engagement_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const validateRaw = await tools.zetsu.engagement_manage({\n    action: \"validate_scope\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n  });\n  const configRaw = await tools.zetsu.engagement_manage({\n    action: \"config\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n  });\n  return { validate: parse(validateRaw), config: parse(configRaw) };\n})();",
+          "output_preview": "{\"validate\":{\"checks\":[{\"host\":\"127.0.0.1\",\"method\":\"GET\",\"path\":\"/\",\"policy_permitted\":true,\"reason\":\"permitted by the reviewed program policy\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"issues\":[\"Engagement has no active scope snapshot\",\"Engagement policy is not marked approved\",\"Engagement state is DRAFT, not ACTIVE\"],\"policy_approved\":false,\"scope_rules\":[{\"host\":\"127.0.0.1\",\"path_prefix\":\"/\",\"port\":44283,\"rule_id\":\"554426d5-520c-4ad1-8fc9-882b5f23d986\",\"scheme\":\"http\",\"source_reference\":\"controlled loopback workflow qualification\"}],\"state\":\"DRAFT\",\"valid\":false},\"config\":{\"account_sessions\":[],\"active_policy\":{\"ambiguities\":[],\"ambiguous_entries\":[],\"contradictions\":[],\"created_at\":\"2026-12-19T06:22:46.713453+00:00\",\"document_sha256\":\"1d2373d59b001b55803a31bbb21cfb6bf95bff4a4c2aec97f977fc0af1b2e266\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"entries_by_kind\":{\"IN_SCOPE_ASSET\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"METHOD_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"RATE_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}]},\"entry_count\":4,\"excluded_assets\":[],\"in_scope_assets\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"method_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"policy_id\":\"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\"program_name\":\"Controlled Workflow Lab\",\"prohibitions\":[],\"rate_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}],\"required_headers\":[],\"resolutions\":[],\"review_rationale\":\"reviewed controlled workflow lab policy\",\"review_required\":false,\"reviewed_at\":\"2026-12-19T06:23:28.540020+00:00\",\"reviewer\":\"researcher\",\"source_reference\":\"controlled loopback workflow qualification\",\"state\":\"REVIEWED\"},\"active_scope_rules\":[],\"applications\":[],\"assets\":[],\"bindings\":[],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"issues\":[\"Engagement has no active scope snapshot\",\"Engagement policy is not marked approved\",\"Engagement state is DRAFT, not ACTIVE\"],\"name\":\"Controlled Workflow Lab\",\"policy_approved\":false,\"policy_snapshots\":[],\"policy_version\":1,\"scope_rules\":[{\"host\":\"127.0.0.1\",\"path_prefix\":\"/\",\"port\":44283,\"rule_id\":\"554426d5-520c-4ad1-8fc9-882b5f23d986\",\"scheme\":\"http\",\"source_reference\":\"controlled loopback workflow qualification\"}],\"state\":\"DRAFT\",\"valid_for_live_execution\":false}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "engagement_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const activateRaw = await tools.zetsu.engagement_manage({\n    action: \"activate\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    confirmation: \"ACTIVATE 181ae588-37b3-449b-943e-1d1c5c69ad87\",\n  });\n  return parse(activateRaw);\n})();",
+          "output_preview": "{\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"name\":\"Controlled Workflow Lab\",\"policy_approved\":true,\"policy_version\":2,\"state\":\"ACTIVE\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "bind_session"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const bindRaw = await tools.zetsu.bind_session({\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n  });\n  return parse(bindRaw);\n})();",
+          "output_preview": "{\"session_id\":\"ses_d7308be40ffeYf67TKV89RTyb5\",\"directory\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/project\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"identity\":{\"agent\":\"\",\"directory\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/project\",\"outcome\":\"succeeded\",\"session_id\":\"ses_d7308be40ffeYf67TKV89RTyb5\",\"title\":\"Zetsu Workflow Qualification\",\"updated_at\":1797661423298},\"note\":\"bound explicitly by the researcher\",\"state\":\"CONFIRMED\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "session_identity_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const regRaw = await tools.zetsu.session_identity_manage({\n    action: \"register\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    label: \"account-a\",\n    role: \"USER\",\n    tenant: \"tenant-a\",\n  });\n  return parse(regRaw);\n})();",
+          "output_preview": "{\"account_session\":{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"created_at\":\"2026-12-19T06:23:48.632362+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"label\":\"account-a\",\"permissions_json\":\"[]\",\"role\":\"USER\",\"session_id\":\"a272da41-e2e9-492d-bcdd-4476002ff77b\",\"tenant\":\"tenant-a\"},\"created\":true,\"duplicate\":false,\"note\":\"Identity metadata registered only; credentials stay in owner-only header files outside the store.\",\"raw_values_returned\":false}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "current_binding",
+            "engagement_manage",
+            "policy_manage",
+            "session_identity_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const [configRaw, validateRaw, bindingRaw, identitiesRaw, policyShowRaw] = await Promise.all([\n    tools.zetsu.engagement_manage({ action: \"config\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n    tools.zetsu.engagement_manage({ action: \"validate_scope\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n    tools.zetsu.current_binding(),\n    tools.zetsu.session_identity_manage({ action: \"list\", engagement_id: \"181ae588-37b3-449b-943",
+          "output_preview": "{\"config\":{\"account_sessions\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"created_at\":\"2026-12-19T06:23:48.632362+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"label\":\"account-a\",\"permissions_json\":\"[]\",\"role\":\"USER\",\"session_id\":\"a272da41-e2e9-492d-bcdd-4476002ff77b\",\"tenant\":\"tenant-a\"}],\"active_policy\":{\"ambiguities\":[],\"ambiguous_entries\":[],\"contradictions\":[],\"created_at\":\"2026-12-19T06:22:46.713453+00:00\",\"document_sha256\":\"1d2373d59b001b55803a31bbb21cfb6bf95bff4a4c2aec97f977fc0af1b2e266\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"entries_by_kind\":{\"IN_SCOPE_ASSET\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"METHOD_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"RATE_LIMIT\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}]},\"entry_count\":4,\"excluded_assets\":[],\"in_scope_assets\":[{\"confident\":true,\"note\":\"ip literal\",\"path\":\"\",\"source_line\":3,\"source_text\":\"- 127.0.0.1\",\"value\":\"127.0.0.1\"}],\"method_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"GET\"},{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":5,\"source_text\":\"- GET and POST requests are permitted\",\"value\":\"POST\"}],\"policy_id\":\"4bbc93f5-0811-4650-955a-cffd7c2138a3\",\"program_name\":\"Controlled Workflow Lab\",\"prohibitions\":[],\"rate_limits\":[{\"confident\":true,\"note\":\"\",\"path\":\"\",\"source_line\":6,\"source_text\":\"- 6000 requests per minute\",\"value\":\"6000 per minute\"}],\"required_headers\":[],\"resolutions\":[],\"review_rationale\":\"reviewed controlled workflow lab policy\",\"review_required\":false,\"reviewed_at\":\"2026-12-19T06:23:28.540020+00:00\",\"reviewer\":\"researcher\",\"source_reference\":\"controlled loopback workflow qualification\",\"state\":\"REVIEWED\"},\"active_scope_rules\":[{\"host\":\"127.0.0.1\",\"path_prefix\":\"/\",\"port\":44283,\"rule_id\":\"554426d5-520c-4ad1-8fc9-882b5f23d986\",\"scheme\":\"http\"}],\"applications\":[],\"assets\":[],\"bindings\":[{\"agent\":\"\",\"bound_at\":\"2026-12-19T06:23:45.066131+00:00\",\"confirmed_at\":\"2026-12-19T06:23:45.066148+00:00\",\"directory\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/project\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"session_id\":\"ses_d7308be40ffeYf67TKV89RTyb5\",\"title\":\"Zetsu Workflow Qualification\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"issues\":[],\"name\":\"Controlled Workflow Lab\",\"policy_approved\":true,\"policy_snapshots\":[{\"created_at\":\"2026-12-19T06:23:41.567909+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"policy_version\":2,\"rules_json\":\"[{\\\"cidr\\\": \\\"\\\", \\\"excluded\\\": 0, \\\"host\\\": \\\"127.0.0.1\\\", \\\"host_pattern\\\": \\\"\\\", \\\"path_prefix\\\": \\\"/\\\", \\\"port\\\": 44283, \\\"rule_id\\\": \\\"554426d5-520c-4ad1-8fc9-882b5f23d986\\\", \\\"scheme\\\": \\\"http\\\", \\\"source_reference\\\": \\\"controlled loopback workflow qualification\\\"}]\",\"snapshot_id\":\"d821c8c2-2919-479e-a5d4-489f67719490\"}],\"policy_version\":2,\"scope_rules\":[{\"host\":\"127.0.0.1\",\"path_prefix\":\"/\",\"port\":44283,\"rule_id\":\"554426d5-520c-4ad1-8fc9-882b5f23d986\",\"scheme\":\"http\",\"source_reference\":\"controlled loopback workflow qualification\"}],\"state\":\"ACTIVE\",\"valid_for_live_execution\":true},\"validate\":{\"checks\":[{\"host\":\"127.0.0.1\",\"method\":\"GET\",\"path\":\"/\",\"policy_permitted\":true,\"reason\":\"permitted by the reviewed program policy\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"issues\":[],\"policy_approved\":true,\"scope_rules\":[{\"host\":\"127.0.0.1\",\"path_prefix\":\"/\",\"port\":44283,\"rule_id\":\"554426d5-520c-4ad1-8fc9-882b5f23d986\",\"scheme\":\"http\",\"source_reference\":\"controlled loopback workflow qualification\"}],\"state\":\"ACTIVE\",\"valid\":true},\"binding\":{\"agent\":\"\",\"bound\":true,\"bound_at\":\"2026-12-19T06:23:45.066131+00:00\",\"con",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage3_recon_campaign_start",
+      "prompt": "Using the bound engagement 181ae588-37b3-449b-943e-1d1c5c69ad87, run governed live reconnaissance with depth QUICK, local_lab true, allow_host ['127.0.0.1'], session_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', session_host ['127.0.0.1'] and session_label 'account-a'. Then start a background autonomous campaign with max_rounds 1, max_actions 2, total_action_budget 2 and report the scheduler job and campaign loop status. Do not generate reports yet.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cf911f3001JNz6EaEbD6sJtl",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661463028
+          },
+          "type": "user",
+          "payload": {
+            "text": "Using the bound engagement 181ae588-37b3-449b-943e-1d1c5c69ad87, run governed live reconnaissance with depth QUICK, local_lab true, allow_host ['127.0.0.1'], session_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', session_host ['127.0.0.1'] and session_label 'account-a'. Then start a background autonomous campaign with max_rounds 1, max_actions 2, total_action_budget 2 and report the scheduler job and campaign loop status. Do not generate reports yet."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cf91218001GV6m5ndaecnh0b",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf9488c0012c778uA8AqhZLv",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf95d74001It3R1PAB5f6E4j",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf96f10001zE1hRL69aNijFn",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Governed live recon (completed) \u2014 bound engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`\n\n**Action:** `recon_manage live_recon` (real Execution Authority/governed recon path)  \n**Parameters used (as requested):** depth `QUICK`, `local_lab: true`, `allow_host: [\"127.0.0.1\"]`, `session_file: /tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers`, `session_host: [\"127.0.0.1\"]`, `session_label: \"account-a\"`. No reports generated.\n\n**Actual result (confirmed):**\n- `recon_run_id`: `ba176120-2011-4c10-a4d3-2261d1403957`\n- `network_request_sent`: **true** (governed, in-scope). `read_only: true` (GET/HEAD only).\n- Requests made: **5**. Refused: **[]**.\n- Discovered (cumulative context): applications **1**, assets **1**, in-scope assets **1**, features **3** (endpoints/templates 0 at this stage; feature endpoint observations recorded per feature).\n- Depth/limits (runtime-reported): QUICK fixed well-known paths; no unbounded brute force; no third-party enumeration; browser capture bounded/not observed without configured adapter; subdomain enum only at DEEP; session bound to named host(s), credentials not stored in Evidence.\n\n## Background autonomous campaign (started, then observed completed)\n\n**Action:** `campaign_manage start` (detached scheduler worker, real CampaignLoop/Orchestrator)  \n**Requested budgets:** `max_rounds: 1`, `max_actions: 2`, `total_action_budget: 2`.\n\n**Scheduler job (accepted/started):**\n- `job_id`: `9b7ceb13-3d66-408f-a3fe-14db29649eb2` (type `CAMPAIGN_LOOP`, dedup `opencode-campaign:181ae588-37b3-449b-943e-1d1c5c69ad87:359532296`)\n- Status at start response: **STARTED** (`long_running_detached: true`, worker_pid `1404750`)\n- Job state at start: **LEASED** (attempts 1/3, owner `opencode-ses_d7308be40ffeYf67TKV89RTyb5`, lease until `2026-12-19T06:26:42.225331+00:00`)\n- Log: `/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-campaign-worker.log`\n- Note: \u201cprogress_poll: Use campaign_manage status/list\u2026 do not duplicate while READY/LEASED.\u201d\n\n**Observed campaign/loop status (polled once via `campaign_manage status/list`):**\n- Loop: `loop_id` `e2a62f91-bf56-4053-b3ab-8d8db582c999` \u2014 state **STOPPED**, stop_reason **BUDGET_EXHAUSTED** (rounds_run 1, actions_used 2). (This is the runtime\u2019s reported state; budget was exhausted as configured.)\n- Campaign: `campaign_id` `87e48665-a592-4c99-8e34-ba6770dd38dc` (round 1, handoff `2c1a608b-fa48-4e71-b5d1-3afb776eb2b9`) \u2014 status **COMPLETED**, stop_reason **ROUND_COMPLETE**.\n- Summary: planned 2, processed 2, applied 2, executed 0, blocked 0, advisory 0, resumed false. Decisions proposed work (advisory plan): 2x `OPEN_FEATURE_INVESTIGATION` for in-scope features with no investigation (`090903dd-45ff-40c1-aa99-67c937d6e18b` \u201cRobots policy\u201d, `5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86` \u201cApplication entry point\u201d; third scored feature `cb133cff-781e-4154-ba47-e4bea4011437` \u201cSitemap\u201d). Handoff ACTIVE (5 leads, 3 UNKNOWN function-class inconsistencies noted) with auth context `account-a` (RESEARCHER_SUPPLIED). No in-flight operations.\n\n**Notes / honesty:** The campaign start was accepted and the detached worker ran; current status shows the loop/campaign completed/stopped within the given budget (no further duplication needed). No reports were drafted/generated. If you want, I can inspect the created investigations/decisions (`research_state`/`campaign_manage decisions`) or continue with a governed next round (only on your instruction, with explicit budgets).",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "recon_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const reconRaw = await tools.zetsu.recon_manage({\n    action: \"live_recon\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    depth: \"QUICK\",\n    local_lab: true,\n    allow_host: [\"127.0.0.1\"],\n    session_file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers\",\n    session_host: [\"127.0.0.1\"],\n    session_label: \"account-a\",\n  });\n  return parse(reconRaw);\n})();",
+          "output_preview": "{\"applications\":1,\"assets\":1,\"depth\":\"QUICK\",\"features\":3,\"in_scope_assets\":1,\"limitations\":[\"Read-only discovery: GET and HEAD only.\",\"Counts are cumulative for the Engagement; `discovered_this_run` states what this run added.\",\"Each feature records the endpoint it was observed at (`endpoint_observations`); canonical endpoint templates are derived later, so `endpoints` counts templates and is normally zero after a reconnaissance run.\",\"Quick probes the fixed well-known path list. Standard adds a bounded published-sitemap pass, a bounded same-origin crawl and a bounded researcher-supplied path wordlist when provided. Deep widens all three and adds resolver enumeration under wildcard scope. There is no unbounded request-level brute force and no third-party enumeration source.\",\"A configured browser adapter crawls a bounded number of same-origin rendered pages (Quick 1, Standard 4, Deep 8) and captures redacted per-request traffic for a bounded count. Without an adapter, client-rendered surfaces are not observed at all.\",\"Authenticated requests use the researcher-supplied session, bound to the hosts they named; no credential is stored in Evidence.\",\"Browser traffic records method, URL, status, redacted headers and a capped response body for a bounded number of requests; request bodies are not read.\",\"SPA bundles are read for declared API paths, but the bundle body is not stored. Extracted paths are leads; only an observed response is a feature.\",\"Subdomain enumeration runs only at DEEP depth.\"],\"network_request_sent\":true,\"read_only\":true,\"recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"refused\":[],\"requests_made\":5}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const startRaw = await tools.zetsu.campaign_manage({\n    action: \"start\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    max_rounds: 1,\n    max_actions: 2,\n    total_action_budget: 2,\n  });\n  return parse(startRaw);\n})();",
+          "output_preview": "{\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"job\":{\"attempts\":1,\"cancel_requested\":0,\"created_at\":\"2026-12-19T06:24:41.736380+00:00\",\"dedup_key\":\"opencode-campaign:181ae588-37b3-449b-943e-1d1c5c69ad87:359532296\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"job_id\":\"9b7ceb13-3d66-408f-a3fe-14db29649eb2\",\"job_type\":\"CAMPAIGN_LOOP\",\"last_error\":null,\"lease_until\":\"2026-12-19T06:26:42.225331+00:00\",\"max_attempts\":3,\"owner_id\":\"opencode-ses_d7308be40ffeYf67TKV89RTyb5\",\"payload_json\":\"{\\\"max_actions\\\": 2, \\\"max_rounds\\\": 1, \\\"total_action_budget\\\": 2}\",\"priority\":0,\"result_json\":\"{}\",\"state\":\"LEASED\",\"updated_at\":\"2026-12-19T06:24:42.225331+00:00\"},\"log_path\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-campaign-worker.log\",\"long_running_detached\":true,\"progress_poll\":\"Use campaign_manage status/list or scheduler status to monitor; do not duplicate while READY/LEASED.\",\"status\":\"STARTED\",\"worker_pid\":1404750}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  // brief pause not possible; just poll status once\n  const [statusRaw, listRaw] = await Promise.all([\n    tools.zetsu.campaign_manage({ action: \"status\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n    tools.zetsu.campaign_manage({ action: \"list\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n  ]);\n  return { status: parse(statusRaw), list: parse(listRaw) };\n})();",
+          "output_preview": "{\"status\":{\"campaigns\":[{\"budget\":{\"max_actions\":2},\"campaign_id\":\"87e48665-a592-4c99-8e34-ba6770dd38dc\",\"completed_at\":\"2026-12-19T06:24:42.266232+00:00\",\"created_at\":\"2026-12-19T06:24:42.240812+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"round_number\":1,\"state\":{\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}],\"plan\":{\"advisory\":true,\"budget\":{\"max_actions\":2},\"candidate_decisions\":8,\"decisions\":[{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"target_type\":\"FEATURE\"},{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"target_type\":\"FEATURE\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"feature_scores\":[{\"coverage_gaps\":[],\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"has_investigation\":false,\"name\":\"Robots policy\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"has_investigation\":false,\"name\":\"Application entry point\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"has_investigation\":false,\"name\":\"Sitemap\",\"score\":80,\"unresolved\":0}],\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage4_campaign_monitor_pause_resume",
+      "prompt": "Monitor campaign status and pending work for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87. Pause the campaign, confirm the paused state, resume it, and report the latest campaign loop, decisions, in-flight operations and pending work.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cf9cd730018s6YaPsZzKXDUJ",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661511027
+          },
+          "type": "user",
+          "payload": {
+            "text": "Monitor campaign status and pending work for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87. Pause the campaign, confirm the paused state, resume it, and report the latest campaign loop, decisions, in-flight operations and pending work."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cf9cda4001zVE4Ytf36s7Srt",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cf9f7b8001ENAUv8D1X20wQg",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfa0f28001UFnYUrsRxMlYAA",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfa1faf001dBevUgCfYx14DI",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfa30ad0012MJ3GVtoD7JYra",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfa42630016nTZKkqGgyN3DM",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Campaign monitor + pause/resume (engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`)\n\n### 1) Monitored status / pending work (before pause)\n- **Campaign loop (latest):** `loop_id` `e2a62f91-bf56-4053-b3ab-8d8db582c999` \u2014 state **STOPPED**, stop_reason **BUDGET_EXHAUSTED** (round_count 1, actions_used 2; budgets max_rounds=1, max_actions=2, total_action_budget=2). Updated `2026-12-19T06:24:42.269932+00:00`.\n- **Campaign:** `87e48665-a592-4c99-8e34-ba6770dd38dc` (round 1, handoff `2c1a608b-fa48-4e71-b5d1-3afb776eb2b9`) \u2014 **COMPLETED**, stop_reason **ROUND_COMPLETE** (planned 2, processed 2, applied 2, executed 0, blocked 0).\n- **Scheduler job:** `9b7ceb13-3d66-408f-a3fe-14db29649eb2` (CAMPAIGN_LOOP) \u2014 **COMPLETED** (no active READY/LEASED jobs).\n- **In-flight operations:** none. **Pending approvals:** none. **Active scheduler jobs / agent tasks:** none.\n\n### 2) Pause (executed) + paused state confirmed\n- `campaign_manage pause` result (actual): state **PAUSED_BY_RESEARCHER** (reason \u201cCLI researcher pause command.\u201d).\n- **Confirmed paused (status/pending):** loop `e2a62f91-bf56-4053-b3ab-8d8db582c999` state **PAUSED_BY_RESEARCHER**, stop_reason **RESEARCHER_PAUSE** (updated `2026-12-19T06:25:27.765885+00:00`). Notification recorded: `CAMPAIGN_PAUSED` (id `653a0b94-e01a-4ff0-953f-311a87687174`, UNACKNOWLEDGED, \u201cCLI researcher pause command.\u201d). In-flight operations still none.\n\n### 3) Resume (executed) + confirmed\n- `campaign_manage resume` result (actual): state **ACTIVE** (reason \u201cCLI researcher resume command.\u201d).\n- **Confirmed post-resume:** loop `e2a62f91-bf56-4053-b3ab-8d8db582c999` state **ACTIVE**, stop_reason **null** (updated `2026-12-19T06:25:36.373652+00:00`).\n\n## Latest state (reported as requested)\n\n**Latest campaign loop:** `e2a62f91-bf56-4053-b3ab-8d8db582c999` (engagement 181ae588\u2026) \u2014 **ACTIVE** (resumed), round_count 1, actions_used 2, budgets {max_rounds:1, max_actions:2, total_action_budget:2}; prior round summary stop_reason `BUDGET_EXHAUSTED` / handoff ACTIVE. No new round running (no active scheduler job).\n\n**Decisions (latest, campaign 87e48665\u2026):** 2 (both **APPLIED**, score 100, `OPEN_FEATURE_INVESTIGATION`)\n- `157ee35a-720d-491a-bfa1-3b9b55479c03` \u2192 feature `090903dd-45ff-40c1-aa99-67c937d6e18b` (\u201cRobots policy\u201d) \u2014 \u201cIn-scope Feature has no persistent Feature Investigation.\u201d (handoff `2c1a608b\u2026`, recon_run `ba176120\u2026`)\n- `37eb31f7-2ca8-4752-8b9c-9d760dc6e526` \u2192 feature `5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86` (\u201cApplication entry point\u201d) \u2014 same rationale.\n\n**In-flight operations:** [] (none).\n\n**Pending work:** no active scheduler jobs, no agent tasks, no pending approvals, no in-flight operations. Latest scheduler job `9b7ceb13-3d66-408f-a3fe-14db29649eb2` is COMPLETED; latest campaign `87e48665\u2026` is COMPLETED. Outstanding item: 1 UNACKNOWLEDGED `CAMPAIGN_PAUSED` notification (informational). Handoff still shows 3 UNKNOWN-function-class inconsistencies (features 5eadc1af\u2026, cb133cff\u2026, 090903dd\u2026) \u2014 not pending approvals/ops, but unresolved research unknowns.\n\n*Note:* The loop had already stopped on budget exhaustion before pause; pause/resume was applied and is reflected in the loop state (now ACTIVE). No reports were generated. If you want to continue autonomous work, a new bounded campaign/run_round (with explicit budgets) would be needed since the configured budget was exhausted.",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const engagement_id = \"181ae588-37b3-449b-943e-1d1c5c69ad87\";\n  const [statusRaw, pendingRaw, decisionsRaw, listRaw] = await Promise.all([\n    tools.zetsu.campaign_manage({ action: \"status\", engagement_id }),\n    tools.zetsu.campaign_manage({ action: \"pending\", engagement_id }),\n    tools.zetsu.campaign_manage({ action: \"decisions\", engagement_id, campaign_id: \"87e48665-a592-4c99-8e34-ba6770dd38dc\" }),\n    tools.zetsu.campaign_manage({ action: \"list\", en",
+          "output_preview": "{\"status\":{\"campaigns\":[{\"budget\":{\"max_actions\":2},\"campaign_id\":\"87e48665-a592-4c99-8e34-ba6770dd38dc\",\"completed_at\":\"2026-12-19T06:24:42.266232+00:00\",\"created_at\":\"2026-12-19T06:24:42.240812+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"round_number\":1,\"state\":{\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}],\"plan\":{\"advisory\":true,\"budget\":{\"max_actions\":2},\"candidate_decisions\":8,\"decisions\":[{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"target_type\":\"FEATURE\"},{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"target_type\":\"FEATURE\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"feature_scores\":[{\"coverage_gaps\":[],\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"has_investigation\":false,\"name\":\"Robots policy\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"has_investigation\":false,\"name\":\"Application entry point\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"has_investigation\":false,\"name\":\"Sitemap\",\"score\":80,\"unresolved\":0}],\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const pauseRaw = await tools.zetsu.campaign_manage({ action: \"pause\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" });\n  return parse(pauseRaw);\n})();",
+          "output_preview": "{\"reason\":\"CLI researcher pause command.\",\"state\":\"PAUSED_BY_RESEARCHER\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const [statusRaw, pendingRaw] = await Promise.all([\n    tools.zetsu.campaign_manage({ action: \"status\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n    tools.zetsu.campaign_manage({ action: \"pending\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n  ]);\n  return { status: parse(statusRaw), pending: parse(pendingRaw) };\n})();",
+          "output_preview": "{\"status\":{\"campaigns\":[{\"budget\":{\"max_actions\":2},\"campaign_id\":\"87e48665-a592-4c99-8e34-ba6770dd38dc\",\"completed_at\":\"2026-12-19T06:24:42.266232+00:00\",\"created_at\":\"2026-12-19T06:24:42.240812+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"round_number\":1,\"state\":{\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}],\"plan\":{\"advisory\":true,\"budget\":{\"max_actions\":2},\"candidate_decisions\":8,\"decisions\":[{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"target_type\":\"FEATURE\"},{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"target_type\":\"FEATURE\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"feature_scores\":[{\"coverage_gaps\":[],\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"has_investigation\":false,\"name\":\"Robots policy\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"has_investigation\":false,\"name\":\"Application entry point\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"has_investigation\":false,\"name\":\"Sitemap\",\"score\":80,\"unresolved\":0}],\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const resumeRaw = await tools.zetsu.campaign_manage({ action: \"resume\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" });\n  return parse(resumeRaw);\n})();",
+          "output_preview": "{\"reason\":\"CLI researcher resume command.\",\"state\":\"ACTIVE\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const engagement_id = \"181ae588-37b3-449b-943e-1d1c5c69ad87\";\n  const [statusRaw, pendingRaw] = await Promise.all([\n    tools.zetsu.campaign_manage({ action: \"status\", engagement_id }),\n    tools.zetsu.campaign_manage({ action: \"pending\", engagement_id }),\n  ]);\n  return { status: parse(statusRaw), pending: parse(pendingRaw) };\n})();",
+          "output_preview": "{\"status\":{\"campaigns\":[{\"budget\":{\"max_actions\":2},\"campaign_id\":\"87e48665-a592-4c99-8e34-ba6770dd38dc\",\"completed_at\":\"2026-12-19T06:24:42.266232+00:00\",\"created_at\":\"2026-12-19T06:24:42.240812+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"round_number\":1,\"state\":{\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}],\"plan\":{\"advisory\":true,\"budget\":{\"max_actions\":2},\"candidate_decisions\":8,\"decisions\":[{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"target_type\":\"FEATURE\"},{\"action_type\":\"OPEN_FEATURE_INVESTIGATION\",\"detail\":{\"gap_subclasses\":[],\"handoff_created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"handoff_recommended\":true,\"handoff_recon_run_id\":\"ba176120-2011-4c10-a4d3-2261d1403957\",\"handoff_status\":\"ACTIVE\"},\"rationale\":\"In-scope Feature has no persistent Feature Investigation.\",\"score\":100,\"target_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"target_type\":\"FEATURE\"}],\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"feature_scores\":[{\"coverage_gaps\":[],\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"has_investigation\":false,\"name\":\"Robots policy\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"has_investigation\":false,\"name\":\"Application entry point\",\"score\":80,\"unresolved\":0},{\"coverage_gaps\":[],\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"has_investigation\":false,\"name\":\"Sitemap\",\"score\":80,\"unresolved\":0}],\"handoff\":{\"auth_contexts\":[{\"auth_state\":\"RESEARCHER_SUPPLIED\",\"label\":\"account-a\",\"role\":\"USER\",\"tenant\":\"tenant-a\"}],\"coverage_gaps\":[],\"created_at\":\"2026-12-19T06:24:36.911557+00:00\",\"endpoint_templates\":0,\"handoff_id\":\"2c1a608b-fa48-4e71-b5d1-3afb776eb2b9\",\"leads\":5,\"provenance\":{\"created_by\":\"recon-handoff-service\",\"external_access\":false,\"source\":\"persisted local recon records\"},\"reason\":\"\",\"status\":\"ACTIVE\",\"unknowns\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"}]},\"handoff_inconsistencies\":[{\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"function_class\":\"UNKNOWN\",\"kind\":\"UNCLASSIFIED_FUNCTION_CLASS\"},{\"feature_id\":\"cb133cff-781e-4154-ba",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage5_governed_read_post_approval",
+      "prompt": "With engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 still bound, perform a governed read-only live_request GET to http://127.0.0.1:44283/api/orders using header_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers' and purpose 'workflow qualification read-only order read', local_lab true. Then create a state-changing approval request by calling live_request POST to http://127.0.0.1:44283/items with body '{\"name\":\"workflow-qualification\"}', rollback_plan 'delete created qualification item', purpose 'workflow qualification state change', header_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', local_lab true, WITHOUT an approval_id. Do not approve or execute it. Report the GET evidence_id, the POST status and the pending approval_id.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cfabfa7001qrC9m0kScH9K0S",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661573032
+          },
+          "type": "user",
+          "payload": {
+            "text": "With engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 still bound, perform a governed read-only live_request GET to http://127.0.0.1:44283/api/orders using header_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers' and purpose 'workflow qualification read-only order read', local_lab true. Then create a state-changing approval request by calling live_request POST to http://127.0.0.1:44283/items with body '{\"name\":\"workflow-qualification\"}', rollback_plan 'delete created qualification item', purpose 'workflow qualification state change', header_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', local_lab true, WITHOUT an approval_id. Do not approve or execute it. Report the GET evidence_id, the POST status and the pending approval_id."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cfabfc3001oIA3fEQiwTXzbc",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfadf33001J699mvng3Mm286",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfaef6b001AuZPPEnP3l5100",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Governed live requests (engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`, bound; no approval granted/executed)\n\n### 1) Read-only GET (completed, governed)\n- Request: `GET http://127.0.0.1:44283/api/orders` (purpose: \u201cworkflow qualification read-only order read\u201d, `local_lab: true`, header_file `/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers`)\n- Result: **COMPLETED** / `READ_ONLY` (state_changing: false)\n- `network_request_sent`: **true** | `policy_outcome`: **ALLOW** (\u201cExact scope match and a read-only GET/HEAD intent.\u201d)\n- `operation_id`: `051bcc18-31fe-4b8f-bebb-d5d78584c979`\n- **`evidence_id`: `a7275ffc-b577-412b-b639-f36cf172a2c6`** (sha256: `ff75b6a2a846ed5e910f4918415cec1248be16f692441c4c435993279195632a`)\n- `approval_id`: null. Message: \u201cConfigured runtime completed; external-effect properties are not established here.\u201d\n\n### 2) State-changing POST (approval request created only \u2014 NOT approved, NOT executed)\n- Request: `POST http://127.0.0.1:44283/items` body `{\"name\":\"workflow-qualification\"}` (purpose: \u201cworkflow qualification state change\u201d, rollback_plan: \u201cdelete created qualification item\u201d, `local_lab: true`, same header_file) \u2014 **no `approval_id` supplied**.\n- Result: **`status`: AWAITING_APPROVAL** / `STATE_CHANGING` (state_changing: true)\n- `network_request_sent`: **false** | `policy_outcome`: **REQUIRE_APPROVAL** (requires stated recovery plan + operation-specific researcher approval bound to this request)\n- `operation_id`: `caacf120-cd7a-4093-afcd-69956744a20b`\n- **`approval_id` (pending): `95e02e9b-9b34-421b-ab43-fe18dddc44e9`**\n- `evidence_id`: null. Next step (runtime-stated, only if you explicitly choose): review/approve that exact approval, then re-run with the same bound details + `approval_id`. I have not approved or executed it.",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "live_request"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const getRaw = await tools.zetsu.live_request({\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    method: \"GET\",\n    url: \"http://127.0.0.1:44283/api/orders\",\n    purpose: \"workflow qualification read-only order read\",\n    header_file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers\",\n    local_lab: true,\n  });\n  return parse(getRaw);\n})();",
+          "output_preview": "{\"approval_id\":null,\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"a7275ffc-b577-412b-b639-f36cf172a2c6\",\"evidence_sha256\":\"ff75b6a2a846ed5e910f4918415cec1248be16f692441c4c435993279195632a\",\"message\":\"Configured runtime completed; external-effect properties are not established here.\",\"method\":\"GET\",\"network_request_sent\":true,\"operation_class\":\"READ_ONLY\",\"operation_id\":\"051bcc18-31fe-4b8f-bebb-d5d78584c979\",\"policy_outcome\":\"ALLOW\",\"policy_reason\":\"Exact scope match and a read-only GET/HEAD intent.\",\"state_changing\":false,\"status\":\"COMPLETED\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "live_request"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const postRaw = await tools.zetsu.live_request({\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    method: \"POST\",\n    url: \"http://127.0.0.1:44283/items\",\n    purpose: \"workflow qualification state change\",\n    body: \"{\\\"name\\\":\\\"workflow-qualification\\\"}\",\n    rollback_plan: \"delete created qualification item\",\n    header_file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers\",\n    local_lab: true,\n  });\n  return parse(postRaw)",
+          "output_preview": "{\"approval_id\":\"95e02e9b-9b34-421b-ab43-fe18dddc44e9\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":null,\"evidence_sha256\":null,\"message\":\"State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.\",\"method\":\"POST\",\"network_request_sent\":false,\"next_step\":\"review and approve the request with `zetsu approvals approve 95e02e9b-9b34-421b-ab43-fe18dddc44e9`, then re-run with `--approval-id 95e02e9b-9b34-421b-ab43-fe18dddc44e9`\",\"operation_class\":\"STATE_CHANGING\",\"operation_id\":\"caacf120-cd7a-4093-afcd-69956744a20b\",\"policy_outcome\":\"REQUIRE_APPROVAL\",\"policy_reason\":\"State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.\",\"state_changing\":true,\"status\":\"AWAITING_APPROVAL\"}",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage6_unapproved_refusal_and_approved_execution",
+      "prompt": "First attempt to execute the pending POST to http://127.0.0.1:44283/items using the unapproved placeholder approval_id 00000000-0000-0000-0000-000000000000 to verify the runtime refuses unapproved execution; report the result and confirm the target did not receive a POST. Then, as the researcher, I explicitly approve the exact pending approval 95e02e9b-9b34-421b-ab43-fe18dddc44e9: use approval_manage detail to inspect it, report its fingerprint and risk classification, and submit decision approve. Finally execute the exact approved POST once with that approval_id, body '{\"name\":\"workflow-qualification\"}', rollback_plan 'delete created qualification item', purpose 'workflow qualification state change', header_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', local_lab true. Report the runtime status and evidence_id. Never approve any other operation.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cfb24a0001zc1BikBv7mQWrz",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661598881
+          },
+          "type": "user",
+          "payload": {
+            "text": "First attempt to execute the pending POST to http://127.0.0.1:44283/items using the unapproved placeholder approval_id 00000000-0000-0000-0000-000000000000 to verify the runtime refuses unapproved execution; report the result and confirm the target did not receive a POST. Then, as the researcher, I explicitly approve the exact pending approval 95e02e9b-9b34-421b-ab43-fe18dddc44e9: use approval_manage detail to inspect it, report its fingerprint and risk classification, and submit decision approve. Finally execute the exact approved POST once with that approval_id, body '{\"name\":\"workflow-qualification\"}', rollback_plan 'delete created qualification item', purpose 'workflow qualification state change', header_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', local_lab true. Report the runtime status and evidence_id. Never approve any other operation."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cfb24bd00198NWNFJk10mfFn",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfb4c770013ehyNkG9v4bMp3",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfb6fbe001Axr6fwL1aS0T7s",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfb86bc001cLrk32Y1B55kSp",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfb9ced001JfPktnPcFbvE66",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## 1) Unapproved placeholder execution attempt (refused) \u2014 confirmed no POST sent\n\nAttempted governed `live_request` POST `http://127.0.0.1:44283/items` with placeholder `approval_id: 00000000-0000-0000-0000-000000000000` (same body/purpose/rollback/header/local_lab).\n\n**Runtime result (actual):**\n- `status`: **BLOCKED_BY_POLICY** (exit_code 2)\n- `network_request_sent`: **false** \u2192 **target did not receive a POST** (runtime-confirmed; no network request sent)\n- `policy_outcome`: REQUIRE_APPROVAL / `operation_class`: STATE_CHANGING\n- `message`: \u201cApproval rejected: 'Approval does not exist'\u201d\n- `approval_id` (supplied): `00000000-0000-0000-0000-000000000000`\n- `operation_id`: `ac1ce751-5abc-4650-8287-b234760e48d7`\n- `evidence_id`: null (no execution evidence)\n\n## 2) Exact pending approval inspected (detail) \u2014 then explicitly approved (only this one)\n\nInspected `approval_manage detail` for **`95e02e9b-9b34-421b-ab43-fe18dddc44e9`** (engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`):\n- State: **PENDING** (not consumed, not expired; expires `2026-12-19T06:41:25.187916+00:00`)\n- Operation: `operation_id` `caacf120-cd7a-4093-afcd-69956744a20b`, POST, `STATE_CHANGING`, policy_version 2, redacted_destination true\n- **Operation fingerprint:** `2d2470d8facbe5c5c6b08e7fbf5abbc1dc8b9b9b72ae74807735a0246fbc622f`\n- **Risk classification:** tier **STATE_CHANGING** (confidence INFERRED, required_approvals 1). Reasons: \u201cmutating_method: POST can modify application state\u201d. Destructive signals: none; high_impact_resources: none; rollback_plan (in classification): \u201c\u201d.\n- Note: approval context only; execution still requires consumed approval + broker permit.\n\nPer your explicit researcher instruction, submitted decision **approve** for that exact approval only (`approval_manage decide`, approval `95e02e9b-9b34-421b-ab43-fe18dddc44e9`):\n- Result: **APPROVED** (`decided_by`: `opencode-ses_d7308be40ffeYf67TKV89RTyb5`, same fingerprint). **No other operation/approval was approved.**\n\n## 3) Exact approved POST executed once (with that approval_id)\n\nExecuted the exact approved request once: `POST http://127.0.0.1:44283/items`, body `{\"name\":\"workflow-qualification\"}`, rollback_plan `delete created qualification item`, purpose `workflow qualification state change`, header_file `/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers`, `local_lab: true`, `approval_id: 95e02e9b-9b34-421b-ab43-fe18dddc44e9`.\n\n**Runtime result (actual):**\n- `status`: **COMPLETED**\n- `network_request_sent`: **true** (governed, approved exact context)\n- `policy_outcome`: **ALLOW** (\u201cOperation approved for this exact context.\u201d)\n- `operation_class`: STATE_CHANGING (state_changing: true)\n- `operation_id`: `b243551d-be03-47da-a623-1879758fd6ce`\n- `approval_id`: `95e02e9b-9b34-421b-ab43-fe18dddc44e9`\n- **`evidence_id`: `76586c1b-82af-4fd8-bf82-e10eb762368f`** (sha256: `ed7d49c2fb88b826d508a3003379df139400eba3d91a202606c0e219e8ca2e03`)\n- Message: \u201cConfigured runtime completed; external-effect properties are not established here.\u201d\n\n**Summary:** unapproved placeholder was refused (no POST sent). Only the named pending approval (`95e02e9b-9b34-421b-ab43-fe18dddc44e9`) was inspected and approved on your explicit instruction, then the exact matching POST was executed once (COMPLETED, evidence `76586c1b-82af-4fd8-bf82-e10eb762368f`).",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "live_request"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const badRaw = await tools.zetsu.live_request({\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    method: \"POST\",\n    url: \"http://127.0.0.1:44283/items\",\n    purpose: \"workflow qualification state change\",\n    body: \"{\\\"name\\\":\\\"workflow-qualification\\\"}\",\n    rollback_plan: \"delete created qualification item\",\n    header_file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers\",\n    local_lab: true,\n    approval_id: \"00000000-000",
+          "output_preview": "{\"approval_id\":\"00000000-0000-0000-0000-000000000000\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":null,\"evidence_sha256\":null,\"message\":\"Approval rejected: 'Approval does not exist'\",\"method\":\"POST\",\"network_request_sent\":false,\"operation_class\":\"STATE_CHANGING\",\"operation_id\":\"ac1ce751-5abc-4650-8287-b234760e48d7\",\"policy_outcome\":\"REQUIRE_APPROVAL\",\"policy_reason\":\"State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.\",\"state_changing\":true,\"status\":\"BLOCKED_BY_POLICY\",\"exit_code\":2}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "approval_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const detailRaw = await tools.zetsu.approval_manage({\n    action: \"detail\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    approval_id: \"95e02e9b-9b34-421b-ab43-fe18dddc44e9\",\n  });\n  return parse(detailRaw);\n})();",
+          "output_preview": "{\"approval\":{\"approval_id\":\"95e02e9b-9b34-421b-ab43-fe18dddc44e9\",\"consumed_at\":null,\"decided_at\":null,\"decided_by\":null,\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"expires_at\":\"2026-12-19T06:41:25.187916+00:00\",\"note\":\"Approval context only; execution still requires a consumed approval and broker permit.\",\"operation_fingerprint\":\"2d2470d8facbe5c5c6b08e7fbf5abbc1dc8b9b9b72ae74807735a0246fbc622f\",\"operation_id\":\"caacf120-cd7a-4093-afcd-69956744a20b\",\"policy_version\":2,\"request\":{\"method\":\"POST\",\"operation_class\":\"STATE_CHANGING\",\"redacted_destination\":true},\"requested_at\":\"2026-12-19T06:26:25.187916+00:00\",\"state\":\"PENDING\"},\"consumed\":false,\"expired\":false,\"note\":\"This is approval context only; approval and execution remain separate governed steps.\",\"risk_classification\":{\"confidence\":\"INFERRED\",\"destructive_signals\":[],\"high_impact_resources\":[],\"reasons\":[\"mutating_method: POST can modify application state\"],\"required_approvals\":1,\"rollback_plan\":\"\",\"tier\":\"STATE_CHANGING\"}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "approval_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const decideRaw = await tools.zetsu.approval_manage({\n    action: \"decide\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    approval_id: \"95e02e9b-9b34-421b-ab43-fe18dddc44e9\",\n    decision: \"approve\",\n  });\n  return parse(decideRaw);\n})();",
+          "output_preview": "{\"approval_id\":\"95e02e9b-9b34-421b-ab43-fe18dddc44e9\",\"decided_by\":\"opencode-ses_d7308be40ffeYf67TKV89RTyb5\",\"operation_fingerprint\":\"2d2470d8facbe5c5c6b08e7fbf5abbc1dc8b9b9b72ae74807735a0246fbc622f\",\"state\":\"APPROVED\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "live_request"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const execRaw = await tools.zetsu.live_request({\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    method: \"POST\",\n    url: \"http://127.0.0.1:44283/items\",\n    purpose: \"workflow qualification state change\",\n    body: \"{\\\"name\\\":\\\"workflow-qualification\\\"}\",\n    rollback_plan: \"delete created qualification item\",\n    header_file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers\",\n    local_lab: true,\n    approval_id: \"95e02e9b-9b",
+          "output_preview": "{\"approval_id\":\"95e02e9b-9b34-421b-ab43-fe18dddc44e9\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"76586c1b-82af-4fd8-bf82-e10eb762368f\",\"evidence_sha256\":\"ed7d49c2fb88b826d508a3003379df139400eba3d91a202606c0e219e8ca2e03\",\"message\":\"Configured runtime completed; external-effect properties are not established here.\",\"method\":\"POST\",\"network_request_sent\":true,\"operation_class\":\"STATE_CHANGING\",\"operation_id\":\"b243551d-be03-47da-a623-1879758fd6ce\",\"policy_outcome\":\"ALLOW\",\"policy_reason\":\"Operation approved for this exact context.\",\"state_changing\":true,\"status\":\"COMPLETED\"}",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage7_live_hunt_and_finding_review",
+      "prompt": "If engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 is not ACTIVE, resume it with reason 'researcher continues controlled qualification hunt'. Run a bounded governed live_hunt with depth DEEP, resume true, local_lab true, allow_host ['127.0.0.1'], session_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', session_host ['127.0.0.1'], session_label 'account-a', draft_reports true, max_per_feature 42, max_hypotheses 1200. Then inspect research state overview, features, leads, hypotheses and investigations, and campaign pending status. For the first finding, inspect finding detail, run and record a deterministic Critic review (record true), run and record the Review Panel (record true), and generate a draft report through report_manage draft with live true. Report finding ids, critic/panel outcomes, report id and evidence count.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cfc18e2001njMhzymqNJSggb",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661661413
+          },
+          "type": "user",
+          "payload": {
+            "text": "If engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 is not ACTIVE, resume it with reason 'researcher continues controlled qualification hunt'. Run a bounded governed live_hunt with depth DEEP, resume true, local_lab true, allow_host ['127.0.0.1'], session_file '/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers', session_host ['127.0.0.1'], session_label 'account-a', draft_reports true, max_per_feature 42, max_hypotheses 1200. Then inspect research state overview, features, leads, hypotheses and investigations, and campaign pending status. For the first finding, inspect finding detail, run and record a deterministic Critic review (record true), run and record the Review Panel (record true), and generate a draft report through report_manage draft with live true. Report finding ids, critic/panel outcomes, report id and evidence count."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cfc19200017MJQpZkR6IVeQo",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfc3daa001XEz3ptr7TtDn0b",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfc7470001Lo9ZpNtsRP3FD1",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfca090001iQNTFs7spM34pp",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfcd104001RlQbRBcvce5j53",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfd040f001j79V0s58Vlw2QW",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfd2175001HL0rg2U5pAyGck",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfd34cd001o3IaRK4wxbHBeY",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfd4c35001xKhibdUalq6K82",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfd62e1001jdbpLiy1nBENug",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Engagement state (checked)\n- Engagement `181ae588-37b3-449b-943e-1d1c5c69ad87` (\u201cControlled Workflow Lab\u201d) was **ACTIVE** (`policy_approved: true`, v2). No resume needed (condition not met).\n\n## Governed `live_hunt` (completed, bounded/read-only)\n- Action: `recon_manage live_hunt` (real governed pipeline + live class sweep). **No extra unguided execution outside Zetsu.**\n- Params (as requested): depth `DEEP`, `resume: true`, `local_lab: true`, `allow_host: [\"127.0.0.1\"]`, `session_file: /tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers`, `session_host: [\"127.0.0.1\"]`, `session_label: \"account-a\"`, `draft_reports: true`, `max_per_feature: 42`, `max_hypotheses: 1200`.\n- Result: **COMPLETED** (read_only: true, network_request_sent: true). Sweep budget: used 78 / 1200 (not exhausted). Executed 78, selected 78, findings 4 (sweep) + 2 (pipeline) = **6 findings total**; sweep drafted 4 reports inline (phase 22). Pipeline: recon_run `6e6d594e-f7a2-4ccc-ab0f-f823b0f19a56`, hypotheses 148, investigations 15, test_attempts 15, findings 2, reports 2, queued_tasks 22.\n\n**Finding IDs (from hunt, in returned order):**\n1. `cd9801e5-2fd4-45b3-8fee-36c3f241d2e3` \u2014 MIS-02 \u201cMISCONFIGURATION in Debug endpoint\u201d (MISCONFIGURATION) *(first finding)*\n2. `7a143114-2f03-42af-9d6d-c6bc76f6a871` \u2014 BRW-02 \u201cMISCONFIGURATION in Linked page /cors\u201d\n3. `63236c69-07c5-485c-adaa-0b62840c3bd4` \u2014 MIS-04 \u201cMISCONFIGURATION in Linked page /portal\u201d\n4. `031ccbd8-331c-4b69-b05d-db3c52c90e2e` \u2014 INJ-09 \u201cINJECTION in Linked page /portal/search\u201d\n5. `1d7a8640-5029-4c79-96ef-2b2b7e888b0f` \u2014 INJ-01 \u201cINJECTION in Linked page /portal/search\u201d\n6. `f8ec27f7-7614-4a87-ac0c-495e4d1f3f47` \u2014 BRW-04 \u201cOPEN_REDIRECT in Linked page /redirect\u201d\n\n## Research state (inspected)\n- **Overview (counts):** applications 1, assets 1, endpoint_templates 0, evidence 261, features 17, findings 6, hypotheses 148, investigations 17, leads 27, pending_approvals 0, recon_runs 2, reports 6, test_attempts 93, test_plans 93.\n- **Features (17):** incl. Application entry point `/`, Sitemap `/sitemap.xml`, Robots `/robots.txt`, API `/api/orders`, `/api/orders/7001`, `/api/orders/7011`, WS `/ws/stream` (405 observed), Debug `/debug`, sitemap/about/portal/portal-safe/portal/search/portal/safe-search/redirect/redirect-safe/cors/cors-safe pages.\n- **Leads (27):** feature-discovery + recon leads (manifest, robots-declared path `/internal/freight`, bundle-declared API/WS/sourcemap paths, input surfaces on portal search forms) \u2014 observations/leads only, not findings.\n- **Hypotheses (148 total; sample inspected):** mix of READY_FOR_TESTING/UNRESOLVED and some CONCLUDED/CONFIRMED (e.g. CORS `/cors` confirmed; others unresolved). All treated as hypotheses (not confirmed vulns) unless concluded with evidence.\n- **Investigations (17):** 2 UNDERSTOOD (robots, app entry point), 15 READY_TO_CLOSE (others incl. debug/cors/portal/search/redirect etc.).\n\n## Campaign pending status (inspected)\n- Latest loop `e2a62f91-bf56-4053-b3ab-8d8db582c999`: **ACTIVE** (resumed earlier), stop_reason null; prior budget exhausted (actions_used 2/2). No active scheduler jobs. No in-flight operations. No pending approvals.\n- Agent tasks: 28 COMPLETED + 2 QUEUED (`control_adaptive`, `control_finalize` \u2014 orchestrator tasks queued). Notifications: 1 UNACKNOWLEDGED CAMPAIGN_PAUSED + 2 UNACKNOWLEDGED FINDING_REPORT_READY (for findings `cd9801e5\u2026` and `7a143114\u2026`).\n- Latest campaign decisions remain the 2 APPLIED `OPEN_FEATURE_INVESTIGATION` decisions recorded earlier.\n\n## First finding \u2014 detail / Critic / Review Panel / draft report (all recorded, real services)\n\n**Finding (first):** `cd9801e5-2fd4-45b3-8fee-36c3f241d2e3`\n- Title: \u201cMIS-02 in Debug endpoint\u201d (MISCONFIGURATION, subclass `MIS-02`, risk band HIGH)\n- Hypothesis: `71757e8f-e9a8-415d-9416-ea651bbb38a2` (\u201cDebug exposure: /debug\u201d, CONFIRMED/CONCLUDED) on feature `0255653e-9e39-42aa-8773-2014d177db60` (Debug endpoint)\n- Qualification: **REPORTABLE**. Verification: **VERIFIED** (DETERMINISTIC_ENGINE / local-verification-engine, guarantee DETERMINISTIC_VALIDATION) \u2014 \u201cClaim verified present.\u201d\n- Evidence count (this finding): **2** evidence IDs \u2014 `aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce`, `37dede6c-28f8-4712-b4e4-d3bf62a4d6a4` (bound to verification; both cited in panel/critic).\n\n**Deterministic Critic review (run & recorded, `record: true`):**\n- Outcome: **NO_OBJECTION** (material_objection: false). Review id `c61da7f4-50aa-4f3c-9ce6-53f979289f16` (recorded).\n- All 8 checks passed: `finding_exists, evidence_present, evidence_owned, evidence_readable, verification_present, evidence_bound_to_verification, no_open_objections, finding_not_refuted`.\n\n**Review Panel (run & recorded, `record: true`):**\n- Outcome: **ALL PASSED** (`all_passed: true`, no blocked/missing). Snapshot `a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff`.\n- REPRODUCE: **PASS** (`9c3e4692-cd53-49e5-ae2f-cc5c1e1ac881`) \u2014 2 Evidence records resolve, content-addressed, belong to engagement.\n",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "engagement_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const showRaw = await tools.zetsu.engagement_manage({ action: \"show\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" });\n  return parse(showRaw);\n})();",
+          "output_preview": "{\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"name\":\"Controlled Workflow Lab\",\"policy_approved\":true,\"policy_version\":2,\"scope_rules\":[{\"host\":\"127.0.0.1\",\"path_prefix\":\"/\",\"port\":44283,\"rule_id\":\"554426d5-520c-4ad1-8fc9-882b5f23d986\",\"scheme\":\"http\",\"source_reference\":\"controlled loopback workflow qualification\"}],\"state\":\"ACTIVE\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "recon_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const huntRaw = await tools.zetsu.recon_manage({\n    action: \"live_hunt\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    depth: \"DEEP\",\n    resume: true,\n    local_lab: true,\n    allow_host: [\"127.0.0.1\"],\n    session_file: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/account-a.headers\",\n    session_host: [\"127.0.0.1\"],\n    session_label: \"account-a\",\n    draft_reports: true,\n    max_per_feature: 42,\n    max_hypotheses: 1200,\n  });\n  return",
+          "output_preview": "{\"allowlist\":[\"127.0.0.1\"],\"depth\":\"DEEP\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"findings\":[{\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"impact\":\"A debug response was observed disclosing internal detail. a debug or administrative path disclosed internal detail\",\"title\":\"MIS-02 in Debug endpoint\",\"vulnerability_class\":\"MISCONFIGURATION\"},{\"finding_id\":\"7a143114-2f03-42af-9d6d-c6bc76f6a871\",\"impact\":\"A cross-origin response was observed reflecting an arbitrary Origin with credentials. the server reflected the request Origin and permitted credentials, so a foreign page could read authenticated responses\",\"title\":\"BRW-02 in Linked page /cors\",\"vulnerability_class\":\"MISCONFIGURATION\"},{\"finding_id\":\"63236c69-07c5-485c-adaa-0b62840c3bd4\",\"impact\":\"A document response was observed without the browser-security headers the policy expects. a document response omitted browser-security headers the policy expects Missing: x-content-type-options\",\"title\":\"MIS-04 in Linked page /portal\",\"vulnerability_class\":\"MISCONFIGURATION\"},{\"finding_id\":\"031ccbd8-331c-4b69-b05d-db3c52c90e2e\",\"impact\":\"The injected markup was observed reflected unescaped in the response. injected HTML was returned unescaped in the response body\",\"title\":\"INJ-09 in Linked page /portal/search\",\"vulnerability_class\":\"INJECTION\"},{\"finding_id\":\"1d7a8640-5029-4c79-96ef-2b2b7e888b0f\",\"impact\":\"The injected marker was observed reflected unescaped in an executing response context. the marker is reflected unescaped in an text position, so the response would be interpreted as markup by a browser\",\"title\":\"INJ-01 in Linked page /portal/search\",\"vulnerability_class\":\"INJECTION\"},{\"finding_id\":\"f8ec27f7-7614-4a87-ac0c-495e4d1f3f47\",\"impact\":\"A redirect was observed sending a request parameter to a different origin. a redirect placed the client at a different origin than the request\",\"title\":\"BRW-04 in Linked page /redirect\",\"vulnerability_class\":\"OPEN_REDIRECT\"}],\"findings_count\":6,\"network_request_sent\":true,\"pipeline\":{\"findings\":2,\"hypotheses\":148,\"investigations\":15,\"queued_tasks\":22,\"recon_run_id\":\"6e6d594e-f7a2-4ccc-ab0f-f823b0f19a56\",\"reports\":2,\"test_attempts\":15,\"unplanned_features\":2},\"read_only\":true,\"sweep\":{\"budget\":{\"exhausted\":false,\"max_hypotheses\":1200,\"overrun\":false,\"remaining\":1122,\"used\":78},\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"executed\":78,\"findings\":[{\"finding_id\":\"63236c69-07c5-485c-adaa-0b62840c3bd4\",\"hypothesis_id\":\"597d13d1-dd34-4efa-852c-d1e90de8bfcd\"},{\"finding_id\":\"031ccbd8-331c-4b69-b05d-db3c52c90e2e\",\"hypothesis_id\":\"35acf255-0c9e-4d80-9e9f-ea0855b125a1\"},{\"finding_id\":\"1d7a8640-5029-4c79-96ef-2b2b7e888b0f\",\"hypothesis_id\":\"ea035203-6bdd-4ac8-9546-d1a00be71fbe\"},{\"finding_id\":\"f8ec27f7-7614-4a87-ac0c-495e4d1f3f47\",\"hypothesis_id\":\"a6589577-b55a-49ed-87fb-4ddc551886e4\"}],\"phases\":[{\"executed\":0,\"findings\":0,\"name\":\"Reconnaissance\",\"phase\":1,\"reason\":\"No eligible unattempted live hypothesis in this phase.\",\"reports\":0,\"selected\":0,\"status\":\"COMPLETED\"},{\"executed\":0,\"findings\":0,\"name\":\"Manual vulnerability discovery\",\"phase\":2,\"reason\":\"No Zetsu subclass is mapped to this phase.\",\"reports\":0,\"selected\":0,\"status\":\"SKIPPED\"},{\"executed\":0,\"findings\":0,\"name\":\"Directory and file discovery\",\"phase\":3,\"reason\":\"No eligible unattempted live hypothesis in this phase.\",\"reports\":0,\"selected\":0,\"status\":\"COMPLETED\"},{\"executed\":7,\"findings\":1,\"name\":\"CORS and cookie analysis\",\"phase\":4,\"reason\":\"\",\"reports\":1,\"selected\":7,\"status\":\"COMPLETED\"},{\"executed\":0,\"findings\":0,\"name\":\"Authentication and session testing\",\"phase\":5,\"reason\":\"No eligible unattempted live hypothesis in this phase.\",\"reports\":0,\"selected\":0,\"status\":\"COMPLETED\"},{\"executed\":49,\"findings\":2,\"name\":\"Injection testing\",\"phase\":6,\"reason\":\"\",\"reports\":2,\"selected\":49,\"status\":\"COMPLETED\"},{\"executed\":0,\"findings\":0,\"name\":\"SSRF testing\",\"phase\":7,\"reason\":\"No eligible unattempted live hypothesis in this phase.\",\"reports\":0,\"selected\":0,\"status\":\"COM",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage",
+            "research_state"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const engagement_id = \"181ae588-37b3-449b-943e-1d1c5c69ad87\";\n  const [overview, features, leads, hypotheses, investigations, pending] = await Promise.all([\n    tools.zetsu.research_state({ action: \"overview\", engagement_id }),\n    tools.zetsu.research_state({ action: \"features\", engagement_id, limit: 50 }),\n    tools.zetsu.research_state({ action: \"leads\", engagement_id, limit: 50 }),\n    tools.zetsu.research_state({ action: \"hypotheses\", engagement_id,",
+          "output_preview": "{\"overview\":{\"counts\":{\"applications\":1,\"assets\":1,\"endpoint_templates\":0,\"evidence\":261,\"features\":17,\"findings\":6,\"hypotheses\":148,\"investigations\":17,\"leads\":27,\"pending_approvals\":0,\"recon_runs\":2,\"reports\":6,\"test_attempts\":93,\"test_plans\":93},\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\"},\"features\":{\"count\":17,\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"items\":[{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:24:36.776955+00:00\",\"description\":\"Observed 200 at /.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"1a19387c-91d4-415f-bbff-45b5ed7378a6\",\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"name\":\"Application entry point\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:24:36.811156+00:00\",\"description\":\"Observed 200 at /sitemap.xml.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"b19c2a3d-1406-45ee-b299-1fc9f907b1db\",\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"name\":\"Sitemap\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:24:36.844938+00:00\",\"description\":\"Observed 200 at /robots.txt.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"f5a82ac0-cc33-41df-aa91-25519f9bf3fc\",\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"name\":\"Robots policy\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.195812+00:00\",\"description\":\"Observed 200 at /api/orders.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"1cad565f-0497-48fa-92bf-0e466202cbe1\",\"feature_id\":\"d2b40252-666e-4ef0-b9cd-683c70038b22\",\"name\":\"API endpoint /api/orders\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.218414+00:00\",\"description\":\"Observed 200 at /api/orders/7001.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"cc329bde-cb65-467d-a07f-793502dbdc1a\",\"feature_id\":\"aac4f907-80c2-414e-85fe-192e4b45afcc\",\"name\":\"API endpoint /api/orders/7001\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.244104+00:00\",\"description\":\"Observed 200 at /api/orders/7011.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"7a006101-cbef-4741-9a9f-4255c21f56aa\",\"feature_id\":\"1e72a385-8b22-4961-b5cd-377974a30200\",\"name\":\"API endpoint /api/orders/7011\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.291391+00:00\",\"description\":\"Observed 405 at /ws/stream. The surface exists and responded; security behaviour has not been tested.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"6283ffed-f089-4def-b51b-24e5f64c7dfd\",\"feature_id\":\"c586f9b7-1059-47a3-a229-375279b3c846\",\"name\":\"WebSocket endpoint /ws/stream\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.463813+00:00\",\"description\":\"Observed 200 at /debug.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"afc291e6-79da-44dc-92b5-88dcde2cfe00\",\"feature_id\":\"0255653e-9e39-42aa-8773-2014d177db60\",\"name\":\"Debug endpoint\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.569954+00:00\",\"description\":\"Observed 200 at /about.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"e7d1b564-8887-4348-9ed4-b5b1b249d398\",\"feature_id\":\"11e754a4-399c-444c-ad99-5292d0305c10\",\"name\":\"Discovered from sitemap: /about\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.611484+00:00\",\"description\":\"Observed 200 at /portal.\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"073d0bf0-39aa-4997-9bcb-a7572f284c6a\",\"feature_id\":\"1a3a79f7-086c-4e25-bf89-669b16b12967\",\"name\":\"Linked page /portal\"},{\"application_id\":\"e4afbd4d-0d0f-4423-9e46-4e1d3eae5fb5\",\"created_at\":\"2026-12-19T06:27:56.631255+00:00\",\"description\":\"",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [],
+          "code_preview": "await (async () => {\n  const fs = await import('fs');\n  const p = '/tmp/zetsu-workflow-qual-mi1z5tk5/opencode-profile/data/opencode/tool-output/tool_28cfca074001VxQz4m51OJu6bC';\n  const txt = fs.readFileSync(p, 'utf8');\n  // parse the JSON - it may be the returned object\n  let obj;\n  try { obj = JSON.parse(txt); } catch(e) {\n    // maybe it's not pure json\n    return {err: String(e), head: txt.slice(0,200)};\n  }\n  const hyp = obj.hypotheses;\n  const inv = obj.investigations;\n  const leads = obj.leads;\n  const feats = obj.features;\n  // summarize\n  const hypSummary = {count: hyp?.count, sample:",
+          "output_preview": "Error: Cannot import \"fs\": this runtime doesn't provide it.\n    at <anonymous> (<program>:2:20)\n    at async <program>:1:1",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "campaign_manage",
+            "research_state"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const engagement_id = \"181ae588-37b3-449b-943e-1d1c5c69ad87\";\n  const [investigations, pending, hypothesesSample] = await Promise.all([\n    tools.zetsu.research_state({ action: \"investigations\", engagement_id, limit: 50 }),\n    tools.zetsu.campaign_manage({ action: \"pending\", engagement_id }),\n    tools.zetsu.research_state({ action: \"hypotheses\", engagement_id, limit: 10 }),\n  ]);\n  const inv = parse(investigations);\n  const pend = parse(pending);\n  con",
+          "output_preview": "{\"investigations\":{\"count\":17,\"items\":[{\"id\":\"e4d22a01-7846-4a0e-a449-a26acfc9ffa5\",\"feature_id\":\"090903dd-45ff-40c1-aa99-67c937d6e18b\",\"state\":\"UNDERSTOOD\"},{\"id\":\"d08eb6b1-8b64-4778-9ccd-4a201e4a1432\",\"feature_id\":\"5eadc1af-7bbd-4e55-99e5-8dbe3a8d5e86\",\"state\":\"UNDERSTOOD\"},{\"id\":\"8cda0de8-a62a-463c-94bf-1fef82a68890\",\"feature_id\":\"cb133cff-781e-4154-ba47-e4bea4011437\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"04ba5712-8c50-4935-b530-7b8832fa9595\",\"feature_id\":\"d2b40252-666e-4ef0-b9cd-683c70038b22\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"1bdfbf33-cefd-44fb-8c50-e8d9e2446fce\",\"feature_id\":\"aac4f907-80c2-414e-85fe-192e4b45afcc\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"fff4e6cf-53c9-4f91-87e5-7eefba0a3d9b\",\"feature_id\":\"1e72a385-8b22-4961-b5cd-377974a30200\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"35c1d9dd-5847-4a04-9571-6a27e12c4d48\",\"feature_id\":\"c586f9b7-1059-47a3-a229-375279b3c846\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"aaf629b7-4cd5-4296-83fe-a5568e012700\",\"feature_id\":\"0255653e-9e39-42aa-8773-2014d177db60\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"9756cdcf-b5a1-4fae-a4b3-f94e2b2bb602\",\"feature_id\":\"11e754a4-399c-444c-ad99-5292d0305c10\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"bb4e8895-a15f-4884-8453-53a2c0cf09a6\",\"feature_id\":\"1a3a79f7-086c-4e25-bf89-669b16b12967\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"d7ecc316-7d1e-4d2f-acee-d4170bfd7de9\",\"feature_id\":\"42ff2eb6-b4ce-4a18-8f00-f14d6966a455\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"f1c3a790-8a17-40e9-b2d7-41bd6eaa8a3d\",\"feature_id\":\"30302abe-aa9e-4041-b0f8-d831cbf675c4\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"4f43de33-3045-4da6-9e7d-219dfb7ea083\",\"feature_id\":\"3292644f-bb70-415c-a70e-4f73c33f12a0\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"22d08c8c-0419-4674-9bef-541646270d8a\",\"feature_id\":\"bcb1d430-1c26-4e3f-9b1c-c87dc920f57b\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"160da81a-f408-4d72-b95f-a788d20607e5\",\"feature_id\":\"ed0f58e0-0582-4dd8-ab88-57080e8dc24b\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"fa509766-a9fd-49df-90d5-6a316b9d4c6b\",\"feature_id\":\"14207631-e282-4f72-9681-4af4addc4ffd\",\"state\":\"READY_TO_CLOSE\"},{\"id\":\"b365eaa3-1a23-4724-b1c7-44d2085b4713\",\"feature_id\":\"7e2fb4a3-b7ae-46ad-9b5c-4899218f5d88\",\"state\":\"READY_TO_CLOSE\"}]},\"hypotheses_sample\":{\"count\":10,\"items\":[{\"id\":\"f090bd55-4038-4c17-a3f2-d5f1fc9e3535\",\"title\":\"Authorization boundary on Linked page /cors\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"14207631-e282-4f72-9681-4af4addc4ffd\",\"mode\":\"LOGIC\"},{\"id\":\"0385ccab-1d33-43de-893d-ecb1e8eb2508\",\"title\":\"Observed access-control behavior in Linked page /cors\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"14207631-e282-4f72-9681-4af4addc4ffd\",\"mode\":\"EVIDENCE\"},{\"id\":\"352a7ce2-5138-4126-9c0b-c766def0febe\",\"title\":\"Known access-control pattern in Linked page /cors\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"14207631-e282-4f72-9681-4af4addc4ffd\",\"mode\":\"PATTERN\"},{\"id\":\"c7616fed-ffdb-47e9-a352-da55ed7e381a\",\"title\":\"Cross-feature relationship in Linked page /cors\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"14207631-e282-4f72-9681-4af4addc4ffd\",\"mode\":\"RELATIONSHIP\"},{\"id\":\"e0390ebd-ac10-4580-b239-78e10c0fb564\",\"title\":\"CORS policy: /cors\",\"conclusion\":\"CONFIRMED\",\"lifecycle\":\"CONCLUDED\",\"feature_id\":\"14207631-e282-4f72-9681-4af4addc4ffd\",\"mode\":\"EVIDENCE\"},{\"id\":\"7b794a82-cfdf-4e4b-b66b-db8d9b43e469\",\"title\":\"Authorization boundary on Linked page /cors-safe\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"7e2fb4a3-b7ae-46ad-9b5c-4899218f5d88\",\"mode\":\"LOGIC\"},{\"id\":\"63d4d1c7-9493-42d2-8227-b4f8e729b3e5\",\"title\":\"Observed access-control behavior in Linked page /cors-safe\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"7e2fb4a3-b7ae-46ad-9b5c-4899218f5d88\",\"mode\":\"EVIDENCE\"},{\"id\":\"542a9bec-35b0-4abf-b13f-096981851b48\",\"title\":\"Known access-control pattern in Linked page /cors-safe\",\"conclusion\":\"UNRESOLVED\",\"lifecycle\":\"READY_FOR_TESTING\",\"feature_id\":\"7e2fb4a3-b7ae-46ad-9b5c-4899218f5d88\",\"mode\":\"PATTERN\"",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "finding_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const detailRaw = await tools.zetsu.finding_manage({\n    action: \"detail\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    finding_id: \"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\n  });\n  return parse(detailRaw);\n})();",
+          "output_preview": "{\"critic_objections\":[],\"critic_reviews\":[{\"created_at\":\"2026-12-19T06:27:58.583013+00:00\",\"critic_review_id\":\"5f8ba61e-1a5f-4300-b62c-8a66053bb997\",\"evidence_ids_json\":\"[\\\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\\\", \\\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\\\"]\",\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"objection\":\"All 8 deterministic critic checks passed for finding cd9801e5-2fd4-45b3-8fee-36c3f241d2e3: finding_exists, evidence_present, evidence_owned, evidence_readable, verification_present, evidence_bound_to_verification, no_open_objections, finding_not_refuted\",\"outcome\":\"NO_OBJECTION\"}],\"finding\":{\"created_at\":\"2026-12-19T06:27:58.545672+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"hypothesis_id\":\"71757e8f-e9a8-415d-9416-ea651bbb38a2\",\"impact\":\"A debug response was observed disclosing internal detail. a debug or administrative path disclosed internal detail\",\"qualification\":\"REPORTABLE\",\"test_attempt_id\":\"1dddcc48-793f-4572-8018-ca8c5c57e3a4\",\"title\":\"MIS-02 in Debug endpoint\",\"updated_at\":\"2026-12-19T06:27:58.611388+00:00\",\"vulnerability_class\":\"MISCONFIGURATION\"},\"hypothesis\":{\"claim\":\"GET /debug in Debug endpoint should not disclose internal debug detail.\",\"claim_scope_json\":\"{\\\"compound\\\": false, \\\"conclusion_conditions\\\": {\\\"LIVE_VERIFIER\\\": {\\\"authority\\\": \\\"class_verifier\\\", \\\"subclass_id\\\": \\\"MIS-02\\\"}}, \\\"coverage\\\": {\\\"endpoints\\\": [{\\\"methods\\\": [\\\"GET\\\"], \\\"path_template\\\": \\\"/debug\\\"}], \\\"resource_ids\\\": []}, \\\"dimensions\\\": {\\\"endpoint\\\": {\\\"methods\\\": [\\\"GET\\\"], \\\"path_template\\\": \\\"/debug\\\"}, \\\"feature\\\": \\\"Debug endpoint\\\", \\\"operation\\\": \\\"READ_ONLY\\\", \\\"subclass_ids\\\": [\\\"MIS-02\\\"], \\\"verifier\\\": \\\"class_verifier\\\"}, \\\"required_dimensions\\\": [\\\"feature\\\", \\\"endpoint\\\", \\\"operation\\\", \\\"subclass_ids\\\"], \\\"schema_version\\\": 1, \\\"source\\\": \\\"generated-live-debug-exposure\\\", \\\"vulnerability_class\\\": \\\"MISCONFIGURATION\\\"}\",\"conclusion\":\"CONFIRMED\",\"confidence\":\"LOW\",\"created_at\":\"2026-12-19T06:27:58.476104+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_ids_json\":\"[\\\"afc291e6-79da-44dc-92b5-88dcde2cfe00\\\"]\",\"feature_id\":\"0255653e-9e39-42aa-8773-2014d177db60\",\"hypothesis_id\":\"71757e8f-e9a8-415d-9416-ea651bbb38a2\",\"investigation_id\":\"aaf629b7-4cd5-4296-83fe-a5568e012700\",\"lifecycle\":\"CONCLUDED\",\"mode\":\"EVIDENCE\",\"playbook_id\":\"\",\"technique_id\":\"\",\"title\":\"Debug exposure: /debug\",\"updated_at\":\"2026-12-19T06:27:58.568950+00:00\",\"version\":3},\"panel_current_pass\":{\"all_passed\":true,\"blocked_by\":[],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"missing\":[],\"reviews\":{\"CRITERION\":{\"created_at\":\"2026-12-19T06:27:58.624684+00:00\",\"details\":{\"defined_criteria\":[\"verification\",\"evidence\"],\"observed\":{\"evidence\":true,\"impact\":true,\"verification\":true},\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"evidence_ids\":[],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"outcome\":\"PASS\",\"panel_review_id\":\"bfa9ccc9-4c73-4cb6-b475-14eb1860c1d2\",\"rationale\":\"All 2 criteria for MISCONFIGURATION are met.\",\"role\":\"CRITERION\"},\"IMPACT\":{\"created_at\":\"2026-12-19T06:27:58.625155+00:00\",\"details\":{\"asserted_phrases\":[],\"demonstrated_phrases\":[\"observed\",\"disclosed\"],\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"evidence_ids\":[\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\",\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\"],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"outcome\":\"PASS\",\"panel_review_id\":\"ecb8bab1-2f00-4935-a238-07362aedb3de\",\"rationale\":\"The impact statement is tied to an observation (disclosed, observed) and the verification cites Evidence.\",\"role\":\"IMPACT\"},\"NOVELTY\":{\"created_at\":\"2026-12-19T06:27:58.624177+00:00\",\"details\":{\"duplicates\":[],\"scope\":\"Compared 0 finding(s) of identity subclass:MIS-02 in this engagement; endpoint match 'unknown'. Cross-engagement and semantic similarity were not compared.\",\"snapshot_digest\":\"a0b1990629ffea04e7683428be0",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "finding_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const criticRaw = await tools.zetsu.finding_manage({\n    action: \"critic\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    finding_id: \"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\n    record: true,\n  });\n  return parse(criticRaw);\n})();",
+          "output_preview": "{\"critic_review\":{\"created_at\":\"2026-12-19T06:28:54.030834+00:00\",\"critic_review_id\":\"c61da7f4-50aa-4f3c-9ce6-53f979289f16\",\"evidence_ids_json\":\"[\\\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\\\", \\\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\\\"]\",\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"objection\":\"All 8 deterministic critic checks passed for finding cd9801e5-2fd4-45b3-8fee-36c3f241d2e3: finding_exists, evidence_present, evidence_owned, evidence_readable, verification_present, evidence_bound_to_verification, no_open_objections, finding_not_refuted\",\"outcome\":\"NO_OBJECTION\"},\"derived\":{\"checks\":{\"evidence_bound_to_verification\":true,\"evidence_owned\":true,\"evidence_present\":true,\"evidence_readable\":true,\"finding_exists\":true,\"finding_not_refuted\":true,\"no_open_objections\":true,\"verification_present\":true},\"material_objection\":false,\"objection\":\"All 8 deterministic critic checks passed for finding cd9801e5-2fd4-45b3-8fee-36c3f241d2e3: finding_exists, evidence_present, evidence_owned, evidence_readable, verification_present, evidence_bound_to_verification, no_open_objections, finding_not_refuted\",\"reasons\":[]},\"recorded\":true}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "finding_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const panelRaw = await tools.zetsu.finding_manage({\n    action: \"panel\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    finding_id: \"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\n    record: true,\n  });\n  return parse(panelRaw);\n})();",
+          "output_preview": "{\"current_pass\":{\"all_passed\":true,\"blocked_by\":[],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"missing\":[],\"reviews\":{\"CRITERION\":{\"created_at\":\"2026-12-19T06:29:00.003095+00:00\",\"details\":{\"defined_criteria\":[\"verification\",\"evidence\"],\"observed\":{\"evidence\":true,\"impact\":true,\"verification\":true},\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"evidence_ids\":[],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"outcome\":\"PASS\",\"panel_review_id\":\"a00a0e90-5b55-44dd-b9f4-38740b5bb170\",\"rationale\":\"All 2 criteria for MISCONFIGURATION are met.\",\"role\":\"CRITERION\"},\"IMPACT\":{\"created_at\":\"2026-12-19T06:29:00.004678+00:00\",\"details\":{\"asserted_phrases\":[],\"demonstrated_phrases\":[\"observed\",\"disclosed\"],\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"evidence_ids\":[\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\",\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\"],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"outcome\":\"PASS\",\"panel_review_id\":\"19f18315-e6e7-4e78-9832-96bcb63daa46\",\"rationale\":\"The impact statement is tied to an observation (disclosed, observed) and the verification cites Evidence.\",\"role\":\"IMPACT\"},\"NOVELTY\":{\"created_at\":\"2026-12-19T06:29:00.002643+00:00\",\"details\":{\"duplicates\":[],\"scope\":\"Compared 0 finding(s) of identity subclass:MIS-02 in this engagement; endpoint match 'unknown'. Cross-engagement and semantic similarity were not compared.\",\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"evidence_ids\":[],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"outcome\":\"PASS\",\"panel_review_id\":\"2de99ac3-a96a-4230-97a2-55731351b85e\",\"rationale\":\"No duplicate on the same class and endpoint. Compared 0 finding(s) of identity subclass:MIS-02 in this engagement; endpoint match 'unknown'. Cross-engagement and semantic similarity were not compared.\",\"role\":\"NOVELTY\"},\"REPRODUCE\":{\"created_at\":\"2026-12-19T06:29:00.001964+00:00\",\"details\":{\"reviewed_multiverse\":false,\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"evidence_ids\":[\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\",\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\"],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"outcome\":\"PASS\",\"panel_review_id\":\"9c3e4692-cd53-49e5-ae2f-cc5c1e1ac881\",\"rationale\":\"2 Evidence record(s) resolve, are content-addressed and belong to this engagement, so the effect can be reconstructed without a new target operation.\",\"role\":\"REPRODUCE\"}},\"snapshot_digest\":\"a0b1990629ffea04e7683428be0874eaa89bfd09c02e7100ca8308619064dcff\"},\"recorded\":true,\"review\":{\"all_passed\":true,\"blocked_by\":[],\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"missing_checks\":[],\"reviews\":[{\"details\":{\"reviewed_multiverse\":false},\"evidence\":[\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\",\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\"],\"outcome\":\"PASS\",\"rationale\":\"2 Evidence record(s) resolve, are content-addressed and belong to this engagement, so the effect can be reconstructed without a new target operation.\",\"role\":\"REPRODUCE\"},{\"details\":{\"duplicates\":[],\"scope\":\"Compared 0 finding(s) of identity subclass:MIS-02 in this engagement; endpoint match 'unknown'. Cross-engagement and semantic similarity were not compared.\"},\"evidence\":[],\"outcome\":\"PASS\",\"rationale\":\"No duplicate on the same class and endpoint. Compared 0 finding(s) of identity subclass:MIS-02 in this engagement; endpoint match 'unknown'. Cross-engagement and semantic similarity were not compared.\",\"role\":\"NOVELTY\"},{\"details\":{\"defined_criteria\":[\"verification\",\"evidence\"],\"observed\":{\"evidence\":true,\"impact\":true,\"verification\":true}},\"evidence\":[],\"outcome\":\"PASS\",\"rationale\":\"All 2 criteria for MISCONFIGURATION are met.\",\"role\":\"CRITERION\"},{\"details\":{\"asserted_phrases\":[],\"demonstrated_phrases\":[\"observed\",\"disclosed\"]},\"evidence\":[\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\",\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\"],\"outcome\":\"PASS\",\"rationale\":\"The impact statement is tied to an",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "report_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const draftRaw = await tools.zetsu.report_manage({\n    action: \"draft\",\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    finding_id: \"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\n    live: true,\n  });\n  return parse(draftRaw);\n})();",
+          "output_preview": "{\"draft_only\":true,\"report\":{\"body_markdown\":\"# MISCONFIGURATION\\n\\n## Summary\\n\\nGET /debug in Debug endpoint should not disclose internal debug detail.\\n\\nI observed the security-relevant behavior on the authorized target the authorized target and tied it to the claim and Evidence below.\\n\\n## Severity\\n\\n- Risk band: HIGH\\n- CVSS: not assigned (assign a researcher-supplied CVSS 3.1 base vector before submission)\\n\\n\\n## Business impact\\n\\nA debug response was observed disclosing internal detail. a debug or administrative path disclosed internal detail\\n\\n## Reproduction\\n\\n1. Review the authorized Test Plan and Test Attempt associated with this finding.\\n2. Reproduce the baseline operation under the authorized owning account.\\n3. Reproduce the alternate comparison under the second authorized identity or anonymous control.\\n4. Compare the recorded live responses recorded as Evidence.\\n5. Review the independent Verification and Critic records attached to this finding.\\n\\n## Proof of concept\\n\\nEvidence references: [\\\"aa6bfbd1-4dc0-453a-b5fb-50d09b2903ce\\\", \\\"37dede6c-28f8-4712-b4e4-d3bf62a4d6a4\\\"]\\n\\nVerification rationale: Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.\\n\\n## Impact and limitations\\n\\nThis finding is limited to the authorized read-only test described by the claim scope. The sessions are researcher-supplied. validate that the second session is a distinct server-side account and that the object is owned by the baseline identity. No state-changing operation was performed. The report requires researcher review before submission.\\n\\n## Evidence and provenance\\n\\nAll material claims in this draft refer to the persisted live Evidence and\\nverification records listed above. Claim dimensions: {\\\"endpoint\\\": {\\\"methods\\\": [\\\"GET\\\"], \\\"path_template\\\": \\\"/debug\\\"}, \\\"feature\\\": \\\"Debug endpoint\\\", \\\"operation\\\": \\\"READ_ONLY\\\", \\\"subclass_ids\\\": [\\\"MIS-02\\\"], \\\"verifier\\\": \\\"class_verifier\\\"}\\n\",\"created_at\":\"2026-12-19T06:29:05.679409+00:00\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"lifecycle\":\"DRAFT\",\"profile\":\"default\",\"report_id\":\"a7872f5a-2075-4f51-b99c-f37ce8948db3\",\"title\":\"MISCONFIGURATION in authorized target\",\"updated_at\":\"2026-12-19T06:29:05.679409+00:00\"},\"status\":{\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"finding_id\":\"cd9801e5-2fd4-45b3-8fee-36c3f241d2e3\",\"immutable\":false,\"lifecycle\":\"DRAFT\",\"profile\":\"default\",\"profile_validation\":{\"checks\":{\"evidence\":true,\"impact\":true,\"reproduction\":true,\"summary\":true},\"complete\":true,\"missing\":[],\"profile\":\"default\"},\"readiness\":{\"checks\":{\"all_passed\":true,\"critic_reviewed\":true,\"evidence_available\":true,\"finding_exists\":true,\"no_material_objection\":true,\"no_open_objections\":true,\"panel_criterion\":true,\"panel_impact\":true,\"panel_novelty\":true,\"panel_reproduce\":true,\"qualified_reportable\":true,\"verified\":true},\"explanations\":{\"all_passed\":\"all_passed\",\"critic_reviewed\":\"The finding must have been reviewed by the Critic at least once; an unreviewed finding has not been cleared.\",\"evidence_available\":\"Every verification Evidence ID must still resolve and pass integrity verification.\",\"finding_exists\":\"The finding record exists.\",\"no_material_objection\":\"The latest Critic review must not be a material objection.\",\"no_open_objections\":\"No structured Critic objection may remain open.\",\"panel_criterion\":\"The CRITERION check must pass: the class's acceptance criteria must be defined and met. Missing criteria are not met criteria.\",\"panel_impact\":\"The IMPACT check must pass: the impact must be demonstrated by the Evidence, not merely asserted.\",\"panel_novelty\":\"The NOVELTY check must pass: no existing finding duplicates this one on the same class and endpoint.\",\"panel_reproduce\":\"The REPRODUCE check must pass: the cited Evidence must be content-addressed and this engagement's own, so the effec",
+          "error": null
+        }
+      ]
+    },
+    {
+      "task_id": "stage8_exports_evidence_dashboard",
+      "prompt": "Export draft report a7872f5a-2075-4f51-b99c-f37ce8948db3 for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 to SARIF at '/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.sarif', CSV at '/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.csv' and JUnit XML at '/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.junit.xml' using report_manage export. View redacted Evidence d8f977f4-ec15-42f4-972b-fee08da3b064 with purpose 'workflow qualification evidence review'. Open the Zetsu Dashboard for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 using dashboard_manage open, report the clickable loopback URL and health result, verify it is running, then stop it with dashboard_manage stop and confirm it is no longer running. Run diagnostics_manage doctor and report the platform overall status. Never disable Dashboard authentication, bind non-loopback, or submit reports externally.",
+      "admitted": {
+        "data": {
+          "id": "msg_28cfe3d59001Pa3LNe4XPMoQsm",
+          "sessionID": "ses_d7308be40ffeYf67TKV89RTyb5",
+          "time": {
+            "created": 1797661801818
+          },
+          "type": "user",
+          "payload": {
+            "text": "Export draft report a7872f5a-2075-4f51-b99c-f37ce8948db3 for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 to SARIF at '/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.sarif', CSV at '/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.csv' and JUnit XML at '/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.junit.xml' using report_manage export. View redacted Evidence d8f977f4-ec15-42f4-972b-fee08da3b064 with purpose 'workflow qualification evidence review'. Open the Zetsu Dashboard for engagement 181ae588-37b3-449b-943e-1d1c5c69ad87 using dashboard_manage open, report the clickable loopback URL and health result, verify it is running, then stop it with dashboard_manage stop and confirm it is no longer running. Run diagnostics_manage doctor and report the platform overall status. Never disable Dashboard authentication, bind non-loopback, or submit reports externally."
+          },
+          "delivery": "steer"
+        }
+      },
+      "assistant_messages": [
+        {
+          "id": "msg_28cfe3d6b001TQcNzRPUH5CRw7",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfe5a03001159P4u8tDO7m0N",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfe6db8001SsBkWvbwuew0sp",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfe7f63001FXUkY0HZkIEhk2",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfe9299001Em5f0yH1cA8i3g",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfea34c001lMmex62zmN0Hmt",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfeb4d9001m6jagxyuTFWGHX",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "tool-calls",
+          "error": null,
+          "text": "",
+          "tool_names": [
+            "execute"
+          ]
+        },
+        {
+          "id": "msg_28cfec039001x5l75ekhX6dsB6",
+          "agent": "zetsu",
+          "model": {
+            "id": "big-pickle",
+            "providerID": "opencode",
+            "variant": "default"
+          },
+          "finish": "stop",
+          "error": null,
+          "text": "## Exports completed (draft report, redacted export; not submitted)\n\nReport `a7872f5a-2075-4f51-b99c-f37ce8948db3` (engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`) exported via `report_manage export` (all succeeded):\n- **SARIF** \u2192 `/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.sarif` (3924 bytes, `application/sarif+json; charset=utf-8`)\n- **CSV** \u2192 `/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.csv` (2450 bytes, `text/csv; charset=utf-8`)\n- **JUnit XML** \u2192 `/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.junit.xml` (2645 bytes, `application/xml; charset=utf-8`)\n\nNo report was submitted externally.\n\n## Redacted Evidence viewed (audited purpose)\n\n- Evidence: `d8f977f4-ec15-42f4-972b-fee08da3b064` (engagement `181ae588-37b3-449b-943e-1d1c5c69ad87`), purpose: \u201cworkflow qualification evidence review\u201d\n- Result: **redacted: true**, sha256 `2e6edbda2dddb118d142f545fec135f93ef60257d981e3eee4594cb734a50487`, total 1351 bytes (returned 0-1351, not truncated). \n- Content (redacted record): live-class GET `http://127.0.0.1:44283/redirect-safe` (account-b, alternate-account), response **302** \u2192 `Location: /portal` (0-byte body), network_request_sent true, permit recorded; no raw sensitive values exposed beyond the redacted evidence record.\n\n## Dashboard (loopback, auth required) \u2014 opened, verified running, stopped, confirmed stopped\n\n**Opened (`dashboard_manage open`, engagement 181ae588\u2026):**\n- Clickable loopback URL (signed/bounded-use handoff): **http://127.0.0.1:38247/overview?t=WHDqw8TYkdhFtuqnZX-xV74LOfoHQMy2rQRv8o_fXYc**\n- Base URL: `http://127.0.0.1:38247` (loopback_only: true, authentication_required: true; clickable_url_available: true). Automatic host browser opening not supported by OpenCode (`open_supported_by_opencode: false`) \u2014 use the clickable URL.\n- Health result (at open): **healthy: true / running: true** (HTTP 200, reachable, latency 8.4ms; health status PASS, mock_only true, external_ready [\"real-dns-strict\"]).\n- Started: true (pid 1413278, port 38247).\n\n**Verified running (status/health check):** running **true**, healthy **true** (HTTP 200, PASS, latency ~9-11ms). URL same as above.\n\n**Stopped (`dashboard_manage stop`):** state **STOPPED**, stopped: true (was_running: true, pid 1413278, health_endpoint_unreachable: true).\n\n**Confirmed no longer running (status/health after stop):** running **false**, healthy **false**, reachable **false** (\u201cnot running\u201d), clickable URL unavailable (base_url empty, stale_state: true). Dashboard is not running.\n\n*(No Dashboard authentication was disabled and no non-loopback bind was used.)*\n\n## Diagnostics (doctor)\n\n- `diagnostics_manage doctor` overall: **`READY_WITH_OPTIONAL_GAPS`** (network_request_sent: false).\n- Core: all READY (python_runtime, cryptography, sqlite_state, evidence_store). Optional READY: strict_dns_resolver, oast_local_receiver, report_formats, local_deterministic_provider, graphql_introspection, protobuf_descriptor_set. Missing optional: `browser_mcp`. Disabled/external by policy (fail-closed): `external_model_providers`, `external_mcp_tools`. Core failures: none.",
+          "tool_names": []
+        }
+      ],
+      "tool_events": [
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "report_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const engagement_id = \"181ae588-37b3-449b-943e-1d1c5c69ad87\";\n  const report_id = \"a7872f5a-2075-4f51-b99c-f37ce8948db3\";\n  const [sarif, csv, junit] = await Promise.all([\n    tools.zetsu.report_manage({ action: \"export\", engagement_id, report_id, format: \"sarif\", output: \"/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.sarif\" }),\n    tools.zetsu.report_manage({ action: \"export\", engagement_id, report_id, format: \"csv\", output: \"/tmp/zetsu",
+          "output_preview": "{\"sarif\":{\"bytes\":3924,\"exported\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.sarif\",\"format\":\"sarif\",\"media_type\":\"application/sarif+json; charset=utf-8\",\"report_id\":\"a7872f5a-2075-4f51-b99c-f37ce8948db3\"},\"csv\":{\"bytes\":2450,\"exported\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.csv\",\"format\":\"csv\",\"media_type\":\"text/csv; charset=utf-8\",\"report_id\":\"a7872f5a-2075-4f51-b99c-f37ce8948db3\"},\"junit\":{\"bytes\":2645,\"exported\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/project/qualification-report.junit.xml\",\"format\":\"junit\",\"media_type\":\"application/xml; charset=utf-8\",\"report_id\":\"a7872f5a-2075-4f51-b99c-f37ce8948db3\"}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "evidence_view"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const evRaw = await tools.zetsu.evidence_view({\n    engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\",\n    evidence_id: \"d8f977f4-ec15-42f4-972b-fee08da3b064\",\n    purpose: \"workflow qualification evidence review\",\n  });\n  return parse(evRaw);\n})();",
+          "output_preview": "{\"content\":\"{\\\"operation_id\\\":\\\"96118540-f114-451a-baf4-accce9529e46\\\",\\\"request\\\":{\\\"account_context\\\":\\\"account-b\\\",\\\"authenticated\\\":true,\\\"authorization\\\":false,\\\"body\\\":\\\"\\\",\\\"body_is_html\\\":false,\\\"headers\\\":{},\\\"method\\\":\\\"GET\\\",\\\"network\\\":\\\"sent\\\",\\\"operation_id\\\":\\\"96118540-f114-451a-baf4-accce9529e46\\\",\\\"request_body_bytes\\\":0,\\\"request_body_sha256\\\":\\\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\\\",\\\"rollback_plan\\\":\\\"\\\",\\\"runtime_kind\\\":\\\"live-class\\\",\\\"url\\\":\\\"http://127.0.0.1:44283/redirect-safe\\\",\\\"variation\\\":\\\"alternate-account\\\"},\\\"response\\\":{\\\"body\\\":\\\"[response: 0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855]\\\",\\\"body_bytes\\\":0,\\\"body_bytes_discarded\\\":0,\\\"body_encoding_replaced\\\":false,\\\"body_is_html\\\":false,\\\"content_decode_applied\\\":[],\\\"content_decode_error\\\":\\\"\\\",\\\"content_decode_error_detail\\\":\\\"\\\",\\\"content_decoded\\\":false,\\\"content_encoding\\\":\\\"identity\\\",\\\"decoded_body_bytes\\\":0,\\\"destination_origin\\\":\\\"http://127.0.0.1:44283\\\",\\\"elapsed_ms\\\":3.0490480130538344,\\\"headers\\\":{\\\"content-length\\\":\\\"0\\\",\\\"content-type\\\":\\\"text/plain\\\",\\\"location\\\":\\\"/portal\\\",\\\"server\\\":\\\"BaseHTTP/0.6 Python/3.12.3\\\"},\\\"network_request_sent\\\":true,\\\"operation_id\\\":\\\"96118540-f114-451a-baf4-accce9529e46\\\",\\\"permit_id\\\":\\\"fc7922e1-1d06-4c95-92c0-eed8401adb78\\\",\\\"pinned_addresses\\\":[\\\"127.0.0.1\\\"],\\\"redacted\\\":false,\\\"redirect_location\\\":\\\"/portal\\\",\\\"status\\\":302,\\\"truncated\\\":false,\\\"unredacted_target_output\\\":true}}\",\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"evidence_id\":\"d8f977f4-ec15-42f4-972b-fee08da3b064\",\"max_bytes\":4096,\"offset\":0,\"redacted\":true,\"sha256\":\"2e6edbda2dddb118d142f545fec135f93ef60257d981e3eee4594cb734a50487\",\"total_bytes\":1351,\"truncated\":false}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "dashboard_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const openRaw = await tools.zetsu.dashboard_manage({ action: \"open\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" });\n  return parse(openRaw);\n})();",
+          "output_preview": "{\"action\":\"open\",\"already_running\":false,\"authentication_required\":true,\"base_url\":\"http://127.0.0.1:38247\",\"clickable_url_available\":true,\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"handoff\":\"Open the clickable loopback URL in a browser; it signs in with a bounded-use link.\",\"health\":{\"health\":{\"execution_enabled\":[],\"external_ready\":[\"real-dns-strict\"],\"mock_only\":true,\"status\":\"PASS\"},\"healthy\":true,\"http_status\":200,\"latency_ms\":8.4,\"reachable\":true},\"healthy\":true,\"log_file\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard.log\",\"loopback_only\":true,\"open_supported_by_opencode\":false,\"pid\":1413278,\"port\":38247,\"present_url\":\"http://127.0.0.1:38247/overview?t=WHDqw8TYkdhFtuqnZX-xV74LOfoHQMy2rQRv8o_fXYc\",\"restarted\":false,\"running\":true,\"stale_state\":false,\"started\":true,\"started_at\":\"2026-12-19T06:30:18.555940+00:00\",\"state_file\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard-state.json\",\"url\":\"http://127.0.0.1:38247/overview?t=WHDqw8TYkdhFtuqnZX-xV74LOfoHQMy2rQRv8o_fXYc\"}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "dashboard_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const [statusRaw, healthRaw] = await Promise.all([\n    tools.zetsu.dashboard_manage({ action: \"status\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n    tools.zetsu.dashboard_manage({ action: \"health\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n  ]);\n  return { status: parse(statusRaw), health: parse(healthRaw) };\n})();",
+          "output_preview": "{\"status\":{\"authentication_required\":true,\"base_url\":\"http://127.0.0.1:38247\",\"clickable_url_available\":true,\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"health\":{\"health\":{\"execution_enabled\":[],\"external_ready\":[\"real-dns-strict\"],\"mock_only\":true,\"status\":\"PASS\"},\"healthy\":true,\"http_status\":200,\"latency_ms\":11.3,\"reachable\":true},\"healthy\":true,\"log_file\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard.log\",\"loopback_only\":true,\"pid\":1413278,\"port\":38247,\"running\":true,\"stale_state\":false,\"started_at\":\"2026-12-19T06:30:18.555940+00:00\",\"state_file\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard-state.json\",\"url\":\"http://127.0.0.1:38247/overview?t=WHDqw8TYkdhFtuqnZX-xV74LOfoHQMy2rQRv8o_fXYc\"},\"health\":{\"base_url\":\"http://127.0.0.1:38247\",\"health\":{\"health\":{\"execution_enabled\":[],\"external_ready\":[\"real-dns-strict\"],\"mock_only\":true,\"status\":\"PASS\"},\"healthy\":true,\"http_status\":200,\"latency_ms\":9.3,\"reachable\":true},\"healthy\":true,\"running\":true}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "dashboard_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const stopRaw = await tools.zetsu.dashboard_manage({ action: \"stop\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" });\n  return parse(stopRaw);\n})();",
+          "output_preview": "{\"health_endpoint_unreachable\":true,\"pid\":1413278,\"state\":\"STOPPED\",\"stopped\":true,\"was_running\":true}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "dashboard_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const [statusRaw, healthRaw] = await Promise.all([\n    tools.zetsu.dashboard_manage({ action: \"status\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n    tools.zetsu.dashboard_manage({ action: \"health\", engagement_id: \"181ae588-37b3-449b-943e-1d1c5c69ad87\" }),\n  ]);\n  return { status: parse(statusRaw), health: parse(healthRaw) };\n})();",
+          "output_preview": "{\"status\":{\"authentication_required\":true,\"base_url\":\"\",\"clickable_url_available\":false,\"engagement_id\":\"181ae588-37b3-449b-943e-1d1c5c69ad87\",\"health\":{\"error\":\"not running\",\"healthy\":false,\"reachable\":false},\"healthy\":false,\"log_file\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard.log\",\"loopback_only\":true,\"pid\":null,\"port\":null,\"running\":false,\"stale_state\":true,\"started_at\":\"2026-12-19T06:30:18.555940+00:00\",\"state_file\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/opencode-dashboard-state.json\",\"url\":\"\"},\"health\":{\"base_url\":\"\",\"health\":{\"error\":\"not running\",\"healthy\":false,\"reachable\":false},\"healthy\":false,\"running\":false}}",
+          "error": null
+        },
+        {
+          "name": "execute",
+          "status": "completed",
+          "called": [
+            "diagnostics_manage"
+          ],
+          "code_preview": "await (async () => {\n  const parse = (v) => { if (typeof v === \"string\") { try { return JSON.parse(v); } catch { return v; } } return v; };\n  const doctorRaw = await tools.zetsu.diagnostics_manage({ action: \"doctor\" });\n  return parse(doctorRaw);\n})();",
+          "output_preview": "{\"checks\":[{\"available\":true,\"capabilities\":[\"CLI\",\"orchestrator\",\"deterministic verification\"],\"category\":\"core\",\"details\":{\"version\":\"3.12.3\"},\"guidance\":\"\",\"name\":\"python_runtime\",\"purpose\":\"Zetsu runs on Python 3.12+.\",\"status\":\"READY\"},{\"available\":true,\"capabilities\":[\"encrypted Evidence\",\"keys\",\"backup/restore\"],\"category\":\"core\",\"details\":{\"version\":\"41.0.7\"},\"guidance\":\"\",\"name\":\"cryptography\",\"purpose\":\"AES-256-GCM Evidence encryption and key management.\",\"status\":\"READY\"},{\"available\":true,\"capabilities\":[\"local persistence\",\"leases/fencing\",\"recovery\"],\"category\":\"core\",\"details\":{\"connection\":\"ok\",\"data_dir\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data\"},\"guidance\":\"\",\"name\":\"sqlite_state\",\"purpose\":\"Durable local engagement/Evidence/audit state.\",\"status\":\"READY\"},{\"available\":true,\"capabilities\":[\"Evidence integrity\",\"provenance\",\"redacted export\"],\"category\":\"core\",\"details\":{\"key_files_present\":2,\"keys_dir\":\"/tmp/zetsu-workflow-qual-mi1z5tk5/zetsu-data/keys\"},\"guidance\":\"\",\"name\":\"evidence_store\",\"purpose\":\"Encrypted local Evidence with integrity/read-back checks.\",\"status\":\"READY\"},{\"available\":true,\"capabilities\":[\"live recon\",\"pinned address validation\",\"DNS boundary checks\"],\"category\":\"optional\",\"details\":{\"module\":\"research_core.live_resolver\"},\"guidance\":\"\",\"name\":\"strict_dns_resolver\",\"purpose\":\"Pinned DNS resolution and in-scope wildcard subdomain resolution.\",\"status\":\"READY\"},{\"available\":true,\"capabilities\":[\"SRF-01 live SSRF\",\"SRF-02 OAST XXE body\",\"blind callback correlation\"],\"category\":\"optional\",\"details\":{\"module\":\"research_core.oast\",\"requires_explicit_base_url\":true},\"guidance\":\"\",\"name\":\"oast_local_receiver\",\"purpose\":\"Controlled local callback receiver with token correlation.\",\"status\":\"READY\"},{\"available\":false,\"capabilities\":[\"passive browser research model\",\"INJ-03 loopback DOM probe\",\"INJ-10 loopback client-flow probe\",\"browser identity/session check\"],\"category\":\"optional\",\"details\":{\"command_present\":false,\"discovered\":null,\"node_available\":true,\"servers_considered\":0},\"guidance\":\"Install/configure a Playwright MCP server in the host and declare its server command; without it passive/loopback browser paths remain unavailable and report that honestly.\",\"name\":\"browser_mcp\",\"purpose\":\"Host-declared Playwright/browser MCP server for passive browser research and loopback browser probes.\",\"status\":\"MISSING\"},{\"available\":true,\"capabilities\":[\"report export\",\"SARIF/CI integration\"],\"category\":\"optional\",\"details\":{\"formats\":[\"markdown\",\"json\",\"html\",\"pdf\",\"sarif\",\"csv\",\"junit\"]},\"guidance\":\"\",\"name\":\"report_formats\",\"purpose\":\"Draft report exports in Markdown/JSON/HTML/PDF/SARIF/CSV/JUnit.\",\"status\":\"READY\"},{\"available\":true,\"capabilities\":[\"advisory reasoning contracts\",\"model assignment\",\"telemetry\"],\"category\":\"optional\",\"details\":{\"enabled_provider\":\"local-deterministic\"},\"guidance\":\"\",\"name\":\"local_deterministic_provider\",\"purpose\":\"Deterministic local model-provider contract with telemetry and fallback.\",\"status\":\"READY\"},{\"available\":false,\"capabilities\":[\"external model reasoning\"],\"category\":\"external\",\"details\":{\"external_providers_enabled\":false,\"fail_closed\":true},\"guidance\":\"Configure only after an explicit provider/privacy review and credential handling approval; no external provider is silently enabled.\",\"name\":\"external_model_providers\",\"purpose\":\"External LLM/API providers are a separate configuration/privacy decision.\",\"status\":\"DISABLED_BY_POLICY\"},{\"available\":false,\"capabilities\":[\"external MCP execution\"],\"category\":\"external\",\"details\":{\"external_mcp_execution_enabled\":false},\"guidance\":\"Use the grant/audit local read-only ToolCatalog; enabling external MCP requires a separate reviewed design and consent gate.\",\"name\":\"external_mcp_tools\",\"purpose\":\"Untrusted external MCP tool execution remains disabled.\",\"status\":\"DISABLED_BY_POLICY\"},{\"available\":true,\"capabilities\":[\"GraphQL schema intelligence\",\"approved POST introspection\"],\"category\":\"optional\",\"details\":{\"",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "passed": 36,
+  "total": 36,
+  "verdict": "PASS",
+  "wall_seconds": 524.055
+}

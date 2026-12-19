@@ -11,6 +11,7 @@ Start with the primary Zetsu v1.0 documents:
 
 - [architecture/final-release-certification.md](architecture/final-release-certification.md) — final release verdict, baseline/final repository state, operational/security/evidence/plugin qualification evidence and remaining limitations.
 - [architecture/opencode-plugin-qualification.md](architecture/opencode-plugin-qualification.md) — clean-profile OpenCode plugin discovery, command/tool invocation, session binding, governance, model/provider and restart qualification.
+- [architecture/opencode-primary-agent.md](architecture/opencode-primary-agent.md) — complete native OpenCode Primary Agent research workflow, tool reference, dashboard integration and qualification.
 - [architecture/repository-cleanup-report.md](architecture/repository-cleanup-report.md) — repository inventory, development-history archive, cleanup actions and structural verification.
 - [architecture/full-class-qualification-report.md](architecture/full-class-qualification-report.md) — controlled 53-class qualification (42-class live matrix + 11 specialized workflows).
 - [architecture/operational-qualification-report.md](architecture/operational-qualification-report.md) — unfamiliar-application black-box operational qualification (two loopback applications).

@@ -491,7 +491,7 @@ qualification demonstrates a real model tool call via the free
 ### OpenCode qualification
 
 The release was qualified in a clean temporary OpenCode profile without touching
-the user's normal configuration: plugin discovery/initialization, 11 native
+the user's normal configuration: plugin discovery/initialization, 23 native
 commands, real model tool invocation, session binding and isolation
 (new vs resumed/restarted sessions), governed loopback GET and
 approval-bound POST, replay/out-of-scope/kill-switch refusals, model assignment
