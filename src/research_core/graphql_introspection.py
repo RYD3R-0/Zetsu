@@ -110,9 +110,16 @@ def prepare_introspection(
 class GraphQLIntrospectionService:
     """Prepare, execute (once approved) and import standard introspection."""
 
-    def __init__(self, store: Store, evidence_store: EvidenceStore):
+    def __init__(
+        self,
+        store: Store,
+        evidence_store: EvidenceStore,
+        *,
+        research_reentry: object | None = None,
+    ):
         self.store = store
         self.evidence_store = evidence_store
+        self.research_reentry = research_reentry
 
     def prepare(
         self,
@@ -137,6 +144,12 @@ class GraphQLIntrospectionService:
         label: str = "",
     ) -> dict[str, object]:
         plan = _request_plan(url, purpose=purpose, headers=headers)
+        reentry_baseline = None
+        if self.research_reentry is not None:
+            try:
+                reentry_baseline = self.research_reentry.snapshot(engagement_id)
+            except (ValueError, KeyError, AttributeError):
+                reentry_baseline = None
         recovery = str(rollback_plan or "").strip() or (
             "GraphQL introspection is a read-only query sent as HTTP POST; no "
             "server-side mutation is intended. If the target reports an effect, "
@@ -183,6 +196,22 @@ class GraphQLIntrospectionService:
             else:
                 result["schema_imported"] = True
                 result["introspection_import"] = imported
+                if (
+                    reentry_baseline is not None
+                    and self.research_reentry is not None
+                ):
+                    try:
+                        result["research_reentry"] = self.research_reentry.apply(
+                            engagement_id,
+                            reentry_baseline,
+                            reason="GRAPHQL_INTROSPECTION_NEW_SURFACE",
+                            max_features=10,
+                        )
+                    except (ValueError, KeyError, PermissionError) as exc:
+                        result["research_reentry"] = {
+                            "applied": False,
+                            "reason": f"re-entry deferred ({type(exc).__name__})",
+                        }
                 self.store.publish_event(
                     engagement_id,
                     event_type="GRAPHQL_INTROSPECTION_COMPLETED",

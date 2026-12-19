@@ -645,6 +645,197 @@ def check_protocol_and_reentry() -> str:
     )
 
 
+def check_convergence_recon_and_session() -> str:
+    import json
+    import stat
+    import tempfile
+    from pathlib import Path
+
+    from research_core.domain import ScopeRule
+    from research_core.factory import build_mock_system
+    from research_core.recon_inventory import (
+        ReconInventoryService,
+        detect_inventory_kind,
+    )
+    from research_core.session_import import (
+        import_cookies_to_header_file,
+        parse_cookie_export,
+    )
+    from research_core.store import Store
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        data_dir = root / "data"
+        data_dir.mkdir(mode=0o700)
+        data_dir.chmod(0o700)
+        store = Store(data_dir / "state.sqlite3")
+        engagement = store.create_engagement(
+            "verify-inventory",
+            [ScopeRule.from_origin("https://app.example.test", source_reference="v")],
+        )
+        store.activate_engagement(
+            engagement.engagement_id, f"ACTIVATE {engagement.engagement_id}"
+        )
+        system = build_mock_system(store, data_dir)
+        hosts = root / "hosts.txt"
+        hosts.write_text("app.example.test\nevil.example.net\n", encoding="utf-8")
+        assert detect_inventory_kind(hosts.read_bytes(), name="hosts.txt") == "subdomain_list"
+        summary = ReconInventoryService(store, system["evidence"]).import_artifact(
+            engagement.engagement_id, path=hosts
+        )
+        assert summary["entries_imported"] == 1 and summary["skipped"]["out_of_scope"] == 1
+        parsed = parse_cookie_export(
+            json.dumps(
+                [
+                    {
+                        "name": "session",
+                        "value": "SECRET",
+                        "domain": "app.example.test",
+                        "path": "/",
+                    }
+                ]
+            ),
+            name="cookies.json",
+        )
+        assert parsed["format"] == "json"
+        target = root / "headers.txt"
+        cookie_summary = import_cookies_to_header_file(
+            root / "cookies.json" if False else _write_json(root / "cookies.json", [{"name": "session", "value": "SECRET", "domain": "app.example.test", "path": "/"}]),
+            output_path=target,
+            host="app.example.test",
+        )
+        assert stat.S_IMODE(target.stat().st_mode) == 0o600
+        assert cookie_summary["raw_values_returned"] is False
+        return "scoped recon inventory import, cookie parsing and 0600 header export"
+
+
+def check_convergence_protobuf_and_graphql() -> str:
+    from research_core.graphql_introspection import (
+        GRAPHQL_INTROSPECTION_OPERATION,
+        prepare_introspection,
+    )
+    from research_core.protobuf_descriptor import descriptor_set_to_proto_source
+    from research_core.protocol_intelligence import analyze_proto_descriptor_set
+
+    def vi(value: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = value & 0x7F
+            value >>= 7
+            if value:
+                out.append(byte | 0x80)
+            else:
+                out.append(byte)
+                return bytes(out)
+
+    def tag(field: int, wire: int) -> bytes:
+        return vi((field << 3) | wire)
+
+    def ld(field: int, payload: bytes) -> bytes:
+        return tag(field, 2) + vi(len(payload)) + payload
+
+    def st(field: int, value: str) -> bytes:
+        return ld(field, value.encode("utf-8"))
+
+    def vint(field: int, value: int) -> bytes:
+        return tag(field, 0) + vi(value)
+
+    field = (
+        st(1, "id")
+        + vint(3, 1)
+        + vint(4, 1)
+        + vint(5, 3)
+    )
+    message = st(1, "Req") + ld(2, field)
+    method_payload = st(1, "Get") + st(2, ".acme.Req") + st(3, ".acme.Req")
+    method_payload += ld(
+        4, ld(72295728, st(2, "/v1/get"))
+    )
+    service = st(1, "Svc") + ld(2, method_payload)
+    descriptor_file = (
+        st(1, "acme.proto")
+        + st(2, "acme")
+        + ld(4, message)
+        + ld(6, service)
+        + st(12, "proto3")
+    )
+    raw = ld(1, descriptor_file)
+    source, metadata = descriptor_set_to_proto_source(raw)
+    assert metadata["package"] == "acme" and "service Svc" in source
+    analysis = analyze_proto_descriptor_set(raw)
+    assert analysis["artifact_format"] == "protobuf-descriptor-set"
+    assert analysis["operations"][0]["method"] == "GET"
+    plan = prepare_introspection(
+        "https://app.example.test/graphql",
+        headers=(("Authorization", "Bearer SECRET"),),
+    )
+    assert plan["method"] == "POST"
+    assert plan["operation_name"] == GRAPHQL_INTROSPECTION_OPERATION
+    assert plan["network_request_sent"] is False
+    blob = json.dumps(plan)
+    assert "SECRET" not in blob and "Bearer" not in blob
+    return "binary FileDescriptorSet -> proto analysis; credential-safe introspection plan"
+
+
+def check_convergence_report_formats() -> str:
+    from research_core.report_formats import REPORT_FORMATS, export_report
+
+    report = {
+        "report_id": "verify-report",
+        "engagement_id": "verify-engagement",
+        "finding_id": "verify-finding",
+        "title": "Verify <script>alert(1)</script>",
+        "lifecycle": "DRAFT",
+        "profile": "default",
+        "body_markdown": "# Summary\n\nToken sk-ABCDEFGHIJKLMNO should be redacted.\n",
+    }
+    finding = {
+        "vulnerability_class": "MISCONFIGURATION",
+        "qualification": "CONFIRMED",
+        "impact": "verify",
+    }
+    triage = {
+        "cvss_version": "3.1",
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+        "cvss_base_score": 5.3,
+        "cvss_severity": "MEDIUM",
+        "assessed_by": "verify-engines",
+    }
+    outputs = {}
+    for fmt in REPORT_FORMATS:
+        rendered = export_report(report, finding, triage, fmt)
+        assert rendered.content
+        outputs[fmt] = rendered.content
+    assert outputs["sarif"].lstrip().startswith("{")
+    assert '"version": "2.1.0"' in outputs["sarif"]
+    assert outputs["pdf"].startswith("%PDF-1.4\n")
+    assert "<testsuite" in outputs["junit"]
+    for fmt in ("pdf", "sarif", "csv", "junit"):
+        assert "sk-ABCDEFGHIJKLMNO" not in outputs[fmt]
+    assert "<script>" not in outputs["html"]
+    return "Markdown/JSON/HTML/PDF/SARIF/CSV/JUnit export with redaction and escaping"
+
+
+def check_convergence_platform_health() -> str:
+    import tempfile
+    from pathlib import Path
+
+    from research_core.platform_health import platform_health_report
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        report = platform_health_report(
+            None, root, discover_host_browser=False
+        )
+        checks = {item["name"]: item for item in report["checks"]}
+        assert report["network_request_sent"] is False
+        assert checks["python_runtime"]["status"] == "READY"
+        assert checks["report_formats"]["status"] == "READY"
+        assert checks["external_model_providers"]["status"] == "DISABLED_BY_POLICY"
+        assert report["overall"] != "NOT_READY"
+        return "platform doctor core checks, optional detection, fail-closed external policy"
+
+
 CHECKS = (
     ("store", check_store),
     ("policy_scope", check_policy_scope),
@@ -660,6 +851,10 @@ CHECKS = (
     ("capability_completion", check_capability_completion),
     ("live_gate", check_live_gate),
     ("protocol_and_reentry", check_protocol_and_reentry),
+    ("convergence_recon_session", check_convergence_recon_and_session),
+    ("convergence_protobuf_graphql", check_convergence_protobuf_and_graphql),
+    ("convergence_report_formats", check_convergence_report_formats),
+    ("convergence_platform_health", check_convergence_platform_health),
 )
 
 

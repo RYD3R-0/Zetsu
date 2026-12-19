@@ -4306,7 +4306,11 @@ def _run_live_graphql_introspect_command(store: Store, args: argparse.Namespace)
         _print_json({"error": "engagement_id is required unless --prepare-only is used"})
         return 2
     system = build_mock_system(store, args.data_dir)
-    service = GraphQLIntrospectionService(store, system["evidence"])
+    service = GraphQLIntrospectionService(
+        store,
+        system["evidence"],
+        research_reentry=system.get("research_reentry"),
+    )
     try:
         result = service.execute(
             engagement_id,
