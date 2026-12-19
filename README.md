@@ -100,8 +100,11 @@ Zetsu does not ship an autonomous exploit chain, external scanner/Kali
 orchestration, active browser DAST or form submission, unrestricted shell/LLM
 agent loop, automatic report submission, arbitrary public OAST receiver or
 external MCP auto-execution. External model-provider execution inside Zetsu,
-external OSINT/cloud inventory and external research retrieval remain disabled
-or dependency-gated; see [Limitations](#limitations).
+external OSINT/cloud inventory and engagement-specific external research remain
+disabled or dependency-gated. The reviewed generic public-web research provider
+is available to the OpenCode Primary Agent and RA18/RA19 agents under DDR-03
+sanitisation (public HTTPS only, advisory provenance, never Evidence); see
+[Limitations](#limitations).
 
 ---
 
@@ -363,7 +366,19 @@ The integration has two complementary, supported parts:
    invokes the installed Zetsu CLI with a fixed argv (no shell), and all
    engagement-scoped actions require the current OpenCode session to be bound to
    the requested engagement in Zetsu's durable binding table.
-2. **Dashboard session binding** (`src/research_core/opencode_bridge.py`) — the
+2. **Native Zetsu Primary Agent + typed workflow bridge** (`opencode_workflow.py`,
+   `opencode_expanded.py`, `external_research.py`) — the default OpenCode agent
+   `zetsu` autonomously coordinates program-page discovery/onboarding through
+   the real browser MCP (`program_manage`), all engagement/policy/campaign/live/
+   verification/approval/Evidence/report/Dashboard workflows, governed generic
+   public-web research (`intelligence_manage public_research`, RA18 methodology,
+   RA19 blind-spot, RA20 synthesis), RA17 specialist coordination, research
+   governance/learning/Playbooks, runtime controls, and researcher-authenticated
+   interventions through 27 native commands and 30 plugin tools. Plugin tools
+   enforce session-to-engagement binding, use fixed argv with no shell, and
+   return structured JSON; approvals, activation, APPROVER promotions and
+   state-changing operations remain researcher-controlled.
+3. **Dashboard session binding** (`src/research_core/opencode_bridge.py`) — the
    loopback dashboard reads only documented OpenCode HTTP API session metadata
    (`/api/info`, `/api/session`) to show which confirmed session is bound to an
    engagement. It never reads conversation content or infers a target from a
@@ -491,7 +506,7 @@ qualification demonstrates a real model tool call via the free
 ### OpenCode qualification
 
 The release was qualified in a clean temporary OpenCode profile without touching
-the user's normal configuration: plugin discovery/initialization, 23 native
+the user's normal configuration: plugin discovery/initialization, 27 native
 commands, real model tool invocation, session binding and isolation
 (new vs resumed/restarted sessions), governed loopback GET and
 approval-bound POST, replay/out-of-scope/kill-switch refusals, model assignment
@@ -593,8 +608,12 @@ runners:
 1. **Confirm authorization and scope.** Have the program's written scope and
    Rules of Engagement available; never test outside them. Zetsu records scope,
    policy and researcher assertions; it cannot grant permission.
-2. **Create the Engagement** with one exact origin per create command (repeat
-   onboarding/merge only within the reviewed scope model):
+2. **Create the Engagement** — either from a program page URL (Zetsu reads the
+   rendered public page through the host browser MCP, extracts only stated scope,
+   and creates a DRAFT Engagement + DRAFT policy; e.g. `program_manage discover`
+   through the OpenCode Primary Agent or `zetsu discover <url>`), or explicitly
+   with one exact origin per create command (repeat onboarding/merge only within
+   the reviewed scope model):
 
    ```bash
    zetsu engagement create --name "Authorized Program" \
@@ -826,11 +845,15 @@ must remain reproducible; they are not claims about external-target efficacy.
 - **External integrations are disabled or configuration-gated.** External
   model-provider execution inside Zetsu is disabled by policy (the
   provider/model catalogue and assignment layer is configuration/validation
-  only); external OSINT/cloud inventory, external MCP execution, external
-  research retrieval and automated report submission are disabled by design or
-  require explicit reviewed adapters/credentials. The OpenCode host can invoke
-  its own configured models normally, and model tool-call qualification requires
-  a working provider/credential in that host.
+  only); external OSINT/cloud inventory, external MCP execution, engagement-
+  specific external research and automated report submission remain disabled by
+  design or require explicit reviewed adapters/credentials. The reviewed generic
+  public-web research provider (`external_research.py`) is enabled for the
+  OpenCode Primary Agent/RA18/RA19 with DDR-03 query sanitisation, public-HTTPS
+  only destination validation, bounded retrieval and advisory-only provenance
+  (never Evidence, authorization or auto-promoted methodology). The OpenCode host
+  can invoke its own configured models normally, and model tool-call
+  qualification requires a working provider/credential in that host.
 - **State-changing operations require approval and are not automatically
   reversible.** POST/PUT/PATCH/DELETE (and destructive classifications) need
   exact operation-bound researcher approval and a recovery plan; recovery is a
