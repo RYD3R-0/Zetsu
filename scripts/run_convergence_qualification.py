@@ -1336,6 +1336,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Python {report['environment']['python']} on {report['environment']['platform']} "
         f"({report['environment']['cpu_count']} CPU)",
         f"- Network scope: {report['summary']['network_scope']}",
+        f"- Repository state at run start: branch `{report['repository_state'].get('branch')}`, "
+        f"HEAD `{report['repository_state'].get('head')}`, "
+        f"working_tree_clean={report['repository_state'].get('working_tree_clean')}",
         "",
         "## Qualifier Results",
         "",
@@ -1438,4 +1441,5 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if report["verdict"] == "PASS" else 2
 
 
-if __name_
+if __name__ == "__main__":
+    raise SystemExit(main())
