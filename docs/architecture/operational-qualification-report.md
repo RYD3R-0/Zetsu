@@ -1,7 +1,7 @@
 # Zetsu Operational Qualification Report (Controlled Black-Box Labs)
 
-Generated: 2026-12-19T03:36:38Z
-Baseline commit: `15c07a5` · HEAD at generation: `446e1444aecb431a6a1e6d46f8400c135b8407eb` (`main`)
+Generated: 2026-12-19T10:11:33Z
+Baseline commit: `15c07a5` · HEAD at generation: `276d36e7840b3a646395bceff55d4dbf39717934` (`mission/final-completion`)
 
 ## Executive Summary
 
@@ -13,11 +13,11 @@ This verdict is limited to the controlled black-box qualification conditions bel
 - Seeded findings confirmed: **11 / 11** (recall 1.00, precision 1.00)
 - False positives / false negatives / controls confirmed: **0** / **0** / **0**
 - Findings REPORTABLE with all four review-panel roles PASS and a READY draft report: **11 / 11** (11 report(s))
-- Hypotheses / plans / attempts / feature paths: **314** / 328 / 189 / 31
+- Hypotheses / plans / attempts / feature paths: **331** / 328 / 189 / 31
 - Evidence integrity: **518/518** records decrypted and digest-verified; failures: **0**
 - Real campaign research re-entry events: **1**; sweep skipped items: **0**
 - All hunt commands completed: **True**
-- Total wall time: **36.055s** (child max RSS: 198356 KB)
+- Total wall time: **23.361s** (child max RSS: 198128 KB)
 - Schemas or attack surfaces imported: **NO**
 - All operations read-only: **True**; policy outcomes: `{'ALLOW': 479, 'DENY': 44}`; approvals: 0; effect authorisations: 0; auto-submitted reports: **False**
 
@@ -52,21 +52,21 @@ Per-application commands recorded by the runner (session-file and data-dir tempo
 **Borealis Freight Portal (unfamiliar server-rendered portal)**
 
 ```bash
-scripts/zetsu engagement create --name 'Borealis Freight Portal (unfamiliar server-rendered portal)' --scope-origin http://127.0.0.1:38257 --path-prefix / --source-reference 'controlled qualification lab'
-scripts/zetsu engagement activate 5ebb9d5c-d0d5-4997-9cda-9662353abafc --confirm 'ACTIVATE 5ebb9d5c-d0d5-4997-9cda-9662353abafc'
-scripts/zetsu program-policy ingest 5ebb9d5c-d0d5-4997-9cda-9662353abafc --name 'Operational Qualification Lab' --source 'local qualification lab' --file '<policy-file>'
-scripts/zetsu program-policy review bfce59b1-3105-4a6b-8602-688f24480d5d --reviewer qualification-operator --role RESEARCHER --rationale 'controlled loopback qualification lab'
-scripts/zetsu live hunt 5ebb9d5c-d0d5-4997-9cda-9662353abafc --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label account-a --session-tenant tenant-a --session-file-b '<session-file-b>' --session-host-b 127.0.0.1 --session-label-b account-b --session-tenant-b tenant-b --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1
+scripts/zetsu engagement create --name 'Borealis Freight Portal (unfamiliar server-rendered portal)' --scope-origin http://127.0.0.1:39157 --path-prefix / --source-reference 'controlled qualification lab'
+scripts/zetsu engagement activate 535e73df-bda5-4d07-b249-bf71710bcea8 --confirm 'ACTIVATE 535e73df-bda5-4d07-b249-bf71710bcea8'
+scripts/zetsu program-policy ingest 535e73df-bda5-4d07-b249-bf71710bcea8 --name 'Operational Qualification Lab' --source 'local qualification lab' --file '<policy-file>'
+scripts/zetsu program-policy review 56c3f262-b0b0-4efa-b30c-da5f2082e0b8 --reviewer qualification-operator --role RESEARCHER --rationale 'controlled loopback qualification lab'
+scripts/zetsu live hunt 535e73df-bda5-4d07-b249-bf71710bcea8 --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label account-a --session-tenant tenant-a --session-file-b '<session-file-b>' --session-host-b 127.0.0.1 --session-label-b account-b --session-tenant-b tenant-b --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1
 ```
 
 **Helios Chat (unfamiliar SPA/API/browser application)**
 
 ```bash
-scripts/zetsu engagement create --name 'Helios Chat (unfamiliar SPA/API/browser application)' --scope-origin http://127.0.0.1:35203 --path-prefix / --source-reference 'controlled qualification lab'
-scripts/zetsu engagement activate 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --confirm 'ACTIVATE 315cfb90-fc4f-4f7f-8f89-9025a1a36eae'
-scripts/zetsu program-policy ingest 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --name 'Operational Qualification Lab' --source 'local qualification lab' --file '<policy-file>'
-scripts/zetsu program-policy review df728a48-2fc2-414d-bf70-b354e571b15c --reviewer qualification-operator --role RESEARCHER --rationale 'controlled loopback qualification lab'
-scripts/zetsu live hunt 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label alpha --session-tenant tenant-alpha --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1 --browser --browser-url http://127.0.0.1:35203/app
+scripts/zetsu engagement create --name 'Helios Chat (unfamiliar SPA/API/browser application)' --scope-origin http://127.0.0.1:40695 --path-prefix / --source-reference 'controlled qualification lab'
+scripts/zetsu engagement activate 5644da40-cf85-404a-a4fc-a39b5d417a0d --confirm 'ACTIVATE 5644da40-cf85-404a-a4fc-a39b5d417a0d'
+scripts/zetsu program-policy ingest 5644da40-cf85-404a-a4fc-a39b5d417a0d --name 'Operational Qualification Lab' --source 'local qualification lab' --file '<policy-file>'
+scripts/zetsu program-policy review a0994c90-4b0c-4ee5-93b7-580c99eae224 --reviewer qualification-operator --role RESEARCHER --rationale 'controlled loopback qualification lab'
+scripts/zetsu live hunt 5644da40-cf85-404a-a4fc-a39b5d417a0d --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label alpha --session-tenant tenant-alpha --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1 --browser --browser-url http://127.0.0.1:40695/app
 ```
 
 ## Governance, Authority & Evidence Controls
@@ -96,15 +96,15 @@ scripts/zetsu live hunt 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --depth DEEP --resu
 
 ### Borealis Freight Portal (unfamiliar server-rendered portal)
 
-- ID: `borealis_freight_portal` · Entry URL: `http://127.0.0.1:38257/`
+- ID: `borealis_freight_portal` · Entry URL: `http://127.0.0.1:39157/`
 - Architecture: server-rendered HTML + JS bundle + cookie sessions + REST order resource
-- Hunt command: `scripts/zetsu live hunt 5ebb9d5c-d0d5-4997-9cda-9662353abafc --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label account-a --session-tenant tenant-a --session-file-b '<session-file-b>' --session-host-b 127.0.0.1 --session-label-b account-b --session-tenant-b tenant-b --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1`
-- Hunt time / exit: **15.192s** / **0**; server requests observed: **280**
+- Hunt command: `scripts/zetsu live hunt 535e73df-bda5-4d07-b249-bf71710bcea8 --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label account-a --session-tenant tenant-a --session-file-b '<session-file-b>' --session-host-b 127.0.0.1 --session-label-b account-b --session-tenant-b tenant-b --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1`
+- Hunt time / exit: **9.687s** / **0**; server requests observed: **280**
 - Recon runs: 1; assets: 1; applications: 1; relationships: 19
 - Features: **18**; feature paths: `/, /about, /api/orders, /api/orders/7001, /api/orders/7011, /cors, /cors-safe, /debug, /portal, /portal-safe, /portal/safe-search, /portal/search, /redirect, /redirect-safe, /robots.txt, /shipments/audit, /sitemap.xml, /ws/stream`
 - Feature names: API endpoint /api/orders, API endpoint /api/orders/7001, API endpoint /api/orders/7011, Application entry point, Debug endpoint, Discovered from sitemap: /about, Late-discovered shipments audit, Linked page /cors, Linked page /cors-safe, Linked page /portal, Linked page /portal-safe, Linked page /portal/safe-search, Linked page /portal/search, Linked page /redirect, Linked page /redirect-safe, Robots policy, Sitemap, WebSocket endpoint /ws/stream
 - Leads: **28**; categories: `ENDPOINT, FEATURE_DISCOVERY, RECON_INPUT_SURFACE, RECON_WEB_MANIFEST, ROBOTS_DECLARED_PATH, SOURCE_MAP, WEBSOCKET`; input-surface leads: 4
-- Hypotheses: 196; plans: 255; attempts: 116 `{'INCONCLUSIVE': 25, 'INVALID_TEST': 2, 'NOT_SUPPORTED': 80, 'SUPPORTED': 9}`
+- Hypotheses: 213; plans: 255; attempts: 116 `{'INCONCLUSIVE': 25, 'INVALID_TEST': 2, 'NOT_SUPPORTED': 80, 'SUPPORTED': 9}`
 - Findings: **9**; reports: **9**
 - Browser observations: 0; browser research models: 0; traffic templates: 0; stream events: 0
 - Research re-entry events: 1
@@ -113,10 +113,10 @@ scripts/zetsu live hunt 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --depth DEEP --resu
 
 ### Helios Chat (unfamiliar SPA/API/browser application)
 
-- ID: `helios_chat_spa` · Entry URL: `http://127.0.0.1:35203/`
+- ID: `helios_chat_spa` · Entry URL: `http://127.0.0.1:40695/`
 - Architecture: SPA shell + browser-rendered forms/routes + bundle API markers + GraphQL/WebSocket 405 surfaces + cookie/bearer session
-- Hunt command: `scripts/zetsu live hunt 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label alpha --session-tenant tenant-alpha --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1 --browser --browser-url http://127.0.0.1:35203/app`
-- Hunt time / exit: **14.045s** / **0**; server requests observed: **205**
+- Hunt command: `scripts/zetsu live hunt 5644da40-cf85-404a-a4fc-a39b5d417a0d --depth DEEP --resume --local-lab --session-file '<session-file-a>' --session-host 127.0.0.1 --session-label alpha --session-tenant tenant-alpha --draft-reports --max-per-feature 42 --max-hypotheses 1200 --allow-host 127.0.0.1 --browser --browser-url http://127.0.0.1:40695/app`
+- Hunt time / exit: **9.135s** / **0**; server requests observed: **205**
 - Recon runs: 1; assets: 1; applications: 1; relationships: 13
 - Features: **12**; feature paths: `/, /api/v1/sessions, /app, /app/room/{id}, /assets/app.js, /graphql, /redirect, /redirect-safe, /robots.txt, /sitemap.xml, /welcome, /welcome-safe, /ws/chat`
 - Feature names: API endpoint /api/v1/sessions, API endpoint /graphql, Application entry point, Client-rendered observation, Discovered from sitemap: /app, Linked page /redirect, Linked page /redirect-safe, Linked page /welcome, Linked page /welcome-safe, Robots policy, Sitemap, WebSocket endpoint /ws/chat
@@ -134,22 +134,22 @@ scripts/zetsu live hunt 315cfb90-fc4f-4f7f-8f89-9025a1a36eae --depth DEEP --resu
 
 | Subclass | Path | Finding qualification | Hypothesis | Attempt(s) | Verification | Critic | Panel | Reports | Evidence refs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| MIS-02 | /debug | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `e7988ad0-1252-4eb2-b1f0-341e2206366d` (READY) | 2 |
-| BRW-02 | /cors | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `40bbae1c-4ad3-4056-8aa2-11a61bc56eea` (READY) | 2 |
-| MIS-04 | /portal | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `4b0ce501-e5e8-4df0-b911-53636caeec22` (READY) | 2 |
-| INJ-09 | /portal/search | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `b3f6c6e7-c1d5-42c0-a972-640c32dc43bf` (READY) | 2 |
-| INJ-01 | /portal/search | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `d13f9fda-32b6-4e76-b2ac-d58e48272c25` (READY) | 3 |
-| AZ-01 | /api/orders/7001 | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `98d41f25-6b91-4dec-b4c0-ffafe67cec0d` (READY) | 3 |
-| AZ-04 | /api/orders/7001 | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `590a68ad-5ff6-4d07-8003-6751a30427a5` (READY) | 3 |
-| AZ-06 | /api/orders/7001 | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `93d3a622-67bf-4e58-b536-7a42ca3d58c1` (READY) | 3 |
-| BRW-04 | /redirect | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `88405c2a-2521-490f-855d-2d679f3127ac` (READY) | 2 |
+| MIS-02 | /debug | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `dacc2819-719f-449c-b56f-777813bd7a50` (READY) | 2 |
+| BRW-02 | /cors | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `8d9d9931-7491-4b09-ad52-9f414639bf4a` (READY) | 2 |
+| MIS-04 | /portal | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `0e590609-985c-4038-9991-8a3f4b77bc82` (READY) | 2 |
+| INJ-09 | /portal/search | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `f7914422-718f-4174-b220-078d5b263b30` (READY) | 2 |
+| INJ-01 | /portal/search | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `6ebdf610-9dc9-491f-b1c5-d2d32740332c` (READY) | 3 |
+| AZ-01 | /api/orders/7001 | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `26c6e744-293a-4289-81ae-bbe9b60d831b` (READY) | 3 |
+| AZ-04 | /api/orders/7001 | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `26d863b5-9a2c-4dd9-b884-cc0482299f98` (READY) | 3 |
+| AZ-06 | /api/orders/7001 | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `455d9661-6255-4466-b17c-fdc271a7a2ac` (READY) | 3 |
+| BRW-04 | /redirect | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `9a52f481-066b-42e1-818d-5781c384244d` (READY) | 2 |
 
 ### Helios Chat (unfamiliar SPA/API/browser application)
 
 | Subclass | Path | Finding qualification | Hypothesis | Attempt(s) | Verification | Critic | Panel | Reports | Evidence refs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BRW-04 | /redirect | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `b3e24480-3c38-46d9-94aa-164b3a2e84c2` (READY) | 2 |
-| BRW-06 | /welcome | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `1fb4e157-ef38-4092-b47e-4f3924916e84` (READY) | 2 |
+| BRW-04 | /redirect | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `775f75ba-ce33-4b3f-9975-ab29cab1519a` (READY) | 2 |
+| BRW-06 | /welcome | REPORTABLE | CONCLUDED/CONFIRMED | SUPPORTED | VERIFIED | NO_OBJECTION | PASS, PASS, PASS, PASS | `7ab6d827-6a72-48d2-875b-58e4cccc1a5b` (READY) | 2 |
 
 ## True Positives, False Positives, False Negatives & Controls
 
@@ -202,17 +202,17 @@ Each finding's attempt/verification Evidence was re-read through the integrity-c
 
 | Application | Subclass | Path | Evidence count | Evidence IDs and SHA-256 prefixes |
 | --- | --- | --- | --- | --- |
-| borealis_freight_portal | MIS-02 | `/debug` | 2 | `52b7264f-9cf3-4dd5-b27d-3060b4f31d3c` / `1c3cd4ef67353941`<br>`653d39a2-5afa-455a-9416-b669b400ccd4` / `6e8afa76902bd9a2` |
-| borealis_freight_portal | BRW-02 | `/cors` | 2 | `1d4b352a-3ee6-447e-83c9-3e773da46544` / `990c8c1c3ff3a93a`<br>`6bfb3a20-0d48-45bb-ba87-011f80711b07` / `ce8d9fbcadc527e4` |
-| borealis_freight_portal | MIS-04 | `/portal` | 2 | `366c12b7-6f81-4b3c-8723-57181cad2138` / `a499fa5c14eae8ac`<br>`e2153c2a-4b7a-4650-8b14-4a8cbf02b8e1` / `f0bcf41a696ae32b` |
-| borealis_freight_portal | INJ-09 | `/portal/search` | 2 | `12ea041a-f66c-49f4-988c-804ec9d5667d` / `9174a4bbc9fd588d`<br>`51a9e40b-08f1-4546-83f6-7ffb36a4312f` / `068e8afe39fdc041` |
-| borealis_freight_portal | INJ-01 | `/portal/search` | 3 | `2fdc6b5d-d275-4571-ae05-e448ffeacca0` / `228eea5cc6a93014`<br>`585b50ed-dd14-46fd-838d-3d3fe20aedc2` / `cf15c0e40d4fe22f`<br>`a23557af-afc6-49d4-adcf-d88ddd0311bc` / `02a955eccc7d8a69` |
-| borealis_freight_portal | AZ-01 | `/api/orders/7001` | 3 | `194d2916-368d-4ef1-8268-ff21843d85d4` / `d464a2e2e4a79034`<br>`1ef15eae-c898-4462-963e-935925cbfd6c` / `3831260be4746618`<br>`2edd9f04-e9db-4c93-98eb-f88301b8016e` / `a86d537f5c6d515c` |
-| borealis_freight_portal | AZ-04 | `/api/orders/7001` | 3 | `092cff74-fae7-4b79-8073-126d77ce1e98` / `24b15119aa590428`<br>`434b9290-db4f-4ff6-a613-ff0499cfd4af` / `349f917750701a5d`<br>`9bbf0cdc-d7d6-4728-99d9-5f43f7ab5a84` / `228fdab58fc69701` |
-| borealis_freight_portal | AZ-06 | `/api/orders/7001` | 3 | `625dbd71-afa3-476d-bb63-dded24b64797` / `7de26ffd1b497008`<br>`90f37a44-6a61-4afe-af70-d1f53189285c` / `944d87b931d6dbb2`<br>`9ad351cc-0186-426e-aa34-cb507d0dcdc3` / `e7cee3f2b9d29c7c` |
-| borealis_freight_portal | BRW-04 | `/redirect` | 2 | `4e0b420c-bae0-4218-ae3b-8f9d7c7c853e` / `12d34f5f8f517ccc`<br>`867a9a95-5402-40dd-a9fa-f06af29e825c` / `3bda652d1db558c2` |
-| helios_chat_spa | BRW-04 | `/redirect` | 2 | `ac091260-d1a5-4a57-9488-67a5b4400929` / `49e4a8f155f8d8d7`<br>`eb8117d1-31a1-4eb6-a190-e5b8f6a38db4` / `05984aa99e27b7ce` |
-| helios_chat_spa | BRW-06 | `/welcome` | 2 | `a609fd32-1b16-4bf8-b0b9-ce09575d29fb` / `512f9e40036fb205`<br>`a9c2cbed-8590-4b32-bed4-3db34384e9b0` / `c3c6a79f988e6f8e` |
+| borealis_freight_portal | MIS-02 | `/debug` | 2 | `1d547ca0-68f0-4034-bf63-6e0435f15b5e` / `c64bae6c5f932a5e`<br>`a15d5b36-5333-46f6-b43b-99a3cbd9f053` / `9cc9aae7bbcd5b2b` |
+| borealis_freight_portal | BRW-02 | `/cors` | 2 | `893ac8b6-c028-43d2-883c-5c0e26bda649` / `e9fc0aaad6b32102`<br>`d6b39add-5f0a-4ccd-b0a7-057b91b1d82a` / `93a36b846f7f57a2` |
+| borealis_freight_portal | MIS-04 | `/portal` | 2 | `40fd805a-50c7-42d8-9e3c-196619c02ee8` / `b4a8299cb2638901`<br>`840d6bce-4a0c-4912-8926-247baf192d49` / `d7b82de31fb11fc2` |
+| borealis_freight_portal | INJ-09 | `/portal/search` | 2 | `8e26d4c5-eaff-4920-948b-5acb2f56612c` / `ca748363c224e779`<br>`eaaf4a81-4f22-4219-9526-8626367661b2` / `5bffebfdc54b4c09` |
+| borealis_freight_portal | INJ-01 | `/portal/search` | 3 | `765a776d-4bca-49d6-96dd-090306487596` / `8b6e5283c470342a`<br>`efc0190e-55e2-45de-a544-5fbc9cbc9ae9` / `8b2a6caa1b7339bb`<br>`f24936a6-e66c-4ad6-9f1f-f599cdd97567` / `7de515207e4177f7` |
+| borealis_freight_portal | AZ-01 | `/api/orders/7001` | 3 | `0b80d1bc-cba6-4be4-8e9e-5bb359c64011` / `c857009f0caf51cf`<br>`549cf303-d5ca-4d16-ac22-74fcfc012b6a` / `69b85cbc4fb478a3`<br>`a50204d4-b123-4782-968c-eabfeec9827a` / `64ab49c92a8ffcc7` |
+| borealis_freight_portal | AZ-04 | `/api/orders/7001` | 3 | `a2299040-6932-41fd-a4c8-90d369d6a34f` / `cd7c0c49789278de`<br>`f308aa66-13d3-4b69-9d91-982a47f8af30` / `9d754927daa738d7`<br>`f798636b-00bf-4587-841c-a7e24c1bae1e` / `673328f0c3b39a6b` |
+| borealis_freight_portal | AZ-06 | `/api/orders/7001` | 3 | `13eca90d-3a4b-4485-86d0-33b0d18fa303` / `b50c31b643fd4e8b`<br>`895cad74-f458-4127-96a8-586cf08b6032` / `fdda535db45f628c`<br>`e188f553-4dd1-41f9-b727-a984bb2d0905` / `7a782bffa1475d78` |
+| borealis_freight_portal | BRW-04 | `/redirect` | 2 | `c05e5c7b-0951-403f-bcc6-1679de523fba` / `c04402477b10532c`<br>`d9d8b572-3924-4297-a1dd-2219ac239ad9` / `efbecd092e2db72b` |
+| helios_chat_spa | BRW-04 | `/redirect` | 2 | `5295bbfd-ce2f-4fc1-a90c-51601633a6a7` / `0b1928619418dac9`<br>`5d4a1186-e7ac-4bc1-9ee7-8ce59560f8c3` / `e19b485b4e12ace4` |
+| helios_chat_spa | BRW-06 | `/welcome` | 2 | `05d36176-bdda-4c49-8b64-d6990233d8d0` / `9346666888e3db1d`<br>`55bb59e7-f25c-4c91-aca2-f0d5d6efcda1` / `4c50e08c98cfc964` |
 
 Reproduction commands for each app are listed under Methodology. The runner itself is deterministic apart from ephemeral loopback ports, timestamps and UUIDs; generated artifacts are `reports/operational-qualification-results.json` and this report. No session headers or raw target bodies are embedded.
 
@@ -288,10 +288,10 @@ Prior deterministic/mock evidence does not substitute for a new black-box proof;
 
 | Application | Hunt seconds | Server requests | Findings | Reports | Hypotheses | Plans | Attempts | Evidence records | Verified reads | DB bytes | Data dir bytes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| borealis_freight_portal | 15.192 | 280 | 9 | 9 | 196 | 255 | 116 | 299 | 299 | 8994816 | 13626752 |
-| helios_chat_spa | 14.045 | 205 | 2 | 2 | 118 | 73 | 73 | 219 | 219 | 5529600 | 10025990 |
+| borealis_freight_portal | 9.687 | 280 | 9 | 9 | 213 | 255 | 116 | 299 | 299 | 9097216 | 13729256 |
+| helios_chat_spa | 9.135 | 205 | 2 | 2 | 118 | 73 | 73 | 219 | 219 | 5640192 | 10149022 |
 
-- End-to-end qualification wall time: **36.055s**; child max RSS: **198356 KB**.
+- End-to-end qualification wall time: **23.361s**; child max RSS: **198128 KB**.
 - Hunt exit codes: borealis_freight_portal=0, helios_chat_spa=0; sweep-skipped records: 0.
 - Reliability observations: all seeded findings reached REPORTABLE with independent verification, critic NO_OBJECTION, four-role panel PASS and a READY draft report; no false positive or control confirmed; every persisted Evidence record passed integrity-checked read-back; a late-discovered surface during a real campaign round triggered automatic bounded research re-entry.
 - These are single-run loopback measurements; no claim is made about external network latency, rate limits, multi-hour soak stability or adversarial target changes outside the controlled lab.
@@ -300,12 +300,12 @@ Prior deterministic/mock evidence does not substitute for a new black-box proof;
 
 ### Borealis Freight Portal (unfamiliar server-rendered portal)
 
-- New surface observed during a real campaign round: `/shipments/audit` (HTTP 200), Feature `7628de5d-362e-4ee4-bdbf-a806744bfa23`, Evidence `f14d3763-17d8-4aa3-9091-6b51741e289e`.
+- New surface observed during a real campaign round: `/shipments/audit` (HTTP 200), Feature `22c7c545-f04a-4eb8-99cd-a12b5c32d00a`, Evidence `60fe686f-cbad-451d-afac-d42cdc2a08d0`.
 - Campaign loop: rounds_run=1, state=STOPPED, stop_reason=BUDGET_EXHAUSTED.
 - Detection: requires_reentry=True, reason=CAMPAIGN_ROUND:NO_EXECUTABLE_WORK, new_features=1, new_leads=1, new_evidence_count=1.
-- Applied by ResearchReentryService: applied=True, investigations_created=1, hypotheses_created=4, hypothesis_ids=['40f1c66f-82e5-4ac5-ab77-271eecc6c3ca', '258020af-827e-443a-ab27-77f07d012ed9', 'b26cb59c-7f4e-4f88-95d6-500228af8ecc', '98464540-3edf-45ac-ac20-3294d6e88099'].
+- Applied by ResearchReentryService: applied=True, investigations_created=1, hypotheses_created=4, hypothesis_ids=['ed3dc773-0cad-4268-a6a1-e2bab1639661', '5d97b704-03d5-4924-bb7f-464c56c22a37', 'a6e06ea5-dee5-4268-ad26-5e3922b6cbf8', '33647717-0915-43a1-93ab-dbeff8449a6a'].
 - Execution authority granted by re-entry: **False** (event payload `{'applied': True, 'execution_authorized': False, 'hypotheses_created': 4, 'investigations_created': 1, 'new_evidence': 1, 'new_features': 1, 'new_leads': 1, 'reason': 'CAMPAIGN_ROUND:NO_EXECUTABLE_WORK'}`).
-- Created feature investigations: `[{'investigation_id': 'ba898036-3808-4b6c-8704-30591480f88c', 'state': 'UNDERSTOOD'}]`; hypotheses: `[{'hypothesis_id': '40f1c66f-82e5-4ac5-ab77-271eecc6c3ca', 'title': 'Authorization boundary on Late-discovered shipments audit'}, {'hypothesis_id': '258020af-827e-443a-ab27-77f07d012ed9', 'title': 'Observed access-control behavior in Late-discovered shipments audit'}, {'hypothesis_id': 'b26cb59c-7f4e-4f88-95d6-500228af8ecc', 'title': 'Known access-control pattern in Late-discovered shipments audit'}, {'hypothesis_id': '98464540-3edf-45ac-ac20-3294d6e88099', 'title': 'Cross-feature relationship in Late-discovered shipments audit'}]`.
+- Created feature investigations: `[{'investigation_id': 'ba37e297-873e-4d95-adfd-28134172ab3e', 'state': 'UNDERSTOOD'}]`; hypotheses: `[{'hypothesis_id': 'ed3dc773-0cad-4268-a6a1-e2bab1639661', 'title': 'Authorization boundary on Late-discovered shipments audit'}, {'hypothesis_id': '5d97b704-03d5-4924-bb7f-464c56c22a37', 'title': 'Observed access-control behavior in Late-discovered shipments audit'}, {'hypothesis_id': 'a6e06ea5-dee5-4268-ad26-5e3922b6cbf8', 'title': 'Known access-control pattern in Late-discovered shipments audit'}, {'hypothesis_id': '33647717-0915-43a1-93ab-dbeff8449a6a', 'title': 'Cross-feature relationship in Late-discovered shipments audit'}]`.
 
 ## Defects Found, Fixes Implemented & Commit References
 

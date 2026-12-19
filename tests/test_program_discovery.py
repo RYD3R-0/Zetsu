@@ -393,6 +393,43 @@ class PolicyTextTests(unittest.TestCase):
 
         self.assertEqual(self._bullets(policy, "## Out of scope"), program.out_of_scope)
 
+    def test_stated_methods_headers_and_prohibitions_flow_into_reviewable_policy(self) -> None:
+        page = (
+            "Bug Bounty: Rules Program - Bugcrowd\n"
+            "In scope\n"
+            "api.example.com\n"
+            "Rate limit: 120 requests per hour\n"
+            "Only GET and HEAD requests are permitted.\n"
+            "Required header: X-Bugcrowd\n"
+            "Do not run automated scans against production.\n"
+        )
+        program = parse_rendered_page(page, source_url="program-page")
+        self.assertEqual(program.methods_permitted, ["GET", "HEAD"])
+        self.assertEqual(program.required_headers, ["X-Bugcrowd"])
+        self.assertTrue(
+            any("automated scans" in item for item in program.prohibitions)
+        )
+        self.assertTrue(
+            any("automated scans" in item for item in program.testing_rules)
+        )
+        policy = program.policy_text()
+        self.assertNotIn("conservative Zetsu default", policy)
+        self.assertIn("GET and HEAD requests are permitted", policy)
+        self.assertIn("Required header: X-Bugcrowd", policy)
+        self.assertIn("Do not run automated scans against production.", policy)
+        from research_core.program_policy import EntryKind, parse_policy
+
+        parsed = parse_policy(policy)
+        kinds = {entry.kind for entry in parsed.entries}
+        self.assertIn(EntryKind.METHOD_LIMIT, kinds)
+        self.assertEqual(
+            {entry.value for entry in parsed.entries if entry.kind is EntryKind.METHOD_LIMIT},
+            {"GET", "HEAD"},
+        )
+        self.assertIn(EntryKind.RATE_LIMIT, kinds)
+        self.assertIn(EntryKind.REQUIRED_HEADER, kinds)
+        self.assertIn(EntryKind.PROHIBITION, kinds)
+
     def test_policy_contains_no_hostname_that_was_not_in_scope(self) -> None:
         """A host seen on the page but not in scope never reaches the draft.
 

@@ -438,54 +438,6 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "background capability; no read-only transport code is missing."
         ),
     },
-    "ADP-12": {
-        "implementation_completeness": "PARTIAL",
-        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
-        "governance_status": "APPROVED",
-        "tests": [
-            "test_a_well_formed_policy_is_read_as_written",
-            "test_a_bullet_under_in_scope_is_inclusion_not_exclusion",
-            "test_multiple_permitted_methods_are_all_extracted",
-            "test_vague_scope_is_recorded_as_ambiguous",
-            "test_a_contradiction_is_detected",
-            "test_an_unreviewed_policy_authorises_nothing",
-            "test_activation_is_refused_while_an_ambiguity_is_unresolved",
-            "test_a_policy_with_no_in_scope_asset_authorises_nothing",
-            "test_a_missing_required_header_is_refused_before_dispatch",
-            "test_the_rate_limit_stops_at_the_stated_count",
-            "test_the_rate_window_survives_a_restart",
-            "test_without_a_reviewed_policy_no_permit_is_issued",
-            "test_the_rate_limit_is_enforced_through_the_issuer",
-        ],
-        "evidence": [
-            "src/research_core/program_policy.py",
-            "src/research_core/policy_enforcement.py",
-            "src/research_core/live_transport.py",
-            "tests/test_program_policy.py",
-            "tests/test_policy_enforcement.py",
-        ],
-        "remaining_work": (
-            "Implemented: structured ingestion of a program policy into enforceable "
-            "constraints. The parser extracts in-scope and excluded assets, permitted "
-            "methods, rate limits, required headers and prohibitions; preserves the "
-            "original text with its SHA-256 digest as provenance; separates confident "
-            "entries from ambiguous ones; detects contradictions and in-scope assets "
-            "under excluded parents; and gates activation on a researcher review that "
-            "must resolve every ambiguity. A DRAFT enforces nothing, and a policy "
-            "that enumerates no in-scope asset authorises nothing. Enforcement is "
-            "composed in `policy_enforcement` and joined to the live permit boundary: "
-            "scope, required headers and sliding-window rate limits are checked before "
-            "a permit is minted, with the rate counted from the store so it survives a "
-            "restart. Remaining: the parser is structural, not semantic -- prose such "
-            "as 'be sensible about load' is recorded as an ambiguity for a reviewer "
-            "rather than interpreted. Required headers are enforced as a precondition "
-            "but not injected into the outgoing request, because adding a header is a "
-            "mutation that belongs to request construction rather than policy "
-            "validation. Local policy ingestion and review are available through "
-            "`zetsu program-policy ingest/review`; automated ingestion from a "
-            "program's published URL remains the gap."
-        ),
-    },
     "D11": {
         "implementation_completeness": "COMPLETE",
         "tests": [
@@ -569,6 +521,205 @@ _ENTRY_TEXT_OVERRIDES: dict[str, dict[str, object]] = {
             "the checkpoint key authenticates the holder of the local key file "
             "rather than a remote identity, and Lead lifecycle history is still "
             "single-writer with no role-separated review."
+        ),
+    },
+    "RWA03": {
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "tests": [
+            "test_report_library_ranks_and_feeds_draft_reference_research",
+            "test_report_revision_history_preserves_versions",
+            "test_local_report_profiles_validate_and_persist",
+            "test_browser_report_readiness_comparison_and_learning_explanation",
+            "test_report_public_reference_research_is_advisory_and_escaped",
+            "test_report_public_reference_research_failure_is_visible",
+        ],
+        "evidence": [
+            "src/research_core/report_library.py",
+            "src/research_core/reporting.py",
+            "src/research_core/external_research.py",
+            "src/research_core/opencode_workflow.py",
+            "opencode-plugin/src/index.js",
+            "tests/test_operations.py",
+            "tests/test_external_research.py",
+        ],
+        "remaining_work": (
+            "Implemented: explicit RWA03 public report-writing reference research "
+            "through a governed, DDR-03-sanitised public-web provider or the local "
+            "Report Intelligence Library. References carry source URL, trust and "
+            "quality metadata, are persisted only as advisory library entries, are "
+            "HTML-escaped in the draft, and are explicitly never Evidence, facts, "
+            "severity or authorization for the finding. Failures are surfaced "
+            "without inventing references. Exposed as the optional "
+            "`reference_research` draft parameter through ReportWriter, CLI/"
+            "workflow and the OpenCode `report_manage` tool. Remaining: the "
+            "detailed autonomous Report Writing Agent design is deferred under "
+            "RWA09; the shipped report path remains deterministic and draft-only."
+        ),
+    },
+    "RWA04": {
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "tests": [
+            "test_report_library_ranks_and_feeds_draft_reference_research",
+            "test_report_revision_history_preserves_versions",
+            "test_local_report_profiles_validate_and_persist",
+            "test_browser_report_readiness_comparison_and_learning_explanation",
+            "test_report_public_reference_research_is_advisory_and_escaped",
+            "test_report_public_reference_research_failure_is_visible",
+        ],
+        "evidence": [
+            "src/research_core/report_library.py",
+            "src/research_core/reporting.py",
+            "src/research_core/research_store.py",
+            "tests/test_operations.py",
+        ],
+        "remaining_work": (
+            "Local Report Intelligence Library storage, deterministic ranking, "
+            "quality weights and reference-to-draft citation remain operational. "
+            "Governed public references can now be persisted with source URL, "
+            "trust/quality and advisory-only provenance; external/engagement-"
+            "specific sources remain gated by DDR-03. Remaining: no semantic "
+            "quality assessment of arbitrary public report prose is performed; "
+            "trust maps to a coarse deterministic quality weight for human review."
+        ),
+    },
+    "HE04": {
+        "tests": [
+            "test_feature_review_and_composite_hypotheses",
+            "test_feature_review_records_independent_review_provenance",
+            "test_feature_review_requires_role_context_and_reports_checks",
+            "test_feature_review_detects_model_evidence_contradiction",
+            "test_feature_review_gap_history_is_persisted_and_exposed",
+            "test_feature_review_comparison_tracks_gap_resolution",
+            "test_stateful_negative_conclusion_and_invalid_attempts",
+            "test_structured_independent_review_is_contract_validated_and_advisory",
+            "test_unsafe_structured_review_is_rejected_without_changing_outcome",
+        ],
+        "evidence": [
+            "src/research_core/feature_review.py",
+            "src/research_core/review_agent.py",
+            "src/research_core/reasoning_contract.py",
+            "src/research_core/research_store.py",
+            "src/research_core/hunting.py",
+            "tests/test_phase8_feature_review.py",
+        ],
+        "remaining_work": (
+            "Implemented: deterministic separate-code-path Evidence reconstruction "
+            "and adversarial comparison remain the authoritative HE04 checkpoint "
+            "outcome. The IndependentReviewAgent now also runs a contract-validated "
+            "structured advisory review whose grounded claims, unknowns, "
+            "limitations, proposals and injection flags are persisted in the "
+            "Feature Review context and emitted as completion/rejection events; "
+            "unsafe output (invented Evidence, authority fields, malformed JSON) is "
+            "rejected without changing the deterministic outcome, and the reviewer "
+            "cannot vote, overwrite conclusions or grant authority. Remaining: the "
+            "shipped structured provider is a local deterministic fixture that "
+            "performs no semantic model reasoning; a genuinely independent external "
+            "model-backed adversarial reviewer requires the separate model-provider "
+            "governance/credential approval (ADP-06/A12)."
+        ),
+    },
+    "RA20": {
+        "tests": [
+            "test_program_onboarding_and_recon_build_asset_and_application_map",
+            "test_asset_prioritization_is_explainable_and_scope_aware",
+            "test_blind_spot_and_cross_agent_synthesis_are_advisory",
+            "test_complete_lifecycle_produces_integrated_artifacts",
+            "test_taxonomy_is_multidimensional_and_api_is_a_surface",
+            "test_research_need_detection_requires_concrete_state",
+            "test_control_center_exposes_phase0_human_workflows",
+        ],
+        "evidence": [
+            "src/research_core/research_synthesis.py",
+            "src/research_core/orchestrator.py",
+            "src/research_core/hunting.py",
+            "src/research_core/feature_review.py",
+            "tests/test_full_mock_integration.py",
+        ],
+        "remaining_work": (
+            "Advisory cross-agent correlation is persisted and consumed by the "
+            "campaign planner without overwriting conclusions or voting. Synthesis "
+            "is now triggered both at finalize and event-driven during adaptive "
+            "reassessment on significant discoveries/conflicts, and replay of the "
+            "same correlation state is deduplicated by a canonical content "
+            "fingerprint (no duplicate report/event; explicit force remains "
+            "available). Remaining: correlation is deterministic persisted-state "
+            "logic rather than an autonomous model-backed synthesizer; external "
+            "model-backed semantic synthesis remains gated by provider governance."
+        ),
+    },
+    "ADP-09": {
+        "behavior": (
+            "A public-research adapter contract requires authorization and "
+            "sanitization; the reviewed generic public-web provider implements "
+            "bounded public-HTTPS advisory retrieval under DDR-03, while "
+            "engagement-specific external research remains disabled."
+        ),
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "tests": [
+            "test_every_category_has_mock_and_disabled_production_contract",
+            "test_provider_search_sanitises_and_returns_advisory_sources",
+            "test_non_public_and_non_https_urls_are_refused",
+            "test_deny_terms_refuse_engagement_specific_query",
+            "test_report_public_reference_research_is_advisory_and_escaped",
+        ],
+        "evidence": [
+            "src/research_core/adapters.py",
+            "src/research_core/external_research.py",
+            "src/research_core/report_library.py",
+            "tests/test_external_research.py",
+            "tests/test_operations.py",
+        ],
+        "remaining_work": (
+            "Implemented: DDR-03 generic-query sanitisation, deny terms, public "
+            "HTTPS/public-address validation, bounded retrieval and advisory-only "
+            "provenance are operational through PublicWebResearchProvider for "
+            "methodology/blind-spot and RWA03 report-reference workflows. Remaining: "
+            "engagement-specific external research activation requires an explicit "
+            "provider/privacy/source-licensing decision; no scraping of "
+            "authenticated or engagement-specific pages is enabled."
+        ),
+    },
+    "ADP-12": {
+        "runtime_status": "LOCAL_REAL_IMPLEMENTATION",
+        "tests": [
+            "test_a_well_formed_policy_is_read_as_written",
+            "test_a_bullet_under_in_scope_is_inclusion_not_exclusion",
+            "test_multiple_permitted_methods_are_all_extracted",
+            "test_vague_scope_is_recorded_as_ambiguous",
+            "test_a_contradiction_is_detected",
+            "test_an_unreviewed_policy_authorises_nothing",
+            "test_activation_is_refused_while_an_ambiguity_is_unresolved",
+            "test_a_policy_with_no_in_scope_asset_authorises_nothing",
+            "test_a_missing_required_header_is_refused_before_dispatch",
+            "test_the_rate_limit_stops_at_the_stated_count",
+            "test_the_rate_window_survives_a_restart",
+            "test_without_a_reviewed_policy_no_permit_is_issued",
+            "test_the_rate_limit_is_enforced_through_the_issuer",
+            "test_stated_methods_headers_and_prohibitions_flow_into_reviewable_policy",
+            "test_program_discover_creates_only_draft_engagement_and_policy",
+        ],
+        "evidence": [
+            "src/research_core/program_policy.py",
+            "src/research_core/program_discovery.py",
+            "src/research_core/opencode_expanded.py",
+            "src/research_core/policy_enforcement.py",
+            "src/research_core/live_transport.py",
+            "tests/test_program_policy.py",
+            "tests/test_program_discovery.py",
+            "tests/test_policy_enforcement.py",
+        ],
+        "remaining_work": (
+            "Implemented: local structured policy ingestion/review plus treated "
+            "rendered public program-page extraction (browser MCP with explicit "
+            "static fallback) into DRAFT engagement/policy. Page extraction records "
+            "stated in/out-of-scope tokens, rate limit, safe-harbour, permitted "
+            "methods, required headers, prohibitions and bounded rule lines with "
+            "source provenance; unclassified tokens are reported, not promoted. "
+            "Enforcement remains structural and fail-closed at the permit boundary. "
+            "Remaining: the parser is structural, not semantic; required headers "
+            "are enforced as preconditions rather than injected; external bounty-"
+            "platform API onboarding and credential automation remain deferred "
+            "(ADP-12 external platform dependency)."
         ),
     },
 }
@@ -1984,11 +2135,27 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
         "evidence": ["src/research_core/research_agents.py", "src/research_core/adapters.py"],
     },
     "ADP-09": {
-        "status": "NOT_OPERATIONAL",
-        "reason": "A public-research contract exists; no retrieval implementation exists.",
-        "decision": "DDR-03 (BLOCKED).",
-        "restriction": "No scraping or external retrieval is enabled.",
-        "evidence": ["src/research_core/adapters.py"],
+        "status": "ACTIVE",
+        "reason": (
+            "The reviewed generic public-web adapter is implemented for "
+            "sanitised advisory methodology/blind-spot and report-reference "
+            "research; engagement-specific external research remains disabled."
+        ),
+        "decision": (
+            "DDR-03 generic sanitised public-web review plus explicit researcher/"
+            "OpenCode invocation."
+        ),
+        "restriction": (
+            "Queries are sanitised generic terms only; public HTTPS public-"
+            "address retrieval is bounded; sources are untrusted advisory "
+            "provenance, never Evidence or authorization; engagement-specific "
+            "external research remains disabled."
+        ),
+        "evidence": [
+            "src/research_core/adapters.py",
+            "src/research_core/external_research.py",
+            "tests/test_external_research.py",
+        ],
     },
     "ADP-10": {
         "status": "NOT_OPERATIONAL",
@@ -2008,14 +2175,29 @@ _OPERATIONAL_AVAILABILITY: dict[str, dict[str, str]] = {
         "evidence": ["src/research_core/adapters.py", "src/research_core/evidence.py"],
     },
     "ADP-12": {
-        "status": "NOT_OPERATIONAL",
-        "reason": "Local structured program-policy ingestion and researcher review are implemented; external platform/API ingestion is not.",
-        "decision": "ADP-12 external platform onboarding deferred; local program policy is active via `zetsu program-policy`.",
-        "restriction": "The external platform adapter is disabled; program policy can be ingested locally from a reviewed file and is enforced at the live permit boundary.",
+        "status": "ACTIVE",
+        "reason": (
+            "Local structured program-policy ingestion/review and rendered public "
+            "program-page onboarding (draft only) are implemented; external "
+            "bounty-platform API onboarding is not."
+        ),
+        "decision": (
+            "ADP-12 external platform API automation deferred; page extraction and "
+            "local policy review are active through program discovery and "
+            "`zetsu program-policy`."
+        ),
+        "restriction": (
+            "Program-page discovery creates DRAFT engagement/policy only and never "
+            "activates or authorizes testing; unknown rules are not invented and "
+            "required headers are enforced as preconditions, not injected."
+        ),
         "evidence": [
             "src/research_core/program_policy.py",
+            "src/research_core/program_discovery.py",
+            "src/research_core/opencode_expanded.py",
             "src/research_core/policy_enforcement.py",
             "tests/test_program_policy.py",
+            "tests/test_program_discovery.py",
         ],
     },
     "ADP-13": {

@@ -102,7 +102,7 @@ The plugin registers 30 tools in the `zetsu` namespace. The original 14 remain:
 - `execution_manage` — `capabilities`, `verifiers`, `operations_list`, `operation_show`, `recovery`, `scenario_prepare`, `scenario_execute`, `dom_probe`, `flow_probe`, `parser_pair_probe`, `graphql_introspect`, `traffic_replay`.
 - `approval_manage` — `list`, `history`, `detail`, `decide` (explicit researcher instruction only).
 - `finding_manage` — `list`, `detail`, `critic`, `panel`, `ask_impact`, `triage_list`, `triage_get`, `triage_set`.
-- `report_manage` — `list`, `show`, `profiles`, `revisions`, `status`, `draft`, `export`.
+- `report_manage` — `list`, `show`, `profiles`, `revisions`, `status`, `draft` (optional `reference_research: true` for governed RWA03 advisory public report references — untrusted presentation provenance, never Evidence), `export`.
 - `dashboard_manage` — `status`, `health`, `start`, `restart`, `stop`, `url`, `open`, `recover` (loopback-only authenticated launch URL; no duplicate server).
 - `diagnostics_manage` — `doctor`, `adapters`, `recovery`, `environment`, `runtime_health`.
 

@@ -61,7 +61,7 @@ Zetsu runtime's execution authority.
 | Approval inspection and researcher decision | `ApprovalCenter`, `Store` approvals, effect classification | `approval_manage`, existing `list_approvals`/`decide_approval` |
 | Findings, verification, Critic, Review Panel, triage | `Store` findings/verifications/critic/panel, `derive_critic_review`, `ReviewPanel` | `finding_manage`, existing `engagement_summary` |
 | Evidence redacted view/export | `EvidenceViewer`, `EvidenceAccessController` | `evidence_view`, existing `engagement_summary` |
-| Draft reports and exports | `ReportWriter`, `report_formats.export_report` | `report_manage`, existing `report_show`/`report_export` |
+| Draft reports and exports | `ReportWriter`, `ReportIntelligence` (local + governed RWA03 public reference research), `report_formats.export_report` | `report_manage` (`draft` optional `reference_research`), existing `report_show`/`report_export` |
 | Model catalogue/assignment | `ModelCatalogue`, `AgentModelAssigner` | `models`, `assign_model`, `clear_model` |
 | Dashboard start/open/health/stop/recover | `WebControlCenter` / `zetsu web serve` loopback server, shared SQLite/Evidence state | `dashboard_manage`, native `/zetsu-dashboard` command |
 | Recovery and diagnostics | `RecoveryService`, `platform_health_report`, adapter boundary | `diagnostics_manage`, `execution_manage recovery` |
@@ -146,7 +146,10 @@ execution. The plugin also exposes `zetsu opencode invoke --action <action>
 6. **Verification / Stage 6:** inspect `finding_manage detail`; record
    deterministic `critic` and four-role `panel`; inspect verification outcomes,
    triage and Evidence; preserve negative/inconclusive results.
-7. **Handoff / Stage 7:** `report_manage draft` through `ReportWriter`,
+7. **Handoff / Stage 7:** `report_manage draft` through `ReportWriter` (set
+   `reference_research: true` when governed public writing/PoC-presentation
+   references are useful; they are cited as untrusted advisory provenance with
+   URL/trust/quality metadata and are never Evidence for the finding),
    `report_manage export` to supported formats (redacted, draft-only),
    `evidence_view`, `diagnostics_manage`, and `dashboard_manage open` to present
    the signed clickable loopback Dashboard URL.
@@ -222,11 +225,12 @@ These are enforced controls or host prerequisites, not missing agent capabilitie
   instruction. The agent prepares, explains and executes the exact requested
   step; it never fabricates authorization.
 - **DDR-03 public-web research:** generic sanitised public queries are active
-  through `intelligence_manage public_research` and the RA18/RA19 agents. The
-  outbound query strips engagement identifiers/hosts/feature names; results are
-  untrusted advisory provenance and never Evidence or auto-promoted
-  methodology. Engagement-specific external research remains disabled by the
-  DDR-03 activation gate.
+  through `intelligence_manage public_research`, the RA18/RA19 agents and the
+  optional `report_manage draft` `reference_research` path (RWA03). The outbound
+  query strips engagement identifiers/hosts/feature names; results are untrusted
+  advisory provenance and never Evidence or auto-promoted methodology.
+  Engagement-specific external research remains disabled by the DDR-03
+  activation gate.
 - **Live target execution:** governed GET/HEAD and exact approval-bound
   state-changing requests remain inside the Execution Authority; browser
   DOM/flow probes require the host-declared browser MCP server and explicit

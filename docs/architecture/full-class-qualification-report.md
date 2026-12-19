@@ -1,6 +1,6 @@
 # Zetsu Full 53-Class Operational Qualification Report
 
-Generated: 2026-12-19T03:53:13Z
+Generated: 2026-12-19T10:14:33Z
 
 ## Executive Summary
 
@@ -15,8 +15,8 @@ This qualification exercises all 53 canonical classes in controlled loopback lab
 - Exact approvals created: **120**; approvals consumed: **120**
 - Encrypted Evidence integrity: **2312/2312** verified; failures: **0**
 - Multi-identity real-browser session check: **COMPLETED**
-- Reliability soak: **OK** (2 cycle(s))
-- Wall time: **502.188s**; child max RSS: 197364 KB
+- Reliability soak: **NOT_RUN** (0 cycle(s))
+- Wall time: **149.948s**; child max RSS: 196544 KB
 - Failures: **0**
 
 ## Methodology & Reproduction
@@ -34,7 +34,7 @@ PYTHONPATH=src python3 -m unittest tests.test_precision_matrix tests.test_scenar
 
 ## Live 42-Class Matrix
 
-- Status: **COMPLETED**; duration: 405.532s; approval-loop passes: 4
+- Status: **COMPLETED**; duration: 130.375s; approval-loop passes: 4
 - Seeds confirmed: **55/55**; controls tested: **54/54**; controls confirmed: **0**
 - Attempt results: `{'BLOCKED_BY_POLICY': 94, 'INCONCLUSIVE': 192, 'NOT_SUPPORTED': 422, 'SUPPORTED': 55}`
 - Approvals: `{'CONSUMED': 94}`; effect authorisations: 0; operations: 2319 `{'READ_ONLY': 2225, 'STATE_CHANGING': 94}` `{'ALLOW': 2173, 'DENY': 146}` `{'BLOCKED_BY_POLICY': 146, 'COMPLETED': 2173}`
@@ -167,9 +167,7 @@ PYTHONPATH=src python3 -m unittest tests.test_precision_matrix tests.test_scenar
 
 ## Reliability Soak
 
-- Status: **OK**; cycles: 2; duration: 62.16s
-- Cycle 1: 32.331s, 9831484 bytes, 4540805 allocated, RSS 178668 KB, findings 10
-- Cycle 2: 29.103s, 9806884 bytes, 4555393 allocated, RSS 178668 KB, findings 10
+- Not run for this invocation (pass `--soak-cycles 2` to include).
 
 ## Failures & Honest Scope Limits
 

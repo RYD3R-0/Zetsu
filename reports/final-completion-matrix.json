@@ -1,0 +1,351 @@
+{
+  "schema_version": "zetsu.final-completion-matrix.v1",
+  "generated_at": "2026-12-19T09:47:28.318710+00:00",
+  "mission_branch": "mission/final-completion",
+  "baseline_commit": "276d36e",
+  "verdict": "READY_WITH_EXPLICIT_EXTERNAL_DEPENDENCIES_AND_APPROVED_LIMITATIONS",
+  "architecture_registry": {
+    "entries": 355,
+    "counts": {
+      "implementation_completeness": {
+        "COMPLETE": 20,
+        "MISSING": 1,
+        "PARTIAL": 334
+      },
+      "runtime_status": {
+        "BLOCKED": 1,
+        "DISABLED": 10,
+        "LOCAL_REAL_IMPLEMENTATION": 222,
+        "SYNTHETIC_OR_MOCK": 122
+      },
+      "governance_status": {
+        "APPROVED": 353,
+        "DEFERRED_BY_RESEARCHER": 2
+      },
+      "operational_availability": {
+        "ACTIVE": 341,
+        "DEFERRED_BY_APPROVED_DESIGN": 4,
+        "INACTIVE_BY_APPROVED_DESIGN": 3,
+        "NOT_OPERATIONAL": 7
+      }
+    },
+    "registry_validation": "OK",
+    "specific_remaining_entries": [
+      "ADP-01",
+      "ADP-02",
+      "ADP-03",
+      "ADP-04",
+      "ADP-05",
+      "ADP-06",
+      "ADP-07",
+      "ADP-08",
+      "ADP-09",
+      "ADP-10",
+      "ADP-11",
+      "ADP-12",
+      "ADP-13",
+      "ADR-001",
+      "ADR-002",
+      "ADR-003",
+      "ADR-004",
+      "ADR-005",
+      "ADR-006",
+      "ADR-007",
+      "ADR-008",
+      "ADR-009",
+      "ADR-010",
+      "ADR-011",
+      "ADR-012",
+      "ADR-013",
+      "ADR-014",
+      "CLS-AUTH-SESSION",
+      "CLS-BRW",
+      "CLS-BUSINESS",
+      "CLS-CACHE",
+      "CLS-CLOUD",
+      "CLS-DESER",
+      "CLS-INJ",
+      "CLS-MIS",
+      "CLS-SSRF",
+      "CLS-TRAV",
+      "CLS-XSS",
+      "CLS-XXE",
+      "D06",
+      "D07",
+      "D11",
+      "D12",
+      "DDR-02",
+      "DDR-03",
+      "DDR-05",
+      "DDR-07",
+      "HE04",
+      "MOCK-01",
+      "MOCK-02",
+      "MOCK-03",
+      "RA20",
+      "RWA03",
+      "RWA04"
+    ]
+  },
+  "newly_closed_gaps": [
+    {
+      "id": "FC-01",
+      "area": "program_discovery/policy",
+      "summary": "Rendered program page extracts stated methods, required headers, prohibitions and bounded rules; draft policy emits stated rules and labels conservative default only when absent.",
+      "tests": [
+        "test_stated_methods_headers_and_prohibitions_flow_into_reviewable_policy"
+      ],
+      "status": "CLOSED_LOCAL_RENDERED_PAGE"
+    },
+    {
+      "id": "FC-02",
+      "area": "RWA03/reporting",
+      "summary": "Governed generic public report reference research returns advisory untrusted references with provenance, persistence and escaped markdown; never Evidence; failures visible; exposed as reference_research through workflow and OpenCode tool.",
+      "tests": [
+        "test_report_public_reference_research_is_advisory_and_escaped",
+        "test_report_public_reference_research_failure_is_visible",
+        "test_plugin_registers_all_workflow_commands_and_tools"
+      ],
+      "status": "CLOSED_GENERIC_GOVERNED_REFERENCES"
+    },
+    {
+      "id": "FC-03",
+      "area": "HE04/feature_review",
+      "summary": "Contract-validated structured advisory review consumed and persisted per Feature Review with rejection events; deterministic checkpoint remains sole authority; local fixture performs no semantic model reasoning.",
+      "tests": [
+        "test_structured_independent_review_is_contract_validated_and_advisory",
+        "test_unsafe_structured_review_is_rejected_without_changing_outcome"
+      ],
+      "status": "CLOSED_CONSUMED_ADVISORY_CONTRACT"
+    },
+    {
+      "id": "FC-04",
+      "area": "RA20/synthesis",
+      "summary": "Event-driven synthesis on significant adaptive events plus finalize; canonical correlation-fingerprint dedupe/replay protection with explicit force; advisory-only and non-voting.",
+      "tests": [
+        "test_blind_spot_and_cross_agent_synthesis_are_advisory",
+        "test_complete_lifecycle_produces_integrated_artifacts"
+      ],
+      "status": "CLOSED_ADVISORY_DETERMINISTIC"
+    },
+    {
+      "id": "FC-05",
+      "area": "reasoning_contract",
+      "summary": "Reasoning acceptance event records provider/model_id, local_deterministic_fixture and accurate reasoning_performed while authority_granted remains false.",
+      "tests": [
+        "test_factory_reasoning_service_returns_valid_contract"
+      ],
+      "status": "CLOSED"
+    }
+  ],
+  "specialist_agents": [
+    {
+      "agent_id": "RECON_SURFACE",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "APP_UNDERSTANDING",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "AUTH_SESSION",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "AUTHZ_IDOR",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "API_SECURITY",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "BUSINESS_LOGIC",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "FILE_HANDLING",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "INJECTION_CLIENT",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "MISCONFIGURATION",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "VERIFICATION_SUPPORT",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "METHODOLOGY_RESEARCH",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "BLIND_SPOT_RESEARCH",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "CROSS_AGENT_SYNTHESIS",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "INDEPENDENT_FEATURE_REVIEW",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    },
+    {
+      "agent_id": "RECON",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "HUNTING",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "HYPOTHESIS",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "EXECUTION",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "VERIFICATION",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "CRITIC",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "LEARNING",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "REPORTING",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "ORCHESTRATOR",
+      "classification": "FULLY_IMPLEMENTED_LOCAL_DETERMINISTIC_CONTRACT",
+      "runtime_verified": true,
+      "advisory_only": false
+    },
+    {
+      "agent_id": "REPORT_WRITING_AGENT",
+      "classification": "PARTIALLY_IMPLEMENTED",
+      "runtime_verified": true,
+      "advisory_only": true
+    }
+  ],
+  "specialist_audit": {
+    "verdict": "PASS",
+    "agent_count": 24,
+    "failures": [],
+    "model_invocations": 40,
+    "model_task_types": {
+      "critic": 10,
+      "hypothesis": 20,
+      "verification": 10
+    },
+    "provider_telemetry": {
+      "cost_usd": 0.0,
+      "failures": 0,
+      "fallbacks": 0,
+      "input_tokens": 1186,
+      "invocations": 40,
+      "output_tokens": 889
+    },
+    "synthesis_events": 2
+  },
+  "competitor_review": {
+    "snapshots": {
+      "vigolium": {
+        "head": "ef97262bb49d5604f9c96ca36ae1a5e632e49903",
+        "remote": "same",
+        "delta": null
+      },
+      "xalgorix": {
+        "head": "a1c8c087030cd3fef16d344cefaa35738bf0c4f6",
+        "remote": "00f10b5c0abaa5d21d3053ef0b72828c28b454ca",
+        "delta": "Web UI IME/Enter submission and settings/scan-detail UI tweaks only; no security-engine capability delta"
+      },
+      "redamon": {
+        "head": "c0dc5f833dc84e791175e0072c5b0001efd95eb7",
+        "remote": "same",
+        "delta": null
+      },
+      "agntx-hunter": {
+        "head": "78ff100dc9ac41eb9eb030f207efd2a0ee5ab5a7",
+        "remote": "same",
+        "delta": null
+      }
+    },
+    "conclusion": "Prior convergence decisions remain valid; no competitor source/assets copied; no new capability delta requiring adoption."
+  },
+  "external_dependencies_and_approvals": [
+    "DDR-03 engagement-specific external research activation requires explicit provider/privacy/source-licensing decision.",
+    "ADP-06/A12 external model-provider execution and model-backed semantic HE04/RA17/synthesis reasoning require provider selection, secret custody and privacy approval.",
+    "RA11/ADP-04 real IMAP mailbox requires credentials, authentication/provider compatibility, folder/filter policy and credential custody approval; adapter remains fail-closed.",
+    "R24/G10 external OSINT/cloud inventory requires authorized adapter and credentials.",
+    "ADP-12 external platform API automation and ADP-13 report submission credentials remain deferred; public program-page onboarding is draft-only.",
+    "RWA09 detailed report-writing agent design remains researcher-deferred.",
+    "Optional host browser MCP and controlled OAST receiver are explicit host configuration dependencies.",
+    "Live target execution requires authorized ACTIVE engagement, reviewed policy, scope/allowlist, permits and exact write approvals.",
+    "DDR-07 residual ownership-intelligence graph and autonomous minimum-harm planner remain explicitly unimplemented design scope; ranking helper is advisory."
+  ],
+  "verification": {
+    "architecture_registry_check": "OK (355 entries)",
+    "verify_engines": "18/18 PASS",
+    "specialist_audit": "PASS 24/24",
+    "opencode_plugin_qualification": "PASS 57/57",
+    "installed_opencode_workflow_qualification": "pending final re-run on updated clone",
+    "full_release_gate": "pending final run"
+  }
+}

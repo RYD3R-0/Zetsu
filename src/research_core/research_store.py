@@ -7661,6 +7661,7 @@ class ResearchStoreMixin:
         proposals: list[dict[str, Any]] | None = None,
         checkpoint_effect: dict[str, Any],
         review_kind: str,
+        independent_review: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         with self._connect(immediate=True) as connection:
             connection.execute(
@@ -7670,8 +7671,8 @@ class ResearchStoreMixin:
                      reconstruction_json, comparison_json, evidence_refs_json,
                      claim_refs_json, verification_refs_json, unknowns_json,
                      proposals_json, checkpoint_effect_json, review_kind,
-                     deterministic, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                     deterministic, independent_review_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """,
                 (
                     review_id,
@@ -7687,6 +7688,7 @@ class ResearchStoreMixin:
                     _dump(proposals or []),
                     _dump(checkpoint_effect),
                     review_kind,
+                    _dump(independent_review or {}),
                     _now(),
                 ),
             )
@@ -7714,8 +7716,12 @@ class ResearchStoreMixin:
             "unknowns_json",
             "proposals_json",
             "checkpoint_effect_json",
+            "independent_review_json",
         ):
             item[column.removesuffix("_json")] = json.loads(str(item.pop(column)))
+        # Preserve the raw key alias for contexts created by older callers.
+        if not item.get("independent_review"):
+            item["independent_review"] = {}
         return item
 
     # Tool grants --------------------------------------------------------------

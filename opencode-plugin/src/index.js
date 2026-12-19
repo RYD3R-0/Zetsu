@@ -1207,9 +1207,10 @@ export default {
               profile: String(input.profile || "default"),
               live: input.live !== false,
               target_label: String(input.target_label || ""),
+              reference_research: input.reference_research === true,
             },
             sessionID,
-            180000,
+            240000,
           );
         }
         if (["show", "revisions", "status", "export"].includes(action)) {
@@ -2450,6 +2451,7 @@ export default {
             profile: { type: "string", description: "Report profile for draft generation" },
             live: { type: "boolean", description: "Use live-wording draft path (default true)" },
             target_label: { type: "string", description: "Safe target label for draft" },
+            reference_research: { type: "boolean", description: "Run governed public advisory report-writing reference research (RWA03; untrusted presentation references, never finding Evidence)" },
             format: { type: "string", enum: ["markdown", "json", "html", "pdf", "sarif", "csv", "junit"], description: "Export format" },
             output: { type: "string", description: "Export destination path" },
           }),

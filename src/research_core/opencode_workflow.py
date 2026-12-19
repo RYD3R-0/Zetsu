@@ -1083,6 +1083,7 @@ def _report_draft(store: Store, data_dir: Path, payload: dict[str, Any]) -> dict
         profile=str(payload.get("profile") or "default"),
         live=bool(payload.get("live", True)),
         target_label=str(payload.get("target_label") or ""),
+        reference_research=bool(payload.get("reference_research", False)),
     )
     return {
         "report": report,

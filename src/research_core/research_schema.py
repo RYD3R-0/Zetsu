@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS feature_review_contexts (
     checkpoint_effect_json TEXT NOT NULL,
     review_kind TEXT NOT NULL,
     deterministic INTEGER NOT NULL DEFAULT 1,
+    independent_review_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );
 

@@ -400,6 +400,7 @@ class ReportWriter:
         profile: str = "default",
         live: bool = False,
         target_label: str = "",
+        reference_research: bool = False,
     ) -> dict[str, object]:
         target_label = _safe_target_label(target_label)
         finding = self.store.get_finding(finding_id)
@@ -457,20 +458,48 @@ class ReportWriter:
                 "Report profile is incomplete: "
                 + ", ".join(profile_check["missing"])
             )
+        reference_metadata: dict[str, object] | None = None
+        public_references: list[dict[str, object]] = []
+        local_brief: dict[str, object] | None = None
         if self.library is not None:
-            brief = self.library.brief(
+            local_brief = self.library.brief(
                 vulnerability_class=str(finding["vulnerability_class"]),
                 query=f"{finding['vulnerability_class']} {finding_id}",
             )
-            if brief["used"]:
-                lines = [
-                    "",
-                    "## Reference research",
-                    "",
-                    "Local Report Intelligence Library references reviewed for this class:",
-                    "",
-                ]
-                for reference in brief["references"]:
+        if reference_research and self.library is not None:
+            research = self.library.research_public(
+                vulnerability_class=str(finding["vulnerability_class"]),
+                query=f"{finding['vulnerability_class']} report structure impact PoC",
+                limit=3,
+                persist=True,
+            )
+            public_references = list(research.get("references") or [])
+            reference_metadata = {
+                key: value
+                for key, value in research.items()
+                if key != "references"
+            }
+            reference_metadata["reference_count"] = len(public_references)
+        elif reference_research:
+            reference_metadata = {
+                "status": "UNAVAILABLE",
+                "provider": "",
+                "reference_count": 0,
+                "external_access": True,
+                "usable_as_evidence": False,
+                "error": "Report Intelligence Library is not configured.",
+            }
+        local_used = bool(local_brief and local_brief.get("used"))
+        if local_used or reference_research:
+            lines = ["", "## Reference research", ""]
+            if local_used and local_brief is not None:
+                lines.extend(
+                    [
+                        "Local Report Intelligence Library references reviewed for this class:",
+                        "",
+                    ]
+                )
+                for reference in local_brief["references"]:
                     safe_title = html.escape(str(reference["title"]))
                     safe_source = html.escape(str(reference["source"]))
                     safe_lessons = html.escape(str(reference["lessons"]))
@@ -479,17 +508,52 @@ class ReportWriter:
                         f"(score {reference['score']}, source: {safe_source}). "
                         f"{safe_lessons}"
                     )
-                body += "\n".join(lines) + "\n"
+                lines.append("")
+            if reference_research and reference_metadata is not None:
+                if reference_metadata.get("status") == "ERROR":
+                    lines.append(
+                        "Public reference research failed: "
+                        + html.escape(str(reference_metadata.get("error") or "unavailable"))
+                        + ". No public reference facts were invented."
+                    )
+                elif public_references:
+                    lines.extend(
+                        [
+                            "Public advisory references for report presentation only "
+                            "(not Evidence for this finding; verify applicability before reuse):",
+                            "",
+                        ]
+                    )
+                    for reference in public_references:
+                        safe_title = html.escape(str(reference.get("title") or ""))
+                        safe_source = html.escape(str(reference.get("source") or ""))
+                        safe_lessons = html.escape(str(reference.get("lessons") or ""))
+                        safe_summary = html.escape(str(reference.get("summary") or ""))
+                        lines.append(
+                            f"- **{safe_title}** (source: {safe_source}; "
+                            f"trust: {html.escape(str(reference.get('trust') or 'UNKNOWN'))}; "
+                            f"quality: {html.escape(str(reference.get('quality') or 'UNVERIFIED'))}). "
+                            f"{safe_summary} {safe_lessons}"
+                        )
+                else:
+                    lines.append(
+                        "No public report references were returned; no reference facts were invented."
+                    )
+                lines.append("")
+            body += "\n".join(lines) + "\n"
         target = target_label.strip()
         if not target:
             target = "authorized target" if live else "mock target"
-        return self.store.create_report(
+        report = self.store.create_report(
             str(finding["engagement_id"]),
             finding_id=finding_id,
             title=f"{finding['vulnerability_class']} in {target}",
             body_markdown=body,
             profile=profile,
         )
+        if reference_research and reference_metadata is not None:
+            return {**report, "reference_research": reference_metadata}
+        return report
 
     def revise(
         self,

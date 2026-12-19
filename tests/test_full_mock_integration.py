@@ -375,8 +375,25 @@ class FullMockIntegrationTests(unittest.TestCase):
             "FEATURE_HYPOTHESES_GENERATED",
             "FINDING_REPORT_DRAFTED",
             "ENGAGEMENT_AWAITING_RESEARCHER",
+            "CROSS_AGENT_SYNTHESIS_COMPLETED",
+            "ADAPTIVE_REASSESSMENT_COMPLETED",
+            "INDEPENDENT_STRUCTURED_REVIEW_COMPLETED",
         ):
             self.assertIn(expected, event_types)
+        synthesis_payloads = [
+            json.loads(str(item["payload_json"]))
+            for item in self.store.list_system_events(
+                self.engagement.engagement_id
+            )
+            if item["event_type"] == "CROSS_AGENT_SYNTHESIS_COMPLETED"
+        ]
+        self.assertIn(
+            "ADAPTIVE_SIGNIFICANT_EVENT",
+            {item.get("trigger") for item in synthesis_payloads},
+        )
+        self.assertIn(
+            "FINALIZE", {item.get("trigger") for item in synthesis_payloads}
+        )
 
         egress_outcomes = {
             event["outcome"]
@@ -5511,6 +5528,50 @@ class FullMockIntegrationTests(unittest.TestCase):
         self.assertEqual(
             len(self.store.list_synthesis_reports(self.engagement.engagement_id)),
             1,
+        )
+        synthesis_events = [
+            json.loads(str(item["payload_json"]))
+            for item in self.store.list_system_events(
+                self.engagement.engagement_id
+            )
+            if item["event_type"] == "CROSS_AGENT_SYNTHESIS_COMPLETED"
+        ]
+        self.assertEqual(len(synthesis_events), 1)
+        self.assertEqual(synthesis_events[0]["trigger"], "MANUAL")
+        self.assertTrue(synthesis_events[0]["correlation_fingerprint"])
+        # Replaying the same state is deduplicated by correlation fingerprint:
+        # no duplicate report and no duplicate event, while force=True can still
+        # record an explicit fresh advisory snapshot.
+        replay = self.system["synthesis"].synthesize(
+            self.engagement.engagement_id
+        )
+        self.assertTrue(replay["deduplicated"])
+        self.assertFalse(replay["event_emitted"])
+        self.assertEqual(replay["report_id"], synthesis["report_id"])
+        self.assertEqual(
+            len(self.store.list_synthesis_reports(self.engagement.engagement_id)),
+            1,
+        )
+        self.assertEqual(
+            len(
+                [
+                    item
+                    for item in self.store.list_system_events(
+                        self.engagement.engagement_id
+                    )
+                    if item["event_type"] == "CROSS_AGENT_SYNTHESIS_COMPLETED"
+                ]
+            ),
+            1,
+        )
+        forced = self.system["synthesis"].synthesize(
+            self.engagement.engagement_id, trigger="MANUAL_FORCE", force=True
+        )
+        self.assertFalse(forced["deduplicated"])
+        self.assertTrue(forced["event_emitted"])
+        self.assertEqual(
+            len(self.store.list_synthesis_reports(self.engagement.engagement_id)),
+            2,
         )
 
     def test_endpoint_specific_hypotheses_are_structured_and_bounded(self) -> None:

@@ -308,7 +308,16 @@ class CrossAgentSynthesisService:
     def __init__(self, store: Store):
         self.store = store
 
-    def synthesize(self, engagement_id: str) -> dict[str, object]:
+    @staticmethod
+    def _fingerprint(report: dict[str, object]) -> str:
+        import hashlib
+
+        canonical = json.dumps(report, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def synthesize(
+        self, engagement_id: str, *, trigger: str = "MANUAL", force: bool = False
+    ) -> dict[str, object]:
         if self.store.get_engagement(engagement_id) is None:
             raise KeyError("Engagement does not exist")
         hypotheses = self.store.list_hypotheses(engagement_id)
@@ -407,6 +416,27 @@ class CrossAgentSynthesisService:
             "advisory_only": True,
             "note": "Synthesis preserves original reasoning and Evidence provenance; it does not overwrite conclusions.",
         }
+        fingerprint = self._fingerprint(report)
+        report["correlation_fingerprint"] = fingerprint
+        if not force:
+            existing = self.store.list_synthesis_reports(engagement_id)
+            if existing:
+                latest = existing[-1]
+                try:
+                    latest_report = json.loads(str(latest.get("report_json") or "{}"))
+                except (TypeError, ValueError):
+                    latest_report = {}
+                if (
+                    isinstance(latest_report, dict)
+                    and latest_report.get("correlation_fingerprint") == fingerprint
+                ):
+                    return {
+                        **latest_report,
+                        "report_id": latest["report_id"],
+                        "trigger": trigger,
+                        "deduplicated": True,
+                        "event_emitted": False,
+                    }
         stored = self.store.create_synthesis_report(engagement_id, report=report)
         self.store.publish_event(
             engagement_id,
@@ -418,10 +448,15 @@ class CrossAgentSynthesisService:
                 "contradictions": len(contradictions),
                 "duplicates": len(duplicates),
                 "missing_tests": len(missing_tests),
+                "trigger": trigger,
+                "correlation_fingerprint": fingerprint,
                 "advisory_only": True,
             },
         )
         return {
             "report_id": stored["report_id"],
             **report,
+            "trigger": trigger,
+            "deduplicated": False,
+            "event_emitted": True,
         }

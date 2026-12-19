@@ -399,8 +399,17 @@ class FeatureReviewer:
         # Record independent-review provenance for the HE04 reconstruction. This
         # is a deterministic local provider call (no external model) and is scoped
         # to the *investigation*, not mislabeled as a finding.
+        independent_provenance = None
+        independent_structured_review: dict[str, object] = {
+            "status": "NOT_CONFIGURED",
+            "review_kind": "FEATURE_REVIEW_STRUCTURED_ADVISORY",
+            "advisory_only": True,
+            "decision_authority": False,
+            "authority_granted": False,
+            "error": "Review agent is not configured.",
+        }
         if self.review_agent is not None and feature is not None:
-            self.review_agent.review(
+            independent_provenance = self.review_agent.review(
                 engagement_id=engagement_id,
                 review_kind="FEATURE_REVIEW",
                 prompt=(
@@ -412,6 +421,59 @@ class FeatureReviewer:
                 aggregate_type="investigation",
                 aggregate_id=investigation_id,
             )
+            if hasattr(self.review_agent, "structured_review"):
+                grounding_ids: list[str] = []
+                if evidence_ref is not None:
+                    grounding_ids.append(str(evidence_ref["evidence_id"]))
+                for item in evidence_ids or []:
+                    record = self.store.get_evidence(str(item))
+                    if (
+                        record is not None
+                        and str(record["engagement_id"]) == engagement_id
+                        and str(record["evidence_id"]) not in grounding_ids
+                    ):
+                        grounding_ids.append(str(record["evidence_id"]))
+                if finding is not None:
+                    for verification in self.store.list_verifications(
+                        str(finding["finding_id"])
+                    ):
+                        for evidence_id in json.loads(
+                            str(verification.get("evidence_ids_json") or "[]")
+                        ):
+                            if (
+                                str(evidence_id) not in grounding_ids
+                                and (
+                                    self.store.get_evidence(str(evidence_id))
+                                    or {}
+                                ).get("engagement_id")
+                                == engagement_id
+                            ):
+                                grounding_ids.append(str(evidence_id))
+                independent_structured_review = self.review_agent.structured_review(
+                    engagement_id=engagement_id,
+                    review_kind="FEATURE_REVIEW_STRUCTURED_ADVISORY",
+                    prompt=(
+                        "Independently reconstruct the persisted Feature model "
+                        "from the supplied Evidence and adversarially compare it "
+                        "with the deterministic checkpoint outcome "
+                        f"{outcome.value}. Feature: {feature['name']}. "
+                        f"Rationale: {rationale}. Gaps: {gaps}. Identify "
+                        "unsupported claims, contradictions, unknowns, and "
+                        "advisory follow-up proposals; do not grant authority."
+                    ),
+                    available_evidence_ids=grounding_ids,
+                    task_type="hypothesis",
+                    aggregate_type="investigation",
+                    aggregate_id=investigation_id,
+                    context={
+                        "feature_description": str(feature["description"]),
+                        "available_evidence_ids": ",".join(grounding_ids),
+                    },
+                    untrusted_texts=[
+                        str(feature["description"]),
+                        str(model.get("description", "")),
+                    ],
+                )
         evolution_proposals = []
         hypothesis_ids = {
             str(item["hypothesis_id"])
@@ -480,6 +542,7 @@ class FeatureReviewer:
             proposals=proposals,
             checkpoint_effect=checkpoint_effect,
             review_kind="DETERMINISTIC_HE04_INDEPENDENT_RECONSTRUCTION",
+            independent_review=independent_structured_review,
         )
         history = []
         for item in self.store.list_feature_review_records(investigation_id):
@@ -513,6 +576,12 @@ class FeatureReviewer:
             "review_history": history,
             "state": updated["state"],
             "review_outcome": updated.get("review_outcome"),
+            "independent_structured_review": independent_structured_review,
+            "independent_review_provenance": independent_provenance,
+            "independent_structured_review_consumed": True,
+            # Under the shipped local deterministic configuration the structured
+            # fixture performs no semantic model reasoning; an external model
+            # provider remains a separate governance/provider dependency.
             "independent_semantic_reasoning": False,
         }
 

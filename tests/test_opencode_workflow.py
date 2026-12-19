@@ -284,3 +284,6 @@ class PluginWorkflowSurfaceTests(unittest.TestCase):
         self.assertNotIn("child_process", index)
         self.assertIn("invokeWorkflow", index)
         self.assertIn('"agents"', index)
+        # RWA03 public report-reference research is exposed as an explicit
+        # advisory option on report drafting, never as finding Evidence.
+        self.assertIn("reference_research", index)

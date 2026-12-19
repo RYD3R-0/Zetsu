@@ -1157,6 +1157,27 @@ class MockOrchestrator:
                     execute_read_only_plan=self._execute_campaign_plan,
                     max_actions=5,
                 )
+            synthesis_result = None
+            significant_discovery_event = bool(
+                specialist_follow_ups
+                or feature_review_follow_ups
+                or evidence_proposals.get("actions")
+                or research_hypotheses
+                or applied.get("applied_count")
+            )
+            if significant_discovery_event:
+                # RA20 event-driven trigger: correlate multi-agent results,
+                # discoveries and conflicts during the adaptive stage rather
+                # than waiting only for finalization. Synthesis is advisory,
+                # deduplicated by correlation fingerprint, and never mutates
+                # hypotheses, conclusions or Evidence.
+                from research_core.research_synthesis import (
+                    CrossAgentSynthesisService,
+                )
+
+                synthesis_result = CrossAgentSynthesisService(self.store).synthesize(
+                    engagement_id, trigger="ADAPTIVE_SIGNIFICANT_EVENT"
+                )
             self.store.publish_event(
                 engagement_id,
                 event_type="ADAPTIVE_REASSESSMENT_COMPLETED",
@@ -1175,6 +1196,16 @@ class MockOrchestrator:
                     "research_needs": len(research_needs),
                     "research_proposals": research_proposals,
                     "methodology_hypotheses": research_hypotheses,
+                    "event_driven_synthesis_report_id": (
+                        synthesis_result.get("report_id")
+                        if synthesis_result is not None
+                        else None
+                    ),
+                    "event_driven_synthesis_deduplicated": (
+                        bool(synthesis_result.get("deduplicated"))
+                        if synthesis_result is not None
+                        else None
+                    ),
                     "campaign": (
                         campaign_result.get("summary")
                         if campaign_result is not None
@@ -1195,6 +1226,16 @@ class MockOrchestrator:
                 "research_needs": len(research_needs),
                 "research_proposals": research_proposals,
                 "methodology_hypotheses": research_hypotheses,
+                "synthesis_report_id": (
+                    synthesis_result.get("report_id")
+                    if synthesis_result is not None
+                    else None
+                ),
+                "synthesis_deduplicated": (
+                    bool(synthesis_result.get("deduplicated"))
+                    if synthesis_result is not None
+                    else None
+                ),
                 "campaign": (
                     campaign_result.get("summary")
                     if campaign_result is not None
@@ -1217,7 +1258,7 @@ class MockOrchestrator:
                 engagement_id
             )
             synthesis = CrossAgentSynthesisService(self.store).synthesize(
-                engagement_id
+                engagement_id, trigger="FINALIZE"
             )
             # The pass that just finished may have used the live read-only transport.
             # Saying "mock-only" then is false, and the researcher reads this reason to
@@ -1253,6 +1294,8 @@ class MockOrchestrator:
                 "composite_hypotheses": len(composite),
                 "blind_spot_hypotheses": len(blind_spot_hypotheses),
                 "synthesis_report_id": synthesis["report_id"],
+                "synthesis_deduplicated": bool(synthesis.get("deduplicated")),
+                "synthesis_trigger": synthesis.get("trigger", "FINALIZE"),
             }
 
         for task_type, handler in {

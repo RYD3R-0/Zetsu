@@ -189,14 +189,15 @@ class ArchitectureRegistryTests(unittest.TestCase):
         entries = {item["id"]: item for item in build_registry()["entries"]}
         # ADP-03 (browser) is deliberately absent from this list: it has a real
         # adapter over an MCP browser server, so it is inactive rather than
-        # unimplemented. The rest remain contracts with nothing behind them.
+        # unimplemented. ADP-09 (governed generic public-web research) and
+        # ADP-12 (rendered public program-page draft onboarding) now have real
+        # local implementations and are active with their stated restrictions.
+        # The rest remain contracts with nothing behind them.
         for identifier in (
             "ADP-04",
             "ADP-06",
-            "ADP-09",
             "ADP-10",
             "ADP-11",
-            "ADP-12",
             "ADP-13",
             "D06",
         ):
@@ -205,6 +206,13 @@ class ArchitectureRegistryTests(unittest.TestCase):
                 "NOT_OPERATIONAL",
                 identifier,
             )
+        for identifier in ("ADP-09", "ADP-12"):
+            self.assertEqual(
+                entries[identifier]["operational_availability"],
+                "ACTIVE",
+                identifier,
+            )
+            self.assertTrue(entries[identifier]["availability_restriction"].strip())
         # XSS and injection now have verifier-backed, reviewed live/DOM paths.
         # They are active with restrictions rather than absent or merely disabled.
         for identifier in ("CLS-XSS", "CLS-INJ", "CLS-XXE", "CLS-BRW"):

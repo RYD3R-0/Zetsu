@@ -9,6 +9,8 @@ Start with the primary Zetsu v1.0 documents:
 
 ## Release certification and current qualifications
 
+- [architecture/final-completion-matrix.md](architecture/final-completion-matrix.md) — final mission architecture-to-implementation matrix, specialist status matrix, newly closed gaps, competitor re-review and exact external dependencies; machine-readable companion in [reports/final-completion-matrix.json](../reports/final-completion-matrix.json).
+- [architecture/final-completion-verification.md](architecture/final-completion-verification.md) — post-change verification commands, release gate, OpenCode/Dashboard qualification and Git/remote evidence for the final-completion mission.
 - [architecture/final-release-certification.md](architecture/final-release-certification.md) — final release verdict, baseline/final repository state, operational/security/evidence/plugin qualification evidence and remaining limitations.
 - [architecture/opencode-plugin-qualification.md](architecture/opencode-plugin-qualification.md) — clean-profile OpenCode plugin discovery, command/tool invocation, session binding, governance, model/provider and restart qualification.
 - [architecture/opencode-primary-agent.md](architecture/opencode-primary-agent.md) — complete native OpenCode Primary Agent research workflow, tool reference, dashboard integration and qualification.

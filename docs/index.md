@@ -8,6 +8,8 @@ historical reports for current install, support or readiness claims.
 - [Root project README](../README.md)
 - [Consolidated Zetsu v1.0 architecture](ZETSU_v1.0_ARCHITECTURE.md)
 - [Architecture pointer](ARCHITECTURE.md)
+- [Final completion matrix](architecture/final-completion-matrix.md)
+- [Final completion verification](architecture/final-completion-verification.md)
 - [Final release certification](architecture/final-release-certification.md)
 - [OpenCode plugin qualification](architecture/opencode-plugin-qualification.md)
 - [Repository cleanup report](architecture/repository-cleanup-report.md)

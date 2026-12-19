@@ -676,6 +676,62 @@ class OperationsLayerTests(unittest.TestCase):
         self.assertIn("Reference research", report["body_markdown"])
         self.assertIn("Cross-tenant object reference", report["body_markdown"])
 
+    def test_report_public_reference_research_is_advisory_and_escaped(self) -> None:
+        from research_core.external_research import PublicWebResearchProvider
+        from tests.test_external_research import _fake_transport
+
+        class Transport:
+            def __call__(self, url: str):
+                if url.startswith("https://portswigger.net/research/"):
+                    return (
+                        "text/html",
+                        b"<html><body><h1>Request smuggling report writeup</h1>"
+                        b"<p>Explain the reproduction sequence and observed response.</p></body></html>",
+                    )
+                return _fake_transport(url)
+
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        provider = PublicWebResearchProvider(self.store, transport=Transport())
+        self.system["report_library"].public_provider = provider
+        report = self.system["reporting"].draft(
+            str(finding["finding_id"]),
+            reference_research=True,
+        )
+        metadata = report["reference_research"]
+        self.assertEqual(metadata["external_access"], True)
+        self.assertFalse(metadata["usable_as_evidence"])
+        self.assertGreaterEqual(metadata["reference_count"], 1)
+        body = str(report["body_markdown"])
+        self.assertIn("Public advisory references", body)
+        self.assertIn("https://", body)
+        self.assertIn("not Evidence for this finding", body)
+        # Public references can never substitute for the finding's Evidence IDs.
+        stored = self.store.get_report(str(report["report_id"]))
+        self.assertIn("Evidence references:", str(stored["body_markdown"]))
+
+    def test_report_public_reference_research_failure_is_visible(self) -> None:
+        class FailingProvider:
+            name = "failing-provider"
+
+            def search(self, *_args, **_kwargs):
+                raise RuntimeError("network unavailable")
+
+        self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
+        finding = self.store.list_findings(self.engagement.engagement_id)[0]
+        self.system["report_library"].public_provider = FailingProvider()
+        report = self.system["reporting"].draft(
+            str(finding["finding_id"]),
+            reference_research=True,
+        )
+        metadata = report["reference_research"]
+        self.assertEqual(metadata["status"], "ERROR")
+        self.assertEqual(metadata["reference_count"], 0)
+        self.assertIn("error", metadata)
+        body = str(report["body_markdown"])
+        self.assertIn("Public reference research failed", body)
+        self.assertIn("No public reference facts were invented", body)
+
     def test_report_readiness_blocks_before_qualification(self) -> None:
         self.system["orchestrator"].run_mock_engagement(self.engagement.engagement_id)
         finding = self.store.list_findings(self.engagement.engagement_id)[0]

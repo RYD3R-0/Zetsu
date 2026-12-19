@@ -62,8 +62,11 @@ re-read and verified.
   re-entry driven by newly discovered surface (without execution authority).
 - **Specialist agents and shared knowledge** — role-bounded specialist tasks,
   durable agent controls, knowledge lifecycle, learning feedback and structured
-  reasoning contracts for advisory analysis. Security decisions remain
-  deterministic and evidence-gated.
+  reasoning contracts for advisory analysis. HE04 Feature Review persists a
+  contract-validated structured advisory reviewer without letting it override the
+  deterministic checkpoint outcome, and cross-agent correlation runs
+  event-driven during adaptive reassessment with fingerprint dedupe/replay
+  protection. Security decisions remain deterministic and evidence-gated.
 - **Governed execution** — the Orchestrator is the control plane and the
   Execution Engine is the sole execution authority. Scope/ROE validation,
   reviewed program policy, destination allowlists, pinned DNS resolution,
@@ -84,7 +87,11 @@ re-read and verified.
 - **Reporting and exports** — researcher-reviewed draft reports; Markdown, JSON,
   HTML, dependency-free PDF, SARIF 2.1.0, CSV and JUnit exports with
   secret-pattern redaction; CVSS 3.1/3.0 triage accepts only researcher-supplied
-  validated vectors. Reports are never auto-submitted.
+  validated vectors. Optional governed public report-writing reference research
+  (RWA03) retrieves sanitized generic public references with source/trust/quality
+  metadata and cites them as untrusted advisory presentation provenance only —
+  never as Evidence or facts for the current finding. Reports are never
+  auto-submitted.
 - **OpenCode integration** — a native OpenCode 2.x server plugin, plus OpenCode
   session binding for the local dashboard. The plugin exposes governed commands
   and tools for status, engagement binding, summaries, approvals, live requests,
@@ -374,10 +381,13 @@ The integration has two complementary, supported parts:
    public-web research (`intelligence_manage public_research`, RA18 methodology,
    RA19 blind-spot, RA20 synthesis), RA17 specialist coordination, research
    governance/learning/Playbooks, runtime controls, and researcher-authenticated
-   interventions through 27 native commands and 30 plugin tools. Plugin tools
-   enforce session-to-engagement binding, use fixed argv with no shell, and
-   return structured JSON; approvals, activation, APPROVER promotions and
-   state-changing operations remain researcher-controlled.
+   interventions through 27 native commands and 30 plugin tools.
+   `report_manage draft` accepts optional `reference_research` for governed RWA03
+   public report references, and `program_manage extract` returns stated scope,
+   rate/safe-harbour, permitted methods, required headers and prohibitions with
+   provenance. Plugin tools enforce session-to-engagement binding, use fixed
+   argv with no shell, and return structured JSON; approvals, activation,
+   APPROVER promotions and state-changing operations remain researcher-controlled.
 3. **Dashboard session binding** (`src/research_core/opencode_bridge.py`) — the
    loopback dashboard reads only documented OpenCode HTTP API session metadata
    (`/api/info`, `/api/session`) to show which confirmed session is bound to an

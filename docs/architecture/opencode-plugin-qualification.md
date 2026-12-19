@@ -34,7 +34,7 @@ documented interfaces:
    - `src/index.js`: default export `{ id: "zetsu", async setup(ctx) }` using the
      plugin server lifecycle (`ctx.command.transform`, `ctx.tool.transform`,
      `ctx.session.synthetic`, `ctx.storage.set`, `ctx.options`,
-     `ctx.location`, cleanup return from `setup`). It registers 23 native
+     `ctx.location`, cleanup return from `setup`). It registers 27 native
      OpenCode commands and the `zetsu` tool namespace (30 tools). It has no HTTP
      client, shell runner, scanner or alternate execution path: every action
      invokes the installed Zetsu CLI executable with a fixed argv array
@@ -113,7 +113,7 @@ program policy against that loopback origin only.
 
 - `plugin_discovered_and_active` — `/api/plugin` shows plugin id `zetsu`, source
   local directory, state `active`.
-- `native_commands_registered` — `/api/command` lists all 23 expected
+- `native_commands_registered` — `/api/command` lists all 27 expected
   `/zetsu-*` commands in addition to built-ins.
 - `status_command_executes` — `/zetsu-status` invoked through OpenCode's
   session command route returns a real Zetsu status document.

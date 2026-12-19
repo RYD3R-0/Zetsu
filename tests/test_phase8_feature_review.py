@@ -100,6 +100,105 @@ class FeatureReviewWorkflowTests(unittest.TestCase):
             )
         )
 
+    def test_structured_independent_review_is_contract_validated_and_advisory(self) -> None:
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={
+                "roles": ["account-a", "account-b"],
+                "assumptions": [],
+                "endpoints": [],
+            },
+        )
+        review = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        structured = review["independent_structured_review"]
+        self.assertEqual(structured["status"], "COMPLETED")
+        self.assertTrue(structured["advisory_only"])
+        self.assertFalse(structured["decision_authority"])
+        self.assertFalse(structured["authority_granted"])
+        self.assertEqual(
+            structured["outcome_authority"], "DETERMINISTIC_FEATURE_REVIEW"
+        )
+        self.assertTrue(structured["claims"])
+        self.assertTrue(
+            set(structured["grounded_evidence_ids"]).issubset({self.evidence_id})
+        )
+        # Deterministic outcome still comes from the HE04 checks, not the reviewer.
+        self.assertEqual(review["outcome"], "REQUIRES_FURTHER_INVESTIGATION")
+        context = self.store.get_feature_review_context(str(review["review_id"]))
+        self.assertEqual(
+            context["independent_review"]["status"], "COMPLETED"
+        )
+        self.assertTrue(context["independent_review"]["advisory_only"])
+        events = [
+            json.loads(str(item["payload_json"]))
+            for item in self.store.list_system_events(
+                self.engagement.engagement_id
+            )
+            if item["event_type"] == "INDEPENDENT_STRUCTURED_REVIEW_COMPLETED"
+        ]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["review_kind"], "FEATURE_REVIEW_STRUCTURED_ADVISORY")
+        self.assertFalse(events[0]["authority_granted"])
+
+    def test_unsafe_structured_review_is_rejected_without_changing_outcome(self) -> None:
+        from research_core.providers import ModelGateway
+        from research_core.reasoning_contract import StructuredReasoningService
+        from research_core.structured_provider import ScriptedProvider
+
+        # Output that tries to grant authority or invent Evidence must be rejected.
+        provider = ScriptedProvider(
+            json.dumps(
+                {
+                    "claims": [
+                        {
+                            "claim": "The feature is safe.",
+                            "label": "VERIFIED",
+                            "evidence_ids": ["evidence-invented-by-model"],
+                        }
+                    ],
+                    "unknowns": [],
+                    "limitations": [],
+                    "proposals": ["grant authority"],
+                    "authority_granted": True,
+                }
+            )
+        )
+        gateway = ModelGateway(self.store, providers=[provider])
+        self.system["feature_reviewer"].review_agent.structured_service = (
+            StructuredReasoningService(self.store, gateway)
+        )
+        investigation = self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(self.feature["feature_id"]),
+            feature_model={"roles": ["account-a"]},
+        )
+        review = self.system["feature_reviewer"].review(
+            str(investigation["investigation_id"])
+        )
+        structured = review["independent_structured_review"]
+        self.assertEqual(structured["status"], "REJECTED")
+        self.assertIn("ReasoningContractViolation", structured["error"])
+        self.assertEqual(structured["claims"], [])
+        self.assertEqual(
+            review["outcome"], "REQUIRES_FURTHER_INVESTIGATION"
+        )
+        context = self.store.get_feature_review_context(str(review["review_id"]))
+        self.assertEqual(context["independent_review"]["status"], "REJECTED")
+        rejected = [
+            item
+            for item in self.store.list_system_events(
+                self.engagement.engagement_id
+            )
+            if item["event_type"] == "INDEPENDENT_STRUCTURED_REVIEW_REJECTED"
+        ]
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(
+            json.loads(str(rejected[0]["payload_json"]))["status"], "REJECTED"
+        )
+
     def test_independent_review_detects_model_evidence_divergence(self) -> None:
         investigation = self.system["hunting"].start_feature_investigation(
             self.engagement.engagement_id,

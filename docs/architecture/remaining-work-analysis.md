@@ -12,7 +12,7 @@ are reworded, so re-measure rather than quoting these numbers from memory.
   entry carries either specific prose or a statement derived mechanically from
   registry facts (runtime status, cited test count, resolvable evidence paths)
   (`"See the implementation matrix and Phase 5 report ..."`).
-- **29** carry specific remaining work. Closed or decided items such as
+- **33** carry specific remaining work. Closed or decided items such as
   `DDR-02`, `DDR-05`, `D11` and `DDR-07` keep their residual notes only where
   open; the remaining **305** carry a derived statement assembled from verifiable
   registry facts instead of the retired shared sentence.
@@ -21,7 +21,7 @@ are reworded, so re-measure rather than quoting these numbers from memory.
 So the useful backlog is 29 specific items, not 334; this note records what they
 are and why they are open, so planning does not mistake label count for work.
 
-## The 29 specific items
+## The 33 specific items
 
 **13 adapters (`ADP-01` … `ADP-13`)** — each concerns an external or platform
 integration: live engagement/gateway isolation, resolver and egress review,
@@ -81,7 +81,17 @@ making the investigation state machine consume finding qualification and
 requiring verified Evidence for `CONFIRMED_VULNERABILITY`; the Critic ownership,
 Evidence binding and review panel closed with `D11`.
 
-Totals: 13 + 12 + 2 + 2 = 29.
+**4 report-writing, feature-review and synthesis entries (`RWA03`, `RWA04`, `HE04`, `RA20`)** —
+RWA03/RWA04 now implement governed generic public report-reference research with
+advisory-only provenance (engagement-specific external sources still DDR-03
+gated); HE04 now consumes/persists a contract-validated structured advisory
+review while deterministic reconstruction remains authority (external model
+semantic review still ADP-06/A12 gated); RA20 now triggers event-driven during
+adaptive reassessment with correlation-fingerprint replay dedupe (deterministic
+advisory correlation, not model-backed synthesis). The detailed section below
+records their specific residual boundaries.
+
+Totals: 13 + 12 + 2 + 2 + 4 = 33.
 
 ## Conclusion
 
@@ -830,3 +840,47 @@ qualification evidence:
    provider/OSINT adapters, and DDR-02 candidate taxonomy/verifier proposals.
 3. Preserve local-first single-node operation and the existing authority,
    approval, Evidence, Critic/Panel and researcher-submission boundaries.
+
+## Final-completion addendum (2026-12-19)
+
+Post-mission registry counts (validated by `scripts/architecture_registry.py --check`):
+355 entries — implementation `COMPLETE=20 / PARTIAL=334 / MISSING=1`;
+runtime `LOCAL_REAL_IMPLEMENTATION=222 / SYNTHETIC_OR_MOCK=122 / DISABLED=10 /
+BLOCKED=1`; governance `APPROVED=353 / DEFERRED_BY_RESEARCHER=2`; operational
+availability `ACTIVE=341 / DEFERRED_BY_APPROVED_DESIGN=4 /
+INACTIVE_BY_APPROVED_DESIGN=3 / NOT_OPERATIONAL=7`. The only `MISSING` entry is
+D06 (external black-box/authenticated/source-assisted intelligence) pending an
+authorized external source/provider.
+
+Closed in this mission (see [`final-completion-matrix.md`](final-completion-matrix.md)):
+
+- **ADP-12 / EA04 program-page extraction**: rendered public program pages now
+  extract stated permitted methods, required headers, prohibitions and bounded
+  rules in addition to scope/rate/safe-harbour; draft policy emits stated rules
+  and labels the conservative GET/HEAD fallback only when the page states none.
+  External platform API onboarding remains deferred.
+- **RWA03 / ADP-09 / RWA04 report reference research**: explicit governed generic
+  public reference research via DDR-03-sanitized `PublicWebResearchProvider`,
+  stored as advisory library entries with URL/trust/quality metadata, escaped in
+  draft markdown and clearly marked never-Evidence; exposed as
+  `reference_research` in reporting workflow and OpenCode `report_manage draft`.
+  Engagement-specific external research still requires DDR-03 approval.
+- **HE04 structured advisory reviewer**: the IndependentReviewAgent now runs a
+  contract-validated structured advisory review consumed/persisted in
+  `feature_review_contexts.independent_review_json`, emitting
+  completion/rejection events; unsafe/ungrounded/authority-bearing output is
+  rejected without changing the deterministic checkpoint outcome. Semantic
+  external-model review remains gated by ADP-06/A12.
+- **RA20 synthesis**: cross-agent correlation now triggers during adaptive
+  reassessment on significant discoveries/conflicts as well as at finalize, with
+  correlation-fingerprint dedupe/replay safety and explicit `force` snapshots;
+  advisory-only and non-voting behavior unchanged.
+
+Remaining external/governance dependencies are unchanged in substance: DDR-03
+engagement-specific research activation; ADP-06/A12 external model provider
+selection/custody/privacy approval; RA11/ADP-04 real IMAP credentials/auth method/
+folder-filter/custody approval; R24/G10 cloud/OSINT providers; ADP-12 external
+platform API automation and ADP-13 submission credentials; RWA09 detailed
+report-writing agent design (researcher-deferred); optional host browser MCP/OAST
+configuration; and DDR-07 residual ownership-intelligence/autonomous
+minimum-harm planning design scope.

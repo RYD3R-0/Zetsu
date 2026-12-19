@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-19T06:32:46Z",
+  "generated_at": "2026-12-19T09:42:40Z",
   "environment": {
     "python": "3.12.3",
     "opencode_binary": "opencode",
@@ -109,20 +109,24 @@
       "zetsu-findings",
       "zetsu-report",
       "zetsu-dashboard",
-      "zetsu-diagnostics"
+      "zetsu-diagnostics",
+      "zetsu-program",
+      "zetsu-intelligence",
+      "zetsu-runtime",
+      "zetsu-researcher"
     ],
-    "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
+    "session_id": "ses_d7251464cffenLACp1AtPMqEP4",
     "status": {
       "engagements": [
         {
-          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+          "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
           "name": "OpenCode Plugin Qualification Lab",
           "policy_approved": true,
           "policy_version": 2,
           "state": "ACTIVE"
         },
         {
-          "engagement_id": "6601c471-6ed1-49b0-8c35-c8e88183a178",
+          "engagement_id": "f9b7d943-c480-41d2-9797-5fa7bae2f668",
           "name": "Other Engagement Isolation Check",
           "policy_approved": false,
           "policy_version": 1,
@@ -220,9 +224,9 @@
           "bound": false,
           "engagement": null,
           "engagement_id": null,
-          "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC"
+          "session_id": "ses_d7251464cffenLACp1AtPMqEP4"
         },
-        "launch_session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC"
+        "launch_session_id": "ses_d7251464cffenLACp1AtPMqEP4"
       },
       "plugin_runtime": {
         "ready": true,
@@ -251,16 +255,16 @@
       ]
     },
     "bind": {
-      "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
+      "session_id": "ses_d7251464cffenLACp1AtPMqEP4",
       "directory": "<isolated-temp-root>/opencode-profile/home",
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
       "identity": {
         "agent": "",
         "directory": "<isolated-temp-root>/opencode-profile/home",
         "outcome": "",
-        "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
+        "session_id": "ses_d7251464cffenLACp1AtPMqEP4",
         "title": "Zetsu plugin qualification",
-        "updated_at": 1797661974999
+        "updated_at": 1797673369614
       },
       "note": "bound explicitly by the researcher",
       "state": "CONFIRMED"
@@ -269,11 +273,11 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T06:32:56.837086+00:00",
-          "confirmed_at": "2026-12-19T06:32:56.837099+00:00",
+          "bound_at": "2026-12-19T09:42:51.230778+00:00",
+          "confirmed_at": "2026-12-19T09:42:51.230794+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
-          "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
+          "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
+          "session_id": "ses_d7251464cffenLACp1AtPMqEP4",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -285,7 +289,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+        "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -294,8 +298,8 @@
       "evidence": [],
       "findings": [
         {
-          "created_at": "2026-12-19T06:32:48.942023+00:00",
-          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
+          "created_at": "2026-12-19T09:42:42.746699+00:00",
+          "finding_id": "25749187-f26f-4d7e-a845-cfdd09d457f4",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -305,12 +309,12 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
+          "finding_id": "25749187-f26f-4d7e-a845-cfdd09d457f4",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "5db37df6-74f2-4fd9-875b-84695ae09678",
+          "report_id": "fe422b2e-0db7-4118-bc8d-e015d70eadfd",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T06:32:48.943139+00:00"
+          "updated_at": "2026-12-19T09:42:42.748015+00:00"
         }
       ]
     },
@@ -1089,6 +1093,7 @@
           "context_keys": [
             "feature_description"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1108,6 +1113,7 @@
             "feature_description",
             "security_assumptions"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1127,6 +1133,7 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1143,11 +1150,12 @@
         {
           "advisory_only": false,
           "context_keys": [],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "EXECUTION",
             "task_type": "execution"
           },
@@ -1162,6 +1170,7 @@
             "evidence_summary",
             "verification_rationale"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1181,6 +1190,7 @@
             "finding_summary",
             "critic_objection"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1200,6 +1210,7 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1219,6 +1230,7 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1235,15 +1247,16 @@
         {
           "advisory_only": false,
           "context_keys": [],
+          "control_plane": true,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "ORCHESTRATOR",
             "task_type": "control"
           },
-          "execution_authority": true,
+          "execution_authority": false,
           "specialist_id": "ORCHESTRATOR",
           "task_type": "control",
           "uses_model_provider": false
@@ -1253,36 +1266,38 @@
           "context_keys": [
             "feature_description"
           ],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "METHODOLOGY_RESEARCH",
             "task_type": "methodology"
           },
           "execution_authority": false,
           "specialist_id": "METHODOLOGY_RESEARCH",
           "task_type": "methodology",
-          "uses_model_provider": true
+          "uses_model_provider": false
         },
         {
           "advisory_only": true,
           "context_keys": [
             "finding_summary"
           ],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "BLIND_SPOT_RESEARCH",
             "task_type": "blind_spot"
           },
           "execution_authority": false,
           "specialist_id": "BLIND_SPOT_RESEARCH",
           "task_type": "blind_spot",
-          "uses_model_provider": true
+          "uses_model_provider": false
         },
         {
           "advisory_only": true,
@@ -1290,23 +1305,24 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "CROSS_AGENT_SYNTHESIS",
             "task_type": "synthesis"
           },
           "execution_authority": false,
           "specialist_id": "CROSS_AGENT_SYNTHESIS",
           "task_type": "synthesis",
-          "uses_model_provider": true
+          "uses_model_provider": false
         }
       ],
       "total": 62
     },
-    "models_default_page_text_length": 38127,
+    "models_default_page_text_length": 38284,
     "models_quallab_filter": {
       "assignments": [],
       "available_model_count": 1,
@@ -1410,6 +1426,7 @@
           "context_keys": [
             "feature_description"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1429,6 +1446,7 @@
             "feature_description",
             "security_assumptions"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1448,6 +1466,7 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1464,11 +1483,12 @@
         {
           "advisory_only": false,
           "context_keys": [],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "EXECUTION",
             "task_type": "execution"
           },
@@ -1483,6 +1503,7 @@
             "evidence_summary",
             "verification_rationale"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1502,6 +1523,7 @@
             "finding_summary",
             "critic_objection"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1521,6 +1543,7 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1540,6 +1563,7 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
             "available": true,
             "model_id": "quallab/model-one",
@@ -1556,15 +1580,16 @@
         {
           "advisory_only": false,
           "context_keys": [],
+          "control_plane": true,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "ORCHESTRATOR",
             "task_type": "control"
           },
-          "execution_authority": true,
+          "execution_authority": false,
           "specialist_id": "ORCHESTRATOR",
           "task_type": "control",
           "uses_model_provider": false
@@ -1574,36 +1599,38 @@
           "context_keys": [
             "feature_description"
           ],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "METHODOLOGY_RESEARCH",
             "task_type": "methodology"
           },
           "execution_authority": false,
           "specialist_id": "METHODOLOGY_RESEARCH",
           "task_type": "methodology",
-          "uses_model_provider": true
+          "uses_model_provider": false
         },
         {
           "advisory_only": true,
           "context_keys": [
             "finding_summary"
           ],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "BLIND_SPOT_RESEARCH",
             "task_type": "blind_spot"
           },
           "execution_authority": false,
           "specialist_id": "BLIND_SPOT_RESEARCH",
           "task_type": "blind_spot",
-          "uses_model_provider": true
+          "uses_model_provider": false
         },
         {
           "advisory_only": true,
@@ -1611,18 +1638,19 @@
             "finding_summary",
             "evidence_summary"
           ],
+          "control_plane": false,
           "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
+            "available": false,
+            "model_id": "",
+            "provider": "",
+            "source": "NO_MODEL_PROVIDER",
             "specialist_id": "CROSS_AGENT_SYNTHESIS",
             "task_type": "synthesis"
           },
           "execution_authority": false,
           "specialist_id": "CROSS_AGENT_SYNTHESIS",
           "task_type": "synthesis",
-          "uses_model_provider": true
+          "uses_model_provider": false
         }
       ],
       "total": 1
@@ -1695,18 +1723,6 @@
               "model_id": "quallab/model-one",
               "provider": "quallab",
               "source": "OPENCODE_DEFAULT",
-              "specialist_id": "EXECUTION",
-              "task_type": "execution"
-            },
-            "specialist_id": "EXECUTION",
-            "task_type": "execution"
-          },
-          {
-            "effective_model": {
-              "available": true,
-              "model_id": "quallab/model-one",
-              "provider": "quallab",
-              "source": "OPENCODE_DEFAULT",
               "specialist_id": "VERIFICATION",
               "task_type": "verification"
             },
@@ -1748,54 +1764,6 @@
             },
             "specialist_id": "REPORTING",
             "task_type": "report"
-          },
-          {
-            "effective_model": {
-              "available": true,
-              "model_id": "quallab/model-one",
-              "provider": "quallab",
-              "source": "OPENCODE_DEFAULT",
-              "specialist_id": "ORCHESTRATOR",
-              "task_type": "control"
-            },
-            "specialist_id": "ORCHESTRATOR",
-            "task_type": "control"
-          },
-          {
-            "effective_model": {
-              "available": true,
-              "model_id": "quallab/model-one",
-              "provider": "quallab",
-              "source": "OPENCODE_DEFAULT",
-              "specialist_id": "METHODOLOGY_RESEARCH",
-              "task_type": "methodology"
-            },
-            "specialist_id": "METHODOLOGY_RESEARCH",
-            "task_type": "methodology"
-          },
-          {
-            "effective_model": {
-              "available": true,
-              "model_id": "quallab/model-one",
-              "provider": "quallab",
-              "source": "OPENCODE_DEFAULT",
-              "specialist_id": "BLIND_SPOT_RESEARCH",
-              "task_type": "blind_spot"
-            },
-            "specialist_id": "BLIND_SPOT_RESEARCH",
-            "task_type": "blind_spot"
-          },
-          {
-            "effective_model": {
-              "available": true,
-              "model_id": "quallab/model-one",
-              "provider": "quallab",
-              "source": "OPENCODE_DEFAULT",
-              "specialist_id": "CROSS_AGENT_SYNTHESIS",
-              "task_type": "synthesis"
-            },
-            "specialist_id": "CROSS_AGENT_SYNTHESIS",
-            "task_type": "synthesis"
           }
         ],
         "execution_enabled": false,
@@ -1877,18 +1845,6 @@
             "model_id": "quallab/model-one",
             "provider": "quallab",
             "source": "OPENCODE_DEFAULT",
-            "specialist_id": "EXECUTION",
-            "task_type": "execution"
-          },
-          "specialist_id": "EXECUTION",
-          "task_type": "execution"
-        },
-        {
-          "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
             "specialist_id": "VERIFICATION",
             "task_type": "verification"
           },
@@ -1930,54 +1886,6 @@
           },
           "specialist_id": "REPORTING",
           "task_type": "report"
-        },
-        {
-          "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
-            "specialist_id": "ORCHESTRATOR",
-            "task_type": "control"
-          },
-          "specialist_id": "ORCHESTRATOR",
-          "task_type": "control"
-        },
-        {
-          "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
-            "specialist_id": "METHODOLOGY_RESEARCH",
-            "task_type": "methodology"
-          },
-          "specialist_id": "METHODOLOGY_RESEARCH",
-          "task_type": "methodology"
-        },
-        {
-          "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
-            "specialist_id": "BLIND_SPOT_RESEARCH",
-            "task_type": "blind_spot"
-          },
-          "specialist_id": "BLIND_SPOT_RESEARCH",
-          "task_type": "blind_spot"
-        },
-        {
-          "effective_model": {
-            "available": true,
-            "model_id": "quallab/model-one",
-            "provider": "quallab",
-            "source": "OPENCODE_DEFAULT",
-            "specialist_id": "CROSS_AGENT_SYNTHESIS",
-            "task_type": "synthesis"
-          },
-          "specialist_id": "CROSS_AGENT_SYNTHESIS",
-          "task_type": "synthesis"
         }
       ]
     },
@@ -1987,9 +1895,9 @@
     },
     "assign_model": {
       "assignment": {
-        "assigned_by": "opencode-ses_d72ff23bfffemH7URGAM1Tb2sC",
-        "assignment_id": "2ca20fbd-cbbd-4a6b-ae42-a038dcaf6943",
-        "created_at": "2026-12-19T06:33:08.780752+00:00",
+        "assigned_by": "opencode-ses_d7251464cffenLACp1AtPMqEP4",
+        "assignment_id": "ec25efa0-3910-4f50-964f-0ffd599fc7a9",
+        "created_at": "2026-12-19T09:43:00.780721+00:00",
         "model_id": "quallab/model-one",
         "provider": "quallab",
         "rationale": "opencode plugin qualification",
@@ -2010,66 +1918,66 @@
     },
     "live_get": {
       "approval_id": null,
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
-      "evidence_id": "f02dd27f-7294-4d4e-8733-14c0f60b4970",
-      "evidence_sha256": "e15a1a5dace046b3f0e6ab8b283bcf3f53c17c96238610a84cd929d24c3fee3b",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
+      "evidence_id": "3b15f2b7-d415-4704-9576-103142a1a751",
+      "evidence_sha256": "53cb575400263e2fdaefba6cd154fabf64e541614e7d8d2424fa639afd3d96e8",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "GET",
       "network_request_sent": true,
       "operation_class": "READ_ONLY",
-      "operation_id": "ee455942-e544-4b13-98e8-303684e8351e",
+      "operation_id": "8f25dace-0606-4223-abe0-516c1ee78715",
       "policy_outcome": "ALLOW",
       "policy_reason": "Exact scope match and a read-only GET/HEAD intent.",
       "state_changing": false,
       "status": "COMPLETED"
     },
     "live_post_pending": {
-      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "approval_id": "5129e6b8-1b07-4e11-bd6b-f2949d9de3b6",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "method": "POST",
       "network_request_sent": false,
-      "next_step": "review and approve the request with `zetsu approvals approve 9688f14c-4c87-444d-a956-2333a5de040e`, then re-run with `--approval-id 9688f14c-4c87-444d-a956-2333a5de040e`",
+      "next_step": "review and approve the request with `zetsu approvals approve 5129e6b8-1b07-4e11-bd6b-f2949d9de3b6`, then re-run with `--approval-id 5129e6b8-1b07-4e11-bd6b-f2949d9de3b6`",
       "operation_class": "STATE_CHANGING",
-      "operation_id": "da476f2d-a7b5-4442-96a7-cf7f7c8b1230",
+      "operation_id": "ea50b9dd-260f-493d-ac7b-7da26d8d3543",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
       "status": "AWAITING_APPROVAL"
     },
     "approval_decision": {
-      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
-      "decided_by": "opencode-ses_d72ff23bfffemH7URGAM1Tb2sC",
-      "operation_fingerprint": "c3f8a87787ca4cf777396f558bcf62ce015350012805135bca8b7544d694ddd8",
+      "approval_id": "5129e6b8-1b07-4e11-bd6b-f2949d9de3b6",
+      "decided_by": "opencode-ses_d7251464cffenLACp1AtPMqEP4",
+      "operation_fingerprint": "356cc57b6a20a29b7a2fde2c4239fcb549595d71e1235cabea0a2c84d27928d4",
       "state": "APPROVED"
     },
     "live_post_approved": {
-      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
-      "evidence_id": "58f1a915-f9b6-4d8d-af49-8843e87db61c",
-      "evidence_sha256": "c4e09d09c400e95a3bb5deae1e91ce7371208bd51de8bdc8bb078133452f1403",
+      "approval_id": "5129e6b8-1b07-4e11-bd6b-f2949d9de3b6",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
+      "evidence_id": "3c0a30ba-5298-46ac-8c44-93cdce07528a",
+      "evidence_sha256": "2b4fa3e05f4bc280be39fbdd83a55da300a9fb92dcb5762a7da166011e2395d6",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "POST",
       "network_request_sent": true,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "14c36a96-6ca8-4134-a4a5-cb1f713dafa6",
+      "operation_id": "8cf1ddb5-0a03-484b-89a2-f2b86831b0fa",
       "policy_outcome": "ALLOW",
       "policy_reason": "Operation approved for this exact context.",
       "state_changing": true,
       "status": "COMPLETED"
     },
     "approval_replay_refusal": {
-      "approval_id": "9688f14c-4c87-444d-a956-2333a5de040e",
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "approval_id": "5129e6b8-1b07-4e11-bd6b-f2949d9de3b6",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Approval rejected: Approval is not approved",
       "method": "POST",
       "network_request_sent": false,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "7ad42474-485f-4e28-bfb5-c692f650e8a5",
+      "operation_id": "ae294c17-ae15-442b-82bd-e5693ab07f22",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
@@ -2078,14 +1986,14 @@
     },
     "out_of_scope_refusal": {
       "approval_id": null,
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Destination is OUT_OF_SCOPE; active operation denied.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "c4ae5ce7-aa6a-42ea-9443-20a51490b845",
+      "operation_id": "cfdff419-2ee2-444e-bced-7bee31c3a120",
       "policy_outcome": "DENY",
       "policy_reason": "Destination is OUT_OF_SCOPE; active operation denied.",
       "state_changing": false,
@@ -2094,14 +2002,14 @@
     },
     "kill_switch_refusal": {
       "approval_id": null,
-      "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+      "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Global kill switch is active; new execution is stopped.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "81159285-805c-4b85-bce4-f2bd22caad61",
+      "operation_id": "4af40bf9-3a16-4ccf-a250-8ba642e5ce2b",
       "policy_outcome": "DENY",
       "policy_reason": "Global kill switch is active; new execution is stopped.",
       "state_changing": false,
@@ -2111,13 +2019,14 @@
     "model_tool_invocation": {
       "attempted": true,
       "returncode": 0,
-      "seconds": 22.833,
+      "seconds": 28.635,
       "zetsu_tool_completed": true,
       "final_text": "true",
       "tool_events": [
-        "{\"type\": \"tool_use\", \"timestamp\": 1797662030817, \"sessionID\": \"ses_d72fe8f11ffemTfVYl20KzkR4o\", \"part\": {\"partID\": \"prt_28d01b834002P22jj8mEyeoj6c\", \"sessionID\": \"ses_d72fe8f11ffemTfVYl20KzkR4o\", \"messageID\": \"msg_28d017972001HPizkmkzBD9tMn\", \"type\": \"tool\", \"id\": \"0c284837-1983-4199-bafb-0d919803b181\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"const result = await tools.zetsu.status();\\nreturn result;\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"db39fe97-7ae2-40cf-8d7c-bbbf39be49a4\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n      \\\"engagement_id\\\": \\\"6601c471-6ed1-49b0-8c35-c8e88183a178\\\",\\n      \\\"name\\\": \\\"Other Engagement Isolation Check\\\",\\n      \\\"policy_approved\\\": false,\\n      \\\"policy_version\\\": 1,\\n      \\\"state\\\": \\\"DRAFT\\\"\\n    }\\n  ],\\n  \\\"health_contract\\\": \\\"zetsu.local-health.v1\\\",\\n  \\\"models\\\": {\\n    \\\"available_model_count\\\": 1,\\n    \\\"external_model_execution\\\": \\\"DISABLED_BY_POLICY\\\",\\n    \\\"model_count\\\": 62,\\n    \\\"provider_count\\\": 3\\n  },\\n  \\\"opencode\\\": {\\n    \\\"error\\\": \\\"\\\",\\n    \\\"hostname\\\": \\\"ryder-VirtualBox\\\",\\n    \\\"reachable\\\": true,\\n    \\\"version\\\": \\\"2.4.4\\\"\\n  },\\n  \\\"ready\\\": true,\\n  \\\"runtime\\\": {\\n    \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"executable\\\": \\\"/usr/bin/python3\\\",\\n    \\\"kill_switch_active\\\": false,\\n    \\\"live_transport\\\": {\\n      \\\"activation_requires_explicit_token\\\": true,\\n      \\\"enabled\\\": true,\\n   "
+        "{\"type\": \"tool_use\", \"timestamp\": 1797673419389, \"sessionID\": \"ses_d7250b9adffe6jUs3j8Y6Tvuwf\", \"part\": {\"partID\": \"prt_28daf81c1002kR790qz30zReyR\", \"sessionID\": \"ses_d7250b9adffe6jUs3j8Y6Tvuwf\", \"messageID\": \"msg_28daf4e7e001gDYdWHY17ePbRY\", \"type\": \"tool\", \"id\": \"eda96503-02bc-48ec-b6b5-61e57e102d60\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"return await tools.zetsu.zetsu_status();\"}, \"output\": \"Error: Unknown tool 'zetsu.zetsu_status'. Did you mean tools.zetsu.status?\\n    at <program>:1:14\\nUse search to find available tools.\", \"title\": \"execute\", \"metadata\": {\"metadata\": {\"toolCalls\": [], \"error\": true, \"truncated\": false}, \"content\": [{\"type\": \"text\", \"text\": \"Error: Unknown tool 'zetsu.zetsu_status'. Did you mean tools.zetsu.status?\\n    at <program>:1:14\\nUse search to find available tools.\"}], \"providerCall\": {\"executed\": false}, \"providerResult\": {\"executed\": false}, \"rawInput\": \"{\\\"code\\\": \\\"return await tools.zetsu.zetsu_status();\\\"}\"}, \"time\": {\"start\": 1797673419201, \"end\": 1797673419389}}}}",
+        "{\"type\": \"tool_use\", \"timestamp\": 1797673425587, \"sessionID\": \"ses_d7250b9adffe6jUs3j8Y6Tvuwf\", \"part\": {\"partID\": \"prt_28daf972b001x2snPYFpdZ3jba\", \"sessionID\": \"ses_d7250b9adffe6jUs3j8Y6Tvuwf\", \"messageID\": \"msg_28daf82ba001VFGLVbXtuHibdW\", \"type\": \"tool\", \"id\": \"387ad20d-3137-47c2-93b4-0b0d3b53bd20\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"return await tools.zetsu.status();\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n      \\\"engagement_id\\\": \\\"f9b7d943-c480-41d2-9797-5fa7bae2f668\\\",\\n      \\\"name\\\": \\\"Other Engagement Isolation Check\\\",\\n      \\\"policy_approved\\\": false,\\n      \\\"policy_version\\\": 1,\\n      \\\"state\\\": \\\"DRAFT\\\"\\n    }\\n  ],\\n  \\\"health_contract\\\": \\\"zetsu.local-health.v1\\\",\\n  \\\"models\\\": {\\n    \\\"available_model_count\\\": 1,\\n    \\\"external_model_execution\\\": \\\"DISABLED_BY_POLICY\\\",\\n    \\\"model_count\\\": 62,\\n    \\\"provider_count\\\": 3\\n  },\\n  \\\"opencode\\\": {\\n    \\\"error\\\": \\\"\\\",\\n    \\\"hostname\\\": \\\"ryder-VirtualBox\\\",\\n    \\\"reachable\\\": true,\\n    \\\"version\\\": \\\"2.4.4\\\"\\n  },\\n  \\\"ready\\\": true,\\n  \\\"runtime\\\": {\\n    \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"executable\\\": \\\"/usr/bin/python3\\\",\\n    \\\"kill_switch_active\\\": false,\\n    \\\"live_transport\\\": {\\n      \\\"activation_requires_explicit_token\\\": true,\\n      \\\"enabled\\\": true,\\n      \\\"read_only_methods\\\""
       ],
-      "output_tail": "      \\\"note\\\": \\\"Real adapters may be registered and ready; none is a default and none executes without an explicit, authorised call.\\\",\\n          \\\"ready_adapters\\\": [\\n            \\\"real-dns-strict\\\"\\n          ],\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"schema\\\": {\\n          \\\"missing_tables\\\": [],\\n          \\\"status\\\": \\\"PASS\\\"\\n        }\\n      },\\n      \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n      \\\"non_pass\\\": {},\\n      \\\"platform\\\": {\\n        \\\"core_failures\\\": [],\\n        \\\"disabled_or_external\\\": [\\n          \\\"external_model_providers\\\",\\n          \\\"external_mcp_tools\\\"\\n        ],\\n        \\\"missing_optional\\\": [\\n          \\\"browser_mcp\\\"\\n        ],\\n        \\\"network_request_sent\\\": false,\\n        \\\"overall\\\": \\\"READY_WITH_OPTIONAL_GAPS\\\"\\n      },\\n      \\\"status\\\": \\\"PASS\\\"\\n    },\\n    \\\"platform\\\": \\\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\\\",\\n    \\\"python\\\": \\\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d72fe8f11ffemTfVYl20KzkR4o\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d72fe8f11ffemTfVYl20KzkR4o\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"const result = await tools.zetsu.status();\\\\nreturn result;\\\"}\"},\"time\":{\"start\":1797662029876,\"end\":1797662030817}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797662030823,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01bbe7001Z4FrfoH3HIpU4x\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d017972001HPizkmkzBD9tMn\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":366,\"output\":28,\"reasoning\":812,\"cache\":{\"read\":5120,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797662032874,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01c3ea0018Hf94zDug8puLb\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d01bbfe001acfnnDeusXrqQU\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797662033670,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01c6fe001wpXkKRxHX9MhdE\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d01bbfe001acfnnDeusXrqQU\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797662033662,\"end\":1797662033670}}}\n{\"type\":\"step_finish\",\"timestamp\":1797662033672,\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"part\":{\"id\":\"prt_28d01c708001Pn8ypV3ALK675E\",\"sessionID\":\"ses_d72fe8f11ffemTfVYl20KzkR4o\",\"messageID\":\"msg_28d01bbfe001acfnnDeusXrqQU\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1383,\"output\":12,\"reasoning\":24,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
+      "output_tail": "ock_only\\\": true,\\n          \\\"note\\\": \\\"Real adapters may be registered and ready; none is a default and none executes without an explicit, authorised call.\\\",\\n          \\\"ready_adapters\\\": [\\n            \\\"real-dns-strict\\\"\\n          ],\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"schema\\\": {\\n          \\\"missing_tables\\\": [],\\n          \\\"status\\\": \\\"PASS\\\"\\n        }\\n      },\\n      \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n      \\\"non_pass\\\": {},\\n      \\\"platform\\\": {\\n        \\\"core_failures\\\": [],\\n        \\\"disabled_or_external\\\": [\\n          \\\"external_model_providers\\\",\\n          \\\"external_mcp_tools\\\"\\n        ],\\n        \\\"missing_optional\\\": [\\n          \\\"browser_mcp\\\"\\n        ],\\n        \\\"network_request_sent\\\": false,\\n        \\\"overall\\\": \\\"READY_WITH_OPTIONAL_GAPS\\\"\\n      },\\n      \\\"status\\\": \\\"PASS\\\"\\n    },\\n    \\\"platform\\\": \\\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\\\",\\n    \\\"python\\\": \\\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"return await tools.zetsu.status();\\\"}\"},\"time\":{\"start\":1797673424683,\"end\":1797673425587}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797673425606,\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"part\":{\"id\":\"prt_28daf9ac6001Tf8X4DuGB34Omk\",\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"messageID\":\"msg_28daf82ba001VFGLVbXtuHibdW\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":1174,\"output\":23,\"reasoning\":178,\"cache\":{\"read\":5120,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797673428923,\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"part\":{\"id\":\"prt_28dafa7bb001j3HQoFIhEeUP6B\",\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"messageID\":\"msg_28daf9af6001QtzrJYzcEltZAv\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797673431364,\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"part\":{\"id\":\"prt_28dafb137002G9xb85wgCRkIop\",\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"messageID\":\"msg_28daf9af6001QtzrJYzcEltZAv\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797673431351,\"end\":1797673431364}}}\n{\"type\":\"step_finish\",\"timestamp\":1797673431372,\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"part\":{\"id\":\"prt_28dafb14c001vhVmnqFv31I52l\",\"sessionID\":\"ses_d7250b9adffe6jUs3j8Y6Tvuwf\",\"messageID\":\"msg_28daf9af6001QtzrJYzcEltZAv\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":3381,\"output\":12,\"reasoning\":233,\"cache\":{\"read\":4096,\"write\":0}}}}\n",
       "stderr_tail": "",
       "success": true
     },
@@ -2125,20 +2034,20 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T06:33:59.681768+00:00",
-          "confirmed_at": "2026-12-19T06:33:59.681812+00:00",
+          "bound_at": "2026-12-19T09:43:57.199065+00:00",
+          "confirmed_at": "2026-12-19T09:43:57.199081+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
-          "session_id": "ses_d72fe28a1ffecAIOw4s1t6SGYp",
+          "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
+          "session_id": "ses_d72503debffeg2Wj9ijTAWnRap",
           "title": "Post-restart qualification"
         },
         {
           "agent": "",
-          "bound_at": "2026-12-19T06:32:56.837086+00:00",
-          "confirmed_at": "2026-12-19T06:32:56.837099+00:00",
+          "bound_at": "2026-12-19T09:42:51.230778+00:00",
+          "confirmed_at": "2026-12-19T09:42:51.230794+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
-          "session_id": "ses_d72ff23bfffemH7URGAM1Tb2sC",
+          "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
+          "session_id": "ses_d7251464cffenLACp1AtPMqEP4",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -2150,7 +2059,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "db39fe97-7ae2-40cf-8d7c-bbbf39be49a4",
+        "engagement_id": "b9a028ca-e5fc-48c5-b76a-ed23d9c29f5d",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -2159,21 +2068,21 @@
       "evidence": [
         {
           "created_at": null,
-          "evidence_id": "f02dd27f-7294-4d4e-8733-14c0f60b4970",
+          "evidence_id": "3b15f2b7-d415-4704-9576-103142a1a751",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "e15a1a5dace046b3f0e6ab8b283bcf3f53c17c96238610a84cd929d24c3fee3b"
+          "sha256": "53cb575400263e2fdaefba6cd154fabf64e541614e7d8d2424fa639afd3d96e8"
         },
         {
           "created_at": null,
-          "evidence_id": "58f1a915-f9b6-4d8d-af49-8843e87db61c",
+          "evidence_id": "3c0a30ba-5298-46ac-8c44-93cdce07528a",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "c4e09d09c400e95a3bb5deae1e91ce7371208bd51de8bdc8bb078133452f1403"
+          "sha256": "2b4fa3e05f4bc280be39fbdd83a55da300a9fb92dcb5762a7da166011e2395d6"
         }
       ],
       "findings": [
         {
-          "created_at": "2026-12-19T06:32:48.942023+00:00",
-          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
+          "created_at": "2026-12-19T09:42:42.746699+00:00",
+          "finding_id": "25749187-f26f-4d7e-a845-cfdd09d457f4",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -2183,12 +2092,12 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "d410cd63-d627-48e1-b8db-a5ab8cce71c1",
+          "finding_id": "25749187-f26f-4d7e-a845-cfdd09d457f4",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "5db37df6-74f2-4fd9-875b-84695ae09678",
+          "report_id": "fe422b2e-0db7-4118-bc8d-e015d70eadfd",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T06:32:48.943139+00:00"
+          "updated_at": "2026-12-19T09:42:42.748015+00:00"
         }
       ]
     },
@@ -2200,5 +2109,5 @@
   "passed": 57,
   "total": 57,
   "verdict": "PASS",
-  "wall_seconds": 82.161
+  "wall_seconds": 85.525
 }

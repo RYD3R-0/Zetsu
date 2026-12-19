@@ -243,6 +243,11 @@ class Store(ResearchStoreMixin):
                 "ALTER TABLE feature_review_contexts ADD COLUMN proposals_json "
                 "TEXT NOT NULL DEFAULT '[]'"
             )
+        if "independent_review_json" not in review_context_columns:
+            connection.execute(
+                "ALTER TABLE feature_review_contexts ADD COLUMN "
+                "independent_review_json TEXT NOT NULL DEFAULT '{}'"
+            )
         feedback_columns = {
             row["name"]
             for row in connection.execute(

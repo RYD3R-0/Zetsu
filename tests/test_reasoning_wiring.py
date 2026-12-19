@@ -78,6 +78,13 @@ class ReasoningWiringTests(unittest.TestCase):
             if item["event_type"] == "REASONING_CONTRACT_ACCEPTED"
         ]
         self.assertEqual(len(accepted), 1)
+        import json
+
+        details = json.loads(str(accepted[0]["details_json"]))
+        self.assertEqual(details["provider"], "local-structured")
+        self.assertFalse(details["reasoning_performed"])
+        self.assertTrue(details["local_deterministic_fixture"])
+        self.assertFalse(details["authority_granted"])
 
     def test_factory_reasoning_service_rejects_foreign_evidence(self) -> None:
         other = self.store.create_engagement(

@@ -306,6 +306,9 @@ class StructuredReasoningService:
             available_evidence_ids=verified,
             untrusted_texts=untrusted_texts,
         )
+        provider_name = str(getattr(response, "provider", "") or "")
+        model_id = str(getattr(response, "model_id", "") or "")
+        local_fixture = provider_name.startswith("local-") or not provider_name
         if hasattr(self.store, "record_event"):
             self.store.record_event(
                 engagement_id,
@@ -316,7 +319,10 @@ class StructuredReasoningService:
                     "grounded_evidence_ids": sorted(verified),
                     "injection_flags": list(output.injection_flags),
                     "authority_granted": False,
-                    "reasoning_performed": False,
+                    "reasoning_performed": not local_fixture,
+                    "provider": provider_name,
+                    "model_id": model_id,
+                    "local_deterministic_fixture": local_fixture,
                 },
             )
         return output

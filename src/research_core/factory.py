@@ -168,7 +168,9 @@ def build_mock_system(
     structured_reasoning = StructuredReasoningService(store, reasoning_gateway)
     provider_readiness = ProviderReadinessService(model_gateway)
     specialist_roster = SpecialistRoster()
-    review_agent = IndependentReviewAgent(store, model_gateway)
+    review_agent = IndependentReviewAgent(
+        store, model_gateway, structured_service=structured_reasoning
+    )
     principals = PrincipalRegistry()
     principals.register(
         "local-researcher",
