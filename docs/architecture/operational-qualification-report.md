@@ -2,6 +2,7 @@
 
 Generated: 2026-12-19T00:10:27Z
 Baseline commit: `15c07a5` · HEAD at generation: `255f53d2bfce00438ab4ec27679a5a2033b45f4a` (`main`)
+Delivery commit: `77c38e075a2f663d5f68d3d644fac98923c763c8` (`77c38e0`) (includes full 53-class controlled qualification; no push performed)
 
 ## Executive Summary
 

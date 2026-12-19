@@ -318,5 +318,4 @@ Zetsu's defensible lead remains fail-closed governance, deterministic Evidence-b
 verification across all 53 classes, encrypted/audited Evidence, and repeatable
 controlled-loopback proof.
 
-Delivery reference for this closure: implementation commit immediately following
-`255f53d`; no push performed.
+Delivery reference for this closure: `77c38e075a2f663d5f68d3d644fac98923c763c8` (`77c38e0`) on top of `255f53d`; no push performed.

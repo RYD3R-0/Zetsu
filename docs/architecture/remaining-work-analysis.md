@@ -616,6 +616,7 @@ Delivery commit: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top o
   `scripts/verify_engines.py` **14/14**; `scripts/architecture_registry.py --check`
   OK; class acceptance matrix OK (53 canonical / 53 accepted-with-restrictions / 17
   candidates).
+- **Delivery:** `77c38e075a2f663d5f68d3d644fac98923c763c8` (`77c38e0`) on top of `255f53d`; no push performed.
 - **Honest remaining scope limits:** external-target benchmarking and direct
   five-system competitor execution remain dependent on an authorized external target
   and competitor provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated

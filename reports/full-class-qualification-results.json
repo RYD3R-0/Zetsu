@@ -10539,5 +10539,11 @@
       "known_limitations_or_gap": "Read-only GET two-identity cache probe; requires a researcher-declared baseline identity marker and host-bound sessions.",
       "required_prerequisites": "ACTIVE policy-approved Engagement, reviewed program policy, active scope/allowlist, single-use live permit, feature endpoint Evidence and an explicit reviewer opt-in where the support-state reason requires it."
     }
-  ]
+  ],
+  "delivery": {
+    "baseline_commit": "255f53d",
+    "implementation_commit": "77c38e075a2f663d5f68d3d644fac98923c763c8",
+    "no_push_performed": true,
+    "scope_note": "Controlled loopback qualification; external-target and direct competitor execution remain environment/authorization-gated."
+  }
 }

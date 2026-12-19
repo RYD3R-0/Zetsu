@@ -170,6 +170,8 @@ black-box qualification (`docs/architecture/operational-qualification-report.md`
 records 11/11 seeds on two previously unseen loopback apps across 10 confirmed
 subclasses; all 53 classes now have controlled loopback qualification evidence.
 
+Delivery commit: `77c38e075a2f663d5f68d3d644fac98923c763c8` (`77c38e0`) on top of `255f53d`; no push performed.
+
 Honest remaining scope limits: external-target benchmarking and direct five-system
 competitor execution still require an authorized external target and configured
 competitor provider/LLM + Docker/graph-stack + generated-asset + runtime dependencies;
