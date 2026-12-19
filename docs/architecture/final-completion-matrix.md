@@ -1,9 +1,9 @@
 # Zetsu Final Completion Matrix
 
-**Date:** 2026-12-19  
-**Mission branch:** `mission/final-completion`  
-**Baseline commit:** `276d36e` (`Refresh release documentation and installed workflow qualification evidence`)  
-**Machine-readable companion:** [`reports/final-completion-matrix.json`](../../reports/final-completion-matrix.json)  
+**Date:** 2026-12-19
+**Mission branch:** `mission/final-completion`
+**Baseline commit:** `276d36e` (`Refresh release documentation and installed workflow qualification evidence`)
+**Machine-readable companion:** [`reports/final-completion-matrix.json`](../../reports/final-completion-matrix.json)
 **Authoritative requirement inventory:** [`architecture-requirement-registry.json`](architecture-requirement-registry.json) (355 entries, validated by `scripts/architecture_registry.py --check`)
 
 ## 1. Purpose and reading rules
