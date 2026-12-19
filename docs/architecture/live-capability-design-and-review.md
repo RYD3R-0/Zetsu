@@ -1,5 +1,16 @@
 # Live Capability Design and Safety Review
 
+> **Current implementation note (2026-12-19):** The decision, controls and
+> fail-closed requirements in this review remain unchanged and authoritative.
+> The reviewed live surface was subsequently expanded through the controlled
+> full-class qualification to **42 live classes** (30 read-only + 12
+> approval-bound state-changing) plus explicit opt-in loopback workflows. For
+> the current class list, qualification results and limitations, see
+> [full-class-qualification-report.md](full-class-qualification-report.md) and
+> [final-release-certification.md](final-release-certification.md). Historical
+> counts below (for example 23 read-only classes) describe the original review
+> snapshot and are not current capability limits.
+
 **Status:** REVIEWED AND APPROVED FOR IMPLEMENTATION  
 **Date:** 2026-12-17  
 **Authority:** Repository owner / researcher authorisation to move Zetsu from
@@ -65,9 +76,11 @@ The following was reviewed and decided:
 
 ## 3. Explicit live surface
 
-- **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: 23
-  read-only classes using `GET`/`HEAD` probes through the existing policy,
-  permit, transport, Evidence and verifier path.
+- **Read-only class sweep (`zetsu live hunt`, `zetsu live recon`)**: the
+  current controlled qualification covers 42 live classes (30 read-only and 12
+  approval-bound state-changing); read-only probes use `GET`/`HEAD` through the
+  existing policy, permit, transport, Evidence and verifier path. See the
+  current full-class qualification report for the enabled list.
 - **Single exact operation (`zetsu live request` and the dashboard `/live`
   page)**: both call the shared `live_request.execute_live_request` service and
   send one request through the full stack. State-changing methods create a

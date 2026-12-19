@@ -1,5 +1,19 @@
 # Zetsu v1.0 — Consolidated Architecture
 
+> **Current release status note (2026-12-19):** This file consolidates the
+> implemented architecture with the preserved v0.7/v0.8 specifications and
+> historical decision/ledger snapshots. Some Part I and reference counts describe
+> the earlier review snapshot. The current controlled release evidence is:
+> **53/53 canonical classes** qualified in loopback labs (42-class live matrix —
+> 30 read-only and 12 approval-bound state-changing — plus 11 specialized governed
+> workflows), all 53 `ACCEPTED_WITH_RESTRICTIONS`, two unfamiliar-app black-box
+> apps (11/11 seeds, 0 false positives), convergence 9/9, and a native OpenCode
+> 2.x plugin qualified in a clean profile. See
+> `docs/architecture/final-release-certification.md`,
+> `docs/architecture/opencode-plugin-qualification.md` and
+> `docs/architecture/full-class-qualification-report.md` for current status and
+> exact limitations.
+
 **Version:** 1.0  
 **Consolidation date:** 2026-12-17  
 **Status:** Implemented architecture, preserved specifications, decision records and reference ledgers in one canonical file.

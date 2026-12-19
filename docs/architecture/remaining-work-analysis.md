@@ -273,7 +273,7 @@ would increase the label count without increasing real capability.
   1 partial (AUTH-04) / 2 unrepresentable / 0 discovery-only**.
 - **Next task:** either add a researcher-declared MFA challenge/bypass context
   for AUTH-04, or leave it explicit; no competitor code was copied. See
-  `docs/architecture/competitive-capability-matrix.md`.
+  `archive/development-history/superseded-documents/competitive-capability-matrix.md`.
 
 ## Implementation ledger — Batch 6 (AUTH-04, INJ-10, BRW-05 closure)
 
@@ -638,7 +638,7 @@ backlog, and re-measure after each capability increment.
 
 Assessment-only pass: no production code changed, no external target tested, no
 push. Full comparative report:
-`docs/architecture/competitive-reassessment-final-2026-12-19.md`. Verified
+`archive/development-history/phase-reports/competitive-reassessment-final-2026-12-19.md`. Verified
 baseline remains `main` HEAD `dc5b6e6c10051eb33a55e1b035ae05210461f03d` on top of
 full-class implementation `77c38e075a2f663d5f68d3d644fac98923c763c8`.
 
@@ -764,7 +764,7 @@ This section records the follow-on implementation mission that converted selecte
 reassessment priorities into native runtime integrations and practical
 qualification. Full per-capability inventory and final dispositions:
 `docs/architecture/competitor-capability-convergence-ledger.md`; batch/restart
-state: `docs/architecture/competitor-capability-convergence-progress.md`;
+state: `archive/development-history/development-notes/competitor-capability-convergence-progress.md`;
 qualification evidence:
 `reports/convergence-qualification-results.json` and
 `docs/architecture/capability-convergence-qualification-report.md`.

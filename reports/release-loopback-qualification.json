@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-19T03:30:04Z",
+  "network_scope": "controlled loopback only; no external target contacted",
+  "checks": {
+    "live_transport_enabled_in_source": true,
+    "activation_missing_token_refused": true,
+    "activation_wrong_token_refused": true,
+    "activation_empty_token_refused": true,
+    "composed_stack_invalid_token_refused": true,
+    "valid_activation_read_only_get_completed": true,
+    "read_only_get_reached_loopback_once": true,
+    "read_only_evidence_decrypts_and_matches": true,
+    "out_of_scope_refused_without_send": true,
+    "state_changing_request_awaits_approval": true,
+    "pending_state_change_sends_nothing": true,
+    "approval_cannot_authorize_materially_different_body": true,
+    "approved_state_change_completed_once": true,
+    "approved_post_delivered_exact_body": true,
+    "approval_consumed_at_effect_boundary": true,
+    "state_change_evidence_binds_body_digest": true,
+    "approval_replay_refused_without_send": true,
+    "destructive_effect_requires_explicit_approval": true,
+    "kill_switch_blocks_execution_without_send": true,
+    "evidence_integrity_all_records_verified": true,
+    "encrypted_backup_written_owner_only": true,
+    "tampered_backup_refused": true,
+    "backup_restores_verified_evidence": true,
+    "all_report_formats_export_and_redact_secret": true
+  },
+  "details": {
+    "activation_refusals": {
+      "missing": "TypeError",
+      "wrong": "LiveTransportDisabled",
+      "empty": "LiveTransportDisabled",
+      "composed_stack": "LiveTransportDisabled"
+    },
+    "read_only_result": {
+      "status": "COMPLETED",
+      "operation_id": "5c5ceb99-335c-4c8e-b3d9-8269bdc5e643",
+      "evidence_id": "65c33961-b07b-4816-aaa6-c399fa0f91a0",
+      "evidence_sha256": "49c7a90cb279bca8e140de06635733e791f9008f69f9bf51429522dc9f171a53",
+      "evidence_request_method": "GET",
+      "evidence_response_status": 200
+    },
+    "state_changing_result": {
+      "approval_id": "b4591249-cf14-4523-9234-8e0f6ecd840e",
+      "approval_state": "CONSUMED",
+      "status": "COMPLETED",
+      "operation_id": "caacfad9-a6d1-478e-ac92-2f1b5579cc5a",
+      "evidence_id": "dc3173f2-59dc-45f8-b460-7a1dca62b352",
+      "body_sha256": "e25a498d6353725f545a7ae71765186f29dba078b6dbeea44702d4d4983aaa2d",
+      "replay_status": "BLOCKED_BY_POLICY",
+      "substituted_body_status": "BLOCKED_BY_POLICY"
+    },
+    "kill_switch_result": {
+      "status": "BLOCKED_BY_POLICY",
+      "message": "Global kill switch is active; new execution is stopped.",
+      "re_enabled_after_check": false
+    },
+    "report_exports": {
+      "markdown": {
+        "media_type": "text/markdown; charset=utf-8",
+        "bytes": 103,
+        "secret_redacted": true
+      },
+      "json": {
+        "media_type": "application/json; charset=utf-8",
+        "bytes": 571,
+        "secret_redacted": true
+      },
+      "html": {
+        "media_type": "text/html; charset=utf-8",
+        "bytes": 771,
+        "secret_redacted": true
+      },
+      "pdf": {
+        "media_type": "application/pdf",
+        "bytes": 893,
+        "secret_redacted": true
+      },
+      "sarif": {
+        "media_type": "application/sarif+json; charset=utf-8",
+        "bytes": 1992,
+        "secret_redacted": true
+      },
+      "csv": {
+        "media_type": "text/csv; charset=utf-8",
+        "bytes": 517,
+        "secret_redacted": true
+      },
+      "junit": {
+        "media_type": "application/xml; charset=utf-8",
+        "bytes": 803,
+        "secret_redacted": true
+      }
+    },
+    "evidence_records": 2,
+    "backup_restore": {
+      "backup_entries": 2,
+      "restored": 2,
+      "integrity_verified": true,
+      "tamper_refused": true
+    }
+  },
+  "failures": [],
+  "passed": 24,
+  "total": 24,
+  "verdict": "PASS",
+  "wall_seconds": 1.29,
+  "python": "3.12.3"
+}

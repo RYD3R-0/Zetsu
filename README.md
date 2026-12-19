@@ -1,558 +1,921 @@
 # Zetsu v1.0
 
-**Zetsu v1.0 — Local-first, evidence-driven web & API security research platform.**
+**Zetsu** is a local-first, evidence-driven, policy-gated web and API security
+research platform for **explicitly authorized** bug-bounty, penetration-testing
+and security-research work. It turns an authorized scope into a traceable
+investigation: it discovers the application surface, maps assets/features and
+API/protocol intelligence, proposes testable hypotheses, executes only
+policy-permitted operations through a single execution authority, preserves
+encrypted Evidence, verifies findings deterministically, submits them to a
+critic and role-separated review panel, and produces draft reports that a
+researcher reviews before any manual submission.
 
-Zetsu is a self-hosted security research system for authorized bug-bounty,
-penetration-testing and security-research work. It turns an authorized scope
-into a traceable investigation: discover the surface, build an application map,
-generate testable hypotheses, execute only policy-permitted probes, preserve
-encrypted Evidence, verify findings deterministically, and draft reports behind
-a human review gate.
+Zetsu is **not** a generic vulnerability scanner or an autonomous exploit tool.
+It refuses to invent findings, treats a `200` response as proof of nothing, fails
+closed when authorization or configuration is missing, and keeps unsafe or
+unsupported capabilities explicitly marked rather than pretending a check ran.
 
-It is built around three rules: **nothing is reported without evidence**,
-**every external action is policy-gated** (read-only probes run autonomously
-under scope; state-changing requests require an exact researcher approval), and
-**the system never invents findings or pretends a check ran**.
-
----
-
-## Why Zetsu
-
-| Principle | What it means in practice |
-|---|---|
-| **Evidence first** | Each finding is backed by encrypted, hash-chained Evidence and a class-specific verifier. A `200` is never treated as proof. |
-| **Policy-gated execution** | Scope, Rules of Engagement, approvals, per-request permits, host-bound sessions, rate limits and a global kill switch gate what may run. |
-| **Policy-gated live path** | Live transport is enabled in source (`LIVE_TRANSPORT_ENABLED = True`) after the reviewed safety design. **30 read-only live classes** run `GET`/`HEAD` probes under scope, reviewed program policy and single-use permits, alongside 12 approval-bound state-changing live classes. Additional governed capabilities are explicit opt-in and loopback-lab only in this release: a read-only browser DOM XSS probe (`INJ-03`), the AUTH-05 cookie session lifecycle, an approval-bound OAST XXE XML-body workflow, and a per-step-approved stateful/concurrent scenario runner. `POST`/`PUT`/`PATCH`/`DELETE` run through `zetsu live request` or the dashboard **Live** page only with a stated recovery plan and explicit researcher approval bound to the exact request fingerprint (body digest included), consumed at the effect boundary. |
-| **Honest states** | `INCONCLUSIVE`, `UNSUPPORTED`, `NOT_VULNERABLE` and `BLOCKED` are first-class outcomes; a missing check is never dressed as a pass. |
-| **Human gate** | Findings move from deterministic verification through critic review and a role-separated panel; reports are drafts until a researcher approves. |
-| **Reproducible lab** | Deterministic loopback labs and a 55-seed / 54-control precision matrix across 42 live classes makes class correctness testable offline. |
-| **Local & private** | State is SQLite + encrypted local Evidence. No telemetry, no external service calls, no provider keys required. |
-| **Extensible** | A 53-class taxonomy with governed execution/verifier paths accepted-with-restrictions for all 53 classes, playbook library, live engine, and adapter contracts with explicit modes. |
+> **Authorization requirement:** use Zetsu only against assets, applications and
+> accounts you are explicitly authorized to test. Zetsu records scope, Rules of
+> Engagement and reviewed program policy; it does not infer permission.
+>
+> **No license has been granted.** No `LICENSE` file is present in this
+> repository; the code is proprietary and all rights are reserved unless the
+> repository owner adds a license. See [License](#license).
 
 ---
 
-## How it works
+## Product overview
 
-```mermaid
-flowchart LR
-    A["Authorized program<br/>scope + ROE"] --> B["Engagement<br/>(draft → active)"]
-    B --> C["Recon & discovery<br/>crawl · sitemap · bundles · DNS"]
-    C --> D["Application map<br/>assets · applications · features · endpoints"]
-    D --> E["Hypotheses & test plans<br/>claim scopes · playbooks · evidence links"]
-    E --> F{"Policy gateway<br/>scope · ROE · approval · rate limit"}
-    F -->|deny| X["Refused + audited"]
-    F -->|allow| G["Execution engine<br/>single-use permit → runtime"]
-    G --> H["Encrypted Evidence<br/>hash · encryption · access audit"]
-    H --> I["Deterministic verifier<br/>class-specific verdict"]
-    I --> J["Critic + review panel<br/>reproduce · novelty · criterion · impact"]
-    J --> K["Finding (qualified)"]
-    K --> L["Draft report<br/>readiness gate"]
-    L --> M["Researcher review<br/>approve / edit / reject"]
-    G -.-> N["Dashboard · CLI · Event stream"]
-    H -.-> N
-    K -.-> N
+### What Zetsu solves
+
+Security research on a real bug-bounty program is an evidence problem. A
+scanner can send requests, but it cannot reliably explain which observation
+supports which claim, whether a boundary was actually crossed, whether a
+finding duplicates an existing issue, or whether an action was authorized.
+Zetsu is structured around that lifecycle:
+
+```text
+Discovery → Understanding → Hypothesis → Investigation → Verification → Learning → Research Re-entry
 ```
 
-### The engines
+Every stage is durable in local SQLite state, every external operation is
+governed, and every confirmed claim is linked to encrypted Evidence that can be
+re-read and verified.
+
+### Core capabilities
+
+- **Reconnaissance and attack-surface inventory** — policy-gated live recon
+  (crawl, same-origin routes, sitemap/robots metadata, bounded read-only
+  wordlist discovery with soft-404 calibration, JavaScript bundle extraction,
+  passive browser research) plus offline import of HAR, OpenAPI/Swagger,
+  GraphQL SDL/introspection, Postman, Burp XML, raw HTTP/cURL, WSDL, URL lists,
+  subdomain/DNS/httpx/Nmap inventories, WebSocket transcripts and Protobuf
+  `.proto`/`FileDescriptorSet` artifacts.
+- **Application and feature understanding** — assets, applications, features,
+  endpoints, parameters, relationships, investigations and a graph/case board.
+- **API and protocol intelligence** — documented-versus-observed API
+  correlation, REST/GraphQL/WebSocket/protobuf modeling and governed traffic
+  replay with introduced-content differential analysis.
+- **Hypothesis-driven research** — claim scopes, playbooks, test plans, durable
+  hypotheses, adaptive split/merge/reprioritization proposals and research
+  re-entry driven by newly discovered surface (without execution authority).
+- **Specialist agents and shared knowledge** — role-bounded specialist tasks,
+  durable agent controls, knowledge lifecycle, learning feedback and structured
+  reasoning contracts for advisory analysis. Security decisions remain
+  deterministic and evidence-gated.
+- **Governed execution** — the Orchestrator is the control plane and the
+  Execution Engine is the sole execution authority. Scope/ROE validation,
+  reviewed program policy, destination allowlists, pinned DNS resolution,
+  single-use permits, effect-tier authorisation, operation-bound researcher
+  approvals, rate accounting, the global kill switch and fail-closed refusals
+  apply to real operations.
+- **Vulnerability verification** — deterministic, class-specific verifiers issue
+  `VULNERABLE`, `NOT_VULNERABLE`, `INCONCLUSIVE`, `UNSUPPORTED` or `BLOCKED`
+  outcomes from recorded Evidence. Confirmation requires Evidence and a
+  qualifying claim; ambiguous results are withheld rather than promoted.
+- **Evidence management** — encrypted AES-256-GCM Evidence with integrity
+  digests, key rotation, access auditing, redacted viewing/export, encrypted
+  backup/restore, provenance, freshness/lifecycle state and engagement
+  isolation.
+- **Critic and Review Panel** — independent critic objections plus
+  REPRODUCE/NOVELTY/CRITERION/IMPACT review roles gate finding qualification and
+  draft report readiness.
+- **Reporting and exports** — researcher-reviewed draft reports; Markdown, JSON,
+  HTML, dependency-free PDF, SARIF 2.1.0, CSV and JUnit exports with
+  secret-pattern redaction; CVSS 3.1/3.0 triage accepts only researcher-supplied
+  validated vectors. Reports are never auto-submitted.
+- **OpenCode integration** — a native OpenCode 2.x server plugin, plus OpenCode
+  session binding for the local dashboard. The plugin exposes governed commands
+  and tools for status, engagement binding, summaries, approvals, live requests,
+  model assignment, evidence inspection and report review/export. See
+  [OpenCode integration](#opencode-integration).
+- **Local dashboard and CLI** — a loopback-only web control center with signed
+  single-use login links, SSE event streaming, CSP nonces, CSRF/session
+  controls, case board, engagement/live/governance pages and a full JSON CLI.
+
+### What is deliberately not enabled
+
+Zetsu does not ship an autonomous exploit chain, external scanner/Kali
+orchestration, active browser DAST or form submission, unrestricted shell/LLM
+agent loop, automatic report submission, arbitrary public OAST receiver or
+external MCP auto-execution. External model-provider execution inside Zetsu,
+external OSINT/cloud inventory and external research retrieval remain disabled
+or dependency-gated; see [Limitations](#limitations).
+
+---
+
+## Architecture
+
+The lifecycle, authority path and interfaces are shown below. The Orchestrator
+coordinates work but cannot bypass the Execution Engine; the Execution Engine
+cannot mint its own authorization.
 
 ```mermaid
 flowchart TB
-    subgraph Interface["Interfaces"]
+    subgraph Interfaces["Researcher interfaces"]
         CLI["zetsu CLI"]
-        UII["Loopback Dashboard<br/>HTML · SSE · state API"]
+        DASH["Loopback Dashboard<br/>HTML · SSE · state API"]
+        PLUGIN["OpenCode plugin<br/>commands · tools · session binding"]
+        HOSTMODEL["OpenCode providers/models<br/>catalogue assignment only"]
     end
 
-    subgraph Core["Research core"]
-        ORCH["Orchestrator<br/>pipeline & hand-offs"]
-        RECON["Recon Engine<br/>mock fixtures · live policy-gated"]
-        HUNT["Hunting & Hypothesis engines"]
-        PLAN["Investigation planner<br/>test plans & claim scopes"]
-        ADAPT["Adaptive research<br/>critic · synthesis · learning"]
+    subgraph Control["Control plane"]
+        ORCH["Orchestrator / lifecycle"]
+        RECON["Recon, surface & API/protocol<br/>intelligence"]
+        MAP["Application map<br/>features · endpoints · leads"]
+        HYP["Hypotheses · playbooks<br/>test plans · claim scopes"]
+        REENTRY["Research re-entry & learning"]
     end
 
-    subgraph Authority["Authority & safety"]
-        POLICY["Policy engine + scope validator"]
-        GATE["Request policy gateway"]
-        EFFECT["Effect authoriser (DDR-07)"]
-        BROKER["Egress broker + single-use permits"]
+    subgraph Authority["Authority and safety (fail-closed)"]
+        SCOPE["Scope & ROE validation"]
+        POLICY["Policy engine + reviewed<br/>program policy gateway"]
+        EFFECT["Effect authoriser<br/>(read-only / write / destructive)"]
+        PERMIT["Single-use permit issuer"]
+        APPROVAL["Operation-bound researcher<br/>approval queue"]
         KILL["Global kill switch"]
     end
 
     subgraph Execution["Execution"]
-        ENGINE["Execution engine"]
-        MOCK["Mock runtimes<br/>deterministic fixtures"]
-        LIVE["Live transport<br/>GET/HEAD · approved writes · pinned · TLS"]
-        LIVEENG["Methodology live engine<br/>22-phase assessment overlay"]
+        ENGINE["Execution Engine<br/>sole execution authority"]
+        MOCK["Deterministic mock runtimes"]
+        LIVE["Composed live stack<br/>StrictResolver → SocketSender<br/>→ LiveTransport → LiveHttpRuntime"]
+        BROWSER["Opt-in governed browser /<br/>OAST / scenario services"]
     end
 
-    subgraph EvidenceLayer["Evidence & verification"]
-        STORE["Encrypted Evidence store<br/>+ local store"]
-        VERIFY["Class verifiers (48)"]
-        CRITIC["Critic + review panel"]
-        REPORT["Reporting & report readiness"]
+    subgraph EvidenceLayer["Evidence, verification and reporting"]
+        EVID["Encrypted Evidence store<br/>digest · keys · access audit · backup"]
+        VERIFY["Deterministic class verifiers"]
+        CRITIC["Critic + Review Panel<br/>REPRODUCE · NOVELTY · CRITERION · IMPACT"]
+        FIND["Finding qualification<br/>+ draft reports"]
+        EXPORT["Researcher review gate<br/>Markdown/JSON/HTML/PDF/SARIF/CSV/JUnit"]
     end
 
     CLI --> ORCH
-    UII --> ORCH
-    ORCH --> RECON --> HUNT --> PLAN
-    ORCH --> ENGINE
-    ORCH --> ADAPT
-    PLAN --> GATE
-    GATE --> ENGINE
-    GATE --> POLICY
-    GATE --> EFFECT
-    EFFECT --> BROKER
+    DASH --> ORCH
+    PLUGIN -->|fixed argv CLI calls| CLI
+    HOSTMODEL -.->|assign validated<br/>model per specialist| ORCH
+    ORCH --> RECON --> MAP --> HYP
+    ORCH --> REENTRY --> HYP
+    HYP --> ENGINE
+    ENGINE --> SCOPE --> POLICY --> EFFECT --> PERMIT
+    PERMIT --> APPROVAL
+    APPROVAL --> ENGINE
+    KILL -.-> ENGINE
+    KILL -.-> LIVE
     ENGINE --> MOCK
     ENGINE --> LIVE
-    LIVEENG --> ENGINE
-    LIVEENG --> RECON
-    ENGINE --> STORE
-    STORE --> VERIFY --> CRITIC --> REPORT
-    KILL -.-> GATE
-    KILL -.-> LIVEENG
-    STORE --> UII
-    VERIFY --> UII
-    REPORT --> UII
+    ENGINE --> BROWSER
+    LIVE --> EVID
+    MOCK --> EVID
+    BROWSER --> EVID
+    EVID --> VERIFY --> CRITIC --> FIND --> EXPORT
+    EXPORT -->|researcher approves manually| Researcher["Researcher / program submission"]
+    REENTRY -.-> DASH
+    EVID --> DASH
+    FIND --> DASH
+    EXPORT --> DASH
 ```
 
-### Live assessment engine
+### Authority and safety model
 
-```mermaid
-flowchart LR
-    E["MethodologyLiveEngine"] --> P["Planning pass<br/>live recon → hypotheses"]
-    P --> PH["Phase loop<br/>1..22 assessment phases"]
-    PH --> Q{"Phase has live class<br/>and budget?"}
-    Q -->|no| D["Explicit disposition<br/>SKIPPED / DEFERRED"]
-    Q -->|yes| S["run_live_class_sweep<br/>phase filter"]
-    S --> A["Live class attempt service<br/>probe plan per class"]
-    A --> T["Policy gateway → permit →<br/>live transport (read-only sweep)"]
-    T --> EV["Evidence → verifier → finding"]
-    EV --> R["Optional critic/panel report draft"]
-    PH --> K{"Kill switch?"}
-    K -->|active| STOP["STOPPED + terminal event"]
-```
+- **Scope and ROE override consent.** An approval can never make an
+  out-of-scope or program-prohibited operation run.
+- **Live activation is two-sided.** `LIVE_TRANSPORT_ENABLED = True` is not
+  enough: `LiveTransport` requires the explicit non-configurable activation
+  acknowledgement, an active Engagement with approved policy, a reviewed program
+  policy, an explicit destination allowlist, scope validation, pinned DNS
+  resolution and an injected sender. Missing or wrong activation refuses
+  closed before any request.
+- **Read-only operations** (`GET`/`HEAD`) require `READ_ONLY`, no body, scope and
+  reviewed program policy, rate limits and a single-use permit.
+- **State-changing operations** (`POST`/`PUT`/`PATCH`/`DELETE`) require
+  `STATE_CHANGING`, a stated recovery plan, a reviewed policy method allowance,
+  effect-tier matching and an explicit researcher approval bound to the exact
+  operation fingerprint (including method, URL, purpose, headers, recovery plan
+  and request-body SHA-256/size). The approval is consumed at the transport's
+  effect boundary. Replay, body substitution, expiry and reuse are refused.
+- **Destructive operations** receive an escalated effect classification and
+  explicit researcher approval. A recovery plan is a planning requirement, not a
+  guarantee that a remote target can be rolled back.
+- **Uncertain outcomes** (`RECOVERY_REQUIRED`) poison the transport rather than
+  silently retrying.
+- **Redirects are not followed** automatically; a 3xx must be reviewed and
+  authorized as a new hop.
+- **Kill switch** stops new execution immediately and is re-checked at the
+  effect boundary.
+- **Credentials** are researcher-supplied, host-bound, owner-only (`0600`) files
+  outside Git; raw cookie/header values are redacted and never stored in
+  Evidence or exports.
+- **Evidence** is encrypted at rest, hash-chained/digest-verified, access-audited
+  and isolated per Engagement.
 
-Every selected phase receives a recorded outcome (`COMPLETED`, `SKIPPED`,
-`DEFERRED`, `BLOCKED`, `FAILED`, or `STOPPED`). Telemetry is published as
-`LIVE_ENGINE_*` events to the dashboard and audit log.
+Approved architecture and decision sources remain authoritative:
 
----
-
-## Live capability
-
-Zetsu enables **twenty-three read-only live classes** (all class-sweep requests
-are `GET`/`HEAD` through the policy gateway, scope validation, reviewed program
-policy, single-use permit and live transport; `LIVE_TRANSPORT_ENABLED = True`
-after the reviewed safety design in
-[docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md)). The same transport also supports
-explicitly approved `POST`/`PUT`/`PATCH`/`DELETE` through `zetsu live request`:
-
-| Class | Detects |
-|---|---|
-| `MIS-04` | Missing browser-security headers on HTML documents |
-| `MIS-02` | Debug / administrative information exposure |
-| `MIS-05` | Backup or sensitive-file exposure |
-| `BRW-02` | CORS origin reflection with credentials |
-| `BRW-04` | Open redirect via a request parameter |
-| `BRW-06` | Host-header injection into redirects/links |
-| `BRW-07` | Cache poisoning (loopback-only lab pending shared-cache review) |
-| `BRW-08` | Cache deception of authenticated content |
-| `INJ-01` | Reflected XSS marker in an executing response context |
-| `INJ-04` | SQL injection via boolean-predicate differential |
-| `INJ-05` | NoSQL operator injection differential |
-| `INJ-06` | Command injection via shell-output signature absent from control |
-| `INJ-07` | Server-side template injection |
-| `INJ-08` | LDAP/XPath injection via driver-specific parser exception |
-| `INJ-09` | HTML injection (markup rendered unescaped) |
-| `SRF-01` | SSRF via an explicitly configured controlled OAST callback receiver |
-| `SRF-03` | Path traversal returning file content |
-| `AZ-01` | Object-level authorization (IDOR/BOLA) with two identities |
-| `AZ-02` | Function-level authorization (BFLA) with privileged/lower/anonymous probes |
-| `AZ-04` | Tenant isolation with two sessions and researcher-declared tenant labels (`--session-tenant` / `--session-tenant-b`) |
-| `AZ-06` | Object/principal boundary comparison with two identities and anonymous control |
-| `SRF-05` | Stored-file/file-record ownership boundary comparison with two identities |
-| `AUTH-01` | Authentication bypass on a nested protected path |
-
-Live reconnaissance also supports a **bounded read-only path wordlist**
-(`zetsu live recon --wordlist-file paths.txt`): local path entries are capped by
-depth, filtered for traversal/state-changing names and sent only as `GET` probes
-through the same policy/permit path, recording observations as features and
-Evidence rather than auto-findings. One random missing-path calibration request
-fingerprints a catch-all/soft-404 response; wordlist paths matching that
-signature are discarded rather than recorded as features.
-
-The **controlled OAST callback receiver** (`zetsu oast issue|tokens|callbacks|serve`)
-provides per-Engagement unguessable callback tokens for blind SSRF/XXE
-verification. It binds loopback by default, requires an explicit flag for
-non-loopback binding, accepts callbacks only for valid non-expired tokens,
-redacts sensitive headers, bounds callback bodies and saves encrypted
-`OAST_CALLBACK` Evidence. The read-only `SRF-01` live class uses it end to end
-when `zetsu live hunt --oast-base-url http://127.0.0.1:8888` is supplied: the
-probe supplies a per-attempt callback URL, waits for a callback, correlates the
-callback token/evidence to the exact probe request, and the deterministic
-verifier confirms only when that correlated callback Evidence exists. Without an
-explicit OAST receiver/base URL the SSRF probe fails closed and sends nothing.
-Callback arrival proves a request was received and correlated to the probe; it
-does not by itself prove the server-side cause beyond that scope.
-
-Four additional governed paths are explicit opt-in and loopback-lab only in this
-release (all retain policy/scope/permit controls and generate encrypted
-Evidence; no active browser DAST, shell/scanner, or automatic exploit chain is
-enabled):
-
-- **Browser DOM probe (`INJ-03`)**: `BrowserDomAttemptService` requires a trusted
-  DOM claim with stored canary/marker, an ACTIVE Engagement, reviewed policy and
-  scope, an explicit host MCP browser server and explicit `local_lab=True`. One
-  bounded `dom_probe` captures a rendered snapshot and canary read for the inert
-  payload and a benign baseline; no form submission or arbitrary caller code is
-  allowed. `zetsu live dom-probe <engagement> --hypothesis-id ... --attempt-id
-  ... --local-lab` is the CLI entry point.
-- **AUTH-05 session lifecycle**: `SessionLifecycleService` sequences pre-auth
-  GET, approval-bound login POST, authenticated GET, approval-bound logout POST
-  and post-logout GET through `execute_live_request`. Raw cookies stay only in
-  process memory; Evidence stores hashed session references and status-only body
-  markers.
-- **Approval-bound OAST XXE body workflow**: `XxeOastBodyService` prepares one
-  fixed XML external-entity POST against an explicitly configured OAST receiver;
-  the first call sends nothing and creates a pending approval bound to the body
-  digest. After approval one dispatch occurs, the token-correlated encrypted
-  callback Evidence is consumed and the SRF-02 verifier decides.
-- **Stateful/concurrent scenario runner**: `ScenarioExecutionService` executes
-  up to 20 loopback steps or a 2-4 step concurrent group of identical
-  state-changing operations; every state-changing step needs its own exact
-  approval, uncertain outcomes become `RECOVERY_REQUIRED`, and deterministic
-  BL-01/BL-02/BL-03/BL-04/BL-05/BL-06 verifiers read Evidence. The CLI exposes
-  `zetsu live scenario prepare <engagement> --steps-file steps.json` and
-  `zetsu live scenario execute <engagement> --steps-file steps.json
-  --approval STEP_ID=APPROVAL_ID ... --concurrent STEP_ID ... --subclass-id BL-03`.
-
-The comprehensive coverage map (53 canonical classes plus 13 explicitly
-non-canonical universe candidates, mapped to CWE/WSTG/ASVS/API Top 10/CAPEC and
-competitor references, with support states and acceptance criteria) is in
-[`reports/vulnerability-coverage-matrix.md`](reports/vulnerability-coverage-matrix.md)
-and its machine-readable companion
-[`reports/vulnerability-coverage-matrix.json`](reports/vulnerability-coverage-matrix.json);
-`zetsu vulnerability-coverage` prints it. The controlled practical benchmark
-corpus is reproducible with `python3 scripts/run_practical_benchmark.py`
-(results in `reports/practical-benchmark-results.json`).
-
-`AZ-04` is decided only when both sessions carry different, researcher-declared
-tenant labels. The labels are stored as researcher assertions, attached to the
-local exchange record rather than sent to the target, and the verifier requires
-the anonymous control to be refused before confirming.
-
-Additional classes have verifiers and deterministic mock runtimes; the full
-taxonomy contains 53 classes, of which 48 are verifier-backed. Two are
-observation-only and three are not representable without additional runtime
-capabilities (framing browser, raw HTTP/2 parser pair, DOM data-flow model).
+- [docs/ZETSU_v1.0_ARCHITECTURE.md](docs/ZETSU_v1.0_ARCHITECTURE.md) — the single
+  consolidated v1.0 architecture reference (implemented architecture, preserved
+  v0.7/v0.8 specifications, ADRs/technology decisions, DDRs, live safety review
+  and reference ledgers).
+- [docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md) —
+  reviewed live-capability design and controls.
+- [docs/architecture/adr/](docs/architecture/adr/) and
+  [docs/development/technology-decisions.md](docs/development/technology-decisions.md) —
+  implementation decision records and technology decisions.
+- [docs/architecture/decisions/phase0-ddr-review.md](docs/architecture/decisions/phase0-ddr-review.md) —
+  researcher decision register.
 
 ---
 
-## Console / Dashboard
+## Installation
 
-`zetsu web serve` starts a loopback-only research console; `zetsu web demo`
-starts a signed-in demo against synthetic data.
+### Requirements
 
-| Page | What it shows |
-|---|---|
-| **Overview** | Hero actions, action queue, risk distribution, workflow funnel, assessment-phase progress, recent activity |
-| **Live** | Live transport/method/policy status, approval-bound live request form, pending approvals, recent operations |
-| **Search** | Global search across features, hypotheses, findings, leads, knowledge, assets, applications, evidence and reports |
-| **Phases** | 22-phase assessment overlay mapped to Zetsu's taxonomy, live/mock classes, per-engagement progress, last live-engine run |
-| **Engagements** | Onboard / activate / pause / resume engagements |
-| **Case board** | 3D graph of persisted records and their traced relationships, plus a script-free layered view |
-| **Investigations / Features** | Application map and per-feature investigation state |
-| **Hypotheses** | Testable claims with lifecycle, conclusion and confidence |
-| **Findings / Evidence / Reports** | Verified findings with risk bands, filters and optional researcher-assigned CVSS 3.1 triage, Evidence viewer, report body rendering and print-to-PDF |
-| **Coverage** | Capability matrix and gaps per vulnerability class |
-| **Governance** | Approvals, critic objections, playbooks, review gates |
-| **Agents** | Specialist roster, tasks and controls |
-| **Operations / Settings / Audit** | Runtime controls, read-only effective configuration, event log |
+- **Python 3.12+** (declared in `pyproject.toml` and checked by the platform
+  doctor).
+- **`cryptography>=42`** (installed automatically by pip; required for encrypted
+  Evidence and keys).
+- Optional: a configured OpenCode **2.4.x** installation for the native plugin;
+  a host Playwright/browser MCP server for browser research/probes; a local OAST
+  receiver command (included in Zetsu) only when SSRF/XXE callback testing is
+  explicitly configured.
+- No npm dependencies are required by the OpenCode plugin; it is a self-contained
+  ESM server plugin using Node built-ins.
 
-The console uses a redesigned **very dark, sidebar-driven control-center theme**
-(system UI typography with monospaced data, grouped navigation, responsive mobile
-tabs, sticky table headers, focus rings and print styles) with graceful
-no-script fallbacks. The **Live** page drives the same policy/permit/approval
-path as `zetsu live request`: read-only GET/HEAD runs directly, state-changing
-requests create a pending approval, and an approved request consumes its approval
-at send. The header search box (`/`) searches persisted records via `/search`.
-Live updates arrive over `/api/events` (Server-Sent Events) backed by the
-persisted event table; page shells use CSP nonces, same-site session cookies,
-CSRF tokens and signed single-use login links. Local automation can use
-`/api/state`, `/api/graph`, `/api/live` and the engagement-scoped `/api/findings`
-JSON endpoint (filterable by risk band and class; an unknown risk band returns
-400); reports can be downloaded as raw Markdown via
-`/report?report_id=...&download=markdown` (open downloaded Markdown in a renderer
-with raw HTML disabled).
+### Clean installation
 
----
-
-## Quick start
-
-Requirements: Python 3.10+ (no third-party runtime dependencies for the core;
-optional editable install for the `zetsu` entry point).
+From the repository root:
 
 ```bash
-# From the repository root
-export PYTHONPATH=src
-python3 -m research_core.cli --help
-
-# Run the complete deterministic local pipeline
-python3 -m research_core.cli full-demo --data-dir /tmp/zetsu-demo
-
-# Open the dashboard against synthetic demonstration data
-python3 -m research_core.cli web demo --data-dir /tmp/zetsu-demo
-
-# Run the test suite (unittest discovery, same as CI)
-./scripts/test.sh
-
-# Run the release gate (suite + registry + live flag/token gate + soak)
-./scripts/release_check.sh --with-soak
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e .
+zetsu --help
 ```
 
-`pip install -e .` provides the `zetsu` command directly.
+If the host Python lacks `ensurepip`/venv support, install the platform
+`python3.12-venv` package, or install into a prefix/target directory
+(`python -m pip install --prefix /path .`) and expose its `bin/` and
+`lib/python3.12/.../site-packages` on `PATH`/`PYTHONPATH`. The editable install
+provides the `zetsu` console entry point (`research_core.cli:main`);
+`python -m pip install .` produces the same entry point for a non-editable
+install.
 
-### Key CLI commands
+Development/source-tree usage without installing the package:
 
 ```bash
-zetsu discover <program-url>                 # onboard a program from its published page
-zetsu engagement create --name "ACME" --scope-file scope.txt
-zetsu engagement activate <engagement-id>
-zetsu program-policy ingest --engagement <id> --file program.md
-zetsu context import <engagement-id> capture.har      # offline surface import
-zetsu context import <engagement-id> api.json --variables vars.json  # Postman variables
-zetsu traffic analyze <engagement-id>                # templates, anomalies, parameter types
-zetsu reports export <report-id> --format html --output report.html
-zetsu triage set <finding-id> --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor researcher
+PYTHONPATH=src python3 -m research_core.cli --help
+# or the repository wrapper:
+./scripts/zetsu --help
+```
+
+### Configuration initialization and runtime checks
+
+Zetsu stores local state in `~/.local/share/zetsu` by default; override it with
+`--data-dir <path>` or `ZETSU_DATA_DIR`. The directory must be owner-only (the
+store refuses permissive existing paths). The first command creates the SQLite
+state, encrypted Evidence directory and owner-only key material.
+
+```bash
+export ZETSU_DATA_DIR="$HOME/.local/share/zetsu"
+mkdir -p "$ZETSU_DATA_DIR" && chmod 700 "$ZETSU_DATA_DIR"
+
+zetsu health --data-dir "$ZETSU_DATA_DIR"
+zetsu environment doctor --data-dir "$ZETSU_DATA_DIR"
+zetsu live status --data-dir "$ZETSU_DATA_DIR"
+zetsu control status --data-dir "$ZETSU_DATA_DIR"
+```
+
+`.env.example` contains placeholder-only examples; real credentials must never be
+committed or placed in the repository.
+
+### OpenCode integration installation
+
+Add the plugin directory to the global OpenCode configuration
+(`~/.config/opencode/opencode.jsonc`) — this is the configuration exercised by
+the clean-profile qualification:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "/absolute/path/to/Zetsu/opencode-plugin",
+      "options": {
+        "zetsuBinary": "/absolute/path/to/Zetsu/scripts/zetsu",
+        "dataDir": "~/.local/share/zetsu"
+      }
+    }
+  ]
+}
+```
+
+`zetsuBinary` and `dataDir` are optional when `zetsu` is on `PATH` and the
+default data directory is used. For a published Git package, OpenCode supports
+package specifiers such as
+`github:RYD3R-0/Zetsu#main::path:opencode-plugin`; local directory configuration
+above is the tested path in this release. Restart the OpenCode background
+service after changing plugin entries and confirm discovery:
+
+```bash
+opencode plugin list
+opencode service restart
+opencode api get /api/info
+opencode api get /api/plugin
+opencode api get /api/command
+```
+
+The plugin's own installation and command reference is in
+[opencode-plugin/README.md](opencode-plugin/README.md).
+
+### Upgrade, backup and recovery
+
+- **Upgrade:** pull the repository/update the installed package
+  (`python -m pip install -e .`), then restart OpenCode (`opencode service
+  restart`) and run the health/doctor commands above. State migrations are
+  applied by the Store when the database is opened; back up the data directory
+  first.
+- **Local backup:** copy the owner-only data directory while no command is
+  running (SQLite database, `evidence/` and `keys/`). For encrypted,
+  portable Evidence backup/restore, use the Evidence backup service/tests
+  (`EvidenceBackup`); backups are passphrase-encrypted and restoration verifies
+  every SHA-256 before accepting a record.
+- **Recovery:** interrupted operations are recovered without blind replay;
+  `RECOVERY_REQUIRED` outcomes require researcher review; checkpoints and
+  recovery epochs preserve continuity. The full qualification exercises crash/
+  restart, recovery and encrypted backup/restore behavior (see
+  [Testing and qualification](#testing-and-qualification)).
+
+---
+
+## OpenCode integration
+
+### What the integration is
+
+The integration has two complementary, supported parts:
+
+1. **Native OpenCode 2.x server plugin** (`opencode-plugin/`) — a package with
+   `package.json` + `src/index.js` exporting the server plugin API
+   (`id: "zetsu"`, `setup(ctx)`). It registers OpenCode commands and the `zetsu`
+   tool namespace through `ctx.command.transform` and `ctx.tool.transform`. The
+   plugin does not contain an HTTP client, shell runner or scanner: every action
+   invokes the installed Zetsu CLI with a fixed argv (no shell), and all
+   engagement-scoped actions require the current OpenCode session to be bound to
+   the requested engagement in Zetsu's durable binding table.
+2. **Dashboard session binding** (`src/research_core/opencode_bridge.py`) — the
+   loopback dashboard reads only documented OpenCode HTTP API session metadata
+   (`/api/info`, `/api/session`) to show which confirmed session is bound to an
+   engagement. It never reads conversation content or infers a target from a
+   prompt.
+
+Compatibility: qualified against **OpenCode 2.4.4** (v2 server plugin API) and
+Zetsu's Python 3.12 runtime. No hardcoded developer-machine paths are used; the
+plugin discovers `zetsu` from plugin option `zetsuBinary`, `ZETSU_BIN`, `PATH`,
+or a sibling `scripts/zetsu` in a source checkout, and reports an actionable
+error if missing.
+
+### Configuration
+
+Plugin options:
+
+| Option | Purpose | Default |
+|---|---|---|
+| `zetsuBinary` | Executable path to the Zetsu CLI | `ZETSU_BIN`, `zetsu` on `PATH`, or sibling `scripts/zetsu` |
+| `dataDir` | Zetsu local state/Evidence directory | `ZETSU_DATA_DIR` or Zetsu default `~/.local/share/zetsu` |
+
+Model/provider configuration is read from the normal OpenCode configuration
+(`~/.config/opencode/opencode.jsonc`). Zetsu reports provider credential
+**environment-variable names and presence** only and never reads or returns key
+values. Agent model assignment validates that the model exists in the catalogue
+and its credential is present; unsupported or unavailable models are refused
+rather than silently selected. Inside Zetsu, external model-provider execution
+remains disabled by policy (`external_model_execution: DISABLED_BY_POLICY`):
+model assignments select configured reasoning metadata for a specialist and
+never grant execution authority or enable external retrieval. The OpenCode host
+can still invoke its own configured models through OpenCode normally; the
+qualification demonstrates a real model tool call via the free
+`opencode/big-pickle` provider when network access to the provider is available.
+
+### Practical walkthrough
+
+1. **Install and discover** the plugin as above (`opencode plugin list`,
+   `/api/plugin` shows `zetsu` active; `/api/command` lists the `/zetsu-*`
+   commands).
+2. **Check runtime readiness** in an OpenCode session:
+
+   ```text
+   /zetsu-status
+   ```
+
+   This invokes `zetsu opencode status` and reports the Zetsu runtime health,
+   live gate state, engagements and host service version. If the Zetsu binary
+   or data directory is misconfigured, the command returns an actionable error
+   instead of pretending readiness.
+3. **Bind the session to an engagement**:
+
+   ```text
+   /zetsu-bind <engagement-id>
+   ```
+
+   Zetsu confirms the session id with the running OpenCode service before
+   recording the binding. An unknown session/engagement is refused. A bound
+   session cannot operate on a different engagement; unbound sessions are
+   refused for engagement-scoped actions.
+4. **Inspect research state**:
+
+   ```text
+   /zetsu-summary <engagement-id>
+   /zetsu-approvals <engagement-id>
+   ```
+
+   These return persisted findings, reports, Evidence metadata, pending
+   approvals and bindings for the bound engagement.
+5. **Run one governed live request** (scope, reviewed policy and allowlist still
+   apply; use `--local-lab` only for controlled loopback labs, never as a way to
+   test public targets):
+
+   ```text
+   /zetsu-live-request {"engagement_id":"<id>","method":"GET","url":"https://authorized.example/","purpose":"verify authorized endpoint"}
+   ```
+
+   For `POST`/`PUT`/`PATCH`/`DELETE`, include `"rollback_plan"` and a purpose;
+   the first call creates a pending approval and sends nothing.
+6. **Handle approval requests** as the researcher:
+
+   ```text
+   /zetsu-approvals <engagement-id>
+   /zetsu-decide-approval {"engagement_id":"<id>","approval_id":"<approval-id>","decision":"approve"}
+   ```
+
+   Re-run the exact live request with `"approval_id":"<approval-id>"`. The
+   approval is consumed at the effect boundary; replay or a materially changed
+   body is refused. Decisions can also be inspected/decided with the CLI
+   (`zetsu approvals list/approve/reject`).
+7. **Inspect and export a draft report**:
+
+   ```text
+   /zetsu-report-show {"engagement_id":"<id>","report_id":"<report-id>"}
+   /zetsu-report-export {"engagement_id":"<id>","report_id":"<report-id>","format":"pdf","output":"/tmp/report.pdf"}
+   ```
+
+   Exports support `markdown`, `json`, `html`, `pdf`, `sarif`, `csv` and
+   `junit`; all redact known secret patterns. Reports remain drafts until a
+   researcher reviews and submits them manually.
+8. **Models and specialists**:
+
+   ```text
+   /zetsu-models
+   /zetsu-assign-model {"specialist_id":"CRITIC","model_id":"provider/model","rationale":"review model choice"}
+   ```
+
+   The `zetsu` tool namespace (`zetsu_status`, `zetsu_list_engagements`,
+   `zetsu_bind_session`, `zetsu_current_binding`, `zetsu_engagement_summary`,
+   `zetsu_list_approvals`, `zetsu_decide_approval`, `zetsu_live_request`,
+   `zetsu_models`, `zetsu_assign_model`, `zetsu_clear_model`,
+   `zetsu_report_show`, `zetsu_report_export`, `zetsu_evidence_view`) exposes
+   the same governed handlers to OpenCode models.
+9. **Diagnose common errors:**
+   - *"Configured Zetsu binary is not an executable file"* — fix `zetsuBinary`
+     or install the package so `zetsu` is on `PATH`.
+   - *"this session is not bound"* / *"bound to engagement … not …"* — run
+     `/zetsu-bind <engagement-id>` in the current session; do not reuse another
+     session's binding.
+   - *"model … needs … which is not present"* — export the provider's
+     environment variable named in the message before starting OpenCode, then
+     refresh the model catalogue; credential values are never displayed.
+   - *Session ended or OpenCode restarted* — bind the new session; durable
+     Zetsu state (campaigns, Evidence, approvals, reports) persists across
+     OpenCode restarts.
+
+### OpenCode qualification
+
+The release was qualified in a clean temporary OpenCode profile without touching
+the user's normal configuration: plugin discovery/initialization, 11 native
+commands, real model tool invocation, session binding and isolation
+(new vs resumed/restarted sessions), governed loopback GET and
+approval-bound POST, replay/out-of-scope/kill-switch refusals, model assignment
+validation, report export redaction, evidence viewing, clean restart with state
+recovery and missing-dependency diagnostics. See
+[docs/architecture/opencode-plugin-qualification.md](docs/architecture/opencode-plugin-qualification.md)
+and `reports/opencode-plugin-qualification-results.json`.
+
+---
+
+## CLI usage
+
+All commands accept `--data-dir <path>` (default `~/.local/share/zetsu`) and emit
+JSON (or documented report content) for automation. The most useful verified
+commands are:
+
+```bash
+# Local synthetic demo and health/diagnostics
+zetsu full-demo --data-dir /tmp/zetsu-demo
+zetsu health --data-dir /tmp/zetsu-demo
+zetsu environment doctor --data-dir /tmp/zetsu-demo
+zetsu live status --data-dir /tmp/zetsu-demo
+
+# Engagement and reviewed program policy lifecycle
+zetsu engagement create --name "ACME" --scope-origin https://app.example.com \
+  --source-reference "authorized program policy"
+zetsu engagement activate <engagement-id> --confirm "ACTIVATE <engagement-id>"
+zetsu engagement show <engagement-id>
+zetsu program-policy ingest <engagement-id> --name "ACME Program" \
+  --source "policy file" --file program-policy.md
+zetsu program-policy review <policy-id> --reviewer "researcher" \
+  --role RESEARCHER --rationale "reviewed scope and rules"
+
+# Offline context import (no network; credentials/values withheld)
+zetsu context import <engagement-id> capture.har
+zetsu context import <engagement-id> openapi.json --variables vars.json
+
+# Policy-gated live recon/hunt and exact operation requests
 zetsu live recon <engagement-id> --depth DEEP --wordlist-file paths.txt
+zetsu live hunt <engagement-id> --depth DEEP --resume --draft-reports
 zetsu live hunt <engagement-id> --resume --phases 1,4,7 \
   --oast-base-url http://127.0.0.1:8888 --oast-timeout 5
-zetsu oast issue <engagement-id> --label ssrf-probe --base-url http://127.0.0.1:8888
-zetsu oast serve --port 8888 --data-dir /tmp/zetsu-demo
-zetsu oast callbacks <engagement-id>
-zetsu live request <engagement-id> --method POST --url https://target.example/api/items \
-  --purpose "create researcher test item" --rollback-plan "delete the created item"
-zetsu coverage / class-coverage / capability
-zetsu reports / evidence / panel / approvals
-zetsu web serve                              # local dashboard
-zetsu health
+zetsu live request <engagement-id> --method POST \
+  --url https://app.example.com/api/items \
+  --purpose "create researcher test item" \
+  --rollback-plan "delete the created item"
+zetsu approvals list <engagement-id>
+zetsu approvals approve <approval-id> --approver "researcher"
+zetsu live request <engagement-id> --method POST \
+  --url https://app.example.com/api/items \
+  --purpose "create researcher test item" \
+  --rollback-plan "delete the created item" --approval-id <approval-id>
+
+# Evidence, reports, CVSS triage, coverage and controls
+zetsu evidence view <engagement-id> <evidence-id> \
+  --principal local-researcher --purpose "researcher review"
+zetsu reports list <engagement-id>
+zetsu reports show <report-id>
+zetsu reports export <report-id> --format sarif --output report.sarif
+zetsu triage set <finding-id> \
+  --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H --assessor "researcher"
+zetsu coverage <engagement-id>
+zetsu vulnerability-coverage --format markdown
+zetsu control status
+zetsu control enable-kill-switch --reason "operator stop"
+zetsu control disable-kill-switch --reason "resume after review" \
+  --confirm "DISABLE GLOBAL KILL SWITCH"
+
+# OpenCode integration backend commands
+zetsu opencode status
+zetsu opencode bind <engagement-id> --session-id <opencode-session-id>
+zetsu opencode summary <engagement-id>
+zetsu opencode models
+zetsu opencode assign-model CRITIC --model provider/model \
+  --by "researcher" --rationale "review model choice"
+
+# Loopback dashboard (signed-in link; loopback only)
+zetsu web serve --engagement <engagement-id>
+zetsu web demo --data-dir /tmp/zetsu-demo
 ```
 
-`zetsu context import` maps in-scope endpoints from an operator-supplied HAR,
-OpenAPI JSON, Postman collection, Burp XML export, WSDL/SOAP XML, raw HTTP
-request, cURL command or URL list into the engagement's application map. It
-makes no network request, never executes a shell token, respects active scope
-rules and any reviewed program policy, and withholds request credentials, bodies
-and query values rather than storing them; secret-shaped path segments are
-skipped. Parameter type hints derived from names/schemas/values are stored
-without the values themselves; `--variables` resolves bounded Postman
-`{{placeholders}}` from a local JSON variables file without storing it.
-
-`zetsu triage set` validates and stores a researcher-supplied CVSS 3.1/3.0 base
-vector for a finding. No score is inferred from the class or title; the
-validated score, vector and assessor appear on the finding page and in the
-report's Severity section. `zetsu reports export` writes a report as Markdown,
-structured JSON or self-contained safe HTML; the HTML renderer escapes all
-report text and includes the stored CVSS triage when present.
-
-`zetsu live hunt` runs read-only class probes, requires explicit `--resume` for
-a non-active engagement, and runs the assessment-phase engine. Boundary classes
-use `--session-file` / `--session-file-b` plus `--session-host` /
-`--session-host-b`; `AZ-04` additionally accepts researcher-declared
-`--session-tenant` and `--session-tenant-b` labels. `--session-profile` can
-declare one or two identities (label, role, tenant, hosts, owner-only header
-file) in one reviewed JSON file while header values remain in the separate 0600
-files.
-
-`zetsu live request` sends one exact policy-gated HTTP request. For
-`POST`/`PUT`/`PATCH`/`DELETE`, the first run without `--approval-id` creates a
-pending approval and exits with `AWAITING_APPROVAL`; after
-`zetsu approvals approve <id>`, re-running with the same arguments plus
-`--approval-id <id>` sends once and consumes the approval at the transport effect
-boundary. Recovery plan (`--rollback-plan`), reviewed program-policy method
-allowance, scope/allowlist, effect-tier match, single-use permit, rate accounting
-and encrypted Evidence all apply. Request bodies are bounded (256 KiB) and bound
-into the fingerprint by SHA-256; an uncertain state-changing outcome becomes
-`RECOVERY_REQUIRED` rather than retrying.
+`zetsu live request` on a loopback lab requires `--local-lab` and a review policy
+that permits the method; for a real authorized program omit `--local-lab` and
+use owner-only `--header-file` files plus explicit `--allow-host` narrowing as
+needed. Browser, DOM/DOM-flow, OAST, session-lifecycle, XXE-body, parser-pair and
+scenario workflows are explicit opt-in paths documented in
+[docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md).
 
 ---
 
-## Safety and authorization
+## Authorized engagement onboarding
 
-- **Use only with explicit written authorization.** Zetsu records scope, program
-  policy and Rules of Engagement; it refuses out-of-scope actions and does not
-  infer authorization.
-- **Methods and approvals.** `GET`/`HEAD` operations are read-only and run
-  autonomously under scope. `POST`/`PUT`/`PATCH`/`DELETE` require
-  `STATE_CHANGING`, a stated recovery plan, reviewed program-policy method
-  allowance, and explicit researcher approval bound to the exact operation
-  fingerprint; the approval is consumed at the effect boundary and one permit
-  cannot be replayed. Policy, scope and eligibility are checked before consent,
-  so approval never overrides a prohibition.
-- **No external scanners or shell tools.** Zetsu ships no `nmap`, `nuclei`,
-  `sqlmap`, autonomous exploit chains, active browser DAST or terminal-execution
-  loop. The reviewed controlled OAST callback receiver and bounded local wordlist
-  are explicitly opt-in, local-first and scope/policy-gated rather than an
-  implicit egress or scanner path; OAST-backed live SSRF is available only with
-  an explicitly configured receiver and is documented in the live safety review.
-- **Credential hygiene.** Session headers are researcher-supplied, host-bound,
-  owner-only files outside Git; credentials are never written to Evidence, state
-  or logs.
-- **Fail-closed controls.** Global kill switch, single-use egress permits,
-  policy gateway, scope validator, loopback-only console, CSRF/SSE session
-  controls and review gates.
+A safe first engagement follows the same governed flow used by the qualification
+runners:
+
+1. **Confirm authorization and scope.** Have the program's written scope and
+   Rules of Engagement available; never test outside them. Zetsu records scope,
+   policy and researcher assertions; it cannot grant permission.
+2. **Create the Engagement** with one exact origin per create command (repeat
+   onboarding/merge only within the reviewed scope model):
+
+   ```bash
+   zetsu engagement create --name "Authorized Program" \
+     --scope-origin https://app.example.com \
+     --source-reference "program scope URL or authorization reference"
+   ```
+
+3. **Ingest and review the program policy** (required before live work). The
+   policy text supports in-scope hosts, permitted methods (`GET`, `HEAD`, `POST`,
+   etc.), rate limits, destructive-request rules and required headers:
+
+   ```bash
+   zetsu program-policy ingest <engagement-id> --name "Authorized Program" \
+     --source "program policy" --file program-policy.md
+   zetsu program-policy review <policy-id> --reviewer "researcher" \
+     --role RESEARCHER --rationale "reviewed against program rules"
+   ```
+
+   If the parser reports ambiguity (for example contradictory path exclusions),
+   resolve it explicitly with `--resolve`; unresolved ambiguity is refused rather
+   than silently guessed.
+4. **Configure required headers and researcher-owned identities.** Put only
+   your own authorized test-account headers in owner-only files outside the
+   repository and bind them to named hosts:
+
+   ```bash
+   chmod 600 ~/.zetsu-sessions/account-a.headers
+   zetsu live hunt <engagement-id> --resume \
+     --session-file ~/.zetsu-sessions/account-a.headers --session-host app.example.com \
+     --session-label account-a
+   ```
+
+   For two-identity boundary tests use `--session-file-b`, `--session-host-b`,
+   `--session-label-b` and researcher-declared tenant labels
+   (`--session-tenant`, `--session-tenant-b`) or a reviewed
+   `--session-profile` JSON file. Tenant labels are researcher assertions never
+   sent to the target. Header files are refused if group/other-readable or if
+   they set framing headers.
+5. **Configure budgets, pacing and execution limits.** Keep conservative
+   `--max-per-feature` / `--max-hypotheses` bounds, use a reviewed program
+   policy rate limit, and choose a bounded recon `--depth` (`QUICK`/`STANDARD`/
+   `DEEP`). Use `--resume` only when intentionally resuming a non-active
+   engagement; every run is bound to its Engagement.
+6. **Activate the Engagement** only after scope and policy review:
+
+   ```bash
+   zetsu engagement activate <engagement-id> --confirm "ACTIVATE <engagement-id>"
+   zetsu engagement show <engagement-id>
+   ```
+
+7. **Configure operation-approval requirements.** `GET`/`HEAD` read-only probes
+   run under the reviewed policy. `POST`/`PUT`/`PATCH`/`DELETE` are
+   state-changing: the program policy must permit the method, a recovery plan is
+   required, and each exact operation needs a researcher approval consumed at
+   send time. Destructive effects receive escalated review. Never auto-approve.
+8. **Bind the OpenCode session and begin research** (when using the plugin):
+
+   ```text
+   /zetsu-status
+   /zetsu-bind <engagement-id>
+   /zetsu-summary <engagement-id>
+   ```
+
+   Start with read-only investigation/recon; review Evidence, critic/panel
+   decisions and draft reports before any manual submission. Use the kill switch
+   immediately if scope, target behavior or authorization changes.
 
 ---
 
-## Quality and verification
+## Security model
 
-- **Deterministic lab + precision matrix.** `lab/precision_lab.py` provides 34
-  seeded issues and 34 controls covering all 23 live classes. The matrix test
-  runs the real live pipeline against that loopback lab (deep recon → planning →
-  live engine → probes → verification) and observes **34/34 seeded issues
-  confirmed and 0 false positives across this curated 34-case fixture matrix**
-  (precision on a controlled fixture set, not a population estimate; the
-  Definition-of-Ready threshold is ≥80% recall with no false positives). The
-  matrix runs against the loopback lab only; its tenant labels are declared by
-  the test harness, not independently verified against a target.
-- **Test suite.** The repository runs the full unittest suite via
-  `./scripts/test.sh`, which uses a parallel per-class worker runner
-  (`scripts/run_tests.py`, default `min(8, CPU count)`, override with
-  `ZETSU_TEST_JOBS`) while keeping shared-setup classes together. The current
-  suite has **2,575 tests** (1 skipped) covering policy, transport (read-only
-  and approved state-changing),
-  verifier, evidence, dashboard, live-engine, fuzz, soak and lab conformance
-  suites.
-- **Requirement registry.** The generated registry contains 355 entries:
-  `20` complete, `334` partial and `1` missing. Most `partial` entries describe
-  capabilities implemented and tested for the local/mock scope whose live or
-  external portion remains intentionally gated.
-- **Additional hardening.** Seeded parser fuzzing for links/sitemap/URLs/headers;
-  a mock-only soak harness (`scripts/soak.py`); architecture-registry validation;
-  an engine verification smoke (`scripts/verify_engines.py`) covering store,
-  policy/scope, mock pipeline + Evidence, surface import, verifier fail-closed
-  behavior, CVSS/triage/report export, traffic/parameter intelligence, session
-  profiles, dark dashboard/live-page/search rendering, shared tool catalog,
-  bounded wordlist discovery with soft-404 calibration, OAST callback receiver
-  and correlated live-SSRF verifier path, and the enabled live gate with
-  token/allowlist refusals; plus real-loopback
-  approval-bound state-changing tests (`tests/test_live_state_changing.py`),
-  dashboard live-request tests (`tests/test_dashboard_redesign.py`) and
-  revert-style security tests.
-
-### Numbers at a glance
-
-- **53** taxonomy classes total; **48** verifier-backed; **23** enabled for the
-  read-only live class sweep (BRW-07 loopback-only; SRF-01 requires an explicit
-  OAST receiver), plus an explicit approval-gated `live request` path for other
-  live HTTP operations, bounded wordlist content discovery with soft-404
-  calibration and a controlled OAST callback receiver; the remainder are
-  mock-only, observation-only, or need extra runtime capability.
-- **34 seeds + 34 controls** in the precision fixture matrix, covering those
-  **23** live classes.
-- **355** requirement registry entries: **20 complete / 334 partial / 1 missing**
-  (partial includes local/mock scope implemented and tested, with the live or
-  external portion gated).
-- **2,575** unittest tests in the current full run (`./scripts/test.sh`, 1 skipped).
+- **Execution Authority.** The Orchestrator plans and coordinates; the
+  Execution Engine is the only component authorized to produce outbound network
+  activity or external effects. Agents, plugins, dashboard actions and CLI
+  conveniences do not get an alternative execution path.
+- **Scope and ROE enforcement.** Scope rules, allowlists and reviewed program
+  policy are validated at issuance and re-checked at the effect boundary.
+  Policies and scope cannot be overridden by approval.
+- **Approval tiers and binding.** Read-only operations are autonomous only under
+  policy; state-changing operations require explicit researcher approval; higher
+  impact/destructive effects require the escalation tier. Approval is bound to
+  the exact operation fingerprint (including body digest) and consumed at send;
+  it cannot be replayed or reused for a different operation/context.
+- **Researcher control.** Findings and reports move through deterministic
+  verification, critic review and the four-role panel; reports are drafts until
+  researcher review. Researcher interventions, pause/resume/await/resume/
+  complete lifecycle transitions, evidence access and model assignments are
+  durable and attributed. A recovery plan is not represented as guaranteed
+  reversibility.
+- **Evidence integrity.** Evidence is encrypted at rest with owner-only keys,
+  digest-verified on read, access-audited, lifecycle-managed, exportable only
+  through redacted controls and recoverable through verified backup/restore.
+- **Kill switch.** A global kill switch blocks new execution immediately and is
+  re-read at the effect boundary; disabling requires an explicit confirmation
+  phrase and reason.
+- **Credential hygiene.** Secrets never enter fixtures, Git, Evidence, logs,
+  model catalogue output or exports; session files must be owner-only and
+  host-bound; report exports redact known secret patterns in every format.
+- **Deliberate governance restrictions.** No unrestricted shell/LLM loops,
+  external scanner orchestration, active browser DAST/form submission,
+  automatic report submission, public OAST default, external MCP
+  auto-execution, permissive scope defaults or competitor-code copying.
+- **Fail-closed behavior.** Missing activation, unreachable host, invalid policy,
+  out-of-scope destination, unavailable model credential, missing dependency and
+  malformed input produce explicit refusals instead of silent success.
 
 ---
 
-## Architecture and documentation
+## Testing and qualification
 
-Start with the single architecture document:
+All commands below are run from the repository root with Python 3.12 and
+`PYTHONPATH=src` where noted. Controlled lab/loopback evidence is **not** a
+measurement of external-target performance or real bounty results; no external
+target is contacted by these qualification runs (the OpenCode qualification also
+performs an explicit configured free-model provider call for tool invocation).
 
-- **[docs/ZETSU_v1.0_ARCHITECTURE.md](docs/ZETSU_v1.0_ARCHITECTURE.md)** — the
-  single consolidated **Zetsu v1.0** architecture reference: implemented
-  architecture, engines, authority/safety model, live path, data/evidence model,
-  dashboard, testing, operations and roadmap, plus the preserved v0.7/v0.8
-  specifications, technology decisions and ADRs, researcher decisions,
-  live-capability safety review and reference ledgers.
+```bash
+# Full regression suite (parallel unittest runner)
+./scripts/test.sh
+# Optional worker override: ZETSU_TEST_JOBS=4 ./scripts/test.sh
 
-`docs/ARCHITECTURE.md` remains as a stable compatibility pointer to the
-consolidated v1.0 document. The original cumulative specification files and
-machine-checked registry inputs are preserved because `architecture_registry.py`,
-`phase10_audit.py` and the test suite validate their paths and anchors:
+# Targeted OpenCode integration tests
+PYTHONPATH=src python3 -m unittest tests.test_opencode_integration tests.test_opencode_bridge -v
 
-- [docs/architecture/architecture-requirement-registry.json](docs/architecture/architecture-requirement-registry.json) — generated requirement status (355 entries)
-- [docs/architecture/remaining-work-analysis.md](docs/architecture/remaining-work-analysis.md) — registry-derived remaining-work analysis
-- [docs/architecture/v0.7_architecture.md](docs/architecture/v0.7_architecture.md) and [docs/architecture/v0.8_architecture_addendum.md](docs/architecture/v0.8_architecture_addendum.md) — original cumulative architecture specifications (preserved)
-- [docs/architecture/feature-implementation-matrix.md](docs/architecture/feature-implementation-matrix.md) — requirement matrix
-- [docs/architecture/adr/](docs/architecture/adr/) — implementation ADRs
-- [docs/development/technology-decisions.md](docs/development/technology-decisions.md) — technology decisions
-- [docs/architecture/live-capability-design-and-review.md](docs/architecture/live-capability-design-and-review.md) — reviewed live-capability design and controls
-- [docs/architecture/decisions/phase0-ddr-review.md](docs/architecture/decisions/phase0-ddr-review.md) — researcher decision review
-- [docs/README.md](docs/README.md) — documentation map
-- [reports/competitor-capability-acquisition-final-report.md](reports/competitor-capability-acquisition-final-report.md) — latest four-project capability audit, implementation and verification report
+# Release gate: full suite + architecture registry + live activation-token gate + soak
+./scripts/release_check.sh --with-soak
 
-### Methodology preservation
+# Full 53-class controlled qualification (42 live matrix + 11 specialized workflows) with soak
+PYTHONPATH=src python3 scripts/run_full_class_qualification.py --soak-cycles 2
 
-Zetsu's original methodology — the WSTG-sourced playbook library
-(`playbooks.py`, `sourced_playbooks.py`, `playbook_steps.py`) and the
-methodology research service (`methodology_research.py`) — is preserved and
-remains authoritative for how each class is tested. The 22-phase assessment
-layer (`assessment_phases.py`, `/phases`) is additive, schedules and counts
-phases over Zetsu's taxonomy, and does not replace the original methodology.
-The original `v0.7_architecture.md` and `v0.8_architecture_addendum.md`
-specifications are also preserved verbatim.
+# Unfamiliar-app black-box operational qualification (two loopback apps)
+PYTHONPATH=src python3 scripts/run_operational_qualification.py
 
-### Project layout
+# Competitor capability convergence qualification (9 qualifiers, controlled loopback)
+PYTHONPATH=src python3 scripts/run_convergence_qualification.py
+
+# Engine verification, architecture registry and class acceptance matrix validation
+PYTHONPATH=src python3 scripts/verify_engines.py
+PYTHONPATH=src python3 scripts/architecture_registry.py --check
+PYTHONPATH=src python3 scripts/generate_class_acceptance_matrix.py --check
+
+# Documentation link/navigation tests
+PYTHONPATH=src python3 -m unittest tests.test_documentation tests.test_remaining_work_documentation -v
+
+# Authorized LiveTransport loopback proof (valid activation, approvals, evidence, backup, exports)
+PYTHONPATH=src python3 scripts/qualify_release_loopback.py
+
+# Clean-profile OpenCode plugin qualification (requires opencode 2.4.x on PATH)
+PYTHONPATH=src python3 scripts/qualify_opencode_plugin.py
+
+# Optional controlled practical benchmark
+PYTHONPATH=src python3 scripts/run_practical_benchmark.py
+```
+
+Reported controlled qualification outcomes in this release (details and exact
+commands/timings in [docs/architecture/final-release-certification.md](docs/architecture/final-release-certification.md)):
+
+- **Full-class qualification:** 53/53 canonical classes exercised in controlled
+  loopback labs — 42 classes through the live matrix (55/55 seeds, 54/54
+  controls, 0 confirmed controls) and 11 specialized governed workflows
+  completed; combined 66/66 positive controls, 0 negative confirmations; 2,659
+  Evidence records verified; 122 approvals created / 121 consumed; 2-cycle soak
+  OK.
+- **Unfamiliar-app black-box operational qualification:** 2 unfamiliar loopback
+  applications, 11/11 seeded findings confirmed, 0 false positives / false
+  negatives / control confirmations, 11/11 REPORTABLE with panel PASS and READY
+  drafts, 518/518 Evidence verified, 1 real campaign research re-entry event.
+- **Competitor capability convergence qualification:** 9/9 qualifiers PASS in
+  controlled loopback.
+- **Engine verification:** 18/18 checks PASS.
+- **Architecture registry:** 355 entries — 20 complete, 334 partial, 1 missing;
+  registry validation passes. Partial entries describe broad architecture
+  requirements, local/mock-scope capabilities, gated live/external portions and
+  intentionally restricted behaviors; counts are machine-checked.
+- **Canonical class coverage:** 53 canonical classes all
+  `ACCEPTED_WITH_RESTRICTIONS` in the class acceptance matrix; **0** classes are
+  claimed `FULLY_OPERATIONAL` without restrictions.
+- **OpenCode plugin qualification:** clean-profile discovery, initialization,
+  native commands, real model tool call, governed loopback GET and
+  approval-bound POST, replay/out-of-scope/kill-switch refusals, session
+  isolation/recovery, model validation, report/evidence inspection, restart
+  recovery and missing-dependency diagnostics pass (see the plugin qualification
+  report for exact counts).
+- **LiveTransport loopback proof:** valid authorization passes through the real
+  composed stack; invalid/missing activation fails closed; state-changing
+  approval/body/replay, scope, kill switch, Evidence backup/restore and report
+  redaction all pass.
+
+The curated loopback labs (`lab/`) and qualification runners are preserved and
+must remain reproducible; they are not claims about external-target efficacy.
+
+---
+
+## Limitations
+
+- **Coverage is accepted-with-restrictions, not unrestricted.** All 53 canonical
+  classes have governed controlled paths or explicit dispositions, but none is
+  claimed fully unrestricted. 42 classes are in the reviewed live sweep (30
+  read-only + 12 approval-bound state-changing); the 11 specialized workflows
+  (AUTH-05 session lifecycle, INJ-03 DOM probe, INJ-10 client-flow probe, SRF-02
+  XXE body, BRW-05 parser pair, BL-01..BL-06 scenarios) are loopback-only /
+  opt-in with exact approvals where applicable. The unfamiliar-app black-box run
+  confirmed 10 subclasses on two controlled apps; broader external discovery and
+  all-class black-box efficacy are not claimed.
+- **No external-target proof in this release.** All qualification and lab
+  evidence is controlled loopback. External program behavior, latency, WAF/
+  anti-automation defenses and real bounty yield require an explicitly
+  authorized engagement and are not benchmarked here.
+- **Browser workflows are host-dependent.** Passive browser research and
+  governed loopback DOM/client-flow probes require a host-configured Playwright/
+  browser MCP server; there is no active browser DAST, form submission,
+  source-to-sink model or stored-XSS live execution.
+- **OAST requires explicit configuration.** The controlled callback receiver
+  binds loopback by default; live SSRF (`SRF-01`) and XXE-body (`SRF-02`) fail
+  closed without an explicit receiver/base URL. Callback receipt proves a
+  request was received and correlated, not the server-side cause beyond that.
+- **Protocol breadth is bounded.** GraphQL introspection is an approval-bound
+  POST preparation/execution workflow; gRPC is offline `.proto`/descriptor
+  analysis only (no active reflection/unary probe); WebSocket modeling is
+  passive/transcript-based and real-time browser frame capture depends on host
+  MCP support. Non-canonical candidates (JWT validation weakness, TLS posture,
+  subdomain takeover, supply chain/SBOM, CRLF/email header, rate-limit/brute
+  force, HTTP parameter pollution, full prototype-pollution verification, etc.)
+  require DDR-02 taxonomy/verifier/transport governance before canonical claims.
+- **External integrations are disabled or configuration-gated.** External
+  model-provider execution inside Zetsu is disabled by policy (the
+  provider/model catalogue and assignment layer is configuration/validation
+  only); external OSINT/cloud inventory, external MCP execution, external
+  research retrieval and automated report submission are disabled by design or
+  require explicit reviewed adapters/credentials. The OpenCode host can invoke
+  its own configured models normally, and model tool-call qualification requires
+  a working provider/credential in that host.
+- **State-changing operations require approval and are not automatically
+  reversible.** POST/PUT/PATCH/DELETE (and destructive classifications) need
+  exact operation-bound researcher approval and a recovery plan; recovery is a
+  plan, not a guarantee. Uncertain outcomes become `RECOVERY_REQUIRED` and must
+  be reconciled by a human.
+- **Optional dependencies.** Browser probes require Playwright MCP; OAST
+  workflows require the local receiver; report PDF/SARIF/CSV/JUnit exports are
+  dependency-free; encrypted Evidence requires `cryptography>=42`. OpenCode
+  plugin requires OpenCode 2.4.x; Zetsu itself works standalone via CLI and
+  loopback dashboard.
+- **Single-node local design.** State is local SQLite + encrypted local
+  Evidence; there is no distributed multi-worker queue, multi-user tenancy or
+  cloud control plane in this release. The registry's 334 partial entries include
+  broad architecture/long-horizon requirements beyond this release's accepted
+  scope.
+
+---
+
+## Project structure
 
 ```text
-src/research_core/     Research core: policy, engines, evidence, verifiers,
-                       live stack, dashboard, CLI, reporting
-tests/                 Unit, integration, live-lab, fuzz, soak, precision matrix
-lab/                   Deterministic loopback labs (security lab, precision lab)
-scripts/               test.sh, run_tests.py, release_check.sh, soak.py, verify_engines.py, registry tools
-docs/                  Architecture and machine-checked reference artifacts
+src/research_core/       Zetsu Python package: CLI, Orchestrator, recon/API/protocol
+                         intelligence, hypothesis/planning, Execution Engine, policy/scope/
+                         permits/approvals/effect authority, live stack, encrypted
+                         Evidence, verifiers, critic/review panel, reporting, dashboard,
+                         OpenCode backend integration and model catalogue
+opencode-plugin/         Native OpenCode 2.x server plugin package (package.json, src/index.js,
+                         src/runtime.js, README)
+tests/                   Unit, integration, governance, live-loopback, browser-MCP,
+                         fuzz/soak, precision matrix, reporting, documentation and
+                         OpenCode integration tests
+lab/                     Deterministic controlled loopback labs and qualification applications
+scripts/                 zetsu wrapper, test/release runners, qualification runners
+                         (operational, full-class, convergence, OpenCode plugin, release
+                         loopback), soak, engine verification, registry/coverage tools
+docs/                    Current documentation index, consolidated v1.0 architecture,
+                         ADRs/DDRs, source-of-truth specifications, qualification and
+                         release certification reports
+docs/architecture/       Normative architecture, decisions, gap/registry references and
+                         current qualification/release reports
+docs/development/        Approved technology decisions (ADR-001..ADR-009)
+reports/                 Reproducible qualification JSON/results and coverage matrices
+archive/development-history/
+                         Indexed historical prompts, plans, phase reports, superseded
+                         documents and development notes (non-normative)
 ```
+
+Current documentation index: [docs/README.md](docs/README.md). Historical material:
+[archive/development-history/README.md](archive/development-history/README.md).
 
 ---
 
-## Status and limitations
+## Contribution and maintenance
 
-**Working and tested:** engagement/scope/policy lifecycle; deterministic and
-live policy-gated recon; offline HAR/OpenAPI/Postman surface import; application
-map and investigations; hypothesis/planning with claim scopes; live read-only
-class execution plus approval-gated state-changing `live request`; encrypted
-Evidence; deterministic verification, critic and review panel; report drafting
-and readiness; 23 live read-only classes; assessment-phase live engine; risk
-bands and researcher-assigned CVSS 3.1 triage; browser-traffic baseline anomaly
-and parameter-type analysis; multi-identity session profiles; dashboard and CLI;
-precision/fuzz/soak/release tooling.
-
-**Explicitly gated or open:**
-
-- Automatic state-changing class sweeps, business-logic class probes, exploit
-  chains, autonomous OOB callback infrastructure and active browser DAST are not
-  enabled. The controlled OAST callback receiver is explicitly started and
-  configured by the researcher; without it the live SSRF probe fails closed and
-  sends nothing. State-changing testing is explicit per operation through
-  `zetsu live request` with researcher approval, recovery plan and Evidence.
-- `AUTH-05` has a governed loopback cookie-session workflow with approval-bound
-  login/logout, but MFA/SSO/browser session capture and non-loopback release are
-  not automated; AZ-04 runs with two labelled researcher sessions, but the tenant
-  labels remain researcher assertions rather than target-verified tenant
-  identity. The browser DOM probe, AUTH-05 workflow, XXE body workflow and
-  stateful/concurrent scenario runner are loopback-lab only in this release and
-  require explicit opt-in; active browser DAST, stored-XSS live execution,
-  clickjacking/request-smuggling primitives, GraphQL/WebSocket live execution
-  and cloud provider inventory remain open gaps (see the coverage matrix).
-- Adapter integrations that need external services or credentials remain
-  contracts/disabled by design.
-- Higher-impact validation against a real authorized target requires fresh
-  researcher sessions and an API-observable surface; the pipeline remains
-  evidence-gated rather than fabricating findings.
-- The consolidated
-  [ZETSU_v1.0_ARCHITECTURE.md](docs/ZETSU_v1.0_ARCHITECTURE.md) describes the
-  implemented Zetsu v1.0 system together with the preserved v0.7/v0.8 lineage
-  and decision records. `v0.7_architecture.md` and
-  `v0.8_architecture_addendum.md` remain preserved cumulative sources.
+- **Development setup:** use Python 3.12+, create a virtual environment and
+  install editable (`python -m pip install -e .`); run `./scripts/test.sh` and
+  the targeted tests for the area changed.
+- **Test commands:** see [Testing and qualification](#testing-and-qualification).
+  Never weaken, delete or skip a failing test to obtain a green result; fix the
+  defect or record the honest limitation. Qualification runners must remain
+  controlled-loopback and must not contact external targets.
+- **Architecture decisions:** read `AGENTS.md` and
+  [docs/ZETSU_v1.0_ARCHITECTURE.md](docs/ZETSU_v1.0_ARCHITECTURE.md) before
+  changing authority-sensitive behavior. Preserve the Orchestrator control plane,
+  Execution Engine sole execution authority, scope/ROE and program-policy
+  enforcement, permits/approvals/effect tiers, Evidence controls, researcher
+  control, kill switch and fail-closed behavior. Decision changes belong in an
+  ADR/DDR with explicit rationale and enforcement tests; taxonomy changes require
+  the DDR-02 approval process.
+- **Code quality:** keep policy decisions deterministic and enforced in
+  application code; keep public APIs typed and JSON outputs credential-safe; add
+  regression tests for defects; avoid dead code, broad incidental refactors and
+  new external-effect capabilities without explicit design and safety review.
+- **Security issue reporting:** do not post credentials, target evidence or
+  exploitable details in public issues. Report security issues privately to the
+  repository owner with a minimal reproduction and affected commit; rotate any
+  exposed credential immediately.
+- **Release and upgrade conventions:** run the release gate and qualification
+  runners after changes; update generated registry/coverage/qualification
+  artifacts with their scripts; commit documentation and evidence with the
+  implementation; use normal non-force pushes to `origin/main`; keep archive
+  material in `archive/development-history/` and normative material active.
+- **License:** no license has been granted; the repository is proprietary and
+  all rights are reserved. Do not copy, redistribute or publish without the
+  repository owner's permission.
 
 ---
 
 ## License
 
-No license has been granted. Unless the repository owner adds a `LICENSE` file,
-the code is proprietary and all rights are reserved; it may not be copied,
-modified, or redistributed. See the repository owner before publishing or
-distributing it.
+**No license has been granted.** No `LICENSE` file is present in this
+repository. The source code and documentation are proprietary and all rights are
+reserved; they may not be copied, modified, or redistributed except as authorized
+by the repository owner. See the repository owner before publishing or
+distributing this project.
