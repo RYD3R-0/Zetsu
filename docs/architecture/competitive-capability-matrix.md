@@ -297,3 +297,26 @@ encrypted/audited Evidence, and repeatable local/black-box proof; 17 classes wer
 live-attempted (10 confirmed) and 36 were not exercised black-box in this round.
 
 Delivery reference for this qualification closure: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top of `15c07a5`; no push performed.
+
+## Full 53-class qualification closure (post-`255f53d`)
+
+The controlled qualification now covers **all 53 canonical classes**: the 42-class
+live matrix (55 seeds / 54 controls, 0 confirmed controls) through the real live
+stack and exact approval loop, plus 11 specialized governed workflows (AUTH-05,
+INJ-03, INJ-10, SRF-02, BRW-05, BL-01..BL-06) through their real services. Combined
+results: **66/66 positive controls confirmed, 0 negative controls confirmed,
+2,659/2,659 Evidence records integrity-verified, 122 approvals created / 121
+consumed, real two-identity browser isolation, and a 2-cycle soak OK**. See
+`docs/architecture/full-class-qualification-report.md`.
+
+This strengthens Zetsu's repeatable controlled-loopback verification evidence but
+does not change the external-target or five-system comparison verdict: direct
+competitor execution still requires dependencies outside this environment
+(provider/LLM configuration, Docker/Neo4j/Postgres/LangGraph stack, generated
+assets and runtime credentials) and no authorized external target was supplied.
+Zetsu's defensible lead remains fail-closed governance, deterministic Evidence-bound
+verification across all 53 classes, encrypted/audited Evidence, and repeatable
+controlled-loopback proof.
+
+Delivery reference for this closure: implementation commit immediately following
+`255f53d`; no push performed.

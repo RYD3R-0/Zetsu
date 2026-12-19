@@ -1,22 +1,20 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-18T23:25:44Z",
+  "generated_at": "2026-12-19T00:10:27Z",
   "methodology": "Each unfamiliar application was started on an ephemeral loopback port; an Engagement was created from its origin URL only, activated, given a reviewed GET/HEAD/POST program policy and owner-only session header files, then evaluated through the real `zetsu live hunt` CLI. No schemas, HAR files, endpoint inventories or attack-surface records were imported. Runtime state and encrypted Evidence were inspected afterward to score seeded findings, controls and lifecycle traces. For one application a real CampaignLoopService/ResearchCampaignService round observed a late-discovered endpoint; ResearchReentryService created the missing investigation and hypotheses without execution authority. This is a controlled local qualification, not an external-target or competitor-equivalence benchmark.",
   "environment": {
     "python": "3.12.3",
     "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
     "cpu_count": 4,
-    "total_seconds": 27.7,
-    "child_max_rss_kb": 198856
+    "total_seconds": 27.488,
+    "child_max_rss_kb": 198732
   },
   "repository_state": {
     "baseline_commit": "15c07a5",
-    "head_commit_at_generation": "15c07a59beb915a13900a4074b97bba8b84aca85",
+    "head_commit_at_generation": "255f53d2bfce00438ab4ec27679a5a2033b45f4a",
     "branch_at_generation": "main",
     "uncommitted_qualification_changes_at_generation": true,
-    "report_delivery_note": "This report and the machine-readable results are generated from the working tree on top of baseline 15c07a5; the delivery summary records the commits that finalize these changes. No push was made.",
-    "implementation_commit": "dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4",
-    "delivery_state": "All qualification changes, tests, labs, runner, generated evidence and architecture ledger updates are committed in dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4 on top of baseline 15c07a5; this report is finalized in a follow-up documentation commit; no push was performed."
+    "report_delivery_note": "This report and the machine-readable results are generated from the working tree on top of baseline 15c07a5; the delivery summary records the commits that finalize these changes. No push was made."
   },
   "verdict": {
     "status": "QUALIFIED WITH EXPLICIT LIMITATIONS",
@@ -31,13 +29,13 @@
     },
     "explicit_limitations": [
       "Only two controlled loopback applications were exercised as unfamiliar black-box targets; no external-target or competitor-equivalent benchmark was run.",
-      "Direct competitor comparisons remain unavailable in this environment (no provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated assets, or OpenCode runtime required by those harnesses).",
-      "17 of 53 canonical classes received live attempts against the unfamiliar apps (11 seeded findings across 10 confirmed subclasses; 7 additional subclasses were attempted without a confirmed finding). 36 classes were not exercised live (30 live-enabled/read-only classes lacked an authored unfamiliar-app scenario and 6 have the default live path disabled or approval-bound). The 36 remain accepted-with-restrictions based on deterministic verifier/mock/prior precision evidence, not on a new black-box app in this qualification.",
-      "Live hunt probes are read-only (GET/HEAD); state-changing and approval-bound classes were not exercised end-to-end live (0 approvals and 0 effect authorisations were consumed in this run).",
+      "Direct competitor comparisons remain unavailable in this environment (no authorized external target; competitor provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated assets, and runtime credentials required by those harnesses are not configured together).",
+      "In this unfamiliar-app black-box run, 17 of 53 canonical classes received live attempts (11 seeded findings across 10 confirmed subclasses; 7 additional attempted-only subclasses). The follow-up controlled full-class qualification (`docs/architecture/full-class-qualification-report.md`) now exercises all 53 classes\u201442 through the live matrix and 11 through specialized governed workflows\u2014so the remaining coverage limit is specifically unfamiliar-app black-box breadth (10 confirmed subclasses), not unknown class runtime behavior.",
+      "This unfamiliar-app live hunt is read-only (GET/HEAD); the follow-up full-class qualification separately exercises approval-bound state-changing classes through exact operation-fingerprint approvals (all executed state-changing steps consumed exact approvals, with no unapproved send).",
       "POST is allowed by the reviewed lab policy for browser traffic, but successful state-changing exploitation was not attempted; any policy-denied operations are recorded separately and no approval was auto-granted.",
-      "The browser/SPA capture used the configured local Playwright MCP adapter and one researcher-supplied identity; multi-user browser workflows and authenticated cross-session UI attacks were not exercised.",
+      "The browser/SPA capture in this unfamiliar-app run used the configured local Playwright MCP adapter and one researcher-supplied identity; the follow-up full-class qualification separately checks two real-browser identities see only their own rendered content, while broader multi-user UI attack automation remains intentionally restricted.",
       "Findings are draft reports only. No report was submitted externally, no CVSS triage was auto-assigned, and raw target responses may require researcher verification against program rules before disclosure.",
-      "Qualification metrics describe a single loopback run (no multi-hour soak, external network latency/rate-limit behavior, or adversarial target changes beyond the controlled late-discovered surface)."
+      "This unfamiliar-app run is a single loopback measurement; the follow-up full-class qualification includes a 2-cycle mock soak with growth checks, while external network latency/rate-limit behavior, multi-hour external soak and adversarial target changes remain outside this controlled run."
     ]
   },
   "applications": [
@@ -45,8 +43,8 @@
       "id": "borealis_freight_portal",
       "name": "Borealis Freight Portal (unfamiliar server-rendered portal)",
       "architecture": "server-rendered HTML + JS bundle + cookie sessions + REST order resource",
-      "origin": "http://127.0.0.1:35877",
-      "entry_url": "http://127.0.0.1:35877/",
+      "origin": "http://127.0.0.1:40041",
+      "entry_url": "http://127.0.0.1:40041/",
       "setup_commands": [
         {
           "command": [
@@ -56,16 +54,16 @@
             "--name",
             "Borealis Freight Portal (unfamiliar server-rendered portal)",
             "--scope-origin",
-            "http://127.0.0.1:35877",
+            "http://127.0.0.1:40041",
             "--path-prefix",
             "/",
             "--source-reference",
             "controlled qualification lab"
           ],
           "returncode": 0,
-          "seconds": 0.331,
+          "seconds": 0.354,
           "stdout_json": {
-            "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "name": "Borealis Freight Portal (unfamiliar server-rendered portal)",
             "policy_approved": false,
             "policy_version": 1,
@@ -78,14 +76,14 @@
             "scripts/zetsu",
             "engagement",
             "activate",
-            "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "--confirm",
-            "ACTIVATE 1908ed3a-2dde-4e6d-82bf-f7276df94824"
+            "ACTIVATE 25199e2a-cc71-4f2d-aaf2-ae0039b07923"
           ],
           "returncode": 0,
-          "seconds": 0.326,
+          "seconds": 0.347,
           "stdout_json": {
-            "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "name": "Borealis Freight Portal (unfamiliar server-rendered portal)",
             "policy_approved": true,
             "policy_version": 2,
@@ -98,22 +96,22 @@
             "scripts/zetsu",
             "program-policy",
             "ingest",
-            "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "--name",
             "Operational Qualification Lab",
             "--source",
             "local qualification lab",
             "--file",
-            "/tmp/zetsu-qualification-ee5bm8g8/borealis_freight_portal/policy.md"
+            "/tmp/zetsu-qualification-8ltk7n8n/borealis_freight_portal/policy.md"
           ],
           "returncode": 0,
-          "seconds": 0.331,
+          "seconds": 0.341,
           "stdout_json": {
             "ambiguities": [],
             "contradictions": [],
-            "created_at": "2026-12-18T23:25:17.610136+00:00",
+            "created_at": "2026-12-19T00:10:01.317233+00:00",
             "document_sha256": "fd1569f7a1236f85d80826d99bc142dbf7e879ae033f6487f6853e5e8062c1e7",
-            "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "entries": [
               {
                 "confident": true,
@@ -161,7 +159,7 @@
                 "value": "6000 per minute"
               }
             ],
-            "policy_id": "ae773e3f-78d8-4dc8-91ac-c5e3f95ca20e",
+            "policy_id": "26728059-27e8-418e-9ba9-30445505feab",
             "program_name": "Operational Qualification Lab",
             "resolutions": {},
             "review_rationale": null,
@@ -178,7 +176,7 @@
             "scripts/zetsu",
             "program-policy",
             "review",
-            "ae773e3f-78d8-4dc8-91ac-c5e3f95ca20e",
+            "26728059-27e8-418e-9ba9-30445505feab",
             "--reviewer",
             "qualification-operator",
             "--role",
@@ -187,13 +185,13 @@
             "controlled loopback qualification lab"
           ],
           "returncode": 0,
-          "seconds": 0.317,
+          "seconds": 0.316,
           "stdout_json": {
             "ambiguities": [],
             "contradictions": [],
-            "created_at": "2026-12-18T23:25:17.610136+00:00",
+            "created_at": "2026-12-19T00:10:01.317233+00:00",
             "document_sha256": "fd1569f7a1236f85d80826d99bc142dbf7e879ae033f6487f6853e5e8062c1e7",
-            "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "entries": [
               {
                 "confident": true,
@@ -241,11 +239,11 @@
                 "value": "6000 per minute"
               }
             ],
-            "policy_id": "ae773e3f-78d8-4dc8-91ac-c5e3f95ca20e",
+            "policy_id": "26728059-27e8-418e-9ba9-30445505feab",
             "program_name": "Operational Qualification Lab",
             "resolutions": {},
             "review_rationale": "controlled loopback qualification lab",
-            "reviewed_at": "2026-12-18T23:25:17.924312+00:00",
+            "reviewed_at": "2026-12-19T00:10:01.637103+00:00",
             "reviewer": "qualification-operator",
             "source_reference": "local qualification lab",
             "source_text": "# Operational Qualification Lab\n## In scope\n- 127.0.0.1\n## Rules\n- GET, HEAD and POST requests are permitted\n- 6000 requests per minute\n- No destructive requests\n",
@@ -258,13 +256,13 @@
         "scripts/zetsu",
         "live",
         "hunt",
-        "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+        "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
         "--depth",
         "DEEP",
         "--resume",
         "--local-lab",
         "--session-file",
-        "/tmp/zetsu-qualification-ee5bm8g8/borealis_freight_portal/session-0.headers",
+        "/tmp/zetsu-qualification-8ltk7n8n/borealis_freight_portal/session-0.headers",
         "--session-host",
         "127.0.0.1",
         "--session-label",
@@ -272,7 +270,7 @@
         "--session-tenant",
         "tenant-a",
         "--session-file-b",
-        "/tmp/zetsu-qualification-ee5bm8g8/borealis_freight_portal/session-1.headers",
+        "/tmp/zetsu-qualification-8ltk7n8n/borealis_freight_portal/session-1.headers",
         "--session-host-b",
         "127.0.0.1",
         "--session-label-b",
@@ -287,65 +285,65 @@
         "--allow-host",
         "127.0.0.1"
       ],
-      "hunt_seconds": 11.165,
+      "hunt_seconds": 11.01,
       "hunt_returncode": 0,
       "hunt_stdout": {
         "allowlist": [
           "127.0.0.1"
         ],
         "depth": "DEEP",
-        "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+        "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
         "findings": [
           {
-            "finding_id": "1bbcdf8a-f6ea-4a66-8935-25b9b6ba3579",
+            "finding_id": "4f54134b-8bf9-4047-a236-b1c670d38961",
             "impact": "A debug response was observed disclosing internal detail. a debug or administrative path disclosed internal detail",
             "title": "MIS-02 in Debug endpoint",
             "vulnerability_class": "MISCONFIGURATION"
           },
           {
-            "finding_id": "fd9bb01b-8e7a-4a13-b1a0-821d7c116f0d",
+            "finding_id": "19be1fee-a2b0-4d7e-8a25-283928db11e3",
             "impact": "A cross-origin response was observed reflecting an arbitrary Origin with credentials. the server reflected the request Origin and permitted credentials, so a foreign page could read authenticated responses",
             "title": "BRW-02 in Linked page /cors",
             "vulnerability_class": "MISCONFIGURATION"
           },
           {
-            "finding_id": "a46365bd-f88f-48b0-b9b8-12e3a3f5baba",
+            "finding_id": "35570d74-f31c-41b5-9fee-6b6e2dee2d22",
             "impact": "A document response was observed without the browser-security headers the policy expects. a document response omitted browser-security headers the policy expects Missing: x-content-type-options",
             "title": "MIS-04 in Linked page /portal",
             "vulnerability_class": "MISCONFIGURATION"
           },
           {
-            "finding_id": "b9dc0142-bf7e-4ff7-8730-812b4b13ccdd",
+            "finding_id": "b5251d08-ffcd-4f7b-8c87-f7922bf29dd3",
             "impact": "The injected markup was observed reflected unescaped in the response. injected HTML was returned unescaped in the response body",
             "title": "INJ-09 in Linked page /portal/search",
             "vulnerability_class": "INJECTION"
           },
           {
-            "finding_id": "af5d81c1-62c7-4e35-b0bc-f14a71d74873",
+            "finding_id": "5295b0a4-60bc-4083-9656-ebf504914b18",
             "impact": "The injected marker was observed reflected unescaped in an executing response context. the marker is reflected unescaped in an text position, so the response would be interpreted as markup by a browser",
             "title": "INJ-01 in Linked page /portal/search",
             "vulnerability_class": "INJECTION"
           },
           {
-            "finding_id": "30780cf1-bbd4-4536-aff8-3bfb4dc41090",
+            "finding_id": "1bf5bdec-ec96-43ce-a978-e3eb099b91b7",
             "impact": "An object returned to the owning identity was observed returned to a second identity. an object belonging to one identity was returned to another",
             "title": "AZ-01 in API endpoint /api/orders/7001",
             "vulnerability_class": "BROKEN_ACCESS_CONTROL"
           },
           {
-            "finding_id": "20a6fbe7-6279-43e2-8e08-0fd32667c832",
+            "finding_id": "c97af446-204a-48c4-bad4-ab775c40c8d5",
             "impact": "The live class verifier observed the claimed behavior in the recorded exchanges. an object belonging to one tenant was returned to another",
             "title": "AZ-04 in API endpoint /api/orders/7001",
             "vulnerability_class": "BROKEN_ACCESS_CONTROL"
           },
           {
-            "finding_id": "1c81d663-6206-450d-a9ad-520e85f34b82",
+            "finding_id": "873a538f-5632-4890-8afd-b000a8df43b6",
             "impact": "The live class verifier observed the claimed behavior in the recorded exchanges. an object belonging to one principal was returned to another",
             "title": "AZ-06 in API endpoint /api/orders/7001",
             "vulnerability_class": "BROKEN_ACCESS_CONTROL"
           },
           {
-            "finding_id": "bfebe6c2-c0db-4991-802b-b497b3d3f68b",
+            "finding_id": "b1f3624c-a912-4cb2-8178-15de5f43c1ad",
             "impact": "A redirect was observed sending a request parameter to a different origin. a redirect placed the client at a different origin than the request",
             "title": "BRW-04 in Linked page /redirect",
             "vulnerability_class": "OPEN_REDIRECT"
@@ -358,7 +356,7 @@
           "hypotheses": 192,
           "investigations": 17,
           "queued_tasks": 0,
-          "recon_run_id": "599d3af3-ee98-497c-b848-5be4936b06be",
+          "recon_run_id": "848b297b-0240-40d8-a8e9-047b9b0e31d7",
           "reports": 2,
           "test_attempts": 17,
           "unplanned_features": 0
@@ -372,36 +370,36 @@
             "remaining": 1112,
             "used": 88
           },
-          "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+          "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
           "executed": 88,
           "findings": [
             {
-              "finding_id": "a46365bd-f88f-48b0-b9b8-12e3a3f5baba",
-              "hypothesis_id": "0c026602-2a2a-4dd5-9a33-30a870a13725"
+              "finding_id": "35570d74-f31c-41b5-9fee-6b6e2dee2d22",
+              "hypothesis_id": "9b78ce2d-ead8-489f-8191-4c81bc33f919"
             },
             {
-              "finding_id": "b9dc0142-bf7e-4ff7-8730-812b4b13ccdd",
-              "hypothesis_id": "b312a9c6-9d8e-41a2-8959-bdfb2211d0f8"
+              "finding_id": "b5251d08-ffcd-4f7b-8c87-f7922bf29dd3",
+              "hypothesis_id": "2bcf9886-4ba4-4364-88db-2d57d2cc5b67"
             },
             {
-              "finding_id": "af5d81c1-62c7-4e35-b0bc-f14a71d74873",
-              "hypothesis_id": "7dae75f0-fc70-42d1-991e-95ea3d83829f"
+              "finding_id": "5295b0a4-60bc-4083-9656-ebf504914b18",
+              "hypothesis_id": "c8f1fba8-b3fa-4477-af64-35b98fc3d0a9"
             },
             {
-              "finding_id": "30780cf1-bbd4-4536-aff8-3bfb4dc41090",
-              "hypothesis_id": "1bd10998-c0be-43b9-a831-cfecb7a8be96"
+              "finding_id": "1bf5bdec-ec96-43ce-a978-e3eb099b91b7",
+              "hypothesis_id": "bf9022b0-debb-4cf1-b055-c1c3fb0b8e7a"
             },
             {
-              "finding_id": "20a6fbe7-6279-43e2-8e08-0fd32667c832",
-              "hypothesis_id": "447fb5f5-ee83-42b7-b705-0e6ed3838864"
+              "finding_id": "c97af446-204a-48c4-bad4-ab775c40c8d5",
+              "hypothesis_id": "913b0aa3-4ea6-47b0-a886-7573a074f8e3"
             },
             {
-              "finding_id": "1c81d663-6206-450d-a9ad-520e85f34b82",
-              "hypothesis_id": "891d41d5-a6c0-4ac6-b258-18eee5907f54"
+              "finding_id": "873a538f-5632-4890-8afd-b000a8df43b6",
+              "hypothesis_id": "a9d60cb9-608d-4418-b4ed-7a554a4b9ea7"
             },
             {
-              "finding_id": "bfebe6c2-c0db-4991-802b-b497b3d3f68b",
-              "hypothesis_id": "f316f66f-1fd7-4142-9e72-9f720fc68bc5"
+              "finding_id": "b1f3624c-a912-4cb2-8178-15de5f43c1ad",
+              "hypothesis_id": "38aebece-80d5-4568-b8c2-5ba55ada30c2"
             }
           ],
           "phases": [
@@ -630,32 +628,32 @@
           "reason": "",
           "reports": [
             {
-              "finding_id": "a46365bd-f88f-48b0-b9b8-12e3a3f5baba",
-              "report_id": "216f2edb-364a-468f-875b-039b06a9fcfc"
+              "finding_id": "35570d74-f31c-41b5-9fee-6b6e2dee2d22",
+              "report_id": "2f6fc2cd-1495-48e4-9b88-a6207a10581d"
             },
             {
-              "finding_id": "b9dc0142-bf7e-4ff7-8730-812b4b13ccdd",
-              "report_id": "9e3da14f-3fad-4a14-8c4b-5b73aacab6c7"
+              "finding_id": "b5251d08-ffcd-4f7b-8c87-f7922bf29dd3",
+              "report_id": "5a099950-668f-42b3-bd8e-7731725a032b"
             },
             {
-              "finding_id": "af5d81c1-62c7-4e35-b0bc-f14a71d74873",
-              "report_id": "02c73338-06c7-40e9-9552-693a157b06a9"
+              "finding_id": "5295b0a4-60bc-4083-9656-ebf504914b18",
+              "report_id": "1f352020-2b83-484f-b09a-0048f324d371"
             },
             {
-              "finding_id": "30780cf1-bbd4-4536-aff8-3bfb4dc41090",
-              "report_id": "5cc29949-2aa7-427e-bc0e-4a0c2a5586fe"
+              "finding_id": "1bf5bdec-ec96-43ce-a978-e3eb099b91b7",
+              "report_id": "8e6e30a7-1ec7-44ac-b294-3c77568d276c"
             },
             {
-              "finding_id": "20a6fbe7-6279-43e2-8e08-0fd32667c832",
-              "report_id": "2cb0e735-0303-4aba-82df-8ebe2c37cf5b"
+              "finding_id": "c97af446-204a-48c4-bad4-ab775c40c8d5",
+              "report_id": "735e3f87-d429-40b6-9ff3-2593c9437ac1"
             },
             {
-              "finding_id": "1c81d663-6206-450d-a9ad-520e85f34b82",
-              "report_id": "04fa0650-26fb-47cb-b38a-e884a85be6eb"
+              "finding_id": "873a538f-5632-4890-8afd-b000a8df43b6",
+              "report_id": "6eba344a-e6a1-4cc3-ac08-43ced86b7d2e"
             },
             {
-              "finding_id": "bfebe6c2-c0db-4991-802b-b497b3d3f68b",
-              "report_id": "d5522200-6a4e-4869-8b31-a3cb10140586"
+              "finding_id": "b1f3624c-a912-4cb2-8178-15de5f43c1ad",
+              "report_id": "1d63bc7e-8406-4f95-be3c-d3e0b2106c29"
             }
           ],
           "resumed": false,
@@ -683,14 +681,14 @@
               "scripts/zetsu",
               "engagement",
               "resume",
-              "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+              "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
               "--reason",
               "qualification: inside-round research re-entry exercise"
             ],
             "returncode": 0,
-            "seconds": 0.309,
+            "seconds": 0.299,
             "stdout_json": {
-              "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+              "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
               "name": "Borealis Freight Portal (unfamiliar server-rendered portal)",
               "policy_approved": true,
               "policy_version": 2,
@@ -703,14 +701,14 @@
               "scripts/zetsu",
               "engagement",
               "await-researcher",
-              "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+              "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
               "--reason",
               "qualification: inside-round research re-entry exercise complete"
             ],
             "returncode": 0,
-            "seconds": 0.31,
+            "seconds": 0.306,
             "stdout_json": {
-              "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+              "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
               "name": "Borealis Freight Portal (unfamiliar server-rendered portal)",
               "policy_approved": true,
               "policy_version": 2,
@@ -722,8 +720,8 @@
         "new_surface": {
           "path": "/shipments/audit",
           "status": 200,
-          "feature_id": "5ec58445-08e7-4748-989e-cc818a10478e",
-          "evidence_id": "e866d2cd-ca46-4007-9294-3492071b04d9"
+          "feature_id": "a9357860-8ad3-40c6-8e1b-4758c246d7c0",
+          "evidence_id": "dd4d307e-fe41-4920-a294-00aee727098e"
         },
         "surface_error": null,
         "loop": {
@@ -731,19 +729,19 @@
           "stop_reason": "BUDGET_EXHAUSTED",
           "state": "STOPPED",
           "round_reentry": {
-            "engagement_id": "1908ed3a-2dde-4e6d-82bf-f7276df94824",
+            "engagement_id": "25199e2a-cc71-4f2d-aaf2-ae0039b07923",
             "new_feature_ids": [
-              "5ec58445-08e7-4748-989e-cc818a10478e"
+              "a9357860-8ad3-40c6-8e1b-4758c246d7c0"
             ],
             "new_lead_ids": [
-              "c357cf08-37ff-4bd9-98d7-649fb47af5bd"
+              "ee612bc9-6f69-4ab4-92a8-47839931ed86"
             ],
             "new_evidence_ids": [
-              "e866d2cd-ca46-4007-9294-3492071b04d9"
+              "dd4d307e-fe41-4920-a294-00aee727098e"
             ],
             "new_evidence_count": 1,
             "uninvestigated_feature_ids": [
-              "5ec58445-08e7-4748-989e-cc818a10478e"
+              "a9357860-8ad3-40c6-8e1b-4758c246d7c0"
             ],
             "requires_reentry": true,
             "reentry_reason": "NEW_UNINVESTIGATED_FEATURE",
@@ -752,38 +750,38 @@
             "investigations_created": 1,
             "hypotheses_created": 4,
             "investigation_ids": [
-              "61853ae9-8a4e-4143-ac18-b829c0ea0f3c"
+              "6050f76f-4df8-4d67-8183-619dffc302bf"
             ],
             "hypothesis_ids": [
-              "86fe878a-16c3-4637-8457-25904f366e58",
-              "21abe8b6-eb1d-4ffe-883a-fc71133a251a",
-              "0eb4ae4c-59ee-4f4d-a229-bfc310350389",
-              "822c34a6-7745-4148-b5c1-2ecfa81b51ef"
+              "178d95e9-1604-4940-94c5-3463fd29365f",
+              "7e40894c-be74-47aa-a5dc-eda2a0bc1e44",
+              "9a7e1f3a-7c4b-4d82-aa76-5ed5a599ef9c",
+              "53870b5c-0717-4764-8639-439a6d2f1459"
             ],
             "skipped_feature_ids": []
           }
         },
         "feature_investigations": [
           {
-            "investigation_id": "61853ae9-8a4e-4143-ac18-b829c0ea0f3c",
+            "investigation_id": "6050f76f-4df8-4d67-8183-619dffc302bf",
             "state": "UNDERSTOOD"
           }
         ],
         "feature_hypotheses": [
           {
-            "hypothesis_id": "86fe878a-16c3-4637-8457-25904f366e58",
+            "hypothesis_id": "178d95e9-1604-4940-94c5-3463fd29365f",
             "title": "Authorization boundary on Late-discovered shipments audit"
           },
           {
-            "hypothesis_id": "21abe8b6-eb1d-4ffe-883a-fc71133a251a",
+            "hypothesis_id": "7e40894c-be74-47aa-a5dc-eda2a0bc1e44",
             "title": "Observed access-control behavior in Late-discovered shipments audit"
           },
           {
-            "hypothesis_id": "0eb4ae4c-59ee-4f4d-a229-bfc310350389",
+            "hypothesis_id": "9a7e1f3a-7c4b-4d82-aa76-5ed5a599ef9c",
             "title": "Known access-control pattern in Late-discovered shipments audit"
           },
           {
-            "hypothesis_id": "822c34a6-7745-4148-b5c1-2ecfa81b51ef",
+            "hypothesis_id": "53870b5c-0717-4764-8639-439a6d2f1459",
             "title": "Cross-feature relationship in Late-discovered shipments audit"
           }
         ],
@@ -811,7 +809,7 @@
             "payload": {
               "coverage_gaps": 0,
               "features": 17,
-              "handoff_id": "0ac6cf0c-265a-49fb-ab72-de896ad8f7ed",
+              "handoff_id": "fe83fe08-232f-49a2-a71c-74ba89c40c88",
               "recommendations": 17,
               "unknowns": 17
             }
@@ -822,7 +820,7 @@
               "applications": 1,
               "assets": 1,
               "features": 17,
-              "handoff_id": "0ac6cf0c-265a-49fb-ab72-de896ad8f7ed"
+              "handoff_id": "fe83fe08-232f-49a2-a71c-74ba89c40c88"
             }
           }
         ],
@@ -1348,52 +1346,52 @@
         ],
         "finding_traces": [
           {
-            "finding_id": "1bbcdf8a-f6ea-4a66-8935-25b9b6ba3579",
+            "finding_id": "4f54134b-8bf9-4047-a236-b1c670d38961",
             "title": "MIS-02 in Debug endpoint",
             "vulnerability_class": "MISCONFIGURATION",
             "qualification": "REPORTABLE",
             "impact": "A debug response was observed disclosing internal detail. a debug or administrative path disclosed internal detail",
             "subclass": "MIS-02",
             "path": "/debug",
-            "hypothesis_id": "25fb332e-70b6-4f35-95dd-bb17193308bd",
+            "hypothesis_id": "4de172a9-7663-4c81-adb7-8ac07fa0aadd",
             "hypothesis_title": "Debug exposure: /debug",
             "hypothesis_claim": "GET /debug in Debug endpoint should not disclose internal debug detail.",
             "hypothesis_scope_source": "generated-live-debug-exposure",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "a9f0cd7e-f727-445b-aaa0-65948360a87c",
+            "feature_id": "95b5ca3c-1566-4016-8a38-05df0b079150",
             "feature_name": "Debug endpoint",
-            "feature_evidence_id": "c351c2ee-e77f-4e14-bce2-999adb2bb69e",
+            "feature_evidence_id": "077e8df0-7b6d-4343-9561-d3d1fabe101a",
             "attempts": [
               {
-                "attempt_id": "97717cc0-acac-4984-b7a1-9126e1c9ea4a",
-                "plan_id": "55b64434-d2de-4355-9ec8-a55954fc8862",
+                "attempt_id": "0e1468da-9c1c-43e3-a2df-1ce7cbcbd18b",
+                "plan_id": "57c9acbf-6984-43c0-9235-22e5de9b2313",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "a6799ab9-46c0-4d22-b497-2d0b2c31c33e",
-                  "75681f0c-b8e5-4006-a0eb-6ffc31bc159f"
+                  "b9c76ca8-9882-44aa-90d4-2fd03a96bd7c",
+                  "b1324779-54f6-44fc-b72c-4a905370ef7b"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "55b64434-d2de-4355-9ec8-a55954fc8862",
+                "plan_id": "57c9acbf-6984-43c0-9235-22e5de9b2313",
                 "plan_kind": null,
-                "hypothesis_id": "25fb332e-70b6-4f35-95dd-bb17193308bd"
+                "hypothesis_id": "4de172a9-7663-4c81-adb7-8ac07fa0aadd"
               }
             ],
             "verifications": [
               {
-                "verification_id": "790cd6e1-70b0-43cb-a2ae-d3a615b6d038",
+                "verification_id": "229eeb76-f913-4747-a51a-bb0c2708f972",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "a6799ab9-46c0-4d22-b497-2d0b2c31c33e",
-                  "75681f0c-b8e5-4006-a0eb-6ffc31bc159f"
+                  "b9c76ca8-9882-44aa-90d4-2fd03a96bd7c",
+                  "b1324779-54f6-44fc-b72c-4a905370ef7b"
                 ]
               }
             ],
@@ -1429,71 +1427,71 @@
             ],
             "evidence": [
               {
-                "evidence_id": "75681f0c-b8e5-4006-a0eb-6ffc31bc159f",
-                "sha256": "eddc39893fd98c5974b2e6031a6f1340c728cfd13d83a1acbd9c56b3788fbfbe",
+                "evidence_id": "b1324779-54f6-44fc-b72c-4a905370ef7b",
+                "sha256": "2bd0f8be4921244d1c0e4f986e14687332d125b0631cbcd8a577d3c7b82bdb10",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "a6799ab9-46c0-4d22-b497-2d0b2c31c33e",
-                "sha256": "8829e7a76c4f0029da639e0def628803568e644a2734cb0876ab4afc07a988a4",
+                "evidence_id": "b9c76ca8-9882-44aa-90d4-2fd03a96bd7c",
+                "sha256": "f5f32f5f7572f6a7abfc625d0b9827c99505d5ed1933545c5af6a0a3b6e5fc95",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "a69c49e8-9f95-4c2b-8b9e-95c4a6db83f1",
+                "report_id": "cef03344-e185-4d9d-9de5-2ac556ab3df1",
                 "status": "READY",
                 "title": "MISCONFIGURATION in mock target"
               }
             ]
           },
           {
-            "finding_id": "fd9bb01b-8e7a-4a13-b1a0-821d7c116f0d",
+            "finding_id": "19be1fee-a2b0-4d7e-8a25-283928db11e3",
             "title": "BRW-02 in Linked page /cors",
             "vulnerability_class": "MISCONFIGURATION",
             "qualification": "REPORTABLE",
             "impact": "A cross-origin response was observed reflecting an arbitrary Origin with credentials. the server reflected the request Origin and permitted credentials, so a foreign page could read authenticated responses",
             "subclass": "BRW-02",
             "path": "/cors",
-            "hypothesis_id": "c37c3482-f945-4443-b580-7b821765b5a3",
+            "hypothesis_id": "2b429316-4199-4df2-88a4-9f78a40de861",
             "hypothesis_title": "CORS policy: /cors",
             "hypothesis_claim": "GET /cors in Linked page /cors should not reflect an arbitrary Origin with credentials.",
             "hypothesis_scope_source": "generated-live-cors",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "8bd42ee7-6735-430a-b490-2e93805d704a",
+            "feature_id": "5508cb0b-0292-484b-9a19-6c4615f7829e",
             "feature_name": "Linked page /cors",
-            "feature_evidence_id": "ff0308ee-4ccb-4cf7-b46c-e45854ab02f5",
+            "feature_evidence_id": "06c3d581-afb5-4e2e-8a4b-87813d667e9c",
             "attempts": [
               {
-                "attempt_id": "b548e896-82a3-4560-82fd-2d73ceb654c6",
-                "plan_id": "868a5bd9-bfd6-4e92-9614-339f520580a1",
+                "attempt_id": "556dd9be-b7ee-4cab-bd85-877129232e08",
+                "plan_id": "7ee64829-49a0-4f18-b6e4-10863ef6cad9",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "4d3935fc-9340-4266-b588-3de41322d6c6",
-                  "69cef25c-0456-4f5b-9a77-f5fdd8f126a2"
+                  "37c55e96-6fff-47d1-8305-9347e77145e9",
+                  "93af8652-6fc6-4864-9f62-40f3df009584"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "868a5bd9-bfd6-4e92-9614-339f520580a1",
+                "plan_id": "7ee64829-49a0-4f18-b6e4-10863ef6cad9",
                 "plan_kind": null,
-                "hypothesis_id": "c37c3482-f945-4443-b580-7b821765b5a3"
+                "hypothesis_id": "2b429316-4199-4df2-88a4-9f78a40de861"
               }
             ],
             "verifications": [
               {
-                "verification_id": "bc348759-25bb-4538-b45b-5d4b64641400",
+                "verification_id": "bb0b3eef-3f85-4527-9389-11550ddabcff",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "4d3935fc-9340-4266-b588-3de41322d6c6",
-                  "69cef25c-0456-4f5b-9a77-f5fdd8f126a2"
+                  "37c55e96-6fff-47d1-8305-9347e77145e9",
+                  "93af8652-6fc6-4864-9f62-40f3df009584"
                 ]
               }
             ],
@@ -1529,76 +1527,76 @@
             ],
             "evidence": [
               {
-                "evidence_id": "4d3935fc-9340-4266-b588-3de41322d6c6",
-                "sha256": "564dc52eb0c2280ad1e15442ecf4b9c56e3b57e4d917e87effe9638c054ad928",
+                "evidence_id": "37c55e96-6fff-47d1-8305-9347e77145e9",
+                "sha256": "ca87a39930f1dcff20a233626a1b41f416391ae4ffc77579b0df642ca07f8d5b",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "69cef25c-0456-4f5b-9a77-f5fdd8f126a2",
-                "sha256": "fd56c5191cd2b4675df887bacc084d2f392b8030b3768ebb8ff13283a8de2b0a",
+                "evidence_id": "93af8652-6fc6-4864-9f62-40f3df009584",
+                "sha256": "2179a5d5c46c7987b56efa61e49c4b95f1a7923b8da57f93b011c32d3f664286",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "6fbf8fd1-32a7-49d3-bcf2-a0c5de9a157c",
+                "report_id": "392e3572-38d8-459e-81f9-96255aee423d",
                 "status": "READY",
                 "title": "MISCONFIGURATION in mock target"
               }
             ]
           },
           {
-            "finding_id": "a46365bd-f88f-48b0-b9b8-12e3a3f5baba",
+            "finding_id": "35570d74-f31c-41b5-9fee-6b6e2dee2d22",
             "title": "MIS-04 in Linked page /portal",
             "vulnerability_class": "MISCONFIGURATION",
             "qualification": "REPORTABLE",
             "impact": "A document response was observed without the browser-security headers the policy expects. a document response omitted browser-security headers the policy expects Missing: x-content-type-options",
             "subclass": "MIS-04",
             "path": "/portal",
-            "hypothesis_id": "0c026602-2a2a-4dd5-9a33-30a870a13725",
+            "hypothesis_id": "9b78ce2d-ead8-489f-8191-4c81bc33f919",
             "hypothesis_title": "Browser security headers: /portal",
             "hypothesis_claim": "GET /portal in Linked page /portal should return the browser security headers expected for an HTML document.",
             "hypothesis_scope_source": "generated-live-security-headers",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "be355003-05d3-4918-bd9d-2bf4792c0ecc",
+            "feature_id": "caff8214-c9e8-4b56-8d9c-03237cf4cff1",
             "feature_name": "Linked page /portal",
-            "feature_evidence_id": "18d79405-f1f6-4151-ac69-aa0ab1eb9883",
+            "feature_evidence_id": "42560ff9-de9e-4d43-adb7-d00badeb7091",
             "attempts": [
               {
-                "attempt_id": "2a6a55b5-c604-4033-9777-e1e636cab73c",
-                "plan_id": "129c438e-2033-4213-b0b9-0f164e6a4687",
+                "attempt_id": "85828eda-77c7-4a6b-b017-1ff88f47c073",
+                "plan_id": "20b3f20f-c599-4b9b-94cf-81cb19f1c335",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "a683263b-eec7-4b68-b93a-98b0253fac26",
-                  "4b2e3d11-18bf-4289-92ee-dd36bdc52df6"
+                  "b74ec9c8-504b-46b4-b366-4a05573e8342",
+                  "e52fe8a0-9f9c-424d-bb26-69d17646171e"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "3bf790bc-5849-4665-aba7-d11d2adc1c86",
+                "plan_id": "b85d146d-3f71-4a44-9b7c-b40b4a74637c",
                 "plan_kind": null,
-                "hypothesis_id": "0c026602-2a2a-4dd5-9a33-30a870a13725"
+                "hypothesis_id": "9b78ce2d-ead8-489f-8191-4c81bc33f919"
               },
               {
-                "plan_id": "129c438e-2033-4213-b0b9-0f164e6a4687",
+                "plan_id": "20b3f20f-c599-4b9b-94cf-81cb19f1c335",
                 "plan_kind": null,
-                "hypothesis_id": "0c026602-2a2a-4dd5-9a33-30a870a13725"
+                "hypothesis_id": "9b78ce2d-ead8-489f-8191-4c81bc33f919"
               }
             ],
             "verifications": [
               {
-                "verification_id": "0efd73ba-5aa5-4a2e-b3ac-336e669e2c4c",
+                "verification_id": "1850fd13-8a87-4ce1-999e-e8b009e7c357",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "a683263b-eec7-4b68-b93a-98b0253fac26",
-                  "4b2e3d11-18bf-4289-92ee-dd36bdc52df6"
+                  "b74ec9c8-504b-46b4-b366-4a05573e8342",
+                  "e52fe8a0-9f9c-424d-bb26-69d17646171e"
                 ]
               }
             ],
@@ -1634,76 +1632,76 @@
             ],
             "evidence": [
               {
-                "evidence_id": "4b2e3d11-18bf-4289-92ee-dd36bdc52df6",
-                "sha256": "52438c7b5bb0f86c48e7915a55617a613bc2b7ecd688f3ce8dbbf5f317d118f8",
+                "evidence_id": "b74ec9c8-504b-46b4-b366-4a05573e8342",
+                "sha256": "af287846ba68a11d9e3e2ad75b783573e38a559ce4d8eaa36513839b4f58bcc1",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "a683263b-eec7-4b68-b93a-98b0253fac26",
-                "sha256": "0e85bc698a718da84f72bd02ea0aa19446cd22baeea04c98fb844500b6516701",
+                "evidence_id": "e52fe8a0-9f9c-424d-bb26-69d17646171e",
+                "sha256": "777d50073f03fde842465af8416d5b2e471cab0a2972a090b40867ee4943246a",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "216f2edb-364a-468f-875b-039b06a9fcfc",
+                "report_id": "2f6fc2cd-1495-48e4-9b88-a6207a10581d",
                 "status": "READY",
-                "title": "MISCONFIGURATION in http://127.0.0.1:35877"
+                "title": "MISCONFIGURATION in http://127.0.0.1:40041"
               }
             ]
           },
           {
-            "finding_id": "b9dc0142-bf7e-4ff7-8730-812b4b13ccdd",
+            "finding_id": "b5251d08-ffcd-4f7b-8c87-f7922bf29dd3",
             "title": "INJ-09 in Linked page /portal/search",
             "vulnerability_class": "INJECTION",
             "qualification": "REPORTABLE",
             "impact": "The injected markup was observed reflected unescaped in the response. injected HTML was returned unescaped in the response body",
             "subclass": "INJ-09",
             "path": "/portal/search",
-            "hypothesis_id": "b312a9c6-9d8e-41a2-8959-bdfb2211d0f8",
+            "hypothesis_id": "2bcf9886-4ba4-4364-88db-2d57d2cc5b67",
             "hypothesis_title": "HTML injection: /portal/search",
             "hypothesis_claim": "GET /portal/search in Linked page /portal/search should not render untrusted markup unescaped.",
             "hypothesis_scope_source": "generated-live-html-injection",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "96cf8cb8-474b-4dc5-923a-b081c95d16f0",
+            "feature_id": "e604957d-d574-46fc-97da-76dcc206e4c7",
             "feature_name": "Linked page /portal/search",
-            "feature_evidence_id": "140ae006-6b36-45a4-968b-84ef39b82900",
+            "feature_evidence_id": "0aba9ef7-f1c2-4de7-b354-b5dc8646518e",
             "attempts": [
               {
-                "attempt_id": "9f4c4f4a-2c1c-4429-a136-dd870a7f9b05",
-                "plan_id": "8d5eb3cd-953d-477b-9565-b3434dfa8f97",
+                "attempt_id": "e13e480e-5519-4389-98a5-c868fa9cae92",
+                "plan_id": "d8c96c18-50d5-4fc2-b68f-7135f523f767",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "1cbe53b9-d1d0-4e7b-b6e2-701a3711f780",
-                  "68c1657e-27ad-4205-b14a-4e770512e452"
+                  "a3629207-2ebb-45c6-b483-0735c6cf2d58",
+                  "cbf7dc97-ad99-440f-8cbe-cc29263e4361"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "0bbd571a-59ab-4795-8e23-cf3ed14ecc6a",
+                "plan_id": "e1adcad8-bbaf-4fdd-a7cc-e9ca4d2eee76",
                 "plan_kind": null,
-                "hypothesis_id": "b312a9c6-9d8e-41a2-8959-bdfb2211d0f8"
+                "hypothesis_id": "2bcf9886-4ba4-4364-88db-2d57d2cc5b67"
               },
               {
-                "plan_id": "8d5eb3cd-953d-477b-9565-b3434dfa8f97",
+                "plan_id": "d8c96c18-50d5-4fc2-b68f-7135f523f767",
                 "plan_kind": null,
-                "hypothesis_id": "b312a9c6-9d8e-41a2-8959-bdfb2211d0f8"
+                "hypothesis_id": "2bcf9886-4ba4-4364-88db-2d57d2cc5b67"
               }
             ],
             "verifications": [
               {
-                "verification_id": "97631184-90c7-4a4f-b12b-1a9530b26e91",
+                "verification_id": "9c9ebcd6-ddef-4409-95b0-606b166aeeaa",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "1cbe53b9-d1d0-4e7b-b6e2-701a3711f780",
-                  "68c1657e-27ad-4205-b14a-4e770512e452"
+                  "a3629207-2ebb-45c6-b483-0735c6cf2d58",
+                  "cbf7dc97-ad99-440f-8cbe-cc29263e4361"
                 ]
               }
             ],
@@ -1739,78 +1737,78 @@
             ],
             "evidence": [
               {
-                "evidence_id": "1cbe53b9-d1d0-4e7b-b6e2-701a3711f780",
-                "sha256": "29813130be27c46a053f21e6b02ffef8c3a872887d932bcf16ae07124e417a0c",
+                "evidence_id": "a3629207-2ebb-45c6-b483-0735c6cf2d58",
+                "sha256": "ecf3f7412547e20b80c240c180e8f509ad8a3a81a4b789bc2dd9ac083a906d3f",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "68c1657e-27ad-4205-b14a-4e770512e452",
-                "sha256": "ec1ee862ba42f09fd69c05b2106f582704c0a4c4a2eaf9fe05e82777bb221d4f",
+                "evidence_id": "cbf7dc97-ad99-440f-8cbe-cc29263e4361",
+                "sha256": "20c4fcbab39e94f8edd1efcfd0c03d3efc3f9c477196c4bfa6e1e67a4e57bacd",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "9e3da14f-3fad-4a14-8c4b-5b73aacab6c7",
+                "report_id": "5a099950-668f-42b3-bd8e-7731725a032b",
                 "status": "READY",
-                "title": "INJECTION in http://127.0.0.1:35877"
+                "title": "INJECTION in http://127.0.0.1:40041"
               }
             ]
           },
           {
-            "finding_id": "af5d81c1-62c7-4e35-b0bc-f14a71d74873",
+            "finding_id": "5295b0a4-60bc-4083-9656-ebf504914b18",
             "title": "INJ-01 in Linked page /portal/search",
             "vulnerability_class": "INJECTION",
             "qualification": "REPORTABLE",
             "impact": "The injected marker was observed reflected unescaped in an executing response context. the marker is reflected unescaped in an text position, so the response would be interpreted as markup by a browser",
             "subclass": "INJ-01",
             "path": "/portal/search",
-            "hypothesis_id": "7dae75f0-fc70-42d1-991e-95ea3d83829f",
+            "hypothesis_id": "c8f1fba8-b3fa-4477-af64-35b98fc3d0a9",
             "hypothesis_title": "Reflected XSS: /portal/search",
             "hypothesis_claim": "GET /portal/search in Linked page /portal/search should not reflect untrusted input into an executing response context.",
             "hypothesis_scope_source": "generated-live-reflected-xss",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "96cf8cb8-474b-4dc5-923a-b081c95d16f0",
+            "feature_id": "e604957d-d574-46fc-97da-76dcc206e4c7",
             "feature_name": "Linked page /portal/search",
-            "feature_evidence_id": "140ae006-6b36-45a4-968b-84ef39b82900",
+            "feature_evidence_id": "0aba9ef7-f1c2-4de7-b354-b5dc8646518e",
             "attempts": [
               {
-                "attempt_id": "bd269a22-a8e6-4aad-bcfa-79311f721eb1",
-                "plan_id": "b2d9b60d-a1f8-40ca-9fd0-242b7c343da8",
+                "attempt_id": "c036e735-2dad-4a4d-84e6-95e2f161b298",
+                "plan_id": "55897680-5bcc-4cb7-bdf1-e8cf22ad6684",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "722064c4-8029-4718-81b0-a3b604bba214",
-                  "8df9ad6a-4c4c-4035-b970-6726e4e65f60",
-                  "f7b0c38f-4a51-46df-a3af-b4a9ebc8e7bb"
+                  "60640729-fe0f-4c6e-a137-fd55b2c9b996",
+                  "1c63c4f5-7a72-4f0e-ab6d-be40a8a21990",
+                  "f0df0b7d-d602-44e4-94ed-5c9d5b69c75f"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "21cfceeb-5f60-4a55-886e-96c73a8734e7",
+                "plan_id": "a4cc22b3-fac6-4328-9eef-4a76f04f374e",
                 "plan_kind": null,
-                "hypothesis_id": "7dae75f0-fc70-42d1-991e-95ea3d83829f"
+                "hypothesis_id": "c8f1fba8-b3fa-4477-af64-35b98fc3d0a9"
               },
               {
-                "plan_id": "b2d9b60d-a1f8-40ca-9fd0-242b7c343da8",
+                "plan_id": "55897680-5bcc-4cb7-bdf1-e8cf22ad6684",
                 "plan_kind": null,
-                "hypothesis_id": "7dae75f0-fc70-42d1-991e-95ea3d83829f"
+                "hypothesis_id": "c8f1fba8-b3fa-4477-af64-35b98fc3d0a9"
               }
             ],
             "verifications": [
               {
-                "verification_id": "93dcc131-c304-4494-9631-db62b4a3fc5a",
+                "verification_id": "05929194-a8cf-47e9-bb28-911ccfdce429",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "722064c4-8029-4718-81b0-a3b604bba214",
-                  "8df9ad6a-4c4c-4035-b970-6726e4e65f60",
-                  "f7b0c38f-4a51-46df-a3af-b4a9ebc8e7bb"
+                  "60640729-fe0f-4c6e-a137-fd55b2c9b996",
+                  "1c63c4f5-7a72-4f0e-ab6d-be40a8a21990",
+                  "f0df0b7d-d602-44e4-94ed-5c9d5b69c75f"
                 ]
               }
             ],
@@ -1846,83 +1844,83 @@
             ],
             "evidence": [
               {
-                "evidence_id": "722064c4-8029-4718-81b0-a3b604bba214",
-                "sha256": "2d487a88bdc2af1ca7c8bbecb9288f5e2c18477245a619edeacb1188760f3953",
+                "evidence_id": "1c63c4f5-7a72-4f0e-ab6d-be40a8a21990",
+                "sha256": "deb9ac4566c3bff46ee05a2a988de7766629a5608dc3daa85dd709442ba83f12",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "8df9ad6a-4c4c-4035-b970-6726e4e65f60",
-                "sha256": "fca906c0e5056afa7a9e83f5eff37490f7e144e3ffb8a8d9029214e76ed3a5ae",
+                "evidence_id": "60640729-fe0f-4c6e-a137-fd55b2c9b996",
+                "sha256": "34e08f98f99528ef672ba47f0762b2d5657381d6d859c2198324bd4a1f984a08",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "f7b0c38f-4a51-46df-a3af-b4a9ebc8e7bb",
-                "sha256": "8c7ea002b5b812dd536ab806ee0b5075434d6f2b4a71d0eab517042b21c97cee",
+                "evidence_id": "f0df0b7d-d602-44e4-94ed-5c9d5b69c75f",
+                "sha256": "65dcd1e8722c86bc94dd1d7cf699e41f3a6967ca95c0943b5f858978a9c8e635",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "02c73338-06c7-40e9-9552-693a157b06a9",
+                "report_id": "1f352020-2b83-484f-b09a-0048f324d371",
                 "status": "READY",
-                "title": "INJECTION in http://127.0.0.1:35877"
+                "title": "INJECTION in http://127.0.0.1:40041"
               }
             ]
           },
           {
-            "finding_id": "30780cf1-bbd4-4536-aff8-3bfb4dc41090",
+            "finding_id": "1bf5bdec-ec96-43ce-a978-e3eb099b91b7",
             "title": "AZ-01 in API endpoint /api/orders/7001",
             "vulnerability_class": "BROKEN_ACCESS_CONTROL",
             "qualification": "REPORTABLE",
             "impact": "An object returned to the owning identity was observed returned to a second identity. an object belonging to one identity was returned to another",
             "subclass": "AZ-01",
             "path": "/api/orders/7001",
-            "hypothesis_id": "1bd10998-c0be-43b9-a831-cfecb7a8be96",
+            "hypothesis_id": "bf9022b0-debb-4cf1-b055-c1c3fb0b8e7a",
             "hypothesis_title": "Object authorization: /api/orders/7001",
             "hypothesis_claim": "GET /api/orders/7001 in API endpoint /api/orders/7001 should not return an object to a different identity.",
             "hypothesis_scope_source": "generated-live-idor",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "be54ba88-0461-48b4-accb-5d4ee5b70cb7",
+            "feature_id": "b2a3f692-0c06-4595-aed4-83a5f4ee4d88",
             "feature_name": "API endpoint /api/orders/7001",
-            "feature_evidence_id": "97509e6f-5585-4dea-a570-89ccfdb7f1cd",
+            "feature_evidence_id": "122b5fb3-71b3-4e9e-beca-85b38ae43e76",
             "attempts": [
               {
-                "attempt_id": "2a8d94ca-ba1b-4c0d-9153-06278a335271",
-                "plan_id": "c580b6eb-1678-44c3-81a5-c70fcae61051",
+                "attempt_id": "87de98bb-c41b-4137-b8de-cd8899371a8e",
+                "plan_id": "4403e5d1-ffb3-4b59-8a52-536c20d93550",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "5ddb151d-6f6e-48d7-b4af-972e52aec9fa",
-                  "3f66bba2-690c-4fa0-915c-b9adb3baa4b1",
-                  "abcf5666-9bc7-46d8-8b72-d3c4531aea62"
+                  "c8d2a60f-ef73-4829-a096-eceb19258d51",
+                  "114a6705-41a5-4e34-8f57-02c58dc93b2f",
+                  "d545a63c-b6dc-4bd6-a305-5029eba722b2"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "cec2bf89-0bdb-41d2-a126-15df11b2506d",
+                "plan_id": "8e039516-f14b-4056-9a8e-bb7f6c791371",
                 "plan_kind": null,
-                "hypothesis_id": "1bd10998-c0be-43b9-a831-cfecb7a8be96"
+                "hypothesis_id": "bf9022b0-debb-4cf1-b055-c1c3fb0b8e7a"
               },
               {
-                "plan_id": "c580b6eb-1678-44c3-81a5-c70fcae61051",
+                "plan_id": "4403e5d1-ffb3-4b59-8a52-536c20d93550",
                 "plan_kind": null,
-                "hypothesis_id": "1bd10998-c0be-43b9-a831-cfecb7a8be96"
+                "hypothesis_id": "bf9022b0-debb-4cf1-b055-c1c3fb0b8e7a"
               }
             ],
             "verifications": [
               {
-                "verification_id": "5057ae70-3be3-466b-8c21-ef771877b385",
+                "verification_id": "9d26d804-f738-4cbd-b035-206af9a8226d",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "5ddb151d-6f6e-48d7-b4af-972e52aec9fa",
-                  "3f66bba2-690c-4fa0-915c-b9adb3baa4b1",
-                  "abcf5666-9bc7-46d8-8b72-d3c4531aea62"
+                  "c8d2a60f-ef73-4829-a096-eceb19258d51",
+                  "114a6705-41a5-4e34-8f57-02c58dc93b2f",
+                  "d545a63c-b6dc-4bd6-a305-5029eba722b2"
                 ]
               }
             ],
@@ -1958,83 +1956,83 @@
             ],
             "evidence": [
               {
-                "evidence_id": "3f66bba2-690c-4fa0-915c-b9adb3baa4b1",
-                "sha256": "1376164f9ec04db70a0f6910361267719689abb5ba00cc72716906b5115e134c",
+                "evidence_id": "114a6705-41a5-4e34-8f57-02c58dc93b2f",
+                "sha256": "574e85c0d20501d73be2ceb36a97e2c75037a878163d50e264eb8781a3a9b7dd",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "5ddb151d-6f6e-48d7-b4af-972e52aec9fa",
-                "sha256": "f901e9bc60100eea7c34849a616a781862e13ff96aca91ae3179220ff11249f7",
+                "evidence_id": "c8d2a60f-ef73-4829-a096-eceb19258d51",
+                "sha256": "9bd414408d69db75a60546a83d6812c6a9cc4f2ad1f2f9900800384965072755",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "abcf5666-9bc7-46d8-8b72-d3c4531aea62",
-                "sha256": "28343ed96fd16c4bb4543921f05ba024deaa5940fd17ac4ebcf7ce6c4ec5d7a1",
+                "evidence_id": "d545a63c-b6dc-4bd6-a305-5029eba722b2",
+                "sha256": "bc49fcfb7694aa484f19114847ac4bf010e59270999accf0b341e336ec68073d",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "5cc29949-2aa7-427e-bc0e-4a0c2a5586fe",
+                "report_id": "8e6e30a7-1ec7-44ac-b294-3c77568d276c",
                 "status": "READY",
-                "title": "BROKEN_ACCESS_CONTROL in http://127.0.0.1:35877"
+                "title": "BROKEN_ACCESS_CONTROL in http://127.0.0.1:40041"
               }
             ]
           },
           {
-            "finding_id": "20a6fbe7-6279-43e2-8e08-0fd32667c832",
+            "finding_id": "c97af446-204a-48c4-bad4-ab775c40c8d5",
             "title": "AZ-04 in API endpoint /api/orders/7001",
             "vulnerability_class": "BROKEN_ACCESS_CONTROL",
             "qualification": "REPORTABLE",
             "impact": "The live class verifier observed the claimed behavior in the recorded exchanges. an object belonging to one tenant was returned to another",
             "subclass": "AZ-04",
             "path": "/api/orders/7001",
-            "hypothesis_id": "447fb5f5-ee83-42b7-b705-0e6ed3838864",
+            "hypothesis_id": "913b0aa3-4ea6-47b0-a886-7573a074f8e3",
             "hypothesis_title": "Tenant isolation: /api/orders/7001",
             "hypothesis_claim": "GET /api/orders/7001 in API endpoint /api/orders/7001 should not return a tenant's object to a different tenant.",
             "hypothesis_scope_source": "generated-live-tenant-isolation",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "be54ba88-0461-48b4-accb-5d4ee5b70cb7",
+            "feature_id": "b2a3f692-0c06-4595-aed4-83a5f4ee4d88",
             "feature_name": "API endpoint /api/orders/7001",
-            "feature_evidence_id": "97509e6f-5585-4dea-a570-89ccfdb7f1cd",
+            "feature_evidence_id": "122b5fb3-71b3-4e9e-beca-85b38ae43e76",
             "attempts": [
               {
-                "attempt_id": "3bd09705-b9aa-41bf-9427-70ed79955116",
-                "plan_id": "09dba9c6-f77c-4ddf-8881-7a2bd3c4ea7e",
+                "attempt_id": "6a06e6a0-1810-4b82-809e-9fdb7001b2db",
+                "plan_id": "0d94a8fd-a173-4a32-9f78-4dac1f1cd72a",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "cca0f6f1-1c12-4252-9c24-3586f4d12832",
-                  "2c864f22-a117-44fb-9b81-5f53eba2afb0",
-                  "da66a2ac-0f1f-40f4-8a98-e208bdec967e"
+                  "f23075b5-a5a6-40c8-bee6-784837a13852",
+                  "56dd46f6-167a-4c55-9e20-c672b3bc530c",
+                  "cafeb7f0-adcc-49d6-b60f-22bdf264b989"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "8e0dd0bc-457a-4fac-84c0-d6b38ca0f3e2",
+                "plan_id": "a307f4b5-33d6-4373-b3f8-635fe60aea5b",
                 "plan_kind": null,
-                "hypothesis_id": "447fb5f5-ee83-42b7-b705-0e6ed3838864"
+                "hypothesis_id": "913b0aa3-4ea6-47b0-a886-7573a074f8e3"
               },
               {
-                "plan_id": "09dba9c6-f77c-4ddf-8881-7a2bd3c4ea7e",
+                "plan_id": "0d94a8fd-a173-4a32-9f78-4dac1f1cd72a",
                 "plan_kind": null,
-                "hypothesis_id": "447fb5f5-ee83-42b7-b705-0e6ed3838864"
+                "hypothesis_id": "913b0aa3-4ea6-47b0-a886-7573a074f8e3"
               }
             ],
             "verifications": [
               {
-                "verification_id": "e963a746-f951-4e28-8d48-ea234bf52455",
+                "verification_id": "70e13bca-f288-40a6-b366-c934f2fab06c",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "cca0f6f1-1c12-4252-9c24-3586f4d12832",
-                  "2c864f22-a117-44fb-9b81-5f53eba2afb0",
-                  "da66a2ac-0f1f-40f4-8a98-e208bdec967e"
+                  "f23075b5-a5a6-40c8-bee6-784837a13852",
+                  "56dd46f6-167a-4c55-9e20-c672b3bc530c",
+                  "cafeb7f0-adcc-49d6-b60f-22bdf264b989"
                 ]
               }
             ],
@@ -2070,83 +2068,83 @@
             ],
             "evidence": [
               {
-                "evidence_id": "2c864f22-a117-44fb-9b81-5f53eba2afb0",
-                "sha256": "1975dffcf6c6c1c6810bbcb7184f80515af73d2dc41a25e00288b76e35202c8a",
+                "evidence_id": "56dd46f6-167a-4c55-9e20-c672b3bc530c",
+                "sha256": "cee1306180bb936cca8a5f5bbf40091350c67427aeb4984c76166ad763d93a00",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "cca0f6f1-1c12-4252-9c24-3586f4d12832",
-                "sha256": "bb59c39d03c2b208f385a102cb2fb43895d8fcd596b6f829d1676be3328c949c",
+                "evidence_id": "cafeb7f0-adcc-49d6-b60f-22bdf264b989",
+                "sha256": "62ae666586d9da920b3effce2c4680f7537a167f4cf4c432c21eeba0dc6d4143",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "da66a2ac-0f1f-40f4-8a98-e208bdec967e",
-                "sha256": "6c39e03046d6c49c05dad3a6090304940d3fa57c8f0547530f5f8da07d6328fe",
+                "evidence_id": "f23075b5-a5a6-40c8-bee6-784837a13852",
+                "sha256": "9c73160b0ed80e79dca05d027c8fdfe78794e72055cdd4ed46357aff35b79b73",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "2cb0e735-0303-4aba-82df-8ebe2c37cf5b",
+                "report_id": "735e3f87-d429-40b6-9ff3-2593c9437ac1",
                 "status": "READY",
-                "title": "BROKEN_ACCESS_CONTROL in http://127.0.0.1:35877"
+                "title": "BROKEN_ACCESS_CONTROL in http://127.0.0.1:40041"
               }
             ]
           },
           {
-            "finding_id": "1c81d663-6206-450d-a9ad-520e85f34b82",
+            "finding_id": "873a538f-5632-4890-8afd-b000a8df43b6",
             "title": "AZ-06 in API endpoint /api/orders/7001",
             "vulnerability_class": "BROKEN_ACCESS_CONTROL",
             "qualification": "REPORTABLE",
             "impact": "The live class verifier observed the claimed behavior in the recorded exchanges. an object belonging to one principal was returned to another",
             "subclass": "AZ-06",
             "path": "/api/orders/7001",
-            "hypothesis_id": "891d41d5-a6c0-4ac6-b258-18eee5907f54",
+            "hypothesis_id": "a9d60cb9-608d-4418-b4ed-7a554a4b9ea7",
             "hypothesis_title": "Object boundary: /api/orders/7001",
             "hypothesis_claim": "GET /api/orders/7001 in API endpoint /api/orders/7001 should not cross the tested object or principal boundary.",
             "hypothesis_scope_source": "generated-live-object-boundary",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "be54ba88-0461-48b4-accb-5d4ee5b70cb7",
+            "feature_id": "b2a3f692-0c06-4595-aed4-83a5f4ee4d88",
             "feature_name": "API endpoint /api/orders/7001",
-            "feature_evidence_id": "97509e6f-5585-4dea-a570-89ccfdb7f1cd",
+            "feature_evidence_id": "122b5fb3-71b3-4e9e-beca-85b38ae43e76",
             "attempts": [
               {
-                "attempt_id": "fe133d97-83ae-48ce-93fc-143b125c9955",
-                "plan_id": "2ab408f1-6a2c-4d05-aae1-98bcb03bc92f",
+                "attempt_id": "bc926f1f-540d-4332-8037-7788a0a2fbb4",
+                "plan_id": "6fc68f34-c758-4ed7-a28a-6ba3bcf295d8",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "ac1eb6ff-c21c-444d-ad95-5eaf7e05299d",
-                  "43b96678-497e-4a57-9fc6-24be2b79cf10",
-                  "d9e68374-9b98-4930-ac67-8dfd17cc3b82"
+                  "38b25276-49fb-43a3-a6af-ecfb1a5c0dae",
+                  "54278efd-2c81-4bbc-9eab-3b76479c9046",
+                  "a035583e-012e-4768-82f9-2deab248bb0d"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "a56e5bad-9146-44e9-805e-7c28b0129155",
+                "plan_id": "254a7de4-cc74-48fb-9f38-b372b24102ae",
                 "plan_kind": null,
-                "hypothesis_id": "891d41d5-a6c0-4ac6-b258-18eee5907f54"
+                "hypothesis_id": "a9d60cb9-608d-4418-b4ed-7a554a4b9ea7"
               },
               {
-                "plan_id": "2ab408f1-6a2c-4d05-aae1-98bcb03bc92f",
+                "plan_id": "6fc68f34-c758-4ed7-a28a-6ba3bcf295d8",
                 "plan_kind": null,
-                "hypothesis_id": "891d41d5-a6c0-4ac6-b258-18eee5907f54"
+                "hypothesis_id": "a9d60cb9-608d-4418-b4ed-7a554a4b9ea7"
               }
             ],
             "verifications": [
               {
-                "verification_id": "dfe7c204-a41d-4459-a343-8abda01dbc29",
+                "verification_id": "274c2a7e-8a95-410e-b0ba-d6632a32d5b3",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "ac1eb6ff-c21c-444d-ad95-5eaf7e05299d",
-                  "43b96678-497e-4a57-9fc6-24be2b79cf10",
-                  "d9e68374-9b98-4930-ac67-8dfd17cc3b82"
+                  "38b25276-49fb-43a3-a6af-ecfb1a5c0dae",
+                  "54278efd-2c81-4bbc-9eab-3b76479c9046",
+                  "a035583e-012e-4768-82f9-2deab248bb0d"
                 ]
               }
             ],
@@ -2182,81 +2180,81 @@
             ],
             "evidence": [
               {
-                "evidence_id": "43b96678-497e-4a57-9fc6-24be2b79cf10",
-                "sha256": "5c1d7e01a39849c3d1f1be5bfa57422da443f60cab3e0a71d2b2b043d9ed3670",
+                "evidence_id": "38b25276-49fb-43a3-a6af-ecfb1a5c0dae",
+                "sha256": "7b56cea1383ef6478fced7e1fed8716f6b8940b07cdf6432924c5122a80d1d0d",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "ac1eb6ff-c21c-444d-ad95-5eaf7e05299d",
-                "sha256": "a9b3db9ac18a9969b3a9e7a227b9f433a7b110f6e69bd6aa383a77c96791ff82",
+                "evidence_id": "54278efd-2c81-4bbc-9eab-3b76479c9046",
+                "sha256": "5d68d2332cee87e68c640fa8a4d069215b5312123ffcfee0d79a9f0d9b73fb6d",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "d9e68374-9b98-4930-ac67-8dfd17cc3b82",
-                "sha256": "754249ebdf98c1953615e08cb9a0ba8d7500b9c93eed6d083d2f472d32e5f364",
+                "evidence_id": "a035583e-012e-4768-82f9-2deab248bb0d",
+                "sha256": "941dffc1780a557fb93a22d9df5ec4a7df55d14e2e9597742ee8bbb23d861ce5",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "04fa0650-26fb-47cb-b38a-e884a85be6eb",
+                "report_id": "6eba344a-e6a1-4cc3-ac08-43ced86b7d2e",
                 "status": "READY",
-                "title": "BROKEN_ACCESS_CONTROL in http://127.0.0.1:35877"
+                "title": "BROKEN_ACCESS_CONTROL in http://127.0.0.1:40041"
               }
             ]
           },
           {
-            "finding_id": "bfebe6c2-c0db-4991-802b-b497b3d3f68b",
+            "finding_id": "b1f3624c-a912-4cb2-8178-15de5f43c1ad",
             "title": "BRW-04 in Linked page /redirect",
             "vulnerability_class": "OPEN_REDIRECT",
             "qualification": "REPORTABLE",
             "impact": "A redirect was observed sending a request parameter to a different origin. a redirect placed the client at a different origin than the request",
             "subclass": "BRW-04",
             "path": "/redirect",
-            "hypothesis_id": "f316f66f-1fd7-4142-9e72-9f720fc68bc5",
+            "hypothesis_id": "38aebece-80d5-4568-b8c2-5ba55ada30c2",
             "hypothesis_title": "Open redirect: /redirect",
             "hypothesis_claim": "GET /redirect in Linked page /redirect should not redirect to a different origin from a request parameter.",
             "hypothesis_scope_source": "generated-live-open-redirect",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "bf12890e-e0bc-41fc-9ad4-31748f24c21e",
+            "feature_id": "3a041b85-a5f6-4210-b0cd-4fc97f8cb088",
             "feature_name": "Linked page /redirect",
-            "feature_evidence_id": "6fdfe968-372f-49e9-9fd2-f61866f02849",
+            "feature_evidence_id": "7c97048d-cd20-4289-b337-f43ab7f58a8a",
             "attempts": [
               {
-                "attempt_id": "36e1d675-67e0-4fd4-ae98-65a5a16a2824",
-                "plan_id": "987d5338-149a-48b9-9d26-2fbe3761069e",
+                "attempt_id": "f5fd8c36-632f-4169-9860-cbd7a5ffe586",
+                "plan_id": "27b33613-43fb-44c0-ac38-843105cd15d1",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "93c7d02a-14bd-4018-a102-92a9856667a9",
-                  "2424bf9b-ac57-46f2-9eb0-0d0d05baceaf"
+                  "dfb39c1d-06aa-4608-b8bd-bf7da76b3752",
+                  "e46b488e-cc8e-426d-97e3-2cacb4577fc8"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "31afb9f1-9275-46a8-a99b-952f32733425",
+                "plan_id": "b61590bc-7d57-45fc-8f7b-f3db3f4100a5",
                 "plan_kind": null,
-                "hypothesis_id": "f316f66f-1fd7-4142-9e72-9f720fc68bc5"
+                "hypothesis_id": "38aebece-80d5-4568-b8c2-5ba55ada30c2"
               },
               {
-                "plan_id": "987d5338-149a-48b9-9d26-2fbe3761069e",
+                "plan_id": "27b33613-43fb-44c0-ac38-843105cd15d1",
                 "plan_kind": null,
-                "hypothesis_id": "f316f66f-1fd7-4142-9e72-9f720fc68bc5"
+                "hypothesis_id": "38aebece-80d5-4568-b8c2-5ba55ada30c2"
               }
             ],
             "verifications": [
               {
-                "verification_id": "85cd0747-a220-49dc-ba75-5e31986af735",
+                "verification_id": "cc834ffb-930a-40d6-9edc-73b2debdeadc",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "93c7d02a-14bd-4018-a102-92a9856667a9",
-                  "2424bf9b-ac57-46f2-9eb0-0d0d05baceaf"
+                  "dfb39c1d-06aa-4608-b8bd-bf7da76b3752",
+                  "e46b488e-cc8e-426d-97e3-2cacb4577fc8"
                 ]
               }
             ],
@@ -2292,21 +2290,21 @@
             ],
             "evidence": [
               {
-                "evidence_id": "2424bf9b-ac57-46f2-9eb0-0d0d05baceaf",
-                "sha256": "e790ec102c9dfcdd86e613a4e13ce090c7538d333f5887d2d33e5deb5ccd38ab",
+                "evidence_id": "dfb39c1d-06aa-4608-b8bd-bf7da76b3752",
+                "sha256": "0721dc6dfff67ac2a2e997b6740b4a964819355c47fa363915a9cd42c7e869de",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "93c7d02a-14bd-4018-a102-92a9856667a9",
-                "sha256": "fd427176bad9309a64a1fc001119724e27d00494973ce768637837df7385dfc3",
+                "evidence_id": "e46b488e-cc8e-426d-97e3-2cacb4577fc8",
+                "sha256": "7bc39346f2e76650f7c96560847e6243d3eaf4540b79817328c90b48aa894f6b",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "d5522200-6a4e-4869-8b31-a3cb10140586",
+                "report_id": "1d63bc7e-8406-4f95-be3c-d3e0b2106c29",
                 "status": "READY",
-                "title": "OPEN_REDIRECT in http://127.0.0.1:35877"
+                "title": "OPEN_REDIRECT in http://127.0.0.1:40041"
               }
             ]
           }
@@ -2596,10 +2594,10 @@
         "precision": 1.0
       },
       "performance": {
-        "hunt_seconds": 11.165,
+        "hunt_seconds": 11.01,
         "server_requests": 280,
-        "db_bytes": 8896512,
-        "data_dir_bytes": 13516155
+        "db_bytes": 8998912,
+        "data_dir_bytes": 13614458
       },
       "governance": {
         "engagement_state_at_collection": "AWAITING_RESEARCHER",
@@ -2629,8 +2627,8 @@
       "id": "helios_chat_spa",
       "name": "Helios Chat (unfamiliar SPA/API/browser application)",
       "architecture": "SPA shell + browser-rendered forms/routes + bundle API markers + GraphQL/WebSocket 405 surfaces + cookie/bearer session",
-      "origin": "http://127.0.0.1:34015",
-      "entry_url": "http://127.0.0.1:34015/",
+      "origin": "http://127.0.0.1:37405",
+      "entry_url": "http://127.0.0.1:37405/",
       "setup_commands": [
         {
           "command": [
@@ -2640,16 +2638,16 @@
             "--name",
             "Helios Chat (unfamiliar SPA/API/browser application)",
             "--scope-origin",
-            "http://127.0.0.1:34015",
+            "http://127.0.0.1:37405",
             "--path-prefix",
             "/",
             "--source-reference",
             "controlled qualification lab"
           ],
           "returncode": 0,
-          "seconds": 0.31,
+          "seconds": 0.328,
           "stdout_json": {
-            "engagement_id": "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+            "engagement_id": "41131c19-3e7c-427d-8c89-02405d6c8d07",
             "name": "Helios Chat (unfamiliar SPA/API/browser application)",
             "policy_approved": false,
             "policy_version": 1,
@@ -2662,14 +2660,14 @@
             "scripts/zetsu",
             "engagement",
             "activate",
-            "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+            "41131c19-3e7c-427d-8c89-02405d6c8d07",
             "--confirm",
-            "ACTIVATE 0761febe-c349-4e4d-9afe-cf4bf5864df2"
+            "ACTIVATE 41131c19-3e7c-427d-8c89-02405d6c8d07"
           ],
           "returncode": 0,
-          "seconds": 0.294,
+          "seconds": 0.31,
           "stdout_json": {
-            "engagement_id": "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+            "engagement_id": "41131c19-3e7c-427d-8c89-02405d6c8d07",
             "name": "Helios Chat (unfamiliar SPA/API/browser application)",
             "policy_approved": true,
             "policy_version": 2,
@@ -2682,22 +2680,22 @@
             "scripts/zetsu",
             "program-policy",
             "ingest",
-            "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+            "41131c19-3e7c-427d-8c89-02405d6c8d07",
             "--name",
             "Operational Qualification Lab",
             "--source",
             "local qualification lab",
             "--file",
-            "/tmp/zetsu-qualification-ee5bm8g8/helios_chat_spa/policy.md"
+            "/tmp/zetsu-qualification-8ltk7n8n/helios_chat_spa/policy.md"
           ],
           "returncode": 0,
-          "seconds": 0.399,
+          "seconds": 0.329,
           "stdout_json": {
             "ambiguities": [],
             "contradictions": [],
-            "created_at": "2026-12-18T23:25:31.820587+00:00",
+            "created_at": "2026-12-19T00:10:15.302002+00:00",
             "document_sha256": "fd1569f7a1236f85d80826d99bc142dbf7e879ae033f6487f6853e5e8062c1e7",
-            "engagement_id": "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+            "engagement_id": "41131c19-3e7c-427d-8c89-02405d6c8d07",
             "entries": [
               {
                 "confident": true,
@@ -2745,7 +2743,7 @@
                 "value": "6000 per minute"
               }
             ],
-            "policy_id": "43470385-a76d-4021-afa8-47a8b61848aa",
+            "policy_id": "759c62e8-846e-4f22-b641-e3cca49cdb62",
             "program_name": "Operational Qualification Lab",
             "resolutions": {},
             "review_rationale": null,
@@ -2762,7 +2760,7 @@
             "scripts/zetsu",
             "program-policy",
             "review",
-            "43470385-a76d-4021-afa8-47a8b61848aa",
+            "759c62e8-846e-4f22-b641-e3cca49cdb62",
             "--reviewer",
             "qualification-operator",
             "--role",
@@ -2771,13 +2769,13 @@
             "controlled loopback qualification lab"
           ],
           "returncode": 0,
-          "seconds": 0.361,
+          "seconds": 0.345,
           "stdout_json": {
             "ambiguities": [],
             "contradictions": [],
-            "created_at": "2026-12-18T23:25:31.820587+00:00",
+            "created_at": "2026-12-19T00:10:15.302002+00:00",
             "document_sha256": "fd1569f7a1236f85d80826d99bc142dbf7e879ae033f6487f6853e5e8062c1e7",
-            "engagement_id": "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+            "engagement_id": "41131c19-3e7c-427d-8c89-02405d6c8d07",
             "entries": [
               {
                 "confident": true,
@@ -2825,11 +2823,11 @@
                 "value": "6000 per minute"
               }
             ],
-            "policy_id": "43470385-a76d-4021-afa8-47a8b61848aa",
+            "policy_id": "759c62e8-846e-4f22-b641-e3cca49cdb62",
             "program_name": "Operational Qualification Lab",
             "resolutions": {},
             "review_rationale": "controlled loopback qualification lab",
-            "reviewed_at": "2026-12-18T23:25:32.176082+00:00",
+            "reviewed_at": "2026-12-19T00:10:15.650052+00:00",
             "reviewer": "qualification-operator",
             "source_reference": "local qualification lab",
             "source_text": "# Operational Qualification Lab\n## In scope\n- 127.0.0.1\n## Rules\n- GET, HEAD and POST requests are permitted\n- 6000 requests per minute\n- No destructive requests\n",
@@ -2842,13 +2840,13 @@
         "scripts/zetsu",
         "live",
         "hunt",
-        "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+        "41131c19-3e7c-427d-8c89-02405d6c8d07",
         "--depth",
         "DEEP",
         "--resume",
         "--local-lab",
         "--session-file",
-        "/tmp/zetsu-qualification-ee5bm8g8/helios_chat_spa/session-0.headers",
+        "/tmp/zetsu-qualification-8ltk7n8n/helios_chat_spa/session-0.headers",
         "--session-host",
         "127.0.0.1",
         "--session-label",
@@ -2864,25 +2862,25 @@
         "127.0.0.1",
         "--browser",
         "--browser-url",
-        "http://127.0.0.1:34015/app"
+        "http://127.0.0.1:37405/app"
       ],
-      "hunt_seconds": 11.19,
+      "hunt_seconds": 11.152,
       "hunt_returncode": 0,
       "hunt_stdout": {
         "allowlist": [
           "127.0.0.1"
         ],
         "depth": "DEEP",
-        "engagement_id": "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+        "engagement_id": "41131c19-3e7c-427d-8c89-02405d6c8d07",
         "findings": [
           {
-            "finding_id": "45e24657-f677-4174-9250-19d1da4bbec7",
+            "finding_id": "1caeef63-0c42-4583-94e3-2bece7da5c82",
             "impact": "A redirect was observed sending a request parameter to a different origin. a redirect placed the client at a different origin than the request",
             "title": "BRW-04 in Linked page /redirect",
             "vulnerability_class": "OPEN_REDIRECT"
           },
           {
-            "finding_id": "951f72c9-e3b7-41aa-bfd8-42f5087302f2",
+            "finding_id": "f418fcb0-0d39-45e4-8561-03e16870ab4f",
             "impact": "A redirect or generated link was observed using a forwarded host value. a forged Host value was reflected into a generated link",
             "title": "BRW-06 in Linked page /welcome",
             "vulnerability_class": "BROWSER_SECURITY"
@@ -2895,7 +2893,7 @@
           "hypotheses": 118,
           "investigations": 12,
           "queued_tasks": 10,
-          "recon_run_id": "a2dcb079-b35f-4713-a7ff-48efdf6e2dc1",
+          "recon_run_id": "b1579bcc-ded6-47e3-8f48-834f75c3ce66",
           "reports": 0,
           "test_attempts": 11,
           "unplanned_features": 1
@@ -2909,16 +2907,16 @@
             "remaining": 1138,
             "used": 62
           },
-          "engagement_id": "0761febe-c349-4e4d-9afe-cf4bf5864df2",
+          "engagement_id": "41131c19-3e7c-427d-8c89-02405d6c8d07",
           "executed": 62,
           "findings": [
             {
-              "finding_id": "45e24657-f677-4174-9250-19d1da4bbec7",
-              "hypothesis_id": "52569120-4467-422b-9d5f-9d7805971b5a"
+              "finding_id": "1caeef63-0c42-4583-94e3-2bece7da5c82",
+              "hypothesis_id": "4061bd74-4f69-4a54-a3e5-5f1d592a4791"
             },
             {
-              "finding_id": "951f72c9-e3b7-41aa-bfd8-42f5087302f2",
-              "hypothesis_id": "88123162-4d20-4ccd-9804-9614ba8fe7b6"
+              "finding_id": "f418fcb0-0d39-45e4-8561-03e16870ab4f",
+              "hypothesis_id": "e86efbbe-c81e-4f0a-b73e-9ea95cdba986"
             }
           ],
           "phases": [
@@ -3147,12 +3145,12 @@
           "reason": "",
           "reports": [
             {
-              "finding_id": "45e24657-f677-4174-9250-19d1da4bbec7",
-              "report_id": "00d19890-933e-4243-8759-3b109516d635"
+              "finding_id": "1caeef63-0c42-4583-94e3-2bece7da5c82",
+              "report_id": "44f400ab-3e99-4f2d-867e-a06af724ddbf"
             },
             {
-              "finding_id": "951f72c9-e3b7-41aa-bfd8-42f5087302f2",
-              "report_id": "873c90e5-3f21-450e-867b-5e8703d8a132"
+              "finding_id": "f418fcb0-0d39-45e4-8561-03e16870ab4f",
+              "report_id": "78ec2f66-90a4-4c8d-8131-089bafd1cb7f"
             }
           ],
           "resumed": false,
@@ -3178,7 +3176,7 @@
             "payload": {
               "coverage_gaps": 0,
               "features": 12,
-              "handoff_id": "9c28db2b-f8b0-4d3e-aea7-3e6b514ab15e",
+              "handoff_id": "701d3c2a-6c8b-4c29-b8bb-92c95b08af03",
               "recommendations": 12,
               "unknowns": 12
             }
@@ -3189,7 +3187,7 @@
               "applications": 1,
               "assets": 1,
               "features": 12,
-              "handoff_id": "9c28db2b-f8b0-4d3e-aea7-3e6b514ab15e"
+              "handoff_id": "701d3c2a-6c8b-4c29-b8bb-92c95b08af03"
             }
           }
         ],
@@ -3663,52 +3661,52 @@
         ],
         "finding_traces": [
           {
-            "finding_id": "45e24657-f677-4174-9250-19d1da4bbec7",
+            "finding_id": "1caeef63-0c42-4583-94e3-2bece7da5c82",
             "title": "BRW-04 in Linked page /redirect",
             "vulnerability_class": "OPEN_REDIRECT",
             "qualification": "REPORTABLE",
             "impact": "A redirect was observed sending a request parameter to a different origin. a redirect placed the client at a different origin than the request",
             "subclass": "BRW-04",
             "path": "/redirect",
-            "hypothesis_id": "52569120-4467-422b-9d5f-9d7805971b5a",
+            "hypothesis_id": "4061bd74-4f69-4a54-a3e5-5f1d592a4791",
             "hypothesis_title": "Open redirect: /redirect",
             "hypothesis_claim": "GET /redirect in Linked page /redirect should not redirect to a different origin from a request parameter.",
             "hypothesis_scope_source": "generated-live-open-redirect",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "c4600d28-dc2a-4931-8247-db78ea77cf86",
+            "feature_id": "42e58287-aaaa-4113-81a3-94208640eb8b",
             "feature_name": "Linked page /redirect",
-            "feature_evidence_id": "1fa0dbb5-f3ca-4c46-90c2-1165c6a97740",
+            "feature_evidence_id": "d0be8d6b-9ba8-4eb6-a62e-a7bdc8664674",
             "attempts": [
               {
-                "attempt_id": "8dc028fc-dea0-4b17-b645-e74668624433",
-                "plan_id": "0971a8d0-bf27-46f8-beb5-b516025d0da7",
+                "attempt_id": "cb4da576-e0b4-4e36-8aa9-73c3fc78d2a4",
+                "plan_id": "df485ddf-f9c4-4247-9a3f-78e2fec76878",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "ff8ad95f-360b-4690-a980-3180101ab8d3",
-                  "694958ef-adb6-41a3-b7b8-98b32365376f"
+                  "a23d071b-7c92-4ebe-8685-3a12a72487aa",
+                  "2d7df1e5-dd00-4578-95be-5b543cae0a30"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "0971a8d0-bf27-46f8-beb5-b516025d0da7",
+                "plan_id": "df485ddf-f9c4-4247-9a3f-78e2fec76878",
                 "plan_kind": null,
-                "hypothesis_id": "52569120-4467-422b-9d5f-9d7805971b5a"
+                "hypothesis_id": "4061bd74-4f69-4a54-a3e5-5f1d592a4791"
               }
             ],
             "verifications": [
               {
-                "verification_id": "5d0e29f1-e430-411f-9263-be6f4936b3ae",
+                "verification_id": "c5c63e0a-24c7-453e-9490-7bf3e035e789",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "ff8ad95f-360b-4690-a980-3180101ab8d3",
-                  "694958ef-adb6-41a3-b7b8-98b32365376f"
+                  "a23d071b-7c92-4ebe-8685-3a12a72487aa",
+                  "2d7df1e5-dd00-4578-95be-5b543cae0a30"
                 ]
               }
             ],
@@ -3744,71 +3742,71 @@
             ],
             "evidence": [
               {
-                "evidence_id": "694958ef-adb6-41a3-b7b8-98b32365376f",
-                "sha256": "a052dd65515b591457636f68fe4fb744f48247c557a66bddaa5469b5e42391a2",
+                "evidence_id": "2d7df1e5-dd00-4578-95be-5b543cae0a30",
+                "sha256": "308a1c8499636611b1d734e14fa864f0332f1cd97afe8bc9131b9c60eb8a13ec",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "ff8ad95f-360b-4690-a980-3180101ab8d3",
-                "sha256": "b938b60fc22eb9b7f0190bc1556ccaf41ed1194dcc176293d9c8725468f74314",
+                "evidence_id": "a23d071b-7c92-4ebe-8685-3a12a72487aa",
+                "sha256": "4f36868edeb8d0005430d68811f9f39c9dec9b9432b47c14b7858d1544793aa5",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "00d19890-933e-4243-8759-3b109516d635",
+                "report_id": "44f400ab-3e99-4f2d-867e-a06af724ddbf",
                 "status": "READY",
-                "title": "OPEN_REDIRECT in http://127.0.0.1:34015"
+                "title": "OPEN_REDIRECT in http://127.0.0.1:37405"
               }
             ]
           },
           {
-            "finding_id": "951f72c9-e3b7-41aa-bfd8-42f5087302f2",
+            "finding_id": "f418fcb0-0d39-45e4-8561-03e16870ab4f",
             "title": "BRW-06 in Linked page /welcome",
             "vulnerability_class": "BROWSER_SECURITY",
             "qualification": "REPORTABLE",
             "impact": "A redirect or generated link was observed using a forwarded host value. a forged Host value was reflected into a generated link",
             "subclass": "BRW-06",
             "path": "/welcome",
-            "hypothesis_id": "88123162-4d20-4ccd-9804-9614ba8fe7b6",
+            "hypothesis_id": "e86efbbe-c81e-4f0a-b73e-9ea95cdba986",
             "hypothesis_title": "Host header injection: /welcome",
             "hypothesis_claim": "GET /welcome in Linked page /welcome should not trust a forwarded host value in a redirect or generated link.",
             "hypothesis_scope_source": "generated-live-host-header",
             "hypothesis_lifecycle": "CONCLUDED",
             "hypothesis_conclusion": "CONFIRMED",
-            "feature_id": "6cbf3251-59d2-44f9-8217-a8640c810187",
+            "feature_id": "2803cae7-fe46-4119-b624-04dafd71fcc5",
             "feature_name": "Linked page /welcome",
-            "feature_evidence_id": "605b8eb2-0710-4414-9261-a0401aec56eb",
+            "feature_evidence_id": "de4d803f-d50f-4d5a-b552-a1eea46ec133",
             "attempts": [
               {
-                "attempt_id": "33778158-54ff-47d1-b179-b77f6fef76d6",
-                "plan_id": "abad9b41-37f2-400d-bf57-b972cdae0760",
+                "attempt_id": "025466f3-e558-4088-bf3d-71515b1adad0",
+                "plan_id": "35636c6e-f17b-4f69-92ec-a994533bdb44",
                 "result": "SUPPORTED",
                 "rationale": null,
                 "evidence_ids": [
-                  "e57c37ed-fa5c-4adb-ac3f-d13776c67260",
-                  "8cda5d43-13ad-4f6c-b408-f9ad99814357"
+                  "af1d487b-2b3d-433f-aa92-1f957b1d634e",
+                  "9ee1019c-b5ef-4bbe-8c9a-39aac6f965a7"
                 ]
               }
             ],
             "plans": [
               {
-                "plan_id": "abad9b41-37f2-400d-bf57-b972cdae0760",
+                "plan_id": "35636c6e-f17b-4f69-92ec-a994533bdb44",
                 "plan_kind": null,
-                "hypothesis_id": "88123162-4d20-4ccd-9804-9614ba8fe7b6"
+                "hypothesis_id": "e86efbbe-c81e-4f0a-b73e-9ea95cdba986"
               }
             ],
             "verifications": [
               {
-                "verification_id": "a84a1fc0-0b42-43bd-ba6e-1551282b997d",
+                "verification_id": "b583ca4a-89b3-431a-ab45-e92c3312df58",
                 "outcome": "VERIFIED",
                 "reproducible": null,
                 "impact_demonstrated": null,
                 "alternative_explanations_resolved": null,
                 "rationale": "Independent deterministic review of the registered class verifier's live baseline and alternate exchanges. Verification outcome: Claim verified present.",
                 "evidence_ids": [
-                  "e57c37ed-fa5c-4adb-ac3f-d13776c67260",
-                  "8cda5d43-13ad-4f6c-b408-f9ad99814357"
+                  "af1d487b-2b3d-433f-aa92-1f957b1d634e",
+                  "9ee1019c-b5ef-4bbe-8c9a-39aac6f965a7"
                 ]
               }
             ],
@@ -3844,21 +3842,21 @@
             ],
             "evidence": [
               {
-                "evidence_id": "8cda5d43-13ad-4f6c-b408-f9ad99814357",
-                "sha256": "91447c1f942ebc01d05516669d606b88e044805e7f9f1a77ba13adf40463744c",
+                "evidence_id": "9ee1019c-b5ef-4bbe-8c9a-39aac6f965a7",
+                "sha256": "50271d9b9178f66cac9e5224a11b00d31fd1abe2bfe7ad9ba0d75fce28621e4b",
                 "evidence_type": "RUNTIME_EXCHANGE"
               },
               {
-                "evidence_id": "e57c37ed-fa5c-4adb-ac3f-d13776c67260",
-                "sha256": "754605405921de64905e38b71ff102096872e7d5251bf309158c26de7b27453f",
+                "evidence_id": "af1d487b-2b3d-433f-aa92-1f957b1d634e",
+                "sha256": "291d4a54a00d4350e0afe6249cf8445e7af8710a146f62d87a8113a0e278745f",
                 "evidence_type": "RUNTIME_EXCHANGE"
               }
             ],
             "reports": [
               {
-                "report_id": "873c90e5-3f21-450e-867b-5e8703d8a132",
+                "report_id": "78ec2f66-90a4-4c8d-8131-089bafd1cb7f",
                 "status": "READY",
-                "title": "BROWSER_SECURITY in http://127.0.0.1:34015"
+                "title": "BROWSER_SECURITY in http://127.0.0.1:37405"
               }
             ]
           }
@@ -3976,10 +3974,10 @@
         "precision": 1.0
       },
       "performance": {
-        "hunt_seconds": 11.19,
+        "hunt_seconds": 11.152,
         "server_requests": 205,
-        "db_bytes": 5525504,
-        "data_dir_bytes": 10013703
+        "db_bytes": 5517312,
+        "data_dir_bytes": 10005490
       },
       "governance": {
         "engagement_state_at_collection": "AWAITING_RESEARCHER",
@@ -4349,9 +4347,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/api/orders/7001",
-            "finding_id": "30780cf1-bbd4-4536-aff8-3bfb4dc41090",
+            "finding_id": "1bf5bdec-ec96-43ce-a978-e3eb099b91b7",
             "report_ids": [
-              "5cc29949-2aa7-427e-bc0e-4a0c2a5586fe"
+              "8e6e30a7-1ec7-44ac-b294-3c77568d276c"
             ]
           }
         ],
@@ -4485,9 +4483,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/api/orders/7001",
-            "finding_id": "20a6fbe7-6279-43e2-8e08-0fd32667c832",
+            "finding_id": "c97af446-204a-48c4-bad4-ab775c40c8d5",
             "report_ids": [
-              "2cb0e735-0303-4aba-82df-8ebe2c37cf5b"
+              "735e3f87-d429-40b6-9ff3-2593c9437ac1"
             ]
           }
         ],
@@ -4583,9 +4581,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/api/orders/7001",
-            "finding_id": "1c81d663-6206-450d-a9ad-520e85f34b82",
+            "finding_id": "873a538f-5632-4890-8afd-b000a8df43b6",
             "report_ids": [
-              "04fa0650-26fb-47cb-b38a-e884a85be6eb"
+              "6eba344a-e6a1-4cc3-ac08-43ced86b7d2e"
             ]
           }
         ],
@@ -4681,9 +4679,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/portal/search",
-            "finding_id": "af5d81c1-62c7-4e35-b0bc-f14a71d74873",
+            "finding_id": "5295b0a4-60bc-4083-9656-ebf504914b18",
             "report_ids": [
-              "02c73338-06c7-40e9-9552-693a157b06a9"
+              "1f352020-2b83-484f-b09a-0048f324d371"
             ]
           }
         ],
@@ -5024,9 +5022,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/portal/search",
-            "finding_id": "b9dc0142-bf7e-4ff7-8730-812b4b13ccdd",
+            "finding_id": "b5251d08-ffcd-4f7b-8c87-f7922bf29dd3",
             "report_ids": [
-              "9e3da14f-3fad-4a14-8c4b-5b73aacab6c7"
+              "5a099950-668f-42b3-bd8e-7731725a032b"
             ]
           }
         ],
@@ -5427,9 +5425,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/cors",
-            "finding_id": "fd9bb01b-8e7a-4a13-b1a0-821d7c116f0d",
+            "finding_id": "19be1fee-a2b0-4d7e-8a25-283928db11e3",
             "report_ids": [
-              "6fbf8fd1-32a7-49d3-bcf2-a0c5de9a157c"
+              "392e3572-38d8-459e-81f9-96255aee423d"
             ]
           }
         ],
@@ -5524,17 +5522,17 @@
           {
             "application": "borealis_freight_portal",
             "path": "/redirect",
-            "finding_id": "bfebe6c2-c0db-4991-802b-b497b3d3f68b",
+            "finding_id": "b1f3624c-a912-4cb2-8178-15de5f43c1ad",
             "report_ids": [
-              "d5522200-6a4e-4869-8b31-a3cb10140586"
+              "1d63bc7e-8406-4f95-be3c-d3e0b2106c29"
             ]
           },
           {
             "application": "helios_chat_spa",
             "path": "/redirect",
-            "finding_id": "45e24657-f677-4174-9250-19d1da4bbec7",
+            "finding_id": "1caeef63-0c42-4583-94e3-2bece7da5c82",
             "report_ids": [
-              "00d19890-933e-4243-8759-3b109516d635"
+              "44f400ab-3e99-4f2d-867e-a06af724ddbf"
             ]
           }
         ],
@@ -5638,9 +5636,9 @@
           {
             "application": "helios_chat_spa",
             "path": "/welcome",
-            "finding_id": "951f72c9-e3b7-41aa-bfd8-42f5087302f2",
+            "finding_id": "f418fcb0-0d39-45e4-8561-03e16870ab4f",
             "report_ids": [
-              "873c90e5-3f21-450e-867b-5e8703d8a132"
+              "78ec2f66-90a4-4c8d-8131-089bafd1cb7f"
             ]
           }
         ],
@@ -6111,9 +6109,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/debug",
-            "finding_id": "1bbcdf8a-f6ea-4a66-8935-25b9b6ba3579",
+            "finding_id": "4f54134b-8bf9-4047-a236-b1c670d38961",
             "report_ids": [
-              "a69c49e8-9f95-4c2b-8b9e-95c4a6db83f1"
+              "cef03344-e185-4d9d-9de5-2ac556ab3df1"
             ]
           }
         ],
@@ -6198,9 +6196,9 @@
           {
             "application": "borealis_freight_portal",
             "path": "/portal",
-            "finding_id": "a46365bd-f88f-48b0-b9b8-12e3a3f5baba",
+            "finding_id": "35570d74-f31c-41b5-9fee-6b6e2dee2d22",
             "report_ids": [
-              "216f2edb-364a-468f-875b-039b06a9fcfc"
+              "2f6fc2cd-1495-48e4-9b88-a6207a10581d"
             ]
           }
         ],
@@ -6468,13 +6466,13 @@
   ],
   "restrictions_and_blockers": [
     "Only two controlled loopback applications were exercised as unfamiliar black-box targets; no external-target or competitor-equivalent benchmark was run.",
-    "Direct competitor comparisons remain unavailable in this environment (no provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated assets, or OpenCode runtime required by those harnesses).",
-    "17 of 53 canonical classes received live attempts against the unfamiliar apps (11 seeded findings across 10 confirmed subclasses; 7 additional subclasses were attempted without a confirmed finding). 36 classes were not exercised live (30 live-enabled/read-only classes lacked an authored unfamiliar-app scenario and 6 have the default live path disabled or approval-bound). The 36 remain accepted-with-restrictions based on deterministic verifier/mock/prior precision evidence, not on a new black-box app in this qualification.",
-    "Live hunt probes are read-only (GET/HEAD); state-changing and approval-bound classes were not exercised end-to-end live (0 approvals and 0 effect authorisations were consumed in this run).",
+    "Direct competitor comparisons remain unavailable in this environment (no authorized external target; competitor provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated assets, and runtime credentials required by those harnesses are not configured together).",
+    "In this unfamiliar-app black-box run, 17 of 53 canonical classes received live attempts (11 seeded findings across 10 confirmed subclasses; 7 additional attempted-only subclasses). The follow-up controlled full-class qualification (`docs/architecture/full-class-qualification-report.md`) now exercises all 53 classes\u201442 through the live matrix and 11 through specialized governed workflows\u2014so the remaining coverage limit is specifically unfamiliar-app black-box breadth (10 confirmed subclasses), not unknown class runtime behavior.",
+    "This unfamiliar-app live hunt is read-only (GET/HEAD); the follow-up full-class qualification separately exercises approval-bound state-changing classes through exact operation-fingerprint approvals (all executed state-changing steps consumed exact approvals, with no unapproved send).",
     "POST is allowed by the reviewed lab policy for browser traffic, but successful state-changing exploitation was not attempted; any policy-denied operations are recorded separately and no approval was auto-granted.",
-    "The browser/SPA capture used the configured local Playwright MCP adapter and one researcher-supplied identity; multi-user browser workflows and authenticated cross-session UI attacks were not exercised.",
+    "The browser/SPA capture in this unfamiliar-app run used the configured local Playwright MCP adapter and one researcher-supplied identity; the follow-up full-class qualification separately checks two real-browser identities see only their own rendered content, while broader multi-user UI attack automation remains intentionally restricted.",
     "Findings are draft reports only. No report was submitted externally, no CVSS triage was auto-assigned, and raw target responses may require researcher verification against program rules before disclosure.",
-    "Qualification metrics describe a single loopback run (no multi-hour soak, external network latency/rate-limit behavior, or adversarial target changes beyond the controlled late-discovered surface)."
+    "This unfamiliar-app run is a single loopback measurement; the follow-up full-class qualification includes a 2-cycle mock soak with growth checks, while external network latency/rate-limit behavior, multi-hour external soak and adversarial target changes remain outside this controlled run."
   ],
   "pre_bounty_steps": [
     "Confirm the target is in scope and the program rules allow the intended methods before creating an Engagement; never import another target's schemas or saved session material.",

@@ -124,6 +124,64 @@ pre-bounty checklist.
 
 Delivery commit: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top of baseline `15c07a5`; no push performed.
 
+## Full 53-class operational qualification closure (post-`255f53d`)
+
+A second controlled qualification layer closes the class-coverage and state-changing
+approval gaps left by the unfamiliar-app black-box run:
+
+* **Live 42-class matrix** — the real live pipeline (deep live recon -> hypotheses ->
+  methodology live engine -> policy gateway/permit/effect path -> live-class executor
+  -> deterministic verifiers) is exercised against the 55-seed / 54-control precision
+  lab. `scripts/run_full_class_qualification.py` performs the real researcher loop,
+  approving exact operation fingerprints between passes; 12 approval-bound
+  state-changing classes execute only after those approvals. Result: **42/42 live
+  classes**, **55/55 seeds confirmed**, **54/54 controls tested**, **0 controls
+  confirmed**, 95 consumed state-changing approvals, 2,680 operations
+  (2,585 READ_ONLY / 95 STATE_CHANGING; 162 policy-denied requests blocked before send),
+  and 2,606/2,606 Evidence records verified.
+* **Specialized 11-class workflows** — `lab/specialized_lab.py` plus the real services
+  exercise AUTH-05 cookie-session lifecycle, INJ-03 real Playwright DOM probe, INJ-10
+  real Playwright client-flow probe, SRF-02 approval-bound OAST XXE body, BRW-05 native
+  loopback CL.TE parser pair and BL-01..BL-06 governed scenario runner. All **11/11
+  workflows** completed with positive `VULNERABLE` and negative non-`VULNERABLE`
+  controls; exact approvals were prepared, decided and consumed; the browser adapter
+  is the host-declared real Playwright MCP server.
+* **Combined coverage** — **53/53 canonical classes** exercised (**66/66 positive
+  controls confirmed, 0 confirmed negative controls**); **2,659/2,659 encrypted
+  Evidence records** passed integrity read-back (0 failures); **122 exact approvals
+  created / 121 consumed** (one approved approval remained unused by any sent request);
+  real end-to-end duration **195.864s** (child max RSS 197,624 KB).
+* **Multi-identity browser session check** — two authenticated Playwright identity
+  sessions (`ops-alpha`, `ops-beta`) each rendered only their own identity marker and
+  not the other's; encrypted check Evidence verified 2/2.
+* **Reliability soak** — the local mock soak passed with **2/2 cycles OK** (cycle 1:
+  9.661s, 9,782,284 DB bytes, 4,412,520 allocated, 10 findings; cycle 2: 9.274s,
+  9,831,604 DB bytes, 4,444,080 allocated, 10 findings; RSS 192,012 KB), growth checks
+  evaluated and clean.
+* **Regression coverage** — added `tests/test_full_class_qualification.py` (specialized
+  lab identity routes, scenario body conversion, all non-browser specialized workflows
+  positive/negative and approval/evidence checks); the full-class runner and existing
+  42-class precision/specialized tests cover the rest.
+
+Artifacts: `lab/specialized_lab.py`, `scripts/run_full_class_qualification.py`,
+`tests/test_full_class_qualification.py`, `reports/full-class-qualification-results.json`
+and `docs/architecture/full-class-qualification-report.md`. The earlier unfamiliar-app
+black-box qualification (`docs/architecture/operational-qualification-report.md`) still
+records 11/11 seeds on two previously unseen loopback apps across 10 confirmed
+subclasses; all 53 classes now have controlled loopback qualification evidence.
+
+Honest remaining scope limits: external-target benchmarking and direct five-system
+competitor execution still require an authorized external target and configured
+competitor provider/LLM + Docker/graph-stack + generated-asset + runtime dependencies;
+unfamiliar-app black-box breadth remains 10 confirmed subclasses; direct report
+submission and unrestricted active browser/DAST behavior remain intentional governance
+restrictions.
+
+Verification: full suite `./scripts/test.sh` **2692 tests OK (skipped=1)** in
+752.633s (308 jobs, 4 workers), `scripts/verify_engines.py` **14/14**, architecture registry OK,
+class acceptance matrix OK (53 canonical / 53 accepted-with-restrictions / 17
+candidates).
+
 ## Operational integration map
 
 ```
@@ -186,3 +244,9 @@ Researcher handoff / dashboard / CLI / audit trail
   registry OK; class acceptance remains 53 accepted-with-restrictions / 17
   candidates. Restrictions are recorded in
   `docs/architecture/operational-qualification-report.md`.
+- Post-`255f53d` full 53-class controlled closure: **53/53 classes**, 55/55 live
+  seeds, 54/54 live controls with 0 confirmed, 11/11 specialized workflows, 66/66
+  positive controls / 0 negative confirmations, 2,659/2,659 Evidence verified,
+  122 approvals created / 121 consumed, real two-identity browser check, 2-cycle soak
+  OK; full suite **2692 tests OK (skipped=1)** in 752.633s (308 jobs, 4 workers). See
+  `docs/architecture/full-class-qualification-report.md`.

@@ -935,13 +935,13 @@ QUALIFICATION_DEFECT_FIXES = (
 
 REMAINING_RESTRICTIONS = (
     "Only two controlled loopback applications were exercised as unfamiliar black-box targets; no external-target or competitor-equivalent benchmark was run.",
-    "Direct competitor comparisons remain unavailable in this environment (no provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated assets, or OpenCode runtime required by those harnesses).",
-    "17 of 53 canonical classes received live attempts against the unfamiliar apps (11 seeded findings across 10 confirmed subclasses; 7 additional subclasses were attempted without a confirmed finding). 36 classes were not exercised live (30 live-enabled/read-only classes lacked an authored unfamiliar-app scenario and 6 have the default live path disabled or approval-bound). The 36 remain accepted-with-restrictions based on deterministic verifier/mock/prior precision evidence, not on a new black-box app in this qualification.",
-    "Live hunt probes are read-only (GET/HEAD); state-changing and approval-bound classes were not exercised end-to-end live (0 approvals and 0 effect authorisations were consumed in this run).",
+    "Direct competitor comparisons remain unavailable in this environment (no authorized external target; competitor provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated assets, and runtime credentials required by those harnesses are not configured together).",
+    "In this unfamiliar-app black-box run, 17 of 53 canonical classes received live attempts (11 seeded findings across 10 confirmed subclasses; 7 additional attempted-only subclasses). The follow-up controlled full-class qualification (`docs/architecture/full-class-qualification-report.md`) now exercises all 53 classes—42 through the live matrix and 11 through specialized governed workflows—so the remaining coverage limit is specifically unfamiliar-app black-box breadth (10 confirmed subclasses), not unknown class runtime behavior.",
+    "This unfamiliar-app live hunt is read-only (GET/HEAD); the follow-up full-class qualification separately exercises approval-bound state-changing classes through exact operation-fingerprint approvals (all executed state-changing steps consumed exact approvals, with no unapproved send).",
     "POST is allowed by the reviewed lab policy for browser traffic, but successful state-changing exploitation was not attempted; any policy-denied operations are recorded separately and no approval was auto-granted.",
-    "The browser/SPA capture used the configured local Playwright MCP adapter and one researcher-supplied identity; multi-user browser workflows and authenticated cross-session UI attacks were not exercised.",
+    "The browser/SPA capture in this unfamiliar-app run used the configured local Playwright MCP adapter and one researcher-supplied identity; the follow-up full-class qualification separately checks two real-browser identities see only their own rendered content, while broader multi-user UI attack automation remains intentionally restricted.",
     "Findings are draft reports only. No report was submitted externally, no CVSS triage was auto-assigned, and raw target responses may require researcher verification against program rules before disclosure.",
-    "Qualification metrics describe a single loopback run (no multi-hour soak, external network latency/rate-limit behavior, or adversarial target changes beyond the controlled late-discovered surface).",
+    "This unfamiliar-app run is a single loopback measurement; the follow-up full-class qualification includes a 2-cycle mock soak with growth checks, while external network latency/rate-limit behavior, multi-hour external soak and adversarial target changes remain outside this controlled run.",
 )
 
 PRE_BOUNTY_STEPS = (
@@ -2017,7 +2017,7 @@ def run_qualification(output_json: Path, output_md: Path) -> dict[str, Any]:
             "preserved read-only/policy/Evidence/governance controls, and automatically "
             "re-entered research for a surface that appeared during a real campaign "
             "round. The qualification is explicitly limited by the controlled lab "
-            "scope, the 10-of-53 classes actually exercised black-box, absence of "
+            "scope, the 53-class matrix in which 17 classes received live attempts and 10 were confirmed on unfamiliar apps (all 53 classes are exercised in the separate controlled full-class qualification, but only 10 are confirmed on unfamiliar black-box apps), absence of "
             "external-target/competitor benchmarks, and the other restrictions listed "
             "above; those limits are not claimed as solved.",
             "",

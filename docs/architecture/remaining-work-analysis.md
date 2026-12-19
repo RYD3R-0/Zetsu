@@ -586,6 +586,44 @@ would increase the label count without increasing real capability.
 
 Delivery commit: `dc1dd3612066cd8c6bf045b5a9d834a0f3dfaad4` (`dc1dd36`) on top of baseline `15c07a5`; no push performed.
 
+## Implementation ledger — Full 53-class operational qualification closure (post-`255f53d`)
+
+- **Full-class qualification runner:** `scripts/run_full_class_qualification.py`
+  exercises the 42-class live matrix (55 seeds / 54 controls) through the real live
+  stack and explicit approval loop, the 11 specialized governed workflows through
+  their real services, a real Playwright MCP two-identity browser session check, and
+  an optional local soak. It writes `reports/full-class-qualification-results.json`
+  and `docs/architecture/full-class-qualification-report.md`.
+- **Specialized lab:** `lab/specialized_lab.py` provides loopback-only routes for
+  AUTH-05 session fixation/secure modes, INJ-03/INJ-10 real browser DOM/flow pages,
+  SRF-02 XML entity callback endpoint, two real browser identity accounts, and
+  BL-01..BL-06 governed scenario steps (workflow, economic, concurrent race, TOCTOU,
+  replay and state-transition shapes). `tests/test_full_class_qualification.py` adds
+  3 regression tests for identity routing, scenario body conversion, and all
+  non-browser specialized positive/negative/approval/evidence checks.
+- **Results:** **53/53 canonical classes** exercised: 42 live matrix classes with
+  **55/55 seeds**, **54/54 controls tested**, **0 controls confirmed**, 95 consumed
+  state-changing approvals, 2,680 operations (2,585 read-only / 95 state-changing;
+  162 policy-denied requests blocked before send), and 2,606/2,606 live Evidence
+  verified; 11/11 specialized workflows completed with positive VULNERABLE / negative
+  non-VULNERABLE controls and all exact approvals consumed. Combined: **66/66 positive
+  controls**, **0 confirmed negative controls**, **2,659/2,659 Evidence verified**;
+  122 approvals created / 121 consumed; real duration **195.864s** (child max RSS
+  197,624 KB); two identity browser sessions isolated correctly; **2-cycle mock soak
+  OK** (9.661s / 9.274s, 10 findings each, growth checks clean).
+- **Verification:** full suite `./scripts/test.sh` **2692 tests OK (skipped=1)** in
+  752.633s (308 jobs, 4 workers);
+  `scripts/verify_engines.py` **14/14**; `scripts/architecture_registry.py --check`
+  OK; class acceptance matrix OK (53 canonical / 53 accepted-with-restrictions / 17
+  candidates).
+- **Honest remaining scope limits:** external-target benchmarking and direct
+  five-system competitor execution remain dependent on an authorized external target
+  and competitor provider/LLM keys, Docker/Neo4j/Postgres/LangGraph stack, generated
+  assets and runtime credentials. Unfamiliar-app black-box breadth remains 10 confirmed
+  subclasses; all 53 classes are now covered by controlled loopback qualification.
+  Direct submission and unrestricted active browser/DAST remain intentional governance
+  restrictions.
+
 ## Derived descriptions are not a substitute for engineering decisions
 
 305 entries carry mechanically derived statements assembled from registry facts.
