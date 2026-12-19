@@ -9,13 +9,67 @@ from research_core.store import Store
 
 
 class BlindSpotResearchService:
-    """Contextual overlooked-opportunity research using local fixtures."""
+    """Contextual overlooked-opportunity research.
+
+    The default remains a deterministic local review (used by unit fixtures and
+    the Mock-Only system factory unless public research is enabled).  When an
+    approved public-research provider is supplied, the agent retrieves guarded
+    public methodology/writeup sources and records them as untrusted advisory
+    provenance on the contextual opportunities.
+    """
 
     provider = "local-blind-spot-fixture"
     external_access = False
 
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, *, public_provider: object | None = None):
         self.store = store
+        self.public_provider = public_provider
+
+    def _public_sources(self, engagement_id: str) -> dict[str, object]:
+        provider = self.public_provider
+        if provider is None:
+            return {}
+        if not bool(getattr(provider, "approved_external_research", False)):
+            # A caller-supplied external provider must be explicitly approved.
+            return {}
+        engagement = self.store.get_engagement(engagement_id)
+        features = self.store.list_features(engagement_id)
+        hypotheses = self.store.list_hypotheses(engagement_id)
+        classes = sorted(
+            {
+                str(scope.get("vulnerability_class") or "").strip()
+                for hypothesis in hypotheses
+                for scope in [
+                    json.loads(str(hypothesis.get("claim_scope_json") or "{}"))
+                ]
+                if isinstance(scope, dict) and scope.get("vulnerability_class")
+            }
+        )
+        query = " ".join(
+            [
+                "web security overlooked attack surface methodology",
+                *[str(item).lower().replace("_", " ") for item in classes[:3]],
+            ]
+        )
+        deny_terms = tuple(
+            value
+            for value in [
+                str(engagement.name) if engagement is not None else "",
+                *[str(feature["name"]) for feature in features[:5]],
+                *[str(rule.host) for rule in self.store.get_active_scope_rules(engagement_id)],
+            ]
+            if isinstance(value, str) and len(value.strip()) >= 4
+        )
+        try:
+            result = provider.public_research(
+                query,
+                approved_by="researcher-authorized-zetsu-blind-spot-agent",
+                purpose="RA19 overlooked-opportunity public research",
+                deny_terms=deny_terms,
+            )
+        except Exception:
+            return {}
+        return result if isinstance(result, dict) else {}
 
     def review(self, engagement_id: str) -> dict[str, object]:
         if self.store.get_engagement(engagement_id) is None:
@@ -29,6 +83,14 @@ class BlindSpotResearchService:
             (str(item["feature_id"]), str(item["opportunity"])): item
             for item in self.store.list_blind_spot_findings(engagement_id)
         }
+        public_result = self._public_sources(engagement_id)
+        public_sources = list(public_result.get("sources") or [])
+        external_access = bool(public_sources)
+        provider_name = (
+            str(public_result.get("provider"))
+            if external_access
+            else self.provider
+        )
         findings = []
         for feature in features:
             feature_id = str(feature["feature_id"])
@@ -66,6 +128,46 @@ class BlindSpotResearchService:
                 # opportunity adds duplicate findings without new information.
                 findings.append(existing[key])
                 continue
+            if public_sources:
+                sources = [
+                    {
+                        "source_type": item.get("source_type") or "PUBLIC_WEB",
+                        "reference": item.get("reference") or item.get("url"),
+                        "title": item.get("title"),
+                        "quality": item.get("quality") or "UNVERIFIED_PUBLIC_WEB",
+                        "trust": item.get("trust") or "UNKNOWN",
+                        "external_access": True,
+                        "retrieved_at": item.get("retrieved_at"),
+                        "note": (
+                            "Sanitised public research provenance; advisory only, "
+                            "not application Evidence. Excerpt: "
+                            + str(item.get("snippet") or "")[:300]
+                        ),
+                    }
+                    for item in public_sources
+                ]
+                source_quality = "PUBLIC_WEB_UNVERIFIED"
+                uncertainty = (
+                    "Contextual opportunity is combined with untrusted public "
+                    "research references and has not been validated on this target."
+                )
+                limitations = (
+                    "Public sources are advisory only, are not application Evidence, "
+                    "do not authorize execution, and require authorised validation."
+                )
+            else:
+                sources = [
+                    {
+                        "source_type": "LOCAL_SYNTHETIC_FIXTURE",
+                        "reference": "fixture:blind-spot:coverage-review:v1",
+                        "quality": "SYNTHETIC_FIXTURE",
+                        "external_access": False,
+                        "note": "Synthetic local fixture, not external community research.",
+                    }
+                ]
+                source_quality = "SYNTHETIC_FIXTURE"
+                uncertainty = "The opportunity is advisory and has not been externally validated."
+                limitations = "No external public discussion or target interaction is used."
             finding = self.store.create_blind_spot_finding(
                 engagement_id,
                 feature_id=feature_id,
@@ -78,23 +180,29 @@ class BlindSpotResearchService:
                     "A precise, class-appropriate claim can be evaluated",
                     "Missing context is recorded rather than inferred",
                 ],
-                sources=[
-                    {
-                        "source_type": "LOCAL_SYNTHETIC_FIXTURE",
-                        "reference": "fixture:blind-spot:coverage-review:v1",
-                        "quality": "SYNTHETIC_FIXTURE",
-                        "external_access": False,
-                        "note": "Synthetic local fixture, not external community research.",
-                    }
-                ],
-                source_quality="SYNTHETIC_FIXTURE",
-                uncertainty="The opportunity is advisory and has not been externally validated.",
-                limitations="No external public discussion or target interaction is used.",
-                provider=self.provider,
-                external_access=False,
+                sources=sources,
+                source_quality=source_quality,
+                uncertainty=uncertainty,
+                limitations=limitations,
+                provider=provider_name,
+                external_access=external_access,
             )
             existing[key] = finding
-            findings.append(finding)
+            public_finding = dict(finding)
+            for field_name in (
+                "supporting_facts_json",
+                "assumptions_json",
+                "expected_observations_json",
+                "sources_json",
+            ):
+                key_name = field_name.removesuffix("_json")
+                try:
+                    public_finding[key_name] = json.loads(
+                        str(finding.get(field_name) or "[]")
+                    )
+                except (TypeError, ValueError):
+                    public_finding[key_name] = []
+            findings.append(public_finding)
         self.store.publish_event(
             engagement_id,
             event_type="BLIND_SPOT_REVIEW_COMPLETED",
@@ -102,14 +210,17 @@ class BlindSpotResearchService:
             aggregate_id=engagement_id,
             payload={
                 "opportunities": len(findings),
-                "provider": self.provider,
-                "external_access": False,
+                "provider": provider_name,
+                "external_access": external_access,
+                "public_source_count": len(public_sources),
                 "advisory_only": True,
             },
         )
         return {
             "engagement_id": engagement_id,
             "opportunities": findings,
+            "public_research": public_result or None,
+            "public_source_count": len(public_sources),
             "gaps": [
                 {
                     "kind": (
@@ -124,8 +235,9 @@ class BlindSpotResearchService:
                 }
                 for item in findings
             ],
-            "provider": self.provider,
-            "external_access": False,
+            "provider": provider_name,
+            "external_access": external_access,
+            "public_source_count": len(public_sources),
             "advisory_only": True,
         }
 

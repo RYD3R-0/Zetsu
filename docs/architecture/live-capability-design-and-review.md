@@ -154,12 +154,29 @@ The following was reviewed and decided:
   steps with `RECOVERY_REQUIRED`; no automatic retry. Deterministic BL-01/BL-03/
   BL-06 verifiers read the encrypted Evidence; no autonomous race sweep or
   exploit chain is enabled.
+- **Governed public-web research provider (DDR-03 generic research)**:
+  `external_research.py` implements a bounded public-web provider for the
+  RA18/RA19 advisory research roles and the Native OpenCode Primary Agent.
+  Engagement-specific external research remains disabled by the DDR-03
+  activation gate; only generic, sanitised queries may leave the process. The
+  provider runs the query through `ResearchGovernance.prepare_request(generic=True)`
+  (redacting emails/IPs/UUIDs/JWTs/credentials/query strings and refusing
+  engagement identifiers as deny terms), accepts only public HTTPS destinations
+  on standard port 443 (rejecting loopback/RFC1918/link-local/reserved/private
+  DNS answers, embedded credentials, non-HTTPS schemes and unsafe redirects),
+  sends no cookies/credentials/Evidence, bounds redirects/time/response size and
+  source count, and records every source as untrusted advisory provenance with
+  URL, excerpt, trust/quality and retrieval time. Public results are never
+  application Evidence, never authorization, never auto-promoted knowledge, and
+  never enter the Execution Authority path. Tests inject a deterministic
+  transport for network-free enforcement coverage; live qualification exercises
+  real public sources end-to-end.
 - **Not enabled automatically**: autonomous state-changing class sweeps,
   exploit chains, shell/scanner execution, autonomous/public OOB callback
-  infrastructure without an explicitly configured receiver, external research
-  providers, and active browser DAST. A `GET` on a path that itself mutates
-  target state remains a residual risk mitigated by path/query filters, scope
-  and rate limits.
+  infrastructure without an explicitly configured receiver,
+  engagement-specific external research providers, and active browser DAST. A
+  `GET` on a path that itself mutates target state remains a residual risk
+  mitigated by path/query filters, scope and rate limits.
 
 ---
 
@@ -201,3 +218,19 @@ The following was reviewed and decided:
       missing-approval refusal and loopback-only validation.
 - [x] `AGENTS.md`, README, architecture documentation and the generated registry
       describe the enabled state accurately.
+
+### Governed public-web research enforcement checklist (DDR-03 generic path)
+
+- [x] Query is sanitised before any network call; deny terms refuse
+      engagement-specific material and only sanitised generic queries leave the
+      process.
+- [x] Destinations are public HTTPS only; loopback, RFC1918, link-local,
+      reserved, non-HTTPS, credential-bearing and unsafe-redirect targets are
+      refused.
+- [x] No cookies, credentials, authorization headers or engagement Evidence are
+      sent; requests are bounded in time, bytes, redirects and source count.
+- [x] Returned material is marked untrusted advisory provenance with citations
+      and is never application Evidence, authorization or auto-promoted
+      methodology.
+- [x] The reviewed provider is explicitly marked `approved_external_research`;
+      arbitrary external provider objects continue to fail closed.

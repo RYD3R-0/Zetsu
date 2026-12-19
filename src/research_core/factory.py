@@ -1,6 +1,7 @@
 """Assembly factory for the local, mock-only Zetsu subsystem graph."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from research_core.adapters import (
@@ -381,10 +382,27 @@ def build_mock_system(
         AdaptiveInvestigationService(store, hypothesis),
     )
     conclusion_verifier = ConclusionVerificationService(store, evidence_store)
+    public_research_provider = None
+    if str(os.environ.get("ZETSU_PUBLIC_RESEARCH_ENABLED") or "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }:
+        # OpenCode/agent runs opt in explicitly. The deterministic test/mock
+        # factory default remains synthetic unless that reviewed switch is set.
+        from research_core.external_research import PublicWebResearchProvider
+
+        public_research_provider = PublicWebResearchProvider(store)
     methodology_agent = MethodologyResearchAgent(
-        store, evidence_store, model_gateway, learning
+        store,
+        evidence_store,
+        model_gateway,
+        learning,
+        provider=public_research_provider,
     )
-    blind_spot_agent = BlindSpotResearchAgent(store, model_gateway)
+    blind_spot_agent = BlindSpotResearchAgent(
+        store,
+        model_gateway,
+        provider=public_research_provider,
+    )
     synthesis_service = CrossAgentSynthesisService(store)
     report_library = ReportIntelligence(store)
     evolution_advisor = HypothesisEvolutionAdvisor(store, evidence_store)

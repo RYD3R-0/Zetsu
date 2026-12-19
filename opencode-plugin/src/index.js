@@ -805,18 +805,44 @@ export default {
           const result = await call(["context", "report", engagement], { sessionID });
           return unwrapResult(result, "context report");
         }
+        if (action === "import_evidence") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const args = [
+            "context", "import-evidence", engagement,
+            requireString(input.evidence_id, "evidence_id"),
+            "--base-url", requireString(input.base_url, "base_url"),
+          ];
+          appendFlag(args, "--label", input.label);
+          appendFlag(args, "--endpoint-path", input.endpoint_path);
+          const result = await call(args, { sessionID, timeoutMs: 180000 });
+          return unwrapResult(result, "context import-evidence");
+        }
+        if (action === "import_stream") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const args = [
+            "context", "import-stream", engagement,
+            requireString(input.session_id, "session_id"),
+            "--base-url", requireString(input.base_url, "base_url"),
+          ];
+          appendFlag(args, "--label", input.label);
+          appendFlag(args, "--endpoint-path", input.endpoint_path);
+          const result = await call(args, { sessionID, timeoutMs: 180000 });
+          return unwrapResult(result, "context import-stream");
+        }
         if (action === "traffic_analyze") {
           const engagement = await boundEngagement(sessionID, input.engagement_id);
           const result = await call(["traffic", "analyze", engagement], { sessionID });
           return unwrapResult(result, "traffic analyze");
         }
         if (action === "browser") {
-          await boundEngagement(sessionID, input.engagement_id);
-          const args = ["live", "browser"];
-          appendFlag(args, "--server", input.server);
-          appendFlag(args, "--url", input.url);
-          const result = await call(args, { sessionID, timeoutMs: 180000 });
-          return unwrapResult(result, "browser capture");
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const payload = {
+            engagement_id: engagement,
+            url: requireString(input.url, "url"),
+            purpose: String(input.label || "researcher-requested bound browser capture"),
+          };
+          if (input.server) payload.server = String(input.server);
+          return invokeWorkflow("browser_capture", payload, sessionID, 180000);
         }
         throw new Error("unknown recon action; use live_recon/live_hunt/import_context/context_report/traffic_analyze/browser");
       },
@@ -1143,7 +1169,21 @@ export default {
           const result = await call(args, { sessionID });
           return unwrapResult(result, "triage set");
         }
-        throw new Error("unknown finding action; use list/detail/critic/panel/triage_list/triage_get/triage_set");
+        if (action === "ask_impact") {
+          const findingId = requireString(input.finding_id, "finding_id");
+          await ensureFindingForEngagement(engagement, findingId, sessionID);
+          const args = [
+            "panel",
+            "ask-impact",
+            findingId,
+            requireString(input.question, "question"),
+            "--requested-by",
+            String(input.requested_by || `opencode-${String(sessionID || "researcher").slice(0, 48)}`),
+          ];
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "panel ask-impact");
+        }
+        throw new Error("unknown finding action; use list/detail/critic/panel/ask_impact/triage_list/triage_get/triage_set");
       },
 
       async reportManage({ sessionID, ...input }) {
@@ -1229,6 +1269,476 @@ export default {
           sessionID,
           180000,
         );
+      },
+
+      async programManage({ sessionID, ...input }) {
+        const action = requireString(input.action || "discover", "action").toLowerCase();
+        const url = requireString(input.url, "url");
+        const payload = { url };
+        if (input.name) payload.name = String(input.name);
+        if (input.use_browser === false) payload.use_browser = false;
+        if (input.server) payload.server = String(input.server);
+        if (!["extract", "discover"].includes(action)) {
+          throw new Error("unknown program action; use extract/discover");
+        }
+        return invokeWorkflow(`program_${action}`, payload, sessionID, 240000);
+      },
+
+      async intelligenceManage({ sessionID, ...input }) {
+        const action = requireString(input.action, "action").toLowerCase();
+        const suppliedEngagement = String(input.engagement_id || "").trim();
+        const boundForAction = async () => boundEngagement(sessionID, suppliedEngagement);
+        const optionalBinding = async () => {
+          if (suppliedEngagement) await requireBinding(sessionID, suppliedEngagement);
+          return suppliedEngagement;
+        };
+        if (action === "public_research") {
+          const engagement = await optionalBinding();
+          const sourceUrls = stringList(input.source_urls, "source_urls");
+          const query = String(input.query || "").trim();
+          if (!query && !sourceUrls.length) throw new Error("query or source_urls is required");
+          const payload = {
+            query,
+            source_urls: sourceUrls,
+            max_sources: numberValue(input.max_sources, "max_sources", { min: 1, max: 5 }) ?? 5,
+            purpose: String(input.purpose || "Primary Agent public web research"),
+          };
+          if (engagement) payload.engagement_id = engagement;
+          return invokeWorkflow("public_research", payload, sessionID, 240000);
+        }
+        if (["methodology_research", "methodology_hypotheses", "methodology_refine", "blindspot_review", "blindspot_hypotheses"].includes(action)) {
+          const engagement = await boundForAction();
+          const payload = { engagement_id: engagement };
+          if (input.investigation_id) payload.investigation_id = String(input.investigation_id);
+          if (input.hypothesis_id) payload.hypothesis_id = String(input.hypothesis_id);
+          if (input.vulnerability_class) payload.vulnerability_class = String(input.vulnerability_class);
+          if (input.research_question) payload.research_question = String(input.research_question);
+          if (input.finding_ids) payload.finding_ids = stringList(input.finding_ids, "finding_ids");
+          if (input.external === false) payload.external = false;
+          return invokeWorkflow(action, payload, sessionID, 300000);
+        }
+        if (action === "synthesis_run" || action === "synthesis_list") {
+          const engagement = await boundForAction();
+          const verb = action === "synthesis_run" ? "run" : "list";
+          const result = await call(["synthesis", verb, engagement], { sessionID, timeoutMs: 180000 });
+          return unwrapResult(result, `synthesis ${verb}`);
+        }
+        if (action === "research_needs" || action === "research_proposals") {
+          const engagement = await boundForAction();
+          const verb = action === "research_needs" ? "needs" : "proposals";
+          const result = await call(["research", verb, engagement], { sessionID });
+          return unwrapResult(result, `research ${verb}`);
+        }
+        if (action === "research_sources") {
+          await optionalBinding();
+          const args = ["research", "sources"];
+          appendFlag(args, "--trust", input.trust);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "research sources");
+        }
+        if (action === "research_register_source") {
+          const args = [
+            "research", "register-source", requireString(input.name, "name"),
+            "--type", requireString(input.source_type, "source_type"),
+            "--trust", requireString(input.trust, "trust"),
+            "--provenance", requireString(input.provenance, "provenance"),
+            "--freshness", requireString(input.freshness, "freshness"),
+          ];
+          appendFlag(args, "--restrictions", input.restrictions);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "research register source");
+        }
+        if (action === "research_sanitise") {
+          const args = ["research", "sanitise", requireString(input.text, "text")];
+          for (const term of stringList(input.deny_terms, "deny_terms")) args.push("--deny-term", term);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "research sanitise");
+        }
+        if (action === "research_knowledge") {
+          const args = ["research", "knowledge"];
+          appendFlag(args, "--stage", input.stage ? String(input.stage).toUpperCase() : "");
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "research knowledge");
+        }
+        if (action === "research_record_knowledge") {
+          const engagement = await boundForAction();
+          const payload = {
+            engagement_id: engagement,
+            title: requireString(input.title, "title"),
+            problem: requireString(input.problem, "problem"),
+            root_cause: requireString(input.root_cause, "root_cause"),
+            mechanism: requireString(input.mechanism, "mechanism"),
+            preconditions: stringList(input.preconditions, "preconditions"),
+            evidence_expectations: stringList(input.evidence_expectations, "evidence_expectations"),
+            limitations: stringList(input.limitations, "limitations"),
+            uncertainty: String(input.uncertainty || ""),
+            technique_id: String(input.technique_id || ""),
+          };
+          if (input.source_id) payload.source_id = String(input.source_id);
+          return invokeWorkflow("research_record_knowledge", payload, sessionID);
+        }
+        if (action === "research_promote") {
+          const args = [
+            "research", "promote", requireString(input.knowledge_id, "knowledge_id"),
+            "--to", requireString(input.to, "to"),
+            "--approver", requireString(input.approver, "approver"),
+            "--role", requireString(input.role, "role"),
+            "--rationale", requireString(input.rationale, "rationale"),
+          ];
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "research promote");
+        }
+        if (action === "research_novelty") {
+          const args = [
+            "research", "novelty", requireString(input.title, "title"),
+            "--mechanism", requireString(input.mechanism, "mechanism"),
+          ];
+          appendFlag(args, "--technique-id", input.technique_id);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "research novelty");
+        }
+        if (action === "knowledge_search") {
+          const engagement = await boundForAction();
+          const args = ["knowledge", "search", engagement, requireString(input.query, "query")];
+          appendFlag(args, "--layer", input.layer ? String(input.layer).toUpperCase() : "");
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "knowledge search");
+        }
+        if (action === "knowledge_explain") {
+          const result = await call(["knowledge", "explain", requireString(input.knowledge_id, "knowledge_id")], { sessionID });
+          return unwrapResult(result, "knowledge explain");
+        }
+        if (action === "knowledge_recommend") {
+          const engagement = await boundForAction();
+          const args = ["knowledge", "recommend", engagement];
+          appendFlag(args, "--investigation", input.investigation_id);
+          appendFlag(args, "--hypothesis", input.hypothesis_id);
+          appendFlag(args, "--limit", numberValue(input.limit, "limit", { min: 1, max: 100 }));
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "knowledge recommend");
+        }
+        if (action === "playbooks_list" || action === "playbooks_sources") {
+          const verb = action === "playbooks_list" ? "list" : "sources";
+          const result = await call(["playbooks", verb], { sessionID });
+          return unwrapResult(result, `playbooks ${verb}`);
+        }
+        if (action === "playbooks_show") {
+          const args = ["playbooks", "show", requireString(input.playbook_id, "playbook_id")];
+          appendFlag(args, "--version", numberValue(input.version, "version", { min: 1, max: 100000 }));
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "playbooks show");
+        }
+        if (action === "playbooks_select" || action === "playbooks_overlay_list") {
+          const engagement = await boundForAction();
+          const verb = action === "playbooks_select" ? "select" : "overlay-list";
+          const args = ["playbooks", verb, engagement];
+          if (action === "playbooks_select") {
+            appendRepeated(args, "--class-id", input.class_ids, "class_ids");
+            appendRepeated(args, "--surface-id", input.surface_ids, "surface_ids");
+            appendRepeated(args, "--technology", input.technologies, "technologies");
+            appendRepeated(args, "--capability", input.capabilities, "capabilities");
+          }
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, `playbooks ${verb}`);
+        }
+        if (action === "playbooks_transition") {
+          const args = [
+            "playbooks", "transition", requireString(input.playbook_id, "playbook_id"),
+            String(numberValue(input.version, "version", { min: 1, max: 100000 })),
+            requireString(input.target_status, "target_status"),
+            "--actor", requireString(input.actor, "actor"),
+            "--role", requireString(input.role, "role"),
+            "--rationale", requireString(input.rationale, "rationale"),
+          ];
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "playbooks transition");
+        }
+        if (["techniques_list", "techniques_coverage"].includes(action)) {
+          const verb = action === "techniques_list" ? "list" : "coverage";
+          const args = ["techniques", verb];
+          if (verb === "list") {
+            appendFlag(args, "--class-id", input.class_id);
+            appendFlag(args, "--surface-id", input.surface_id);
+            if (input.approved_only === true) args.push("--approved-only");
+          }
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "techniques");
+        }
+        if (action === "techniques_for_feature") {
+          const engagement = await boundForAction();
+          const featureId = requireString(input.feature_id, "feature_id");
+          const result = await call(["techniques", "for-feature", engagement, featureId], { sessionID });
+          return unwrapResult(result, "techniques for feature");
+        }
+        if (action.startsWith("taxonomy_")) {
+          const verb = action.slice("taxonomy_".length);
+          if (!["list", "resolve", "classify", "gaps", "propose", "proposals", "decide", "apply"].includes(verb)) {
+            throw new Error("unknown taxonomy action");
+          }
+          if (["classify", "propose"].includes(verb)) await optionalBinding();
+          const args = ["taxonomy", verb];
+          if (verb === "list") {
+            appendFlag(args, "--dimension", input.dimension);
+          } else if (verb === "resolve") {
+            args.push(requireString(input.entry_id, "entry_id"));
+          } else if (verb === "classify") {
+            args.push(requireString(input.engagement_id, "engagement_id"));
+            args.push(requireString(input.entity_type, "entity_type"));
+            args.push(requireString(input.entity_id, "entity_id"));
+            args.push(...stringList(input.entry_ids, "entry_ids"));
+          } else if (verb === "propose") {
+            appendFlag(args, "--engagement-id", input.engagement_id);
+          } else if (verb === "proposals") {
+            appendFlag(args, "--status", input.status);
+          } else if (verb === "decide") {
+            args.push(requireString(input.proposal_id, "proposal_id"));
+            if (input.approved === true) args.push("--approve");
+            if (input.rejected === true) args.push("--reject");
+            args.push("--approver", requireString(input.approver, "approver"));
+            args.push("--role", requireString(input.role, "role"));
+            args.push("--rationale", requireString(input.rationale, "rationale"));
+          } else if (verb === "apply") {
+            args.push(requireString(input.proposal_id, "proposal_id"));
+            args.push("--actor", requireString(input.actor, "actor"));
+            args.push("--role", requireString(input.role, "role"));
+          }
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, `taxonomy ${verb}`);
+        }
+        if (action === "specialists_definitions") {
+          return invokeWorkflow("specialist_manage", { action: "definitions" }, sessionID);
+        }
+        if (action.startsWith("specialists_")) {
+          const verb = action.slice("specialists_".length);
+          if (verb === "apply_followups") {
+            const engagement = await boundForAction();
+            return invokeWorkflow("specialist_manage", { action: "apply_followups", engagement_id: engagement }, sessionID, 240000);
+          }
+          const engagement = await boundForAction();
+          const payload = { action: verb, engagement_id: engagement };
+          for (const key of ["feature_id", "objective", "assignment_id", "state"]) {
+            if (input[key] !== undefined && input[key] !== null && String(input[key]).trim() !== "") payload[key] = String(input[key]);
+          }
+          if (input.function_classes) payload.function_classes = stringList(input.function_classes, "function_classes");
+          if (input.product_ids) payload.product_ids = stringList(input.product_ids, "product_ids");
+          return invokeWorkflow("specialist_manage", payload, sessionID, 180000);
+        }
+        throw new Error(
+          "unknown intelligence action; use public_research/methodology_*/blindspot_*/synthesis_*/research_*/knowledge_*/playbooks_*/techniques_*/taxonomy_*/specialists_*"
+        );
+      },
+
+      async runtimeManage({ sessionID, ...input }) {
+        const action = requireString(input.action, "action").toLowerCase();
+        if (action === "control_status") {
+          const result = await call(["control", "status"], { sessionID });
+          return unwrapResult(result, "control status");
+        }
+        if (action === "kill_switch_enable" || action === "kill_switch_disable") {
+          const enabled = action === "kill_switch_enable";
+          const expected = enabled ? "ENABLE KILL SWITCH" : "DISABLE GLOBAL KILL SWITCH";
+          const confirmation = requireString(input.confirmation, "confirmation");
+          if (confirmation !== expected) throw new Error(`confirmation must exactly equal '${expected}'`);
+          const args = ["control", enabled ? "enable-kill-switch" : "disable-kill-switch",
+            "--reason", requireString(input.reason, "reason")];
+          if (!enabled) args.push("--confirm", confirmation);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, action);
+        }
+        if (action === "tools_list" || action === "tools_boundary") {
+          const verb = action === "tools_list" ? "list" : "boundary";
+          const result = await call(["tools", verb], { sessionID });
+          return unwrapResult(result, `tools ${verb}`);
+        }
+        if (action === "auth_accounts" || action === "auth_sessions" || action === "auth_attempts") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const verb = action.split("_")[1];
+          const result = await call(["auth", verb, engagement], { sessionID });
+          return unwrapResult(result, `auth ${verb}`);
+        }
+        if (action === "api_rest_matrix" || action === "api_graphql_schema") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const verb = action === "api_rest_matrix" ? "rest-matrix" : "graphql-schema";
+          const result = await call(["api", verb, engagement], { sessionID });
+          return unwrapResult(result, `api ${verb}`);
+        }
+        if (action === "sensitive_analyze" || action === "sensitive_list") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const verb = action === "sensitive_analyze" ? "analyze" : "list";
+          const result = await call(["sensitive", verb, engagement], { sessionID });
+          return unwrapResult(result, `sensitive ${verb}`);
+        }
+        if (action.startsWith("stateful_")) {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const verb = action.slice("stateful_".length);
+          if (!["resources", "events", "files", "jobs"].includes(verb)) throw new Error("unknown stateful action");
+          const result = await call(["stateful", verb, engagement], { sessionID });
+          return unwrapResult(result, `stateful ${verb}`);
+        }
+        if (action === "effect_classify") {
+          const args = ["effect", "classify", requireString(input.method, "method")];
+          appendFlag(args, "--resource", input.resource);
+          appendFlag(args, "--intent", input.intent);
+          appendFlag(args, "--rollback-plan", input.rollback_plan);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "effect classify");
+        }
+        if (action === "effect_history") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const result = await call(["effect", "history", engagement], { sessionID });
+          return unwrapResult(result, "effect history");
+        }
+        if (action === "evidence_export") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const args = ["evidence", "export", engagement,
+            "--output", requireString(input.output, "output"),
+            "--principal", String(input.principal || `opencode-${String(sessionID || "researcher").slice(0, 48)}`)];
+          const result = await call(args, { sessionID, timeoutMs: 120000 });
+          return unwrapResult(result, "evidence export");
+        }
+        if (action === "capability_matrix" || action === "vulnerability_coverage") {
+          const args = [action === "capability_matrix" ? "capability" : "vulnerability-coverage", action === "capability_matrix" ? "matrix" : undefined].filter(Boolean);
+          if (action === "capability_matrix") appendFlag(args, "--family", input.family);
+          const result = await call(args, { sessionID, timeoutMs: 180000 });
+          return unwrapResult(result, action);
+        }
+        if (action === "dashboard_summary" || action === "dashboard_export") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          if (action === "dashboard_export") {
+            const result = await call(["dashboard", "export", engagement, "--output", requireString(input.output, "output")], { sessionID, timeoutMs: 120000 });
+            return unwrapResult(result, "dashboard export");
+          }
+          const result = await call(["dashboard", "summary", engagement], { sessionID });
+          return unwrapResult(result, "dashboard summary");
+        }
+        if (action === "search" || action === "relationships") {
+          const engagement = await boundEngagement(sessionID, input.engagement_id);
+          const args = action === "search"
+            ? ["search", engagement, requireString(input.query, "query")]
+            : ["relationships", engagement];
+          if (action === "relationships") appendFlag(args, "--entity-id", input.entity_id);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, action);
+        }
+        if (action.startsWith("coverage_registry_")) {
+          const verb = action.slice("coverage_registry_".length);
+          if (!["list", "show", "links", "update"].includes(verb)) throw new Error("unknown coverage_registry action");
+          const args = ["coverage-registry", verb];
+          if (verb === "show") args.push(requireString(input.subclass_id, "subclass_id"));
+          if (verb === "links") {
+            const engagement = await boundEngagement(sessionID, input.engagement_id);
+            args.push(engagement, requireString(input.subclass_id, "subclass_id"));
+          }
+          if (verb === "update") {
+            args.push(requireString(input.subclass_id, "subclass_id"), requireString(input.capability, "capability"), requireString(input.status, "status"),
+              "--provenance", requireString(input.provenance, "provenance"), "--rationale", requireString(input.rationale, "rationale"));
+            appendFlag(args, "--actor", input.actor);
+          }
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, `coverage-registry ${verb}`);
+        }
+        const boundActions = new Set([
+          "events", "coverage", "handoff_list", "handoff_researcher",
+          "checkpoints_create", "checkpoints_list", "notifications_list", "notifications_ack",
+          "scheduler_status", "scheduler_cancel",
+        ]);
+        if (!boundActions.has(action)) {
+          throw new Error(
+            "unknown runtime action; use events/coverage/coverage_registry_*/handoff_*/checkpoints_*/notifications_*/scheduler_*/control_status/kill_switch_*/tools_*/auth_*/api_*/sensitive_*/stateful_*/effect_*/evidence_export/capability_matrix/dashboard_*/search/relationships"
+          );
+        }
+        const engagement = await boundEngagement(sessionID, input.engagement_id);
+        if (action === "events") {
+          const result = await call(["events", "list", engagement], { sessionID });
+          return unwrapResult(result, "events list");
+        }
+        if (action === "coverage") {
+          const result = await call(["coverage", engagement], { sessionID });
+          return unwrapResult(result, "coverage");
+        }
+        if (action === "handoff_list" || action === "handoff_researcher") {
+          const verb = action === "handoff_list" ? "list" : "researcher";
+          const result = await call(["handoff", verb, engagement], { sessionID });
+          return unwrapResult(result, `handoff ${verb}`);
+        }
+        if (action.startsWith("mailbox_")) {
+          const verb = action.slice("mailbox_".length);
+          const result = await call(["mailbox", verb, engagement], { sessionID });
+          return unwrapResult(result, `mailbox ${verb}`);
+        }
+        if (action === "oast_issue") {
+          const args = ["oast", "issue", engagement];
+          appendFlag(args, "--label", input.label);
+          appendFlag(args, "--ttl-seconds", numberValue(input.ttl_seconds, "ttl_seconds", { min: 1, max: 86400 }));
+          appendFlag(args, "--base-url", input.base_url);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "oast issue");
+        }
+        if (action === "oast_callbacks") {
+          const args = ["oast", "callbacks", engagement];
+          appendFlag(args, "--token-id", input.token_id);
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "oast callbacks");
+        }
+        if (action === "oast_tokens") {
+          const result = await call(["oast", "tokens", engagement], { sessionID });
+          return unwrapResult(result, "oast tokens");
+        }
+        if (action === "checkpoints_create" || action === "checkpoints_list") {
+          const verb = action === "checkpoints_create" ? "create" : "list";
+          const result = await call(["checkpoints", verb, engagement], { sessionID });
+          return unwrapResult(result, `checkpoints ${verb}`);
+        }
+        if (action === "checkpoints_inspect") {
+          const result = await call(["checkpoints", "inspect", requireString(input.checkpoint_id, "checkpoint_id")], { sessionID });
+          return unwrapResult(result, "checkpoints inspect");
+        }
+        if (action === "notifications_list") {
+          const args = ["notifications", "list", engagement];
+          if (input.unacknowledged_only === true) args.push("--unacknowledged");
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "notifications list");
+        }
+        if (action === "notifications_ack") {
+          const args = ["notifications", "ack", requireString(input.notification_id, "notification_id"), "--by", String(input.by || `opencode-${String(sessionID || "researcher").slice(0, 48)}`)];
+          const result = await call(args, { sessionID });
+          return unwrapResult(result, "notifications ack");
+        }
+        if (action === "scheduler_status") {
+          const result = await call(["scheduler", "status", engagement], { sessionID });
+          return unwrapResult(result, "scheduler status");
+        }
+        const args = ["scheduler", "cancel", requireString(input.job_id, "job_id"),
+          "--by", String(input.by || `opencode-${String(sessionID || "researcher").slice(0, 48)}`),
+          "--reason", requireString(input.reason, "reason")];
+        const result = await call(args, { sessionID });
+        return unwrapResult(result, "scheduler cancel");
+      },
+
+      async researcherManage({ sessionID, ...input }) {
+        const action = requireString(input.action, "action").toLowerCase();
+        const engagement = await boundEngagement(sessionID, input.engagement_id);
+        const payload = { action, engagement_id: engagement };
+        const copy = [
+          "action_id", "claim", "confidence", "rationale", "reason", "hypothesis_id",
+          "title", "objection_id", "resolution", "knowledge_id",
+          "decision", "investigation_id", "command", "dedup_key",
+          "researcher_session_id", "tool_name",
+        ];
+        for (const key of copy) {
+          if (input[key] !== undefined && input[key] !== null && String(input[key]).trim() !== "") payload[key] = input[key];
+        }
+        for (const key of ["evidence_ids", "hypothesis_ids", "children"]) {
+          if (input[key] !== undefined) payload[key] = input[key];
+        }
+        if (input.claim_scope !== undefined && input.claim_scope !== null) {
+          if (typeof input.claim_scope !== "object" || Array.isArray(input.claim_scope)) {
+            throw new Error("claim_scope must be a JSON object");
+          }
+          payload.claim_scope = input.claim_scope;
+        }
+        if (input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments)) payload.arguments = input.arguments;
+        return invokeWorkflow("researcher_manage", payload, sessionID, 240000);
       },
     };
 
@@ -1526,8 +2036,48 @@ export default {
             );
           },
         });
+        editor.add({
+          name: "zetsu-program",
+          description:
+            'Read a public program page and create a draft Engagement + draft policy from its stated scope: /zetsu-program {"action":"extract|discover","url":"https://..."}',
+          execute: async ({ sessionID, prompt }) => {
+            await runCommandHandler(sessionID, "program", "programManage", () =>
+              parseJsonText(prompt?.text, "zetsu-program"),
+            );
+          },
+        });
+        editor.add({
+          name: "zetsu-intelligence",
+          description:
+            'Governed public-web research, methodology/blind-spot agents, synthesis, research knowledge, playbooks, techniques, taxonomy and specialist coordination',
+          execute: async ({ sessionID, prompt }) => {
+            await runCommandHandler(sessionID, "intelligence", "intelligenceManage", () =>
+              parseDomainCommandText(prompt?.text, "zetsu-intelligence", "public_research"),
+            );
+          },
+        });
+        editor.add({
+          name: "zetsu-runtime",
+          description:
+            'Inspect runtime controls: events, coverage, handoffs, checkpoints, notifications, scheduler, tools, kill switch, effect history, Evidence export and diagnostics',
+          execute: async ({ sessionID, prompt }) => {
+            await runCommandHandler(sessionID, "runtime", "runtimeManage", () =>
+              parseDomainCommandText(prompt?.text, "zetsu-runtime", "control_status"),
+            );
+          },
+        });
+        editor.add({
+          name: "zetsu-researcher",
+          description:
+            'Researcher-authenticated interventions, durable researcher sessions and shared tool calls (explicit researcher instruction required)',
+          execute: async ({ sessionID, prompt }) => {
+            await runCommandHandler(sessionID, "researcher", "researcherManage", () =>
+              parseDomainCommandText(prompt?.text, "zetsu-researcher", "intervention_list"),
+            );
+          },
+        });
       });
-      log("registered", "23 commands");
+      log("registered", "27 commands");
     }
 
     if (typeof ctx?.tool?.transform === "function") {
@@ -1771,9 +2321,9 @@ export default {
         );
         addTool(
           "recon_manage",
-          "Run governed live recon/hunt, import offline context artifacts, inspect API context report, analyze traffic, or perform a bound browser capture.",
+          "Run governed live recon/hunt, import offline context artifacts/Evidence/streams, inspect API context report, analyze traffic, or perform a bound browser capture.",
           props({
-            action: { type: "string", required: true, enum: ["live_recon", "live_hunt", "import_context", "context_report", "traffic_analyze", "browser"], description: "Recon operation" },
+            action: { type: "string", required: true, enum: ["live_recon", "live_hunt", "import_context", "context_report", "import_evidence", "import_stream", "traffic_analyze", "browser"], description: "Recon operation" },
             engagement_id: { type: "string", description: "Bound engagement id; defaults to current binding" },
             depth: { type: "string", enum: ["QUICK", "STANDARD", "DEEP"], description: "Recon/hunt depth" },
             allow_host: { type: "array", items: { type: "string" }, description: "Optional narrowed destination allowlist" },
@@ -1799,6 +2349,9 @@ export default {
             resume: { type: "boolean", description: "Explicit researcher approval to resume/sweep non-active engagement" },
             draft_reports: { type: "boolean", description: "Draft reports for verified live findings (draft-only)" },
             file: { type: "string", description: "Offline artifact path for import_context" },
+            evidence_id: { type: "string", description: "Stored Evidence id for import_evidence (GraphQL introspection response)" },
+            session_id: { type: "string", description: "Browser session id for import_stream" },
+            endpoint_path: { type: "string", description: "Endpoint path for import_evidence/import_stream" },
             base_url: { type: "string", description: "Base URL for relative imported context entries" },
             label: { type: "string", description: "Import/browser label" },
             server: { type: "string", description: "Host-declared browser MCP server name" },
@@ -1872,7 +2425,7 @@ export default {
           "finding_manage",
           "Inspect findings, verifications, Critic reviews/objections, Review Panel current pass, Evidence relationships and researcher triage; exercise deterministic Critic and Review Panel gates.",
           props({
-            action: { type: "string", required: true, enum: ["list", "detail", "critic", "panel", "triage_list", "triage_get", "triage_set"], description: "Finding operation" },
+            action: { type: "string", required: true, enum: ["list", "detail", "critic", "panel", "ask_impact", "triage_list", "triage_get", "triage_set"], description: "Finding operation" },
             engagement_id: { type: "string", description: "Bound engagement id; defaults to current binding" },
             finding_id: { type: "string", description: "Finding id" },
             evidence_ids: { type: "array", items: { type: "string" }, description: "Optional Evidence ids for critic review" },
@@ -1880,6 +2433,8 @@ export default {
             vector: { type: "string", description: "CVSS 3.1 base vector for triage_set" },
             assessor: { type: "string", description: "Triage assessor identity" },
             rationale: { type: "string", description: "Triage rationale" },
+            question: { type: "string", description: "Impact clarification question for panel ask_impact" },
+            requested_by: { type: "string", description: "Requester identity for panel ask_impact" },
             limit: { type: "integer", minimum: 1, maximum: 1000, description: "Bounded finding list limit" },
           }),
           "findingManage",
@@ -1918,6 +2473,185 @@ export default {
             engagement_id: { type: "string", description: "Optional engagement id for recovery/request context" },
           }),
           "diagnosticsManage",
+        );
+        addTool(
+          "program_manage",
+          "Read a public bug-bounty/program page through the real host browser MCP (static HTTP fallback with honest warning), extract its stated scope, or create a DRAFT Engagement and DRAFT policy from the page. Never activates or authorizes testing.",
+          props({
+            action: { type: "string", required: true, enum: ["extract", "discover"], description: "extract returns parsed scope without writes; discover creates draft Engagement + draft policy" },
+            url: { type: "string", required: true, description: "Absolute public http(s) program page URL" },
+            name: { type: "string", description: "Optional program name override" },
+            use_browser: { type: "boolean", description: "Use host-declared rendered browser MCP server (default true); false forces static HTTP" },
+            server: { type: "string", description: "Optional host-declared browser MCP server name" },
+          }),
+          "programManage",
+        );
+        addTool(
+          "intelligence_manage",
+          "Governed public-web research and specialist intelligence: DDR-03 sanitised Internet research, RA18 methodology research, RA19 blind-spot review, RA20 synthesis, research knowledge/governance, learning knowledge, Playbooks, techniques, taxonomy and specialist assignments/work products.",
+          props({
+            action: { type: "string", required: true, enum: [
+              "public_research", "methodology_research", "methodology_hypotheses", "methodology_refine",
+              "blindspot_review", "blindspot_hypotheses", "synthesis_run", "synthesis_list",
+              "research_needs", "research_proposals", "research_sources", "research_register_source",
+              "research_sanitise", "research_knowledge", "research_record_knowledge", "research_promote",
+              "research_novelty", "knowledge_search", "knowledge_explain", "knowledge_recommend",
+              "playbooks_list", "playbooks_sources", "playbooks_show", "playbooks_select",
+              "playbooks_transition", "playbooks_overlay_list", "techniques_list", "techniques_coverage",
+              "techniques_for_feature", "taxonomy_list", "taxonomy_resolve", "taxonomy_classify",
+              "taxonomy_gaps", "taxonomy_propose", "taxonomy_proposals", "taxonomy_decide", "taxonomy_apply",
+              "specialists_definitions", "specialists_list", "specialists_assign", "specialists_produce",
+              "specialists_consume", "specialists_set_state", "specialists_apply_followups",
+            ], description: "Intelligence operation" },
+            engagement_id: { type: "string", description: "Bound engagement id; defaults to current binding for engagement actions" },
+            query: { type: "string", description: "Sanitised public research or knowledge search query" },
+            source_urls: { type: "array", items: { type: "string" }, description: "Optional explicit public HTTPS URLs to read" },
+            max_sources: { type: "integer", minimum: 1, maximum: 5, description: "Maximum public sources to return" },
+            purpose: { type: "string", description: "Purpose recorded for public research request" },
+            investigation_id: { type: "string", description: "Investigation id for contextual methodology/hypothesis refinement" },
+            hypothesis_id: { type: "string", description: "Hypothesis id for methodology/blind-spot refinement" },
+            vulnerability_class: { type: "string", description: "Vulnerability class for methodology research" },
+            research_question: { type: "string", description: "Generic research question (engagement identifiers are deny-terms)" },
+            finding_ids: { type: "array", items: { type: "string" }, description: "Methodology finding ids when proposing hypotheses" },
+            external: { type: "boolean", description: "Use real governed public-web provider (default true); false uses local synthetic fixture" },
+            trust: { type: "string", description: "Research source trust filter/classification" },
+            source_type: { type: "string", description: "Type label for research_register_source" },
+            name: { type: "string", description: "Source name for research_register_source" },
+            provenance: { type: "string", description: "Source provenance URL/reference" },
+            freshness: { type: "string", description: "Source freshness/review date" },
+            restrictions: { type: "string", description: "Source usage restrictions" },
+            text: { type: "string", description: "Text for research_sanitise" },
+            deny_terms: { type: "array", items: { type: "string" }, description: "Terms that must not leave the process" },
+            stage: { type: "string", description: "Knowledge stage filter or starting stage" },
+            title: { type: "string", description: "Knowledge/novelty title" },
+            problem: { type: "string", description: "Knowledge problem statement" },
+            root_cause: { type: "string", description: "Knowledge root cause" },
+            mechanism: { type: "string", description: "Knowledge mechanism or novelty mechanism" },
+            preconditions: { type: "array", items: { type: "string" }, description: "Knowledge preconditions" },
+            evidence_expectations: { type: "array", items: { type: "string" }, description: "Expected evidence for knowledge" },
+            limitations: { type: "array", items: { type: "string" }, description: "Knowledge limitations" },
+            uncertainty: { type: "string", description: "Knowledge uncertainty" },
+            technique_id: { type: "string", description: "Technique identifier" },
+            source_id: { type: "string", description: "Governed research source id" },
+            knowledge_id: { type: "string", description: "Research or learning knowledge id" },
+            to: { type: "string", description: "Target lifecycle stage for research_promote" },
+            approver: { type: "string", description: "Explicit approver identity for lifecycle decision" },
+            role: { type: "string", description: "Explicit role RESEARCHER or APPROVER" },
+            rationale: { type: "string", description: "Rationale for promotion/transition/decision" },
+            layer: { type: "string", description: "Learning layer for knowledge_search" },
+            limit: { type: "integer", minimum: 1, maximum: 100, description: "Bounded result limit" },
+            playbook_id: { type: "string", description: "Playbook id" },
+            version: { type: "integer", minimum: 1, description: "Playbook version" },
+            class_ids: { type: "array", items: { type: "string" }, description: "Playbook classification ids" },
+            surface_ids: { type: "array", items: { type: "string" }, description: "Playbook surface ids" },
+            technologies: { type: "array", items: { type: "string" }, description: "Playbook technologies" },
+            capabilities: { type: "array", items: { type: "string" }, description: "Playbook capabilities" },
+            target_status: { type: "string", description: "Target Playbook status" },
+            actor: { type: "string", description: "Actor identity for transitions" },
+            class_id: { type: "string", description: "Technique class filter" },
+            surface_id: { type: "string", description: "Technique/taxonomy surface filter" },
+            approved_only: { type: "boolean", description: "Return only APPROVED techniques" },
+            feature_id: { type: "string", description: "Feature id for specialist assignment or techniques" },
+            function_classes: { type: "array", items: { type: "string" }, description: "Specialist function classes; derived from Feature Evidence when omitted" },
+            objective: { type: "string", description: "Specialist assignment objective" },
+            assignment_id: { type: "string", description: "Specialist assignment id" },
+            state: { type: "string", description: "Specialist assignment target state ACTIVE/PAUSED/RETIRED" },
+            product_ids: { type: "array", items: { type: "string" }, description: "Specialist work product ids to consume" },
+            dimension: { type: "string", description: "Taxonomy dimension filter" },
+            entry_id: { type: "string", description: "Taxonomy entry id" },
+            entity_type: { type: "string", description: "Taxonomy entity type" },
+            entity_id: { type: "string", description: "Taxonomy entity id" },
+            entry_ids: { type: "array", items: { type: "string" }, description: "Taxonomy entry ids" },
+            status: { type: "string", description: "Status filter/target" },
+            proposal_id: { type: "string", description: "Taxonomy proposal id" },
+            approved: { type: "boolean", description: "Approve taxonomy proposal (APPROVER only)" },
+            rejected: { type: "boolean", description: "Reject taxonomy proposal (APPROVER only)" },
+          }),
+          "intelligenceManage",
+        );
+        addTool(
+          "runtime_manage",
+          "Inspect and operate runtime observability/controls through real services: events, coverage, handoffs, signed checkpoints, notifications, scheduler status/cancel, tool/MCP boundary, kill switch (exact confirmation), effect classification/history, redacted Evidence export, capability matrix, Dashboard summary/export, search/relationships, and synthetic fixture diagnostics.",
+          props({
+            action: { type: "string", required: true, enum: [
+              "events", "coverage", "coverage_registry_list", "coverage_registry_show",
+              "coverage_registry_links", "coverage_registry_update", "handoff_list", "handoff_researcher",
+              "checkpoints_create", "checkpoints_list", "checkpoints_inspect", "notifications_list",
+              "notifications_ack", "scheduler_status", "scheduler_cancel", "control_status",
+              "kill_switch_enable", "kill_switch_disable", "tools_list", "tools_boundary",
+              "auth_accounts", "auth_sessions", "auth_attempts", "api_rest_matrix", "api_graphql_schema",
+              "sensitive_analyze", "sensitive_list", "stateful_resources", "stateful_events",
+              "stateful_files", "stateful_jobs", "effect_classify", "effect_history",
+              "evidence_export", "capability_matrix", "vulnerability_coverage", "dashboard_summary", "dashboard_export",
+              "search", "relationships", "mailbox_list", "mailbox_aliases", "mailbox_accounts",
+              "oast_issue", "oast_callbacks", "oast_tokens",
+            ], description: "Runtime observability/control operation" },
+            engagement_id: { type: "string", description: "Bound engagement id (defaults to current binding for engagement-scoped actions)" },
+            confirmation: { type: "string", description: "Exact confirmation for kill switch: ENABLE KILL SWITCH or DISABLE KILL SWITCH" },
+            reason: { type: "string", description: "Reason for kill-switch or scheduler cancellation" },
+            job_id: { type: "string", description: "Scheduler job id to cancel" },
+            by: { type: "string", description: "Actor identity for notification acknowledgement/scheduler cancel" },
+            checkpoint_id: { type: "string", description: "Checkpoint id to inspect" },
+            notification_id: { type: "string", description: "Notification id to acknowledge" },
+            unacknowledged_only: { type: "boolean", description: "List unacknowledged notifications only" },
+            output: { type: "string", description: "Output path for redacted Evidence or Dashboard export" },
+            principal: { type: "string", description: "Principal identity recorded for Evidence export" },
+            family: { type: "string", description: "Capability family filter" },
+            query: { type: "string", description: "Search query" },
+            entity_id: { type: "string", description: "Entity id filter for relationships" },
+            kind: { type: "string", description: "Search result kind filter" },
+            limit: { type: "integer", minimum: 1, maximum: 1000, description: "Bounded result limit" },
+            subclass_id: { type: "string", description: "Coverage subclass id" },
+            capability: { type: "string", description: "Coverage capability" },
+            status: { type: "string", description: "Coverage status" },
+            provenance: { type: "string", description: "Coverage update provenance" },
+            rationale: { type: "string", description: "Coverage update rationale" },
+            actor: { type: "string", description: "Coverage update actor" },
+            method: { type: "string", description: "HTTP method for effect classification" },
+            resource: { type: "string", description: "Resource for effect classification" },
+            intent: { type: "string", description: "Declared intent for effect classification" },
+            rollback_plan: { type: "string", description: "Rollback plan for effect classification" },
+            label: { type: "string", description: "Label for OAST token issue" },
+            token_id: { type: "string", description: "Optional OAST token id filter" },
+            ttl_seconds: { type: "integer", minimum: 1, maximum: 86400, description: "OAST token TTL seconds" },
+            base_url: { type: "string", description: "Optional callback base URL for OAST token issue" },
+          }),
+          "runtimeManage",
+        );
+        addTool(
+          "researcher_manage",
+          "Researcher-authenticated interventions, durable researcher sessions and shared local tool calls through the real services. Only call interventions/feedback after explicit researcher instruction; the plugin issues a short-lived in-process OPENCODE-session identity and never returns credentials.",
+          props({
+            action: { type: "string", required: true, enum: [
+              "intervention_list", "intervention_revise", "intervention_reject", "intervention_reopen",
+              "intervention_split", "intervention_merge", "intervention_resolve_objection",
+              "knowledge_feedback", "session_start", "session_execute", "session_resume", "session_close",
+              "tool_call",
+            ], description: "Researcher-authenticated operation" },
+            engagement_id: { type: "string", description: "Bound engagement id (defaults to current binding)" },
+            action_id: { type: "string", description: "Adaptive action id for revise/reject" },
+            claim: { type: "string", description: "Revised hypothesis claim" },
+            confidence: { type: "string", description: "Hypothesis confidence" },
+            rationale: { type: "string", description: "Intervention rationale" },
+            reason: { type: "string", description: "Rejection/feedback reason" },
+            hypothesis_id: { type: "string", description: "Hypothesis id" },
+            evidence_ids: { type: "array", items: { type: "string" }, description: "Evidence ids supporting intervention" },
+            hypothesis_ids: { type: "array", items: { type: "string" }, description: "Hypothesis ids for merge" },
+            children: { type: "array", items: { type: "object", additionalProperties: true }, description: "Split children [{title,claim}]" },
+            title: { type: "string", description: "Merged hypothesis title" },
+            claim_scope: { type: "object", additionalProperties: true, description: "Structured claim scope for context resolution" },
+            objection_id: { type: "string", description: "Critic objection id to resolve" },
+            resolution: { type: "string", description: "Objection resolution" },
+            knowledge_id: { type: "string", description: "Knowledge id for feedback" },
+            decision: { type: "string", description: "Feedback decision ACCEPTED/REJECTED" },
+            investigation_id: { type: "string", description: "Optional investigation context for feedback" },
+            command: { type: "string", description: "Durable researcher session command" },
+            dedup_key: { type: "string", description: "Optional command dedup key" },
+            researcher_session_id: { type: "string", description: "Durable researcher session id" },
+            tool_name: { type: "string", description: "Shared tool catalog tool name" },
+            arguments: { type: "object", additionalProperties: { type: "string" }, description: "Shared tool call arguments" },
+          }),
+          "researcherManage",
         );
       });
       log("registered tools");

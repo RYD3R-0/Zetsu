@@ -77,6 +77,9 @@ _HOST = re.compile(
     r"(?::\d{1,5})?(?:/[^\s]*)?$",
     re.IGNORECASE,
 )
+_IPV4_HOST = re.compile(
+    r"^(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?:/[^\s]*)?$"
+)
 
 # Domains that belong to the platform, not to the program. A scope list never includes
 # them, and treating one as a target would be a scope error.
@@ -235,6 +238,9 @@ def _looks_like_host(token: str) -> bool:
     if "(" in text or ")" in text or "=" in text:
         # A function call or an assignment is source, not a destination.
         return False
+    if _IPV4_HOST.match(text):
+        octets = text.split("/", 1)[0].split(":", 1)[0].split(".")
+        return all(part.isdigit() and 0 <= int(part) <= 255 for part in octets)
     if not _HOST.match(text):
         return False
     final = text.split("/", 1)[0].split(":", 1)[0].rsplit(".", 1)[-1]
@@ -260,6 +266,23 @@ def parse_rendered_page(text: str, *, source_url: str) -> DiscoveredProgram:
         if match:
             program.program_name = match.group(1).strip()
             break
+    if not program.program_name:
+        # Rendered program pages (for example Bugcrowd) often present the name
+        # as a standalone heading rather than the old "Name - Bugcrowd" title.
+        candidates = []
+        for line in lines[:40]:
+            candidate = line.strip()
+            if (
+                8 <= len(candidate) <= 120
+                and "bug bounty" in candidate.lower()
+                and candidate.lower() not in {"bug bounty", "bug bounty program"}
+                and not candidate.lower().endswith("bugcrowd")
+            ):
+                candidates.append(candidate)
+        if candidates:
+            # Prefer the concise standalone heading over navigation labels that
+            # happen to contain the same phrase (e.g. "Engagements<Name>").
+            program.program_name = min(candidates, key=lambda item: (len(item), item))
 
     # Walk the lines, tracking which scope section is open. A heading opens a section; the
     # next heading of any kind closes it. That is how a brief reads.

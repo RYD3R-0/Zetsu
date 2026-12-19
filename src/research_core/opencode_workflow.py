@@ -797,14 +797,34 @@ def _research_reentry_trigger(store: Store, data_dir: Path, payload: dict[str, A
 def _execution_capabilities(store: Store, data_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
     from research_core.capability_router import default_execution_capabilities
 
+    browser_proposal = None
+    try:
+        from research_core.opencode_expanded import _browser_candidate
+
+        browser_proposal = _browser_candidate(store)
+    except Exception:
+        browser_proposal = None
+    browser_configured = bool(
+        browser_proposal and browser_proposal.get("command")
+    )
+    oast_configured = bool(
+        payload.get("oast_configured") is True
+        or str(os.environ.get("ZETSU_OAST_BASE_URL") or "").strip()
+    )
     profiles = default_execution_capabilities(
-        browser_configured=bool(payload.get("browser_configured", False)),
-        oast_configured=bool(payload.get("oast_configured", False)),
+        browser_configured=browser_configured,
+        oast_configured=oast_configured,
         parser_pair_configured=True,
         mock_configured=True,
     )
     return {
         "capabilities": [profile.as_dict() for profile in profiles],
+        "host_browser": {
+            "configured": browser_configured,
+            "server": (browser_proposal or {}).get("server"),
+            "command_present": bool((browser_proposal or {}).get("command")),
+        },
+        "oast_receiver_configured": oast_configured,
         "external_mcp_tools": "DISABLED_BY_POLICY",
         "note": "Capability profiles are advisory; each real operation still requires policy, permits and approvals.",
     }
@@ -1613,16 +1633,33 @@ def _diagnostics(store: Store, data_dir: Path, payload: dict[str, Any]) -> dict[
         return _recovery_run(store, payload)
     if action == "environment":
         from research_core.environment_discovery import HostFacts, HostInterface, probe_environment
+        from research_core.opencode_expanded import _opencode_mcp_servers
 
+        servers = _opencode_mcp_servers(store)
         report = probe_environment(
             HostFacts(
-                interface=HostInterface.CLI,
+                interface=HostInterface.OPENCODE,
+                executable="opencode",
                 available_binaries=(),
-                mcp_servers=(),
+                mcp_servers=[
+                    {
+                        "name": item.get("name"),
+                        "tools": list(item.get("tools") or ["browser_navigate"])
+                        if any(hint in str(item.get("name") or "").lower() for hint in ("browser", "playwright", "puppeteer"))
+                        else list(item.get("tools") or []),
+                        "command": list(item.get("command") or []),
+                    }
+                    for item in servers
+                ],
                 can_spawn_subprocess=True,
             )
         )
-        return report.to_dict()
+        result = report.to_dict()
+        result["declared_mcp_servers"] = [
+            {"name": item.get("name"), "command_declared": bool(item.get("command")), "type": item.get("type")}
+            for item in servers
+        ]
+        return result
     raise WorkflowError("unknown diagnostics action; use doctor/adapters/recovery/environment")
 
 
@@ -1640,7 +1677,23 @@ def dispatch_operation(
     data = dict(payload)
     data["_data_dir"] = str(Path(data_dir))
     normalized = str(action or "").strip()
+    from research_core import opencode_expanded as expanded
+
     handlers = {
+        "program_extract": lambda: expanded.program_extract(store, data),
+        "browser_capture": lambda: expanded.browser_capture(store, data),
+        "program_discover": lambda: expanded.program_discover(store, data),
+        "public_research": lambda: expanded.public_research(store, data, session_id=session_id),
+        "methodology_research": lambda: expanded.methodology_research(store, Path(data_dir), data),
+        "methodology_hypotheses": lambda: expanded.methodology_hypotheses(store, Path(data_dir), data),
+        "methodology_refine": lambda: expanded.methodology_refine(store, Path(data_dir), data),
+        "blindspot_review": lambda: expanded.blindspot_review(store, data),
+        "blindspot_hypotheses": lambda: expanded.blindspot_hypotheses(store, data),
+        "research_record_knowledge": lambda: expanded.research_record_knowledge(store, data),
+        "specialist_manage": lambda: expanded.specialist_manage(store, Path(data_dir), data),
+        "researcher_manage": lambda: expanded.researcher_manage(
+            store, Path(data_dir), data, session_id=session_id
+        ),
         "policy_ingest": lambda: _policy_ingest(store, data),
         "policy_list": lambda: _policy_list(store, data),
         "policy_analyze": lambda: _policy_analyze(store, data),

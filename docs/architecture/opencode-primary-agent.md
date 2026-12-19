@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-19  
 **OpenCode:** 2.4.4 (V2 server plugin API)  
-**Native plugin:** `opencode-plugin/` — 23 commands, 26 tools  
+**Native plugin:** `opencode-plugin/` — 27 commands, 30 tools
 **Primary Agent:** `zetsu` (`mode: primary`, project `default_agent: "zetsu"`, no model override)  
 **Machine-readable workflow qualification:** [`reports/opencode-workflow-qualification-results.json`](../../reports/opencode-workflow-qualification-results.json)  
 **Reproduction:**
@@ -30,6 +30,9 @@ Zetsu runtime's execution authority.
   JSON with no silent truncation, and never return credential values.
 - The `zetsu` Primary Agent definition denies `shell`, `webfetch`, `websearch`,
   and `browser` tools so research operations cannot bypass Zetsu governance.
+  Internet access for program pages and public methodology/writeup research is
+  provided through the governed Zetsu tools (`program_manage`,
+  `intelligence_manage`) rather than host bypasses.
 - Approval and activation remain researcher-controlled: the agent may prepare,
   explain and request explicit confirmation, but cannot fabricate researcher
   approval or activate/approve on its own.
@@ -39,12 +42,21 @@ Zetsu runtime's execution authority.
 | Zetsu capability | Real service/interface | Native OpenCode exposure |
 |---|---|---|
 | Runtime status/health/diagnostics | `authoritative_health_summary`, `platform_health_report`, `SystemHealthService` | `status`, `diagnostics_manage` |
+| Program-page discovery/onboarding from URL | `program_discovery.ProgramDiscovery`, `McpBrowserAdapter`/host Playwright MCP, `ProgramPolicyIngestor` | `program_manage extract/discover`, `/zetsu-program` |
 | Engagement create/list/show/config/scope/assets/lifecycle | `Store`, `ProgramPolicyIngestor`, `AssetPrioritizer` | `engagement_manage` |
 | Program policy/ROE ingest/analyze/review/reject/check | `ProgramPolicyIngestor`, `parse_policy` | `policy_manage` |
+| Governed public-web research (DDR-03 generic path) | `external_research.PublicWebResearchProvider`, `ResearchGovernance` sanitisation/source registry | `intelligence_manage public_research` |
+| RA18 methodology research / RA19 blind-spot / RA20 synthesis | `MethodologyResearchAgent`, `BlindSpotResearchAgent`/`BlindSpotResearchService`, `CrossAgentSynthesisService` | `intelligence_manage methodology_*`, `blindspot_*`, `synthesis_*` |
+| Research sources/knowledge/novelty/promotion | `ResearchGovernance`, `ResearchStore` research knowledge lifecycle | `intelligence_manage research_*` |
+| Learning knowledge search/explain/recommend/feedback | `LearningSystem`, `LearningAdvisor`, `ResearcherInterventionService` | `intelligence_manage knowledge_*`, `researcher_manage knowledge_feedback` |
+| Playbooks, techniques, taxonomy governance | `PlaybookRegistry`, `TechniqueKnowledgeService`, `TaxonomyIntelligence` | `intelligence_manage playbooks_*`, `techniques_*`, `taxonomy_*` |
+| RA17 specialist assignment/work products/follow-ups | `SpecialistOrchestrationService`, `SpecialistRoster` | `intelligence_manage specialists_*` |
+| Events/coverage/handoffs/checkpoints/notifications/scheduler/controls/tools/effect/evidence export | `Store`, `CoverageService`, `CheckpointService`, `NotificationService`, `DurableSchedulerService`, `SharedToolCatalog`, `EffectAuthoriser`, `EvidenceViewer` | `runtime_manage` |
+| Researcher-authenticated interventions/sessions/shared tool calls | `ResearcherInterventionService`, `ResearcherSessionService`, `SharedToolCatalog`, `LocalIdentityAuthority` | `researcher_manage` |
 | Session binding/identity metadata/owner-only header files | `SessionBinder`, `session_import`, `session_profile`, `Store.create_account_session` | `bind_session`, `current_binding`, `session_identity_manage`, existing `live_request` header-file support |
 | Autonomous campaign lifecycle and background start | `ResearchCampaignService`, `CampaignLoopService`, `DurableSchedulerService`, `ResearchReentryService` | `campaign_manage` |
 | Live recon/hunt, context import, traffic analysis, browser opt-in | `LiveReconEngine`, `LiveStack`, `SurfaceImportService`, `ApiIntelligenceService`, `TrafficAnalysis` | `recon_manage` |
-| Features/Leads/Hypotheses/Investigations/lineage/learning/re-entry | `Store` research tables, `ResearcherHandoffService`, `ResearchReentryService` | `research_state` |
+| Features/Leads/Hypotheses/Investigations/lineage/learning/re-entry and agent projection | `Store` research tables, `AgentEcosystem`, `ResearcherHandoffService`, `ResearchReentryService` | `research_state` (including `agents` projection of contracts/delegation/RA17 products/research outputs) |
 | Capabilities/verifiers/execution operations/approval-bound probes | `CapabilityRouter`, `ClassReadinessRegistry`, `ExecutionEngine`, `ScenarioExecutionService`, `ParserPairAttemptService`, `GraphQLIntrospectionService`, `traffic_replay` | `execution_manage` |
 | Approval inspection and researcher decision | `ApprovalCenter`, `Store` approvals, effect classification | `approval_manage`, existing `list_approvals`/`decide_approval` |
 | Findings, verification, Critic, Review Panel, triage | `Store` findings/verifications/critic/panel, `derive_critic_review`, `ReviewPanel` | `finding_manage`, existing `engagement_summary` |
@@ -62,8 +74,12 @@ Existing commands remain: `zetsu-status`, `zetsu-bind`, `zetsu-summary`,
 `zetsu-models`, `zetsu-assign-model`, `zetsu-report-show`,
 `zetsu-report-export`, `zetsu-evidence-view`.
 
-New native commands (JSON object argument unless noted):
+The 27 native commands now include (JSON object argument unless noted):
 
+- `/zetsu-program {"action":"extract|discover","url":"https://..."}` — real rendered program-page discovery/onboarding.
+- `/zetsu-intelligence {"action":"public_research|methodology_research|blindspot_review|synthesis_run|research_*|knowledge_*|playbooks_*|techniques_*|taxonomy_*|specialists_*", ...}`
+- `/zetsu-runtime {"action":"events|coverage|checkpoints_create|control_status|...", ...}`
+- `/zetsu-researcher {"action":"intervention_list|session_start|tool_call|...", ...}`
 - `/zetsu-engagement {"action":"list|show|config|validate_scope|assets|create|activate|pause|await_researcher|resume|complete", ...}`
 - `/zetsu-policy {"action":"ingest|list|analyze|show|review|reject|check", ...}`
 - `/zetsu-session {"action":"profile_inspect|header_inspect|import_cookies|list|register", ...}`
@@ -84,10 +100,12 @@ Original 14 tools are preserved (`status`, `list_engagements`, `bind_session`,
 `live_request`, `models`, `assign_model`, `clear_model`, `report_show`,
 `report_export`, `evidence_view`).
 
-The 12 new plugin tools expose validated action schemas documented in
-`opencode-plugin/README.md`: `engagement_manage`, `policy_manage`,
-`session_identity_manage`, `campaign_manage`, `recon_manage`, `research_state`,
-`execution_manage`, `approval_manage`, `finding_manage`, `report_manage`,
+The 16 workflow plugin tools (30 total) expose validated action schemas
+documented in `opencode-plugin/README.md`: `program_manage`,
+`intelligence_manage`, `runtime_manage`, `researcher_manage`,
+`engagement_manage`, `policy_manage`, `session_identity_manage`,
+`campaign_manage`, `recon_manage`, `research_state`, `execution_manage`,
+`approval_manage`, `finding_manage` (including `ask_impact`), `report_manage`,
 `dashboard_manage`, `diagnostics_manage`.
 
 Large structured results are emitted as complete compact JSON (never silently
@@ -98,12 +116,18 @@ execution. The plugin also exposes `zetsu opencode invoke --action <action>
 
 ## 5. Complete researcher workflow
 
-1. **Introduction / Stage 1:** `status` → explain onboarding; ask for written
-   authorization/program policy, scope/ROE and identity needs; no invented scope.
-2. **Preparation / Stage 2:** `engagement_manage create` (DRAFT only),
-   `policy_manage ingest` (text or file), `policy_manage analyze` (scope,
-   methods, headers, rate limits, prohibitions, ambiguities), validate scope
-   and report incomplete prerequisites.
+1. **Introduction / Stage 1:** `status` → explain onboarding; ask for the
+   program URL or written authorization/policy, scope/ROE and identity needs; no
+   invented scope. Given a program URL, call `program_manage discover` directly
+   (real rendered browser fetch; static fallback only with honest warning) to
+   create the DRAFT Engagement + DRAFT policy; never ask the researcher to
+   copy-paste a program page while the governed fetch is available.
+2. **Preparation / Stage 2:** `program_manage discover` or
+   `engagement_manage create` (DRAFT only), `policy_manage ingest` (text/file)
+   when supplied, `policy_manage analyze` (scope, methods, headers, rate
+   limits, prohibitions, ambiguities), validate scope and report incomplete
+   prerequisites. Use `intelligence_manage public_research` for public
+   methodology/writeup context under DDR-03 governance.
 3. **Review & activation / Stage 3:** present configuration/restrictions; only
    after explicit researcher review call `policy_manage review`; only with exact
    confirmation call `engagement_manage activate`; inspect resulting state.
@@ -115,7 +139,10 @@ execution. The plugin also exposes `zetsu opencode invoke --action <action>
    `status/pending/show/decisions`, pause/resume/stop/recover, inspect
    `research_state` and trigger bounded re-entry. `recon_manage live_recon` and
    `live_hunt` use the real Execution Authority; `execution_manage` exposes
-   governed verification/probe/replay paths.
+   governed verification/probe/replay paths. Coordinate RA17 specialists via
+   `intelligence_manage specialists_*`, run RA18 `methodology_research`, RA19
+   `blindspot_review` and RA20 `synthesis_run`, and use
+   `intelligence_manage public_research` for sanitised public intelligence.
 6. **Verification / Stage 6:** inspect `finding_manage detail`; record
    deterministic `critic` and four-role `panel`; inspect verification outcomes,
    triage and Evidence; preserve negative/inconclusive results.
@@ -148,14 +175,14 @@ store, services and DashboardService as the plugin.
 ## 7. Qualification summary
 
 `scripts/qualify_opencode_plugin.py` verifies clean-profile plugin
-discovery/initialization, 23 native commands, existing governed flows,
+discovery/initialization, 27 native commands, existing governed flows,
 session binding, model catalogue pagination/credential hygiene, restart and
-missing-dependency diagnostics.
+missing-dependency diagnostics: **57/57 PASS**.
 
 `scripts/qualify_opencode_workflow.py` runs a real isolated OpenCode profile
 with the native `zetsu` Primary Agent against the controlled loopback
 `BorealisFreightHandler` lab. The agent itself must call the real tools through
-OpenCode; no tool response is mocked. It qualified 36/36 checks:
+OpenCode; no tool response is mocked. It passed **45/45 checks**:
 
 - runtime status, list, draft engagement creation, policy ingest/analyze,
   researcher review/activation, exact binding and identity metadata;
@@ -165,28 +192,52 @@ OpenCode; no tool response is mocked. It qualified 36/36 checks:
   refusal of unapproved placeholder approval, explicit researcher approval
   inspection/decision and exact approved POST delivered once;
 - deep bounded live hunt producing 6 findings, 17 features, 27 leads, 148
-  hypotheses, 261 Evidence records and 7 reports; deterministic Critic and
-  Review Panel recording; draft report generation and SARIF/CSV/JUnit exports;
+  hypotheses, 261 Evidence records, 17 investigations and 7 reports;
+  deterministic Critic and Review Panel recording; draft report generation and
+  SARIF/CSV/JUnit exports;
 - redacted Evidence view, Dashboard start/health/clickable URL/stop with no
-  duplicate server, and diagnostics doctor.
+  duplicate server, and diagnostics doctor;
+- real rendered program-page `program_manage extract`/`discover` through the
+  host Playwright MCP (static fallback with warning), creating a DRAFT
+  engagement + DRAFT policy from the page and leaving it non-activated;
+- real governed `intelligence_manage public_research` returning external public
+  sources with DDR-03 sanitisation and advisory-only provenance (never Evidence
+  or target contact);
+- RA17 specialist assignment/production/consumption, RA18 external methodology
+  research, RA19 external blind-spot review, RA20 synthesis, knowledge
+  recommendation, signed checkpoint creation, runtime events/control status and
+  researcher-authenticated intervention listing.
 
-No external target was contacted. The only external service was the configured
-OpenCode host model (`opencode/big-pickle`) for the real agent turns.
+No external target was contacted. The only external services were the configured
+OpenCode host model (`opencode/iceman-free`) for the real agent turns and the
+public methodology sources retrieved by the governed public-research provider.
 
-## 8. Honest limitations
+## 8. Explicit boundaries and external prerequisites
 
-- Automatic host browser opening from `dashboard_manage open` is not exposed by
-  the installed OpenCode 2.4.4 API; the tool returns a valid signed clickable
-  loopback URL and handoff instructions instead.
-- Provider/model configuration and authentication are externally managed and
-  untouched; the Primary Agent has no hardcoded model and inherits the session
-  model. Zetsu's external model-provider execution remains
-  `DISABLED_BY_POLICY`; OpenCode host model invocation is separate.
-- Some advanced execution paths (browser DOM/flow probes) require a host
-  browser MCP server and explicit opt-in; they fail closed when unavailable.
-  OAST-based live probes require an explicitly started controlled receiver.
-- Arbitrary engagement metadata editing is not a supported runtime operation;
-  lifecycle transitions, policy review and scope validation are exposed rather
-  than inventing a metadata-update API.
-- Dashboard launch URLs are short-lived bounded-use capabilities; restart/open
-  refreshes an expired link without changing authentication or loopback rules.
+These are enforced controls or host prerequisites, not missing agent capabilities:
+
+- **Researcher authorization:** policy review, exact `ACTIVATE <engagement_id>`,
+  state-changing operation approvals, APPROVER knowledge/Playbook/taxonomy
+  promotions and researcher interventions require the researcher's explicit
+  instruction. The agent prepares, explains and executes the exact requested
+  step; it never fabricates authorization.
+- **DDR-03 public-web research:** generic sanitised public queries are active
+  through `intelligence_manage public_research` and the RA18/RA19 agents. The
+  outbound query strips engagement identifiers/hosts/feature names; results are
+  untrusted advisory provenance and never Evidence or auto-promoted
+  methodology. Engagement-specific external research remains disabled by the
+  DDR-03 activation gate.
+- **Live target execution:** governed GET/HEAD and exact approval-bound
+  state-changing requests remain inside the Execution Authority; browser
+  DOM/flow probes require the host-declared browser MCP server and explicit
+  loopback opt-in, and OAST probes require an explicitly configured controlled
+  receiver.
+- **Host browser opening:** OpenCode 2.4.4 exposes no host browser-open API;
+  `dashboard_manage open` returns the valid signed clickable loopback launch
+  URL and presents it for the host browser. Dashboard authentication and
+  loopback binding are never weakened.
+- **Provider/model configuration:** externally managed and untouched; the
+  Primary Agent has no model override. Zetsu's external model-provider execution
+  remains `DISABLED_BY_POLICY`; OpenCode host model invocation is separate.
+- **Dashboard URLs:** short-lived bounded-use capabilities; `open`/`restart`
+  refreshes an expired link without changing auth or loopback rules.

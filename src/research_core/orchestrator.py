@@ -1073,16 +1073,35 @@ class MockOrchestrator:
                         research_question=str(need["question"]),
                     )
                     if result.get("findings"):
+                        first_finding = result["findings"][0]
+                        external = bool(result.get("external_access"))
+                        raw_sources = first_finding.get("sources")
+                        if not isinstance(raw_sources, list):
+                            try:
+                                raw_sources = json.loads(
+                                    str(first_finding.get("sources_json") or "[]")
+                                )
+                            except (TypeError, ValueError):
+                                raw_sources = []
                         research_workflow.record_proposal(
                             str(need["need_id"]),
                             answer="; ".join(
                                 str(item["methodology"])
                                 for item in result["findings"]
                             ),
-                            sources=result["findings"][0].get("sources", []),
-                            source_verification_status="SYNTHETIC_FIXTURE",
+                            sources=raw_sources,
+                            source_verification_status=(
+                                "REFERENCE_RECORDED"
+                                if external
+                                else "SYNTHETIC_FIXTURE"
+                            ),
                             limitations=(
-                                "Local synthetic methodology; not external public "
+                                "Public-web research references retrieved under "
+                                "DDR-03 sanitisation; unreviewed advisory provenance, "
+                                "not application Evidence and not automatically "
+                                "approved methodology."
+                                if external
+                                else "Local synthetic methodology; not external public "
                                 "research and not application Evidence."
                             ),
                             provider=str(result["provider"]),

@@ -112,6 +112,11 @@ export class ZetsuRuntime {
       ...extraEnv,
       PYTHONDONTWRITEBYTECODE: "1",
       OPENCODE_CLI_NO_UPDATE_CHECK: "1",
+      // Native Primary Agent orchestration enables the reviewed public-web
+      // research provider for its background research agents. The provider
+      // enforces DDR-03 query sanitisation and advisory-only provenance.
+      ZETSU_PUBLIC_RESEARCH_ENABLED:
+        process.env.ZETSU_PUBLIC_RESEARCH_ENABLED || "1",
     };
     if (sessionID) env.OPENCODE_SESSION_ID = String(sessionID);
     return env;

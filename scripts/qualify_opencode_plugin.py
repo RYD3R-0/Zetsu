@@ -159,6 +159,12 @@ def _safe_environment(root: Path, opencode_binary: str) -> dict[str, str]:
             "QUAL_ALPHA_KEY": "sk-not-a-real-secret-value",
         }
     )
+    # An isolated HOME has no browser cache; point the host-declared Playwright
+    # MCP command at the already-installed host browser cache (path only, no
+    # credentials) when present so real rendered-page qualification works.
+    host_browsers = Path.home() / ".cache" / "ms-playwright"
+    if "PLAYWRIGHT_BROWSERS_PATH" not in env and host_browsers.is_dir():
+        env["PLAYWRIGHT_BROWSERS_PATH"] = str(host_browsers)
     path_parts = [str(Path(opencode_binary).resolve().parent), env.get("PATH", "")]
     env["PATH"] = os.pathsep.join(part for part in path_parts if part)
     return env
@@ -491,7 +497,7 @@ def _model_tool_invocation(
         "run",
         "--standalone",
         "-m",
-        "opencode/big-pickle",
+        "opencode/iceman-free",
         "--format",
         "json",
         prompt,
@@ -766,6 +772,10 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
             "zetsu-report",
             "zetsu-dashboard",
             "zetsu-diagnostics",
+            "zetsu-program",
+            "zetsu-intelligence",
+            "zetsu-runtime",
+            "zetsu-researcher",
         }
         missing_commands = sorted(expected_commands - set(commands))
         check(

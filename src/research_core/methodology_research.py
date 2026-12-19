@@ -124,10 +124,16 @@ class MethodologyResearchService:
         self.store = store
         self.evidence_store = evidence_store
         self.provider = provider or LocalMethodologyResearchProvider()
-        if bool(getattr(self.provider, "external_access", False)):
+        if bool(getattr(self.provider, "external_access", False)) and not bool(
+            getattr(self.provider, "approved_external_research", False)
+        ):
+            # Arbitrary external provider objects fail closed. Only the reviewed
+            # public-web provider (or another provider explicitly marked as
+            # approved_external_research) may perform external access, and it
+            # must enforce DDR-03 query sanitisation itself.
             raise ValueError(
-                "External methodology research providers are disabled by the "
-                "Mock-Only boundary"
+                "External methodology research providers are disabled unless "
+                "explicitly approved for governed public research"
             )
 
     def _context(
@@ -208,6 +214,11 @@ class MethodologyResearchService:
         ]
         safe_context = {
             "engagement_id": engagement_id,
+            "engagement_name": str(engagement.name),
+            "scope_hosts": [
+                str(rule.host)
+                for rule in self.store.get_active_scope_rules(engagement_id)
+            ],
             "research_question": research_question
             or "Identify contextual methodology gaps for this investigation",
             "investigation_id": (
@@ -292,6 +303,20 @@ class MethodologyResearchService:
                 provider=self.provider.name,
                 external_access=bool(self.provider.external_access),
             )
+            # Expose parsed structured fields alongside the raw DB columns so
+            # agent/tool callers do not need to double-parse *_json strings.
+            for field_name in (
+                "preconditions_json",
+                "expected_observations_json",
+                "edge_cases_json",
+                "bypass_possibilities_json",
+                "sources_json",
+            ):
+                key = field_name.removesuffix("_json")
+                try:
+                    record[key] = json.loads(str(record.get(field_name) or "[]"))
+                except (TypeError, ValueError):
+                    record[key] = []
             records.append(record)
         self.store.publish_event(
             engagement_id,

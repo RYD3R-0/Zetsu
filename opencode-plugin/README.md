@@ -64,6 +64,10 @@ opencode api get /api/command
 - `/zetsu-report-show {"engagement_id":"...","report_id":"..."}`
 - `/zetsu-report-export {"engagement_id":"...","report_id":"...","format":"pdf","output":"/tmp/report.pdf"}`
 - `/zetsu-evidence-view {"engagement_id":"...","evidence_id":"...","purpose":"..."}`
+- `/zetsu-program {"action":"extract|discover","url":"https://..."}` — read a public program page through the host-declared rendered browser MCP (static fallback with warning), parse scope/exclusions, or create a DRAFT Engagement + DRAFT policy without activating.
+- `/zetsu-intelligence {"action":"public_research|methodology_research|...|specialists_assign", ...}` — DDR-03 governed public-web research, RA18 methodology, RA19 blind-spot, RA20 synthesis, research knowledge/governance, learning knowledge, Playbooks/techniques/taxonomy and RA17 specialist coordination.
+- `/zetsu-runtime {"action":"events|coverage|checkpoints_create|control_status|...", ...}` — observability/controls, handoffs, signed checkpoints, notifications, scheduler status/cancel, tool/MCP boundary, kill switch, effect history, redacted Evidence export, capability matrix, Dashboard summary/export, search/relationships and fixture diagnostics.
+- `/zetsu-researcher {"action":"intervention_list|session_start|tool_call|...", ...}` — researcher-authenticated interventions/sessions and shared local tool calls (explicit researcher instruction required).
 - `/zetsu-engagement {"action":"list|show|config|validate_scope|assets|create|activate|pause|await_researcher|resume|complete", ...}` — engagement lifecycle/configuration/scope validation (activation still requires exact `ACTIVATE <id>` confirmation).
 - `/zetsu-policy {"action":"ingest|list|analyze|show|review|reject|check", ...}` — policy import, analysis and researcher-controlled review.
 - `/zetsu-session {"action":"profile_inspect|header_inspect|import_cookies|list|register", ...}` — owner-only identity/session file validation and metadata without returning credential values.
@@ -79,21 +83,25 @@ opencode api get /api/command
 
 ## Tools
 
-The plugin registers 26 tools in the `zetsu` namespace. The original 14 remain:
+The plugin registers 30 tools in the `zetsu` namespace. The original 14 remain:
 `status`, `list_engagements`, `bind_session`, `current_binding`,
 `engagement_summary`, `list_approvals`, `decide_approval`, `live_request`,
 `models`, `assign_model`, `clear_model`, `report_show`, `report_export`,
-`evidence_view`. The 12 native workflow tools added for the Primary Agent are:
+`evidence_view`. The 16 native workflow tools added for the Primary Agent are:
 
+- `program_manage` — `extract`, `discover` (real rendered program page → draft Engagement + draft policy; no activation).
+- `intelligence_manage` — `public_research`, `methodology_research`, `methodology_hypotheses`, `methodology_refine`, `blindspot_review`, `blindspot_hypotheses`, `synthesis_run`, `synthesis_list`, `research_needs`, `research_proposals`, `research_sources`, `research_register_source`, `research_sanitise`, `research_knowledge`, `research_record_knowledge`, `research_promote`, `research_novelty`, `knowledge_search`, `knowledge_explain`, `knowledge_recommend`, `playbooks_*`, `techniques_*`, `taxonomy_*`, `specialists_*`.
+- `runtime_manage` — `events`, `coverage`, `coverage_registry_*`, `handoff_*`, `checkpoints_*`, `notifications_*`, `scheduler_*`, `control_status`, `kill_switch_enable/disable` (exact confirmation), `tools_list/boundary`, `auth_*`, `api_*`, `sensitive_*`, `stateful_*`, `effect_*`, `evidence_export`, `capability_matrix`, `dashboard_summary/export`, `search`, `relationships`.
+- `researcher_manage` — `intervention_*`, `knowledge_feedback`, `session_start/execute/resume/close`, `tool_call` (short-lived in-process OpenCode-session identity; tokens never returned).
 - `engagement_manage` — `config`, `validate_scope`, `assets`, `list`, `show`, `create`, `activate`, `pause`, `await_researcher`, `resume`, `complete`.
 - `policy_manage` — `ingest` (`text` or `file`), `list`, `analyze`, `show`, `review` (researcher role/rationale and ambiguity resolutions), `reject`, `check`.
 - `session_identity_manage` — `profile_inspect`, `header_inspect`, `import_cookies`, `list`, `register`; never returns header/cookie values.
 - `campaign_manage` — `list`, `show`, `status`, `start` (detached background scheduler worker), `run_round`, `pause`, `resume`, `stop`, `recover`, `pending`, `history`, `decisions`.
-- `recon_manage` — `live_recon`, `live_hunt`, `import_context`, `context_report`, `traffic_analyze`, `browser`.
+- `recon_manage` — `live_recon`, `live_hunt`, `import_context`, `context_report`, `traffic_analyze`, `browser` (real host-declared browser MCP capture).
 - `research_state` — `overview`, `agents`, `features`, `leads`, `hypotheses`, `investigations`, `plans`, `attempts`, `lineage`, `relationships`, `learning`, `recon`, `search`, `handoff`, `reentry`, `reentry_trigger`. `agents` returns the orchestrator task/contract projection, delegation edges, RA17 specialist assignments/work products, and advisory methodology/blind-spot/synthesis outputs.
 - `execution_manage` — `capabilities`, `verifiers`, `operations_list`, `operation_show`, `recovery`, `scenario_prepare`, `scenario_execute`, `dom_probe`, `flow_probe`, `parser_pair_probe`, `graphql_introspect`, `traffic_replay`.
 - `approval_manage` — `list`, `history`, `detail`, `decide` (explicit researcher instruction only).
-- `finding_manage` — `list`, `detail`, `critic`, `panel`, `triage_list`, `triage_get`, `triage_set`.
+- `finding_manage` — `list`, `detail`, `critic`, `panel`, `ask_impact`, `triage_list`, `triage_get`, `triage_set`.
 - `report_manage` — `list`, `show`, `profiles`, `revisions`, `status`, `draft`, `export`.
 - `dashboard_manage` — `status`, `health`, `start`, `restart`, `stop`, `url`, `open`, `recover` (loopback-only authenticated launch URL; no duplicate server).
 - `diagnostics_manage` — `doctor`, `adapters`, `recovery`, `environment`, `runtime_health`.
@@ -108,7 +116,7 @@ operations directly.
 
 ## Security notes
 
-- No raw shell, arbitrary HTTP client, scanner or credential store is exposed. The Primary Agent permissions also deny shell, direct web fetch/search and browser tools so research operations remain inside Zetsu governance.
+- No raw shell, arbitrary HTTP client, scanner or credential store is exposed. The Primary Agent permissions deny shell, direct host web fetch/search and browser tools so research operations remain inside Zetsu governance. Governed Internet access is available through `program_manage` (rendered public program pages) and `intelligence_manage public_research` / RA18/RA19 agents (DDR-03 sanitised generic public research with public-HTTPS-only destination checks, bounded responses and advisory-only provenance).
 - Header files must be owner-only (`chmod 600`) paths outside Git; raw header
   values are never accepted through the plugin.
 - Model assignments validate the catalogue and credential presence and store

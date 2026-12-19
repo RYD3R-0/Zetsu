@@ -118,17 +118,29 @@ class MethodologyResearchAgent:
 
 
 class BlindSpotResearchAgent:
-    """RA19 contextual overlooked-opportunity review over local records."""
+    """RA19 contextual overlooked-opportunity review."""
 
-    def __init__(self, store: Store, gateway: ModelGateway | None = None):
+    def __init__(
+        self,
+        store: Store,
+        gateway: ModelGateway | None = None,
+        provider: object | None = None,
+    ):
         self.store = store
         self.gateway = gateway
+        self.provider = provider
 
     def review(self, engagement_id: str) -> dict[str, object]:
         from research_core.research_synthesis import BlindSpotResearchService
 
-        result = BlindSpotResearchService(self.store).review(engagement_id)
-        return {
-            **result,
-            "review": "Contextual local blind-spot opportunities recorded; advisory only.",
-        }
+        result = BlindSpotResearchService(
+            self.store, public_provider=self.provider
+        ).review(engagement_id)
+        if result.get("external_access"):
+            message = (
+                "Contextual blind-spot opportunities recorded with sanitised public "
+                "research provenance; advisory only."
+            )
+        else:
+            message = "Contextual local blind-spot opportunities recorded; advisory only."
+        return {**result, "review": message}

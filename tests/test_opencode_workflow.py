@@ -262,7 +262,8 @@ class PluginWorkflowSurfaceTests(unittest.TestCase):
             "zetsu-evidence-view", "zetsu-engagement", "zetsu-policy",
             "zetsu-session", "zetsu-campaign", "zetsu-recon", "zetsu-research",
             "zetsu-execution", "zetsu-approval", "zetsu-findings", "zetsu-report",
-            "zetsu-dashboard", "zetsu-diagnostics",
+            "zetsu-dashboard", "zetsu-diagnostics", "zetsu-program",
+            "zetsu-intelligence", "zetsu-runtime", "zetsu-researcher",
         )
         for name in commands:
             self.assertIn(f'name: "{name}"', index)
@@ -274,7 +275,8 @@ class PluginWorkflowSurfaceTests(unittest.TestCase):
             "policy_manage", "session_identity_manage", "campaign_manage",
             "recon_manage", "research_state", "execution_manage",
             "approval_manage", "finding_manage", "report_manage",
-            "dashboard_manage", "diagnostics_manage",
+            "dashboard_manage", "diagnostics_manage", "program_manage",
+            "intelligence_manage", "runtime_manage", "researcher_manage",
         )
         for name in tools:
             self.assertIn(f'"{name}"', index)

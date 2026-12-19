@@ -50,6 +50,25 @@ class WorkflowLabHandler(BorealisFreightHandler):
     post_requests: list[dict[str, Any]] = []
     lock = threading.Lock()
 
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path.split("?", 1)[0] == "/program":
+            # Rendered JavaScript program page: the initial HTML is only a
+            # shell and the scope list appears after the page script runs.
+            body = (
+                "<!doctype html><html><head><title>Controlled Program Shell</title></head>"
+                "<body><div id='content'>Loading program brief...</div>"
+                "<script>setTimeout(function(){document.getElementById('content').innerHTML="
+                "'<h1>Bug Bounty: Controlled Loopback Program - Bugcrowd</h1>"
+                "<h2>In scope</h2><ul><li>127.0.0.1</li></ul>"
+                "<h2>Out of scope</h2><ul><li>legacy.example.com</li></ul>"
+                "<p>Rate limit: 6000 requests per minute</p>"
+                "<p>This program operates under a safe harbour.</p>';},150);</script>"
+                "</body></html>"
+            )
+            self._send(200, body, "text/html; charset=utf-8")
+            return
+        super().do_GET()
+
     def do_POST(self) -> None:  # noqa: N802
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -69,8 +88,48 @@ class WorkflowLabHandler(BorealisFreightHandler):
         self._json(200, {"ok": True, "method": "POST", "path": self.path})
 
 
+def _host_browser_mcp_servers() -> dict[str, Any]:
+    """Copy only host-declared browser MCP server configuration into the isolated profile."""
+    import json as _json
+
+    from research_core.model_catalogue import _strip_jsonc
+
+    candidates = [
+        Path.home() / ".config" / "opencode" / "opencode.jsonc",
+        Path.home() / ".config" / "opencode" / "opencode.json",
+    ]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            document = _json.loads(_strip_jsonc(path.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+        mcp = document.get("mcp") if isinstance(document, dict) else {}
+        declared = mcp.get("servers") if isinstance(mcp, dict) and isinstance(mcp.get("servers"), dict) else mcp
+        result: dict[str, Any] = {}
+        if isinstance(declared, dict):
+            for name, spec in declared.items():
+                if not isinstance(spec, dict):
+                    continue
+                lowered = str(name).lower()
+                if not any(hint in lowered for hint in ("playwright", "browser", "puppeteer")):
+                    continue
+                if not spec.get("command"):
+                    continue
+                result[str(name)] = {
+                    "type": str(spec.get("type") or "local"),
+                    "command": [str(item) for item in spec["command"]]
+                    if isinstance(spec["command"], list)
+                    else str(spec["command"]),
+                }
+        if result:
+            return result
+    return {}
+
+
 def _profile_config(*, data_dir: Path, zetsu_binary: str) -> dict[str, Any]:
-    return {
+    config = {
         "$schema": "https://opencode.ai/config.json",
         "update": "disable",
         "default_agent": "zetsu",
@@ -84,6 +143,10 @@ def _profile_config(*, data_dir: Path, zetsu_binary: str) -> dict[str, Any]:
             }
         ],
     }
+    browser_servers = _host_browser_mcp_servers()
+    if browser_servers:
+        config["mcp"] = {"servers": browser_servers}
+    return config
 
 
 def _location_query(path: str, project: Path) -> str:
@@ -328,8 +391,9 @@ def qualify(*, agent_file: Path, output_json: Path, keep: bool = False) -> dict[
         agent_items = agents_payload.get("data") or []
         zetsu_agent = next((item for item in agent_items if item.get("id") == "zetsu"), None)
         require(
-            "native_commands_registered_23",
-            len(command_names) == 23 and "zetsu-dashboard" in command_names,
+            "native_commands_registered_27",
+            len(command_names) == 27
+            and {"zetsu-dashboard", "zetsu-program", "zetsu-intelligence", "zetsu-runtime", "zetsu-researcher"} <= set(command_names),
             str(sorted(command_names)),
         )
         require(
@@ -348,7 +412,7 @@ def qualify(*, agent_file: Path, output_json: Path, keep: bool = False) -> dict[
         profile.api_json(
             "post",
             f"/api/session/{session_id}/model",
-            body={"model": {"id": "big-pickle", "providerID": "opencode"}},
+            body={"model": {"id": "iceman-free", "providerID": "opencode"}},
             timeout=30,
         )
         notes["session_id"] = session_id
@@ -658,6 +722,162 @@ def qualify(*, agent_file: Path, output_json: Path, keep: bool = False) -> dict[
             {"report_manage", "evidence_view", "dashboard_manage", "diagnostics_manage"} <= set(tool_calls_all),
             str(sorted(set(tool_calls_all))),
         )
+        # Stage 9: real rendered program URL discovery/onboarding and live public research.
+        engagements_before = len(store.list_engagements())
+        evidence_before_public = len(store.list_evidence(eid))
+        program_url = f"{origin}/program"
+        turn9 = _run_agent_turn(
+            profile,
+            session_id,
+            "stage9_program_discovery_and_public_research",
+            (
+                f"Perform two final verification tasks without contacting any target outside the controlled lab. "
+                f"First use program_manage action extract on URL '{program_url}' with use_browser true; report "
+                "fetched_with, parsed in_scope and out_of_scope, and do not create anything in extract. Then use "
+                f"program_manage action discover on the same URL '{program_url}' to create a draft Engagement and "
+                "draft program policy from the rendered page; report the new engagement_id, policy_id, states, and "
+                "confirm it was not activated. Do not review or activate that new draft engagement. "
+                "Second use intelligence_manage action public_research with query 'request smuggling public web "
+                "security testing methodology technical writeup', no engagement_id, max_sources 3; report the "
+                "provider, source_count, at least one returned https source URL/title, and confirm the results are "
+                "advisory and usable_as_evidence is false. Do not modify the bound engagement or submit anything."
+            ),
+            timeout=600,
+        )
+        transcript.append(turn9)
+        store = Store(data_dir / "state.sqlite3")
+        all_engagements = store.list_engagements()
+        new_draft_engagements = [
+            item for item in all_engagements
+            if item.engagement_id != eid and item.state.value == "DRAFT"
+        ]
+        new_draft_policy_states: list[str] = []
+        with store._connect() as connection:
+            for draft in new_draft_engagements:
+                rows = connection.execute(
+                    "SELECT state FROM program_policies WHERE engagement_id = ?", (draft.engagement_id,)
+                ).fetchall()
+                new_draft_policy_states.extend(str(row["state"]) for row in rows)
+        program_payloads = []
+        public_payloads = []
+        for event in turn9["tool_events"]:
+            out = str(event.get("output_preview") or "")
+            if "DRAFT_CREATED" in out or "NO_SCOPE_READ" in out or '"fetched_with"' in out:
+                program_payloads.append(out)
+            if "public-web-research-v1" in out or '"source_count"' in out:
+                public_payloads.append(out)
+        require(
+            "real_program_page_rendered_and_parsed_by_agent",
+            len(all_engagements) >= engagements_before + 1
+            and bool(new_draft_engagements)
+            and all(state == "DRAFT" for state in new_draft_policy_states)
+            and bool(program_payloads),
+            f"engagements={len(all_engagements)} drafts={[(d.engagement_id,d.state.value) for d in new_draft_engagements]} policies={new_draft_policy_states}",
+        )
+        require(
+            "public_research_real_internet_sources_returned",
+            bool(public_payloads)
+            and any(
+                "public-web-research-v1" in out
+                and (
+                    '"external_access":true' in out.lower()
+                    or '"external_access": true' in out.lower()
+                )
+                for out in public_payloads
+            ),
+            str(public_payloads)[:1500],
+        )
+        require(
+            "public_research_did_not_create_evidence_or_contact_target",
+            len(store.list_evidence(eid)) == evidence_before_public
+            and len(WorkflowLabHandler.post_requests) == 1,
+            f"evidence={len(store.list_evidence(eid))} posts={len(WorkflowLabHandler.post_requests)}",
+        )
+        program_tools = {name for e in turn9["tool_events"] for name in e.get("called", [])}
+        require(
+            "stage9_used_real_program_and_intelligence_tools",
+            {"program_manage", "intelligence_manage"} <= program_tools,
+            str(sorted(program_tools)),
+        )
+
+        # Stage 10: specialist coordination, RA18/RA19/RA20 research, runtime and researcher controls.
+        first_feature = store.list_features(eid)[0]
+        first_investigation = store.list_feature_investigations(eid)[0]
+        first_hypothesis = store.list_hypotheses(eid)[0]
+        try:
+            first_scope = json.loads(str(first_hypothesis.get("claim_scope_json") or "{}"))
+            first_class = str(first_scope.get("vulnerability_class") or "ACCESS_CONTROL")
+        except Exception:
+            first_class = "ACCESS_CONTROL"
+        def _specialist_rows(table: str) -> list[dict[str, Any]]:
+            with store._connect() as _connection:
+                return [
+                    dict(row)
+                    for row in _connection.execute(
+                        f"SELECT * FROM {table} WHERE engagement_id = ? ORDER BY created_at",
+                        (eid,),
+                    ).fetchall()
+                ]
+
+        specialist_before = len(_specialist_rows("specialist_assignments"))
+        specialist_products_before = len(_specialist_rows("specialist_work_products"))
+        synthesis_before = len(store.list_synthesis_reports(eid))
+        turn10 = _run_agent_turn(
+            profile,
+            session_id,
+            "stage10_specialists_research_runtime_researcher",
+            (
+                f"Continue with bound engagement {eid}. Coordinate the specialist/research roles through the native "
+                f"tools: using intelligence_manage, run specialists_assign for feature {first_feature['feature_id']} "
+                "with objective 'controlled qualification specialist review'; take the returned assignment_id, run "
+                "specialists_produce, then specialists_consume using the returned product_ids; run specialists_list "
+                "to report the work product state. Then run methodology_research for investigation "
+                f"{first_investigation['investigation_id']} with vulnerability_class '{first_class}' and external true, "
+                "run blindspot_review with external true, run synthesis_run and synthesis_list, and run knowledge_recommend "
+                "with limit 3. Also use runtime_manage to create and list a checkpoint, get control_status, and inspect "
+                "events; use researcher_manage intervention_list. Do not toggle the kill switch, do not approve anything, "
+                "and do not modify hypotheses or Evidence. Summarize real provider names, source/finding counts, "
+                "specialist product state, synthesis report id and checkpoint id."
+            ),
+            timeout=720,
+        )
+        transcript.append(turn10)
+        store = Store(data_dir / "state.sqlite3")
+        specialist_assignments = _specialist_rows("specialist_assignments")
+        specialist_products = _specialist_rows("specialist_work_products")
+        synthesis_reports = store.list_synthesis_reports(eid)
+        methodology_findings = store.list_methodology_research_findings(eid)
+        checkpoints = store.list_checkpoints(eid)
+        require(
+            "specialist_assigned_produced_and_consumed",
+            len(specialist_assignments) >= 1
+            and len(specialist_products) > specialist_products_before
+            and any(str(item.get("state")) == "CONSUMED" for item in specialist_products),
+            f"assignments={len(specialist_assignments)} before_products={specialist_products_before} products={[p.get('state') for p in specialist_products]}",
+        )
+        require(
+            "synthesis_report_recorded",
+            len(synthesis_reports) > synthesis_before,
+            f"before={synthesis_before} after={len(synthesis_reports)}",
+        )
+        require(
+            "methodology_public_research_recorded",
+            bool(methodology_findings)
+            and any(int(item.get("external_access") or 0) == 1 for item in methodology_findings),
+            str([{k: item.get(k) for k in ('finding_id','provider','external_access','source_quality')} for item in methodology_findings]),
+        )
+        require(
+            "signed_checkpoint_created",
+            bool(checkpoints),
+            str([{k: c.get(k) for k in ('checkpoint_id','created_at')} for c in checkpoints]),
+        )
+        stage10_tools = {name for e in turn10["tool_events"] for name in e.get("called", [])}
+        require(
+            "stage10_used_real_specialist_research_runtime_tools",
+            {"intelligence_manage", "runtime_manage", "researcher_manage"} <= stage10_tools,
+            str(sorted(stage10_tools)),
+        )
+
         # Ensure no external target or automatic submission occurred.
         require(
             "only_controlled_loopback_target_contacted",
@@ -681,6 +901,12 @@ def qualify(*, agent_file: Path, output_json: Path, keep: bool = False) -> dict[
             "campaigns": len(store.list_campaigns(eid)),
             "scheduler_jobs": len(store.list_scheduler_jobs(eid)),
             "operations": len(store.list_execution_operations(eid)),
+            "methodology_findings": len(methodology_findings),
+            "synthesis_reports": len(synthesis_reports),
+            "specialist_assignments": len(specialist_assignments),
+            "specialist_work_products": len(specialist_products),
+            "checkpoints": len(checkpoints),
+            "total_engagements": len(store.list_engagements()),
         }
         notes["engagement_id"] = eid
         notes["policy_id"] = policy_id
