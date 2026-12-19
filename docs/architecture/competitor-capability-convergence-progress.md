@@ -46,7 +46,7 @@
   - Live transport gate: enabled in source, activation-token refusal still holds
   - Mock soak: **OK** — cycle 1 `11.0s, 9786500 bytes, 4532817 allocated, RSS 65936 KB, findings 10`; cycle 2 `10.02s, 9811124 bytes, 4550181 allocated, RSS 66572 KB, findings 10`; growth checks evaluated
 - `scripts/verify_engines.py`: **18/18 checks pass** (including direct invocation after `2c1ab03` broker child-path fix).
-- `scripts/run_convergence_qualification.py`: **9/9 qualifiers PASS**, 0 failures, controlled loopback only; includes fresh two-app unfamiliar black-box qualification and 53-class reference verification.
+- `scripts/run_convergence_qualification.py`: **9/9 qualifiers PASS**, 0 failures, controlled loopback only; includes fresh two-app unfamiliar black-box qualification and 53-class reference verification. Final clean-tree rerun at HEAD `7efb9a2` completed in **38.843s**, child max RSS **198172 KB** (`Generated: 2026-12-19T02:50:07Z`; `working_tree_clean=True`).
 
 ## Remaining work and exact restart position
 

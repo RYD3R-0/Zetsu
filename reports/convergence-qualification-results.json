@@ -1,13 +1,13 @@
 {
   "environment": {
-    "child_max_rss_kb": 198040,
+    "child_max_rss_kb": 198172,
     "cpu_count": 4,
     "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
     "python": "3.12.3",
-    "total_seconds": 39.784
+    "total_seconds": 38.843
   },
   "failures": [],
-  "generated_at": "2026-12-19T02:03:28Z",
+  "generated_at": "2026-12-19T02:50:07Z",
   "network_request_sent_external": false,
   "qualifiers": {
     "full_53_class_qualification_reference": {
@@ -68,7 +68,7 @@
         "features": 2,
         "hypotheses": 20,
         "leads": 3,
-        "plan_seconds": 0.397,
+        "plan_seconds": 0.37,
         "schema_imported": true,
         "server_requests": 1,
         "status": "COMPLETED"
@@ -84,7 +84,7 @@
         "optional_dependency_statuses_report_with_guidance": true
       },
       "measurements": {
-        "cli_seconds": 0.397,
+        "cli_seconds": 0.333,
         "missing_optional": [],
         "overall": "READY_WITH_DISABLED_EXTERNAL_FEATURES",
         "statuses": {
@@ -115,7 +115,7 @@
         "reentry_investigations_hypotheses_created": true
       },
       "measurements": {
-        "cli_seconds": 0.957,
+        "cli_seconds": 0.767,
         "features": 3,
         "hypotheses": 23,
         "investigations": 3,
@@ -146,16 +146,16 @@
         "imports": {
           "dns": {
             "returncode": 0,
-            "seconds": 0.554,
+            "seconds": 0.647,
             "stderr_tail": "",
             "summary": {
               "application_ids": [
-                "0a0ba6ed-79c8-448e-9b74-20350261025b"
+                "bab6cffb-46e6-4bb9-a2bd-c467bd235407"
               ],
               "applications": 1,
               "artifact_label": "dns",
               "asset_ids": [
-                "09a9237e-6cb7-4da1-86a1-667e004a7e09"
+                "88791839-80c7-47b5-a632-bc7a95f43243"
               ],
               "assets": 1,
               "counts": {
@@ -164,10 +164,10 @@
                 "services": 0,
                 "subdomains": 0
               },
-              "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+              "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
               "entries_imported": 3,
               "entries_seen": 3,
-              "evidence_id": "2e9f90b1-c988-4e67-b476-6e0676a16006",
+              "evidence_id": "8f73651b-e9be-4a94-9fe2-be9b97d30afe",
               "evidence_sha256": "dee3e5f4e80f848aebb848aaf7e037143e9e585dcf4309f590cfe28e9e37deab",
               "features_mapped": 3,
               "formats": [
@@ -182,51 +182,51 @@
               "relationships_recorded": 4,
               "research_reentry": {
                 "applied": true,
-                "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+                "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
                 "execution_authorized": false,
                 "hypotheses_created": 12,
                 "hypothesis_ids": [
-                  "62e3c1bf-b6cf-4319-b722-80cee7d4120c",
-                  "09e9b7cf-dc0c-4e8e-886d-d538e1251b1e",
-                  "299d237d-42ad-4415-89b4-9616043c8e3e",
-                  "004726d0-b471-4f34-b69c-08c979062210",
-                  "637e197a-8a88-4acf-b923-fa9c7af36add",
-                  "184598c9-0dbb-41a9-a83f-c248d9dbb413",
-                  "5528b32a-de74-478e-9444-5b2fcbbc0f22",
-                  "4371bfcf-c726-403d-b155-290d287579c4",
-                  "534632b7-c8d9-4715-bd47-f81dce47ffb0",
-                  "5eff434d-a59f-4424-85db-2137c53269ef",
-                  "ccb42c0e-f65e-4e60-92e6-ea9a1b5d9498",
-                  "f5ea2566-8716-44d8-81f8-88031df2fb4c"
+                  "19f4cdeb-55a9-426e-bb70-0f12dff4a66c",
+                  "2b397276-ba34-41ed-8a4c-6421dbc66f4e",
+                  "c3c62fb0-98cc-4437-a960-611b15659223",
+                  "80e1aba4-dad4-4a5e-9abf-59e7b12903be",
+                  "e0fc63f2-6fac-460d-b845-69fb8618162d",
+                  "0befc6e5-3a19-4610-9b21-f7357c97de28",
+                  "35e21906-f4d8-4f21-93e9-bc6f1943e365",
+                  "77e5dbed-8919-4540-8ec7-03ac2bbcfeb3",
+                  "cea4dc59-af93-44ab-a0dc-4c0d2f17024a",
+                  "b2d40f21-97bc-4ecb-aeb8-0d3d67f0224c",
+                  "dac804ff-0cb5-4e56-93cc-6eda94277875",
+                  "163b001b-ca7e-47dd-aac9-29a2b1c53ff3"
                 ],
                 "investigation_ids": [
-                  "4d365676-1f7e-46e1-917b-87a089139044",
-                  "22280aca-ba1e-4e8d-9120-3fa7195953bc",
-                  "7027f938-34a6-4ab2-b75f-b7b66a22613b"
+                  "ceb94fa1-7e81-40f0-9c62-bf04efcb9510",
+                  "1ff2fa4c-388d-4f19-982b-fd55359d227f",
+                  "efdb425a-bc66-4af2-bbd0-8577013d6f00"
                 ],
                 "investigations_created": 3,
                 "new_evidence_count": 1,
                 "new_evidence_ids": [
-                  "2e9f90b1-c988-4e67-b476-6e0676a16006"
+                  "8f73651b-e9be-4a94-9fe2-be9b97d30afe"
                 ],
                 "new_feature_ids": [
-                  "3864d3b5-3687-4600-8ce5-83cbc7c81cc0",
-                  "992594cf-48c6-4e27-b0b8-811d1e478603",
-                  "ee606c85-4f48-40f0-81fe-eb61b3c7a695"
+                  "409b8c4b-a3d9-4796-bd6d-562e0007a895",
+                  "71e047bf-80f2-45b9-a99d-e22487a202ac",
+                  "77ac280f-d351-4a32-85a0-7d270fc84ba4"
                 ],
                 "new_lead_ids": [
-                  "53458457-6227-4d3c-a1dd-093807ba44b2",
-                  "6300e63a-850c-41fd-bf73-fd8354aa2372",
-                  "d93702db-a4c7-41f1-b945-8a851b658ee1"
+                  "014e817e-d641-409d-8bee-f6ba2ec1aee3",
+                  "a8ce7f0e-9dad-4bff-a1ef-01cc3711b358",
+                  "f6a2d0fd-9e68-4496-8fab-84948b51970c"
                 ],
                 "reason": "CONTEXT_IMPORT_NEW_SURFACE",
                 "reentry_reason": "NEW_UNINVESTIGATED_FEATURE",
                 "requires_reentry": true,
                 "skipped_feature_ids": [],
                 "uninvestigated_feature_ids": [
-                  "3864d3b5-3687-4600-8ce5-83cbc7c81cc0",
-                  "992594cf-48c6-4e27-b0b8-811d1e478603",
-                  "ee606c85-4f48-40f0-81fe-eb61b3c7a695"
+                  "409b8c4b-a3d9-4796-bd6d-562e0007a895",
+                  "71e047bf-80f2-45b9-a99d-e22487a202ac",
+                  "77ac280f-d351-4a32-85a0-7d270fc84ba4"
                 ]
               },
               "sha256": "c57a09083241187cbf1c1257c1f17c103785f9e33255f5048b448510e3a1d56e",
@@ -243,16 +243,16 @@
           },
           "httpx": {
             "returncode": 0,
-            "seconds": 0.454,
+            "seconds": 0.494,
             "stderr_tail": "",
             "summary": {
               "application_ids": [
-                "0a0ba6ed-79c8-448e-9b74-20350261025b"
+                "bab6cffb-46e6-4bb9-a2bd-c467bd235407"
               ],
               "applications": 1,
               "artifact_label": "httpx",
               "asset_ids": [
-                "09a9237e-6cb7-4da1-86a1-667e004a7e09"
+                "88791839-80c7-47b5-a632-bc7a95f43243"
               ],
               "assets": 1,
               "counts": {
@@ -261,10 +261,10 @@
                 "services": 0,
                 "subdomains": 0
               },
-              "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+              "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
               "entries_imported": 1,
               "entries_seen": 3,
-              "evidence_id": "788e6d44-526b-4349-a74f-d6edb7364585",
+              "evidence_id": "3c2518eb-b6e9-4839-8f58-40ce194691d9",
               "evidence_sha256": "b708f03c168e83cba1fb89a0ea02f07418588adc340108674ce88c192087567c",
               "features_mapped": 1,
               "formats": [
@@ -279,35 +279,35 @@
               "relationships_recorded": 2,
               "research_reentry": {
                 "applied": true,
-                "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+                "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
                 "execution_authorized": false,
                 "hypotheses_created": 4,
                 "hypothesis_ids": [
-                  "587f9fa1-6edd-4819-a7fe-1c7d154f03a6",
-                  "fb6dc173-0869-43e5-88af-13c9b691bc7b",
-                  "419bce05-399f-474a-ad25-1e844e2a11fe",
-                  "8185646b-d67d-48ee-a832-f2f30b337e55"
+                  "9913e9ef-25f5-45b2-a546-81db685a1b22",
+                  "c47a36ae-9ab2-40cd-9d93-7157f5d100f9",
+                  "babf892e-0a06-44ab-b2bb-bd33df40b64f",
+                  "ab7acebb-4e96-46cc-9f07-c44be0c16b4a"
                 ],
                 "investigation_ids": [
-                  "d4d47e93-74f6-42d0-84bd-d14bd1cf4017"
+                  "29c66d01-caa3-4862-83b1-7d5cd5d4c176"
                 ],
                 "investigations_created": 1,
                 "new_evidence_count": 1,
                 "new_evidence_ids": [
-                  "788e6d44-526b-4349-a74f-d6edb7364585"
+                  "3c2518eb-b6e9-4839-8f58-40ce194691d9"
                 ],
                 "new_feature_ids": [
-                  "eb214aa6-88d0-4fcd-b896-5b0fedd1865c"
+                  "aac81e56-d779-42b0-bdc4-19c3aac92f02"
                 ],
                 "new_lead_ids": [
-                  "dc24cdc1-9271-4ec4-88c4-a503ad304740"
+                  "9bcd00c5-014c-4bd5-8ec3-6312f5fd4672"
                 ],
                 "reason": "CONTEXT_IMPORT_NEW_SURFACE",
                 "reentry_reason": "NEW_UNINVESTIGATED_FEATURE",
                 "requires_reentry": true,
                 "skipped_feature_ids": [],
                 "uninvestigated_feature_ids": [
-                  "eb214aa6-88d0-4fcd-b896-5b0fedd1865c"
+                  "aac81e56-d779-42b0-bdc4-19c3aac92f02"
                 ]
               },
               "sha256": "93bf6d1e91e41caee3c8d85b3ec81a2fd7262cde2ef537262e4ef60e642147d4",
@@ -324,16 +324,16 @@
           },
           "nmap": {
             "returncode": 0,
-            "seconds": 0.5,
+            "seconds": 0.445,
             "stderr_tail": "",
             "summary": {
               "application_ids": [
-                "0a0ba6ed-79c8-448e-9b74-20350261025b"
+                "bab6cffb-46e6-4bb9-a2bd-c467bd235407"
               ],
               "applications": 1,
               "artifact_label": "nmap",
               "asset_ids": [
-                "09a9237e-6cb7-4da1-86a1-667e004a7e09"
+                "88791839-80c7-47b5-a632-bc7a95f43243"
               ],
               "assets": 1,
               "counts": {
@@ -342,10 +342,10 @@
                 "services": 1,
                 "subdomains": 0
               },
-              "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+              "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
               "entries_imported": 1,
               "entries_seen": 1,
-              "evidence_id": "49f88478-17fb-4b26-b4dc-53acd5024db2",
+              "evidence_id": "7196d1f2-1dd2-4265-8ecc-c34386c7cd51",
               "evidence_sha256": "06b7648ba616fa1342e1fb7dff3c000a0f38472b8a9a46b8c66fd6b4f1f5c81b",
               "features_mapped": 1,
               "formats": [
@@ -360,35 +360,35 @@
               "relationships_recorded": 2,
               "research_reentry": {
                 "applied": true,
-                "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+                "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
                 "execution_authorized": false,
                 "hypotheses_created": 4,
                 "hypothesis_ids": [
-                  "398f349d-82e0-4eb9-8a84-4cd1b43475ac",
-                  "8fa8a1b6-5013-4535-bab1-25ba67038978",
-                  "717492b5-6a2e-4217-a446-c6a9824aeae7",
-                  "82febdc2-0700-4801-a4a1-7c5a8322a485"
+                  "96d9a2c3-f116-4da6-9477-62dd9bca5f33",
+                  "a41e3162-e159-4e63-a606-9c5a6fdb58f9",
+                  "4d256aba-4c27-4ee7-94e6-6a4935e17cf3",
+                  "eb80ae36-7e91-43af-91db-f5a1710fc529"
                 ],
                 "investigation_ids": [
-                  "fd3c52f2-d230-4718-a336-92ba093867b0"
+                  "f2075d72-c484-48a6-b7ec-260e3f74c044"
                 ],
                 "investigations_created": 1,
                 "new_evidence_count": 1,
                 "new_evidence_ids": [
-                  "49f88478-17fb-4b26-b4dc-53acd5024db2"
+                  "7196d1f2-1dd2-4265-8ecc-c34386c7cd51"
                 ],
                 "new_feature_ids": [
-                  "bea09199-0227-42cf-8700-e302e8e6cdb4"
+                  "05622292-b233-443a-9a9b-e19568b8535e"
                 ],
                 "new_lead_ids": [
-                  "1cb65589-643d-42b0-8911-ed6254646e44"
+                  "7d6dadc7-523a-44a8-a086-fae1e939bbaa"
                 ],
                 "reason": "CONTEXT_IMPORT_NEW_SURFACE",
                 "reentry_reason": "NEW_UNINVESTIGATED_FEATURE",
                 "requires_reentry": true,
                 "skipped_feature_ids": [],
                 "uninvestigated_feature_ids": [
-                  "bea09199-0227-42cf-8700-e302e8e6cdb4"
+                  "05622292-b233-443a-9a9b-e19568b8535e"
                 ]
               },
               "sha256": "9119291bfaa41682f3d7c9cb90811f52a0ff23c98a709d5272a3e6af46a6ac58",
@@ -405,18 +405,18 @@
           },
           "subdomains": {
             "returncode": 0,
-            "seconds": 0.626,
+            "seconds": 0.609,
             "stderr_tail": "",
             "summary": {
               "application_ids": [
-                "3f15da4f-b24e-4f96-ba54-e3b1ff006221",
-                "0a0ba6ed-79c8-448e-9b74-20350261025b"
+                "32e10b25-c463-414d-b74c-c39137acc5c3",
+                "bab6cffb-46e6-4bb9-a2bd-c467bd235407"
               ],
               "applications": 2,
               "artifact_label": "subdomains",
               "asset_ids": [
-                "8d9080f9-dc7b-4f7c-a19b-481a4fcc69ef",
-                "09a9237e-6cb7-4da1-86a1-667e004a7e09"
+                "9b4010c1-d0d7-405a-8f7e-41cd00b12087",
+                "88791839-80c7-47b5-a632-bc7a95f43243"
               ],
               "assets": 2,
               "counts": {
@@ -425,10 +425,10 @@
                 "services": 0,
                 "subdomains": 2
               },
-              "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+              "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
               "entries_imported": 2,
               "entries_seen": 3,
-              "evidence_id": "1e99b9b7-ab2a-402e-8c75-d4c6434342c2",
+              "evidence_id": "07cf94d8-b2d3-48cd-9358-2e96e1f6098e",
               "evidence_sha256": "7465dd874680afccf5d1c53ac4d995aca2027defdb3d803c82cb8bee6a7481be",
               "features_mapped": 2,
               "formats": [
@@ -443,43 +443,43 @@
               "relationships_recorded": 4,
               "research_reentry": {
                 "applied": true,
-                "engagement_id": "72b77fac-9cbd-43de-8b2e-87e4596d6f9d",
+                "engagement_id": "c34693b3-e45c-4d72-9d92-e3efac90bc6a",
                 "execution_authorized": false,
                 "hypotheses_created": 8,
                 "hypothesis_ids": [
-                  "3069a216-2fc9-451e-b366-abe028df01dc",
-                  "32311bde-7660-47b1-a2f0-fd64c4a0a238",
-                  "f4f0718a-defd-4332-8eb3-129e53b371c0",
-                  "d0b8b714-ee70-40bc-847a-e5a39b663d00",
-                  "c0e8738e-d7d8-41b1-bed9-da414823d448",
-                  "aa413cda-1c8b-4fa3-8827-63b5802e6cfc",
-                  "72ea3e80-237a-48fc-97e2-5bae3fdda754",
-                  "e46afb76-e4a3-4fe2-b20c-2d4409845300"
+                  "da615b14-d0ee-483c-8fcb-9ad0e4628c6d",
+                  "b799036d-06a8-4b7b-8990-c23050622bb1",
+                  "d59abd46-dc1e-4617-bcb9-d716540545c0",
+                  "2c27928a-c56f-4eb2-ad1a-10f4d086b3a0",
+                  "15307c53-4ddb-4c2b-8ecc-26929ed4c30e",
+                  "15257480-9f4d-4430-9e23-3e0823244e05",
+                  "6a0e75bd-68c9-43ab-a820-5b61e533c6e5",
+                  "322aa0e4-b4a6-4c5e-a015-6f5fafd94d92"
                 ],
                 "investigation_ids": [
-                  "d39c0d2c-3e4b-44e3-bd6a-4f7d0775d5d4",
-                  "7d26b289-8673-4c87-85d9-211fffc59679"
+                  "10e9bbb9-54ae-4771-9b66-fe8b08715e61",
+                  "6eeabf91-033e-448d-bf98-2811cf00fd2e"
                 ],
                 "investigations_created": 2,
                 "new_evidence_count": 1,
                 "new_evidence_ids": [
-                  "1e99b9b7-ab2a-402e-8c75-d4c6434342c2"
+                  "07cf94d8-b2d3-48cd-9358-2e96e1f6098e"
                 ],
                 "new_feature_ids": [
-                  "33b62c4e-e4be-4f0d-af90-4fdd72455175",
-                  "79c1abf6-c6ab-492d-8279-11f97ee4e703"
+                  "3fc10ee3-cc0e-4cf9-a458-060b27f52530",
+                  "825e7db6-284d-4f75-95b3-a353f4e301cc"
                 ],
                 "new_lead_ids": [
-                  "96333834-35d4-4d17-97d9-30f21eb64cd2",
-                  "b87679c5-2581-4a1d-90fd-8d5f7fd7e55f"
+                  "1b5b7190-3f9d-4691-8fef-616d3f7c21f4",
+                  "f8c3f6c6-086b-4e7b-b13b-fb8cdffd819d"
                 ],
                 "reason": "CONTEXT_IMPORT_NEW_SURFACE",
                 "reentry_reason": "NEW_UNINVESTIGATED_FEATURE",
                 "requires_reentry": true,
                 "skipped_feature_ids": [],
                 "uninvestigated_feature_ids": [
-                  "33b62c4e-e4be-4f0d-af90-4fdd72455175",
-                  "79c1abf6-c6ab-492d-8279-11f97ee4e703"
+                  "3fc10ee3-cc0e-4cf9-a458-060b27f52530",
+                  "825e7db6-284d-4f75-95b3-a353f4e301cc"
                 ]
               },
               "sha256": "63db772ae6d107cab04ed63a6a41f97fb1a976880758aabbeaab75f38e9acecf",
@@ -512,37 +512,37 @@
       "measurements": {
         "csv": {
           "bytes": 621,
-          "cli_seconds": 0.349,
+          "cli_seconds": 0.381,
           "media_type": "text/csv; charset=utf-8"
         },
         "html": {
           "bytes": 953,
-          "cli_seconds": 0.391,
+          "cli_seconds": 0.418,
           "media_type": "text/html; charset=utf-8"
         },
         "json": {
           "bytes": 800,
-          "cli_seconds": 0.368,
+          "cli_seconds": 0.343,
           "media_type": "application/json; charset=utf-8"
         },
         "junit": {
           "bytes": 915,
-          "cli_seconds": 0.341,
+          "cli_seconds": 0.33,
           "media_type": "application/xml; charset=utf-8"
         },
         "markdown": {
           "bytes": 113,
-          "cli_seconds": 0.359,
+          "cli_seconds": 0.336,
           "media_type": "text/markdown; charset=utf-8"
         },
         "pdf": {
           "bytes": 1013,
-          "cli_seconds": 0.32,
+          "cli_seconds": 0.293,
           "media_type": "application/pdf"
         },
         "sarif": {
           "bytes": 2458,
-          "cli_seconds": 0.363,
+          "cli_seconds": 0.334,
           "media_type": "application/sarif+json; charset=utf-8"
         }
       },
@@ -557,12 +557,12 @@
         "raw_value_not_in_cli_output": true
       },
       "measurements": {
-        "cli_seconds": 0.49,
+        "cli_seconds": 0.353,
         "cookie_count": 1,
         "cookie_names": [
           "session"
         ],
-        "denied_seconds": 0.357,
+        "denied_seconds": 0.371,
         "permissions": "0600"
       },
       "status": "PASS"
@@ -607,7 +607,7 @@
             },
             "false_positives": 0,
             "features": 18,
-            "hunt_seconds": 12.988,
+            "hunt_seconds": 12.875,
             "id": "borealis_freight_portal",
             "missing_seeds": 0,
             "name": "Borealis Freight Portal (unfamiliar server-rendered portal)",
@@ -634,7 +634,7 @@
             },
             "false_positives": 0,
             "features": 12,
-            "hunt_seconds": 12.068,
+            "hunt_seconds": 12.011,
             "id": "helios_chat_spa",
             "missing_seeds": 0,
             "name": "Helios Chat (unfamiliar SPA/API/browser application)",
@@ -653,8 +653,8 @@
             "server_requests": 205
           }
         ],
-        "artifact_written": "/tmp/zetsu-convergence-xryrhgho/black_box/operational-qualification.json",
-        "seconds": 30.788,
+        "artifact_written": "/tmp/zetsu-convergence-wg2i_ekh/black_box/operational-qualification.json",
+        "seconds": 30.338,
         "summary": {
           "all_hunts_completed": true,
           "applications": 2,
@@ -684,7 +684,7 @@
   "repository_state": {
     "baseline_competitive_reassessment": "c95233a590ecbfba91b956aa535c2e44b82abb6a",
     "branch": "main",
-    "head": "87f7b0beb30579936d68acdfe1450259f3fd3198",
+    "head": "7efb9a2e5d80d800cda7b698da0682c0b4a63c69",
     "working_tree_clean": true
   },
   "schema_version": 1,
