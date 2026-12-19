@@ -495,6 +495,135 @@ def _research_state(store: Store, payload: dict[str, Any]) -> dict[str, Any]:
                 "endpoint_templates": len(store.list_endpoint_templates(engagement_id)),
             },
         }
+    if kind == "agents":
+        from collections import Counter
+
+        from research_core.agent_ecosystem import AgentEcosystem
+        from research_core.agent_models import AgentModelAssigner
+        from research_core.specialists import SpecialistOrchestrationService
+
+        ecosystem = AgentEcosystem(store, assigner=AgentModelAssigner(store))
+        specialists = SpecialistOrchestrationService(store)
+        assignments = specialists.list_assignments(engagement_id)
+        products = specialists.list_work_products(engagement_id)
+        active_assignments = Counter(
+            str(item["specialist_id"])
+            for item in assignments
+            if str(item.get("state")) == "ACTIVE"
+        )
+        product_states = Counter(
+            (str(item["specialist_id"]), str(item.get("state")))
+            for item in products
+        )
+        definitions = []
+        for definition in specialists.definitions():
+            specialist_id = str(definition["specialist_id"])
+            definitions.append(
+                {
+                    **definition,
+                    "active_assignment_count": active_assignments.get(
+                        specialist_id, 0
+                    ),
+                    "produced_count": product_states.get(
+                        (specialist_id, "PRODUCED"), 0
+                    ),
+                    "consumed_count": product_states.get(
+                        (specialist_id, "CONSUMED"), 0
+                    ),
+                }
+            )
+        product_summaries = []
+        for item in products[-limit:]:
+            payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+            product_summaries.append(
+                {
+                    "product_id": item.get("product_id"),
+                    "assignment_id": item.get("assignment_id"),
+                    "feature_id": item.get("feature_id"),
+                    "specialist_id": item.get("specialist_id"),
+                    "product_type": item.get("product_type"),
+                    "state": item.get("state"),
+                    "follow_up_action_id": item.get("follow_up_action_id"),
+                    "evidence_reference": payload.get("evidence_reference"),
+                    "insufficient_context": bool(
+                        payload.get("insufficient_context", False)
+                    ),
+                    "observed_endpoints": [
+                        {
+                            "path": endpoint.get("path"),
+                            "methods": endpoint.get("methods", []),
+                            "function_class": endpoint.get("function_class"),
+                        }
+                        for endpoint in (payload.get("observed_endpoints") or [])
+                        if isinstance(endpoint, dict)
+                    ],
+                    "unknowns": list(payload.get("unknowns") or []),
+                    "hypothesis_proposals": list(
+                        payload.get("hypothesis_proposals") or []
+                    ),
+                    "execution_authorized": bool(
+                        payload.get("execution_authorized", False)
+                    ),
+                }
+            )
+        methodology_findings = [
+            {
+                "finding_id": item.get("finding_id"),
+                "investigation_id": item.get("investigation_id"),
+                "hypothesis_id": item.get("hypothesis_id"),
+                "feature_id": item.get("feature_id"),
+                "vulnerability_class": item.get("vulnerability_class"),
+                "methodology": item.get("methodology"),
+                "potential_test_path": item.get("potential_test_path"),
+                "source_quality": item.get("source_quality"),
+                "external_access": bool(item.get("external_access", False)),
+            }
+            for item in store.list_methodology_research_findings(engagement_id)[-limit:]
+        ]
+        blind_spot_findings = [
+            {
+                "finding_id": item.get("finding_id"),
+                "feature_id": item.get("feature_id"),
+                "opportunity": item.get("opportunity"),
+                "proposed_test_direction": item.get("proposed_test_direction"),
+                "source_quality": item.get("source_quality"),
+                "external_access": bool(item.get("external_access", False)),
+            }
+            for item in store.list_blind_spot_findings(engagement_id)[-limit:]
+        ]
+        synthesis_reports = []
+        for item in store.list_synthesis_reports(engagement_id)[-limit:]:
+            report = _json_load_dict(item.get("report_json"))
+            synthesis_reports.append(
+                {
+                    "report_id": item.get("report_id"),
+                    "created_at": item.get("created_at"),
+                    "advisory_only": bool(report.get("advisory_only", False)),
+                    "contradictions": report.get("contradictions", []),
+                    "duplicates": report.get("duplicates", []),
+                    "missing_tests": report.get("missing_tests", []),
+                    "potential_chains": report.get("potential_chains", []),
+                }
+            )
+        return {
+            "engagement_id": engagement_id,
+            "kind": kind,
+            "specialist_contracts": [
+                item.to_dict() for item in ecosystem.snapshots(engagement_id)
+            ],
+            "delegation_edges": ecosystem.delegation_edges(engagement_id),
+            "ra17_roster": definitions,
+            "ra17_assignments": assignments[-limit:],
+            "ra17_work_products": product_summaries,
+            "methodology_findings": methodology_findings,
+            "blind_spot_findings": blind_spot_findings,
+            "synthesis_reports": synthesis_reports,
+            "note": (
+                "Read-only view of the orchestrator task/contract projection, the "
+                "RA17 specialist roster assignments and work products, and advisory "
+                "research/synthesis outputs. Specialists hold no execution authority."
+            ),
+        }
     if kind == "features":
         items = store.list_features(engagement_id)
     elif kind == "findings":
@@ -608,9 +737,9 @@ def _research_state(store: Store, payload: dict[str, Any]) -> dict[str, Any]:
         return {"engagement_id": engagement_id, "reentry_events": events[-limit:]}
     else:
         raise WorkflowError(
-            "unknown research_state kind; use overview/features/leads/hypotheses/"
-            "investigations/plans/attempts/lineage/relationships/learning/recon/"
-            "search/handoff/reentry"
+            "unknown research_state kind; use overview/agents/features/leads/"
+            "hypotheses/investigations/plans/attempts/lineage/relationships/"
+            "learning/recon/search/handoff/reentry"
         )
     items = items[-limit:]
     return {

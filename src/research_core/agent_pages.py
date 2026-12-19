@@ -384,9 +384,14 @@ def _constellation(
 
 # -- panels -----------------------------------------------------------------
 def _agent_row(snapshot: dict[str, Any]) -> str:
-    model = snapshot["model_id"] or "unresolved"
+    if not snapshot["uses_model_provider"]:
+        model = "deterministic"
+    else:
+        model = snapshot["model_id"] or "unresolved"
     unavailable = (
-        "" if snapshot["model_available"] else ' <span class="bad">unavailable</span>'
+        ""
+        if snapshot["model_available"] or not snapshot["uses_model_provider"]
+        else ' <span class="bad">unavailable</span>'
     )
     advisory = (
         ' <span class="muted">advisory</span>' if snapshot["advisory_only"] else ""
@@ -698,7 +703,7 @@ def agents_page(
 </div>
 <p class="muted">Task role {_ESC(chosen["task_role"])} &middot;
 {"advisory only" if chosen["advisory_only"] else "operational"} &middot;
-{"holds execution authority" if chosen["execution_authority"] else "no execution authority"}
+{"control plane" if chosen.get("control_plane") else ("holds execution authority" if chosen["execution_authority"] else "no execution authority")}
  &middot; {"uses a model provider" if chosen["uses_model_provider"] else "deterministic, no model provider"}</p>
 {active_html}
 <h2>Controls</h2>
@@ -711,6 +716,41 @@ state and the assigned model; events carry the transitions and their reasons, so
 neither source alone tells the whole story.</p>
 {_table(("When", "Kind", "Task", "State", "Detail"), [timeline_rows] if timeline_rows else [], "No recorded activity for this agent.")}
 """
+
+    # RA17 is the approved specialist roster (roles/lenses assigned to Features).
+    # It is a different vocabulary from the pipeline task contracts above, so show
+    # it explicitly rather than leaving the ten assigned specialist roles hidden
+    # behind the dashboard summary API.
+    from collections import Counter
+
+    from research_core.specialists import SpecialistOrchestrationService
+
+    specialist_service = SpecialistOrchestrationService(store)
+    specialist_assignments = specialist_service.list_assignments(engagement_id)
+    specialist_products = specialist_service.list_work_products(engagement_id)
+    active_by_specialist = Counter(
+        str(item["specialist_id"])
+        for item in specialist_assignments
+        if str(item.get("state")) == "ACTIVE"
+    )
+    product_counts = Counter(
+        (str(item["specialist_id"]), str(item.get("state")))
+        for item in specialist_products
+    )
+    latest_product: dict[str, str] = {}
+    for item in specialist_products:
+        latest_product[str(item["specialist_id"])] = str(item["product_type"])
+    ra17_rows = "".join(
+        f'<tr><td>{_ESC(item["specialist_id"])}</td>'
+        f'<td>{_ESC(item["name"])}</td>'
+        f'<td>{_ESC(", ".join(str(value) for value in item["function_classes"]))}</td>'
+        f'<td>{active_by_specialist.get(str(item["specialist_id"]), 0)}</td>'
+        f'<td>{product_counts.get((str(item["specialist_id"]), "PRODUCED"), 0)}</td>'
+        f'<td>{product_counts.get((str(item["specialist_id"]), "CONSUMED"), 0)}</td>'
+        f'<td class="muted">{_ESC(latest_product.get(str(item["specialist_id"]), "—"))}</td>'
+        f'<td class="muted">advisory &middot; no execution authority</td></tr>'
+        for item in specialist_service.definitions()
+    )
 
     provider_rows = [
         item.to_dict() for item in ModelCatalogue(store).researcher_providers()
@@ -738,16 +778,27 @@ neither source alone tells the whole story.</p>
 
     return f"""{refresh}
 <h1>Agent control centre</h1>
-<p class="muted">Twelve specialists from the roster, with state derived from the
-tasks the orchestrator actually queued. Select a node or a row to inspect. {refresh_control}</p>
+<p class="muted">Twelve pipeline and advisory specialist contracts, with state derived from the
+orchestrator task queue or the advisory service completion events that actually ran
+(advisory research roles are event-driven, not task-role aliases). Select a node or a
+row to inspect. {refresh_control}</p>
 <div class="cards">{cards}</div>
 {_constellation(snapshots, scenegraph, rotation=rotation,
                     selected=selected, refresh_seconds=refresh_seconds)}
 <div style="margin:.5rem 0 1rem">{legend}</div>
 <h2>Agents</h2>
+<p class="muted">Twelve pipeline and advisory specialist contracts. Advisory research roles are event-driven.</p>
 {_table(("Agent", "State", "Model", "Queued", "Done", "Failed", "Last activity"),
         [_agent_row(item) for item in snapshots],
         "No agents in the roster.")}
+<h2>RA17 specialist roster</h2>
+<p class="muted">Ten configured specialist roles assigned to Features by observed
+function class. They produce advisory work products consumed by the Orchestrator
+and never hold execution authority. Assignments: {len(specialist_assignments)}
+({sum(active_by_specialist.values())} active); work products:
+{len(specialist_products)}.</p>
+{_table(("Specialist", "Name", "Function classes", "Active assignments", "Produced", "Consumed", "Latest product", "Boundary"),
+        [ra17_rows] if ra17_rows else [], "No RA17 specialists in the roster.")}
 <h2>Delegation</h2>
 {_delegation_table(scenegraph)}
 {detail}

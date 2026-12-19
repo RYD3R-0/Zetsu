@@ -69,7 +69,7 @@ New native commands (JSON object argument unless noted):
 - `/zetsu-session {"action":"profile_inspect|header_inspect|import_cookies|list|register", ...}`
 - `/zetsu-campaign {"action":"list|show|status|start|run_round|pause|resume|stop|recover|pending|history|decisions", ...}`
 - `/zetsu-recon {"action":"live_recon|live_hunt|import_context|context_report|traffic_analyze|browser", ...}`
-- `/zetsu-research {"action":"overview|features|leads|hypotheses|investigations|plans|attempts|lineage|relationships|learning|recon|search|handoff|reentry|reentry_trigger", ...}`
+- `/zetsu-research {"action":"overview|agents|features|leads|hypotheses|investigations|plans|attempts|lineage|relationships|learning|recon|search|handoff|reentry|reentry_trigger", ...}`
 - `/zetsu-execution {"action":"capabilities|verifiers|operations_list|operation_show|recovery|scenario_prepare|scenario_execute|dom_probe|flow_probe|parser_pair_probe|graphql_introspect|traffic_replay", ...}`
 - `/zetsu-approval {"action":"list|history|detail|decide", ...}`
 - `/zetsu-findings {"action":"list|detail|critic|panel|triage_list|triage_get|triage_set", ...}`

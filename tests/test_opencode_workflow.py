@@ -148,6 +148,35 @@ class WorkflowBackendTests(unittest.TestCase):
                 self.store, self.root, "research_state", {"engagement_id": self.eid, "kind": "bogus"}
             )
 
+    def test_research_state_agents_exposes_roster_delegation_and_advisory_outputs(self) -> None:
+        document = dispatch_operation(
+            self.store, self.root, "research_state",
+            {"engagement_id": self.eid, "kind": "agents"},
+        )
+        self.assertEqual(document["kind"], "agents")
+        contracts = {item["specialist_id"]: item for item in document["specialist_contracts"]}
+        self.assertEqual(len(contracts), 12)
+        self.assertTrue(contracts["ORCHESTRATOR"]["control_plane"])
+        self.assertFalse(contracts["ORCHESTRATOR"]["execution_authority"])
+        for advisory in (
+            "METHODOLOGY_RESEARCH",
+            "BLIND_SPOT_RESEARCH",
+            "CROSS_AGENT_SYNTHESIS",
+        ):
+            self.assertTrue(contracts[advisory]["advisory_only"])
+            self.assertFalse(contracts[advisory]["uses_model_provider"])
+            self.assertEqual(contracts[advisory]["task_role"], "EVENT_DRIVEN")
+        ra17 = {item["specialist_id"]: item for item in document["ra17_roster"]}
+        self.assertEqual(len(ra17), 10)
+        self.assertIn("RECON_SURFACE", ra17)
+        self.assertIn("AUTHZ_IDOR", ra17)
+        self.assertIn("delegation_edges", document)
+        self.assertIn("ra17_work_products", document)
+        self.assertIn("methodology_findings", document)
+        self.assertIn("blind_spot_findings", document)
+        self.assertIn("synthesis_reports", document)
+        self.assertNotIn("credential", json.dumps(document).lower())
+
     def test_approval_history_and_detail_preserve_exact_context(self) -> None:
         approval = self.store.create_approval(
             self.eid,
@@ -252,3 +281,4 @@ class PluginWorkflowSurfaceTests(unittest.TestCase):
         self.assertNotIn("curl ", index)
         self.assertNotIn("child_process", index)
         self.assertIn("invokeWorkflow", index)
+        self.assertIn('"agents"', index)

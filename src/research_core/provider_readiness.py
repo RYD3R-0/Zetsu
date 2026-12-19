@@ -201,6 +201,7 @@ class SpecialistContract:
     execution_authority: bool
     uses_model_provider: bool
     context_keys: tuple[str, ...]
+    control_plane: bool = False
 
 
 SPECIALIST_ROSTER = (
@@ -212,10 +213,20 @@ SPECIALIST_ROSTER = (
     SpecialistContract("CRITIC", "critic", False, False, True, ("finding_summary", "critic_objection")),
     SpecialistContract("LEARNING", "learning", False, False, True, ("finding_summary", "evidence_summary")),
     SpecialistContract("REPORTING", "report", False, False, True, ("finding_summary", "evidence_summary")),
-    SpecialistContract("ORCHESTRATOR", "control", False, True, False, ()),
-    SpecialistContract("METHODOLOGY_RESEARCH", "methodology", True, False, True, ("feature_description",)),
-    SpecialistContract("BLIND_SPOT_RESEARCH", "blind_spot", True, False, True, ("finding_summary",)),
-    SpecialistContract("CROSS_AGENT_SYNTHESIS", "synthesis", True, False, True, ("finding_summary", "evidence_summary")),
+    # The Orchestrator is the control plane, not an execution authority. The
+    # architecture keeps execution authority solely with the Execution Engine;
+    # this flag makes the contract honest instead of implying the Orchestrator
+    # itself can execute operations.
+    SpecialistContract(
+        "ORCHESTRATOR", "control", False, False, False, (), control_plane=True
+    ),
+    # RA18/RA19/RA20 currently run deterministic local fixture services and do
+    # not invoke a model provider. Offering a model selector for them implied a
+    # runtime path that did not exist; their local implementations remain
+    # advisory and event-driven.
+    SpecialistContract("METHODOLOGY_RESEARCH", "methodology", True, False, False, ("feature_description",)),
+    SpecialistContract("BLIND_SPOT_RESEARCH", "blind_spot", True, False, False, ("finding_summary",)),
+    SpecialistContract("CROSS_AGENT_SYNTHESIS", "synthesis", True, False, False, ("finding_summary", "evidence_summary")),
 )
 
 
@@ -248,6 +259,7 @@ class SpecialistRoster:
                 "execution_authority": contract.execution_authority,
                 "uses_model_provider": contract.uses_model_provider,
                 "context_keys": list(contract.context_keys),
+                "control_plane": contract.control_plane,
             }
             for contract in self.contracts.values()
         ]

@@ -49,12 +49,20 @@ class SpecialistOrchestrationService:
 
     def select(self, function_classes: list[str]) -> list[str]:
         normalized = {str(item).upper() for item in function_classes}
+        # RECON_SURFACE maps the observed endpoint/assumption surface for every
+        # feature; its vocabulary is stage-based rather than an endpoint
+        # function_class, so relying on the class intersection meant it was never
+        # assigned in the product pipeline. VERIFICATION_SUPPORT is the same
+        # always-on baseline. All other roles remain evidence-driven.
+        baseline = {"RECON_SURFACE", "VERIFICATION_SUPPORT"}
         selected = []
         for specialist_id, (_, classes) in SPECIALISTS.items():
-            if "*" in classes or classes & normalized:
+            if (
+                specialist_id in baseline
+                or "*" in classes
+                or classes & normalized
+            ):
                 selected.append(specialist_id)
-        if "VERIFICATION_SUPPORT" not in selected:
-            selected.append("VERIFICATION_SUPPORT")
         return selected
 
     def assign_for_feature(
@@ -279,13 +287,15 @@ class SpecialistOrchestrationService:
             ) else []
         elif specialist_id == "APP_UNDERSTANDING":
             base["product_type"] = "FEATURE_MODEL_OBSERVATIONS"
-            base["hypothesis_proposals"] = [
-                {
-                    "basis": "feature assumptions and endpoint classes",
-                    "proposal": "Validate tenant/owner boundary for observed resources.",
-                    "depends_on_evidence": True,
-                }
-            ] if endpoints else []
+            # This role reconstructs the observed feature model. A generic
+            # "validate tenant/owner boundary" proposal had no endpoint and could
+            # never become a contextual candidate; record the unresolved model
+            # question instead of emitting a non-actionable proposal.
+            base["unknowns"] = (
+                ["tenant/owner boundary validation requires endpoint-specific context"]
+                if endpoints
+                else ["no endpoint model observed"]
+            )
         elif specialist_id == "AUTH_SESSION":
             base["product_type"] = "AUTH_FLOW_OBSERVATIONS"
             auth_endpoints = [
@@ -328,15 +338,24 @@ class SpecialistOrchestrationService:
             ]
         elif specialist_id == "INJECTION_CLIENT":
             base["product_type"] = "INJECTION_SURFACE_OBSERVATIONS"
-            base["hypothesis_proposals"] = [
-                {
-                    "basis": "synthetic class fixture observed",
-                    "proposal": f"Test approved class fixture {item.get('class_key')}.",
-                    "synthetic_only": True,
-                }
+            fixtures = [
+                str(item.get("class_key"))
                 for item in endpoints
-                if item.get("function_class") == "CLASS_FIXTURE" and item.get("class_key")
+                if item.get("function_class") == "CLASS_FIXTURE"
+                and item.get("class_key")
             ]
+            base["observations"] = assumptions + [
+                f"observed class fixture {class_key}" for class_key in fixtures
+            ]
+            # Class fixtures are already mapped by the Hypothesis Engine's
+            # class-specific generators. The generic specialist follow-up
+            # candidate is an authorization comparison, so emitting a fixture
+            # proposal here created an unactionable/misclassified action.
+            base["unknowns"] = (
+                ["class-specific validation requires a precise generated claim scope"]
+                if fixtures
+                else ["no injection/client fixture observed"]
+            )
         elif specialist_id == "MISCONFIGURATION":
             base["product_type"] = "MISCONFIGURATION_OBSERVATIONS"
             base["observations"] = [
@@ -440,7 +459,13 @@ class SpecialistOrchestrationService:
                 self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
                 continue
             proposals = payload.get("proposals", [])
-            if proposals != product_payload.get("hypothesis_proposals", []):
+            expected_proposals = [
+                item
+                for item in product_payload.get("hypothesis_proposals", [])
+                if isinstance(item, dict)
+                and str(item.get("endpoint") or "").strip()
+            ]
+            if proposals != expected_proposals:
                 self.store.set_adaptive_action_status(action["action_id"], status="BLOCKED")
                 continue
             created = []
@@ -514,13 +539,29 @@ class SpecialistOrchestrationService:
             payload = product["payload"]
             if not isinstance(payload, dict) or "product_type" not in payload:
                 raise SpecialistDenied("Malformed specialist work product")
-            proposals = payload.get("hypothesis_proposals", [])
-            unknowns = payload.get("unknowns", [])
+            raw_proposals = payload.get("hypothesis_proposals", [])
+            proposals = [
+                item
+                for item in raw_proposals
+                if isinstance(item, dict)
+                and str(item.get("endpoint") or "").strip()
+                and str(item.get("proposal") or "").strip()
+            ] if isinstance(raw_proposals, list) else []
+            unknowns = list(payload.get("unknowns", []))
+            if raw_proposals and not proposals and not unknowns:
+                unknowns = [
+                    "specialist proposal lacked a concrete endpoint or claim context"
+                ]
             if proposals:
+                # Reference each adaptive action by product_id. Referencing the
+                # feature_id collided under the unique (engagement, action_type,
+                # reference_id) index: a second specialist product for the same
+                # feature was attached to the first product's action and its
+                # proposals were lost.
                 action = self.store.create_adaptive_action(
                     engagement_id,
                     action_type="SPECIALIST_FOLLOW_UP",
-                    reference_id=str(product["feature_id"]),
+                    reference_id=product_id,
                     hypothesis_id=None,
                     rationale=(
                         "Specialist work product proposed a bounded follow-up "
@@ -540,7 +581,7 @@ class SpecialistOrchestrationService:
                 action = self.store.create_adaptive_action(
                     engagement_id,
                     action_type="SPECIALIST_UNKNOWN",
-                    reference_id=str(product["feature_id"]),
+                    reference_id=product_id,
                     hypothesis_id=None,
                     rationale=(
                         "Specialist work product identified unresolved context; "

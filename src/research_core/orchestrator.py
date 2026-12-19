@@ -557,6 +557,22 @@ class MockOrchestrator:
                 engagement_id, str(investigation_id)
             )
             research_hypotheses = []
+            if self.methodology_agent is not None:
+                # Consume methodology research findings that already exist for
+                # this investigation (from a prior research pass or CLI) during
+                # re-entry, so the results become persisted hypotheses rather
+                # than remaining only in the dashboard/provenance tables.
+                existing_findings = self.store.list_methodology_research_findings(
+                    engagement_id, investigation_id=str(investigation_id)
+                )
+                if existing_findings:
+                    research_hypotheses = self.methodology_agent.propose_hypotheses(
+                        engagement_id,
+                        investigation_id=str(investigation_id),
+                        finding_ids=[
+                            str(item["finding_id"]) for item in existing_findings
+                        ],
+                    )
             self.store.publish_event(
                 engagement_id,
                 event_type="FEATURE_HYPOTHESES_GENERATED",
@@ -1043,6 +1059,7 @@ class MockOrchestrator:
             research_workflow = ResearchWorkflowService(self.store)
             research_needs = research_workflow.detect_concrete_needs(engagement_id)
             research_proposals = 0
+            research_hypotheses = 0
             if self.methodology_agent is not None:
                 for need in research_needs[:2]:
                     if need.get("duplicate") or need.get("status") != "PROPOSED":
@@ -1071,6 +1088,19 @@ class MockOrchestrator:
                             provider=str(result["provider"]),
                         )
                         research_proposals += 1
+                        investigation_id = (result.get("context") or {}).get(
+                            "investigation_id"
+                        )
+                        if investigation_id:
+                            proposed = self.methodology_agent.propose_hypotheses(
+                                engagement_id,
+                                investigation_id=str(investigation_id),
+                                finding_ids=[
+                                    str(item["finding_id"])
+                                    for item in result["findings"]
+                                ],
+                            )
+                            research_hypotheses += len(proposed)
             evidence_proposals = EvidenceDrivenHypothesisService(
                 self.store,
                 self.hypothesis_engine,
@@ -1125,6 +1155,7 @@ class MockOrchestrator:
                     "feature_review_follow_ups": feature_review_follow_ups,
                     "research_needs": len(research_needs),
                     "research_proposals": research_proposals,
+                    "methodology_hypotheses": research_hypotheses,
                     "campaign": (
                         campaign_result.get("summary")
                         if campaign_result is not None
@@ -1144,6 +1175,7 @@ class MockOrchestrator:
                 "feature_review_follow_ups": feature_review_follow_ups,
                 "research_needs": len(research_needs),
                 "research_proposals": research_proposals,
+                "methodology_hypotheses": research_hypotheses,
                 "campaign": (
                     campaign_result.get("summary")
                     if campaign_result is not None
@@ -1160,7 +1192,11 @@ class MockOrchestrator:
             composite = self.hypothesis_engine.generate_composite_hypotheses(
                 engagement_id
             )
-            BlindSpotResearchService(self.store).review(engagement_id)
+            blind_spot_service = BlindSpotResearchService(self.store)
+            blind_spot_service.review(engagement_id)
+            blind_spot_hypotheses = blind_spot_service.propose_hypotheses(
+                engagement_id
+            )
             synthesis = CrossAgentSynthesisService(self.store).synthesize(
                 engagement_id
             )
@@ -1196,6 +1232,7 @@ class MockOrchestrator:
             )
             return {
                 "composite_hypotheses": len(composite),
+                "blind_spot_hypotheses": len(blind_spot_hypotheses),
                 "synthesis_report_id": synthesis["report_id"],
             }
 
@@ -1257,7 +1294,7 @@ class MockOrchestrator:
         def on_recon_completed(payload):
             for feature_id in feature_ids:
                 investigate = queue_stage(
-                    feature_id, "control_investigate", AgentRole.HYPOTHESIS,
+                    feature_id, "control_investigate", AgentRole.HUNTING,
                     {"recon_task_id": str(recon_task["task_id"])},
                     [str(recon_task["task_id"])],
                 )

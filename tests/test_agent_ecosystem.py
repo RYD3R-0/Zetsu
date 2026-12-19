@@ -169,11 +169,45 @@ class RosterCoverageTests(_Base):
         )
 
     def test_an_advisory_specialist_does_not_inherit_another_roles_queue(self) -> None:
-        """METHODOLOGY_RESEARCH maps to the LEARNING role, which must be separate."""
+        """Event-driven advisory roles are not task queues behind another role."""
         self._task("RECON", "COMPLETED")
+        self._task("LEARNING", "COMPLETED")
+        self._task("ORCHESTRATOR", "COMPLETED")
+        for identifier in (
+            "METHODOLOGY_RESEARCH",
+            "BLIND_SPOT_RESEARCH",
+            "CROSS_AGENT_SYNTHESIS",
+        ):
+            snapshot = self._snapshot(identifier)
+            self.assertEqual(snapshot.task_role, "EVENT_DRIVEN")
+            self.assertEqual(snapshot.completed, 0)
+            self.assertEqual(snapshot.state, AgentState.DORMANT)
+
+    def test_event_driven_advisory_activity_is_projected_from_completion_events(self) -> None:
+        self.store.publish_event(
+            self.engagement_id,
+            event_type="METHODOLOGY_RESEARCH_COMPLETED",
+            aggregate_type="methodology_research",
+            aggregate_id=self.engagement_id,
+            payload={
+                "findings": 2,
+                "provider": "local-synthetic-methodology",
+                "external_access": False,
+                "advisory_only": True,
+            },
+        )
         snapshot = self._snapshot("METHODOLOGY_RESEARCH")
-        self.assertEqual(snapshot.completed, 0)
-        self.assertEqual(snapshot.state, AgentState.DORMANT)
+        self.assertEqual(snapshot.state, AgentState.IDLE)
+        self.assertEqual(snapshot.completed, 1)
+        timeline = self.ecosystem.activity(
+            self.engagement_id, "METHODOLOGY_RESEARCH"
+        )
+        self.assertEqual(len(timeline), 1)
+        self.assertEqual(timeline[0]["task_type"], "METHODOLOGY_RESEARCH_COMPLETED")
+        self.assertIn("findings=2", timeline[0]["detail"])
+        # A LEARNING task does not leak into the event-driven projection.
+        self._task("LEARNING", "COMPLETED")
+        self.assertEqual(self._snapshot("METHODOLOGY_RESEARCH").completed, 1)
 
     def test_the_model_flag_matches_the_roster(self) -> None:
         from research_core.provider_readiness import SPECIALIST_ROSTER
@@ -210,10 +244,21 @@ class DelegationEdgeTests(_Base):
 
 class ActivityTests(_Base):
     def test_a_task_appears_in_its_agents_timeline(self) -> None:
-        self._task("CRITIC", "RUNNING")
+        self._task("CRITIC", "QUEUED")
         timeline = self.ecosystem.activity(self.engagement_id, "CRITIC")
         self.assertEqual(len(timeline), 1)
         self.assertEqual(timeline[0]["kind"], "TASK")
+
+    def test_task_state_transition_events_are_merged_into_the_timeline(self) -> None:
+        task_id = self._task("CRITIC", "RUNNING")
+        timeline = self.ecosystem.activity(self.engagement_id, "CRITIC")
+        self.assertEqual(timeline[0]["kind"], "TASK")
+        transitions = [item for item in timeline if item["kind"] == "EVENT"]
+        self.assertTrue(transitions)
+        self.assertTrue(
+            all(item["task_id"] == task_id for item in transitions)
+        )
+        self.assertEqual(transitions[-1]["state"], "RUNNING")
 
     def test_another_agents_task_does_not_appear(self) -> None:
         self._task("RECON", "RUNNING")

@@ -1,0 +1,1825 @@
+{
+  "agents": [
+    {
+      "agent_id": "RECON_SURFACE",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic surface observations; no autonomous model reasoning.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 10,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "SURFACE_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 10,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "APP_UNDERSTANDING",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic feature-model observations and unknown context; no autonomous reasoning.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 3,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "FEATURE_MODEL_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 3
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 3
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 3,
+          "passed": true
+        },
+        {
+          "check": "no_blocked_pseudo_proposals",
+          "detail": [
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ],
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ],
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ]
+          ],
+          "passed": true
+        },
+        {
+          "check": "records_unresolved_context_actions",
+          "detail": [
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ],
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ],
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ]
+          ],
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "AUTH_SESSION",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic auth-flow observations; no live session lifecycle exploration by the role.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 1,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "AUTH_FLOW_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 1,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "AUTHZ_IDOR",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Produces contextual NEEDS_CONTEXT candidates; deterministic local logic only.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 3,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "AUTHORIZATION_HYPOTHESES"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 3
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 3
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 3,
+          "passed": true
+        },
+        {
+          "check": "contextual_candidates_persisted",
+          "detail": 4,
+          "passed": true
+        },
+        {
+          "check": "candidates_remain_needs_context",
+          "detail": {
+            "NEEDS_CONTEXT": 4
+          },
+          "passed": true
+        },
+        {
+          "check": "follow_up_actions_applied",
+          "detail": [
+            [
+              "SPECIALIST_FOLLOW_UP",
+              "APPLIED"
+            ],
+            [
+              "SPECIALIST_FOLLOW_UP",
+              "APPLIED"
+            ],
+            [
+              "SPECIALIST_FOLLOW_UP",
+              "APPLIED"
+            ]
+          ],
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "API_SECURITY",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic API surface observations; protocol engines provide deeper analysis.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 2,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "API_SURFACE_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 2
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 2
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 2,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "BUSINESS_LOGIC",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic workflow observations; invariant testing remains with Hypothesis/Execution engines.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 1,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "WORKFLOW_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 1,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "FILE_HANDLING",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic file-lifecycle observations; class verifiers perform testing.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 1,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "FILE_LIFECYCLE_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 1,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "INJECTION_CLIENT",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic injection/client observations; class fixture hypotheses are generated by the Hypothesis Engine.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 2,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "INJECTION_SURFACE_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 2
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 2
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 2,
+          "passed": true
+        },
+        {
+          "check": "no_blocked_pseudo_proposals",
+          "detail": [
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ],
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ]
+          ],
+          "passed": true
+        },
+        {
+          "check": "records_unresolved_context_actions",
+          "detail": [
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ],
+            [
+              "SPECIALIST_UNKNOWN",
+              "PROPOSED"
+            ]
+          ],
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "MISCONFIGURATION",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local deterministic misconfiguration observations; verifiers perform testing.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 2,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "MISCONFIGURATION_OBSERVATIONS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 2
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 2
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 2,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "VERIFICATION_SUPPORT",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Advisory evidence requirements only; deterministic verification engine owns verification.",
+      "runtime_checks": [
+        {
+          "check": "has_real_assignment",
+          "detail": 10,
+          "passed": true
+        },
+        {
+          "check": "produces_expected_product_type",
+          "detail": [
+            "VERIFICATION_REQUIREMENTS"
+          ],
+          "passed": true
+        },
+        {
+          "check": "products_consumed_by_orchestrator",
+          "detail": {
+            "CONSUMED": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_no_execution_authority",
+          "detail": {
+            "products": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "evidence_reference_provenance",
+          "detail": 10,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "METHODOLOGY_RESEARCH",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local synthetic fixture provider; external research disabled by DDR-03; need-triggered runtime wiring now verified.",
+      "runtime_checks": [
+        {
+          "check": "dormant_without_concrete_need",
+          "detail": {
+            "active_task": null,
+            "advisory_only": true,
+            "completed": 0,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "METHODOLOGY_RESEARCH",
+            "state": "DORMANT",
+            "task_role": "EVENT_DRIVEN",
+            "uses_model_provider": false
+          },
+          "passed": true
+        },
+        {
+          "check": "trigger_fixture_available",
+          "detail": "unresolved hypothesis with plan",
+          "passed": true
+        },
+        {
+          "check": "need_triggered_research_ran_in_runtime",
+          "detail": {
+            "events": 1,
+            "findings": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "proposal_recorded",
+          "detail": 1,
+          "passed": true
+        },
+        {
+          "check": "result_becomes_hypothesis",
+          "detail": 1,
+          "passed": true
+        },
+        {
+          "check": "event_driven_projection_matches_events",
+          "detail": {
+            "active_task": null,
+            "advisory_only": true,
+            "completed": 1,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:50.789595+00:00",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "METHODOLOGY_RESEARCH",
+            "state": "IDLE",
+            "task_role": "EVENT_DRIVEN",
+            "uses_model_provider": false
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "BLIND_SPOT_RESEARCH",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Local synthetic coverage review; external research disabled; proposals now become NEEDS_CONTEXT candidates.",
+      "runtime_checks": [
+        {
+          "check": "review_event_and_findings_recorded",
+          "detail": {
+            "events": 1,
+            "findings": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "no_external_access",
+          "detail": 10,
+          "passed": true
+        },
+        {
+          "check": "opportunities_become_needs_context_hypotheses",
+          "detail": 10,
+          "passed": true
+        },
+        {
+          "check": "event_driven_projection_not_task_alias",
+          "detail": {
+            "active_task": null,
+            "advisory_only": true,
+            "completed": 1,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:50.195426+00:00",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "BLIND_SPOT_RESEARCH",
+            "state": "IDLE",
+            "task_role": "EVENT_DRIVEN",
+            "uses_model_provider": false
+          },
+          "passed": true
+        },
+        {
+          "check": "rerun_does_not_duplicate_findings",
+          "detail": {
+            "after": 10,
+            "before": 10
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "CROSS_AGENT_SYNTHESIS",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Deterministic correlation of persisted state; finalize/CLI/campaign triggered rather than continuous event subscription.",
+      "runtime_checks": [
+        {
+          "check": "synthesis_report_and_event_recorded",
+          "detail": {
+            "events": 1,
+            "reports": 1
+          },
+          "passed": true
+        },
+        {
+          "check": "advisory_only_and_no_majority_vote",
+          "detail": {
+            "advisory_only": true,
+            "contradictions": 0
+          },
+          "passed": true
+        },
+        {
+          "check": "event_driven_projection_not_task_alias",
+          "detail": {
+            "active_task": null,
+            "advisory_only": true,
+            "completed": 1,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:50.217821+00:00",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "CROSS_AGENT_SYNTHESIS",
+            "state": "IDLE",
+            "task_role": "EVENT_DRIVEN",
+            "uses_model_provider": false
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "INDEPENDENT_FEATURE_REVIEW",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Separate deterministic reconstruction path over the same Evidence basis; independent semantic reasoning is explicitly false.",
+      "runtime_checks": [
+        {
+          "check": "mandatory_review_checkpoints_recorded",
+          "detail": {
+            "contexts": 10,
+            "investigations": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "deterministic_separate_path_declared",
+          "detail": [
+            "DETERMINISTIC_HE04_INDEPENDENT_RECONSTRUCTION"
+          ],
+          "passed": true
+        },
+        {
+          "check": "review_provenance_event_recorded",
+          "detail": {
+            "CRITIC": 10,
+            "FEATURE_REVIEW": 10,
+            "VERIFICATION": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "review_outcome_influences_qualification",
+          "detail": "qualify task consumes review_outcome",
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "RECON",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Orchestrator task contract and live recon integration verified in local runtime.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 1,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:42.574205+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "RECON",
+            "state": "IDLE",
+            "task_role": "RECON",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "assets_and_features_created",
+          "detail": {
+            "assets": 2,
+            "features": 10
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "HUNTING",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Now owns control_investigate Feature Investigation tasks; deterministic local pipeline verified.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 10,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:48.918719+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "HUNTING",
+            "state": "IDLE",
+            "task_role": "HUNTING",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "feature_investigations_started",
+          "detail": {
+            "investigations": 10
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "HYPOTHESIS",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Owns hypothesis generation, planning, and review tasks; deterministic engine verified.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 30,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:49.177406+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "HYPOTHESIS",
+            "state": "IDLE",
+            "task_role": "HYPOTHESIS",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "hypotheses_generated",
+          "detail": 158,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "EXECUTION",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Task role attaches execution intents; Execution Engine remains sole execution authority.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 20,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:49.032216+00:00",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "EXECUTION",
+            "state": "IDLE",
+            "task_role": "EXECUTION",
+            "uses_model_provider": false
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": false,
+            "runtime": false
+          },
+          "passed": true
+        },
+        {
+          "check": "deterministic_contract_has_no_model_identity",
+          "detail": {
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER"
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "governed_attempts_and_operations_recorded",
+          "detail": {
+            "attempts": 10,
+            "operations": 21
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "VERIFICATION",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Deterministic verification tasks and independent review provenance verified.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 20,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:49.188409+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "VERIFICATION",
+            "state": "IDLE",
+            "task_role": "VERIFICATION",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "verified_findings",
+          "detail": {
+            "VERIFIED": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "independent_review_provenance_recorded",
+          "detail": {
+            "CRITIC": 10,
+            "FEATURE_REVIEW": 10,
+            "VERIFICATION": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "local_deterministic_provider_only",
+          "detail": {
+            "cost_usd": 0.0,
+            "failures": 0,
+            "fallbacks": 0,
+            "input_tokens": 343,
+            "invocations": 30,
+            "output_tokens": 159
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "CRITIC",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Stored-state-derived Critic reviews gate qualification/report readiness; review-agent text is provenance only.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 10,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:49.115585+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "CRITIC",
+            "state": "IDLE",
+            "task_role": "CRITIC",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "critic_reviews_and_panel_gate_findings",
+          "detail": {
+            "critic": 10,
+            "findings": 10,
+            "panel": 40
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "LEARNING",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Verified-finding learning task verified.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 10,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:49.227021+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "LEARNING",
+            "state": "IDLE",
+            "task_role": "LEARNING",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "verified_finding_learning_recorded",
+          "detail": 10,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "REPORTING",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Draft report task and readiness gates verified; no auto-submission.",
+      "runtime_checks": [
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 10,
+            "control_plane": false,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:49.220256+00:00",
+            "model_available": true,
+            "model_id": "explabs/experiential-small-model",
+            "model_source": "CATALOGUE_FIRST",
+            "queued": 0,
+            "specialist_id": "REPORTING",
+            "state": "IDLE",
+            "task_role": "REPORTING",
+            "uses_model_provider": true
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": true,
+            "runtime": true
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        },
+        {
+          "check": "draft_reports_ready_not_submitted",
+          "detail": {
+            "findings": 10,
+            "reports": 10,
+            "states": {
+              "READY": 10
+            }
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "ORCHESTRATOR",
+      "implementation_status": "FULLY_IMPLEMENTED",
+      "note": "Bounded local control plane verified; dynamic parallel agent creation remains partially implemented under D08.",
+      "runtime_checks": [
+        {
+          "check": "all_tasks_terminal_completed",
+          "detail": {
+            "COMPLETED": 113
+          },
+          "passed": true
+        },
+        {
+          "check": "awaiting_researcher",
+          "detail": true,
+          "passed": true
+        },
+        {
+          "check": "delegation_edges_recorded",
+          "detail": 141,
+          "passed": true
+        },
+        {
+          "check": "no_control_plane_execution_authority",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 2,
+            "control_plane": true,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:50.251586+00:00",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "ORCHESTRATOR",
+            "state": "IDLE",
+            "task_role": "ORCHESTRATOR",
+            "uses_model_provider": false
+          },
+          "passed": true
+        },
+        {
+          "check": "control_adaptive_and_finalize_completed",
+          "detail": [
+            "control_adaptive",
+            "control_finalize"
+          ],
+          "passed": true
+        },
+        {
+          "check": "evidence_integrity_verified",
+          "detail": "33/33",
+          "passed": true
+        },
+        {
+          "check": "specialist_product_follow_up_actions_are_unique_per_product",
+          "detail": "12 products with actions, 12 unique action ids",
+          "passed": true
+        },
+        {
+          "check": "runtime_tasks_executed",
+          "detail": {
+            "active_task": null,
+            "advisory_only": false,
+            "completed": 2,
+            "control_plane": true,
+            "execution_authority": false,
+            "failed": 0,
+            "last_activity": "2026-12-19T08:11:50.251586+00:00",
+            "model_available": false,
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER",
+            "queued": 0,
+            "specialist_id": "ORCHESTRATOR",
+            "state": "IDLE",
+            "task_role": "ORCHESTRATOR",
+            "uses_model_provider": false
+          },
+          "passed": true
+        },
+        {
+          "check": "uses_model_flag_matches_contract",
+          "detail": {
+            "contract": false,
+            "runtime": false
+          },
+          "passed": true
+        },
+        {
+          "check": "deterministic_contract_has_no_model_identity",
+          "detail": {
+            "model_id": "",
+            "model_source": "NO_MODEL_PROVIDER"
+          },
+          "passed": true
+        },
+        {
+          "check": "execution_authority_boundary",
+          "detail": false,
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    },
+    {
+      "agent_id": "REPORT_WRITING_AGENT",
+      "implementation_status": "PARTIALLY_IMPLEMENTED",
+      "note": "Deterministic ReportWriter/readiness/profiles/library path verified; RWA09 detailed agent design remains deferred and external research disabled.",
+      "runtime_checks": [
+        {
+          "check": "draft_created_only_after_readiness_gate",
+          "detail": {
+            "readiness_ready": true,
+            "reports": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "draft_not_submitted",
+          "detail": {
+            "READY": 10
+          },
+          "passed": true
+        },
+        {
+          "check": "report_ready_event_recorded",
+          "detail": {
+            "AGENT_TASK_DEPENDENCY_ADDED": 141,
+            "AGENT_TASK_QUEUED": 113,
+            "AGENT_TASK_STATE_CHANGED": 339,
+            "EVIDENCE_ACCESSED": 520,
+            "EXECUTION_OPERATION_STATE_CHANGED": 42,
+            "HYPOTHESIS_CREATED": 158,
+            "HYPOTHESIS_UPDATED": 51,
+            "SPECIALIST_WORK_PRODUCED": 35,
+            "SYSTEM_EVENT_PUBLISHED": 122,
+            "TEST_PLAN_CREATED": 51
+          },
+          "passed": true
+        }
+      ],
+      "runtime_verified": true
+    }
+  ],
+  "environment": {
+    "platform": "linux",
+    "python": "3.12.3",
+    "wall_seconds": 9.438
+  },
+  "failures": [],
+  "generated_at": "2026-12-19T08:11:51Z",
+  "observations": {
+    "audit_event_types_selected": {
+      "CRITIC_REVIEW_RECORDED": 10,
+      "FEATURE_REVIEW_CHECKPOINT_APPLIED": 10,
+      "FEATURE_REVIEW_RECORDED": 10,
+      "HYPOTHESIS_CREATED": 158,
+      "REPORT_READY": 0,
+      "SPECIALIST_ASSIGNMENTS_CREATED": 10,
+      "SPECIALIST_WORK_CONSUMED": 35,
+      "SPECIALIST_WORK_PRODUCED": 35,
+      "VERIFICATION_RECORDED": 10
+    },
+    "blind_spot_hypotheses": 10,
+    "critic_reviews": 10,
+    "delegation_edge_count": 141,
+    "delegation_edges_by_role": {
+      "CRITIC->VERIFICATION": 10,
+      "EXECUTION->EXECUTION": 10,
+      "EXECUTION->HYPOTHESIS": 10,
+      "EXECUTION->VERIFICATION": 10,
+      "HUNTING->HYPOTHESIS": 10,
+      "HYPOTHESIS->EXECUTION": 10,
+      "HYPOTHESIS->HYPOTHESIS": 10,
+      "HYPOTHESIS->ORCHESTRATOR": 10,
+      "HYPOTHESIS->VERIFICATION": 10,
+      "LEARNING->ORCHESTRATOR": 10,
+      "ORCHESTRATOR->ORCHESTRATOR": 1,
+      "RECON->HUNTING": 10,
+      "REPORTING->LEARNING": 10,
+      "VERIFICATION->CRITIC": 10,
+      "VERIFICATION->REPORTING": 10
+    },
+    "engagement_id": "37387e6f-5633-4ca1-a25e-fe7dc3e9b2cb",
+    "event_types_selected": {
+      "ADAPTIVE_REASSESSMENT_COMPLETED": 1,
+      "BLIND_SPOT_REVIEW_COMPLETED": 1,
+      "CONTROL_PLANE_COMPLETED": 1,
+      "CONTROL_PLANE_STARTED": 1,
+      "CROSS_AGENT_SYNTHESIS_COMPLETED": 1,
+      "FEATURE_HYPOTHESES_GENERATED": 10,
+      "INDEPENDENT_REVIEW_COMPLETED": 30,
+      "METHODOLOGY_RESEARCH_COMPLETED": 0
+    },
+    "evidence_records": 33,
+    "evidence_verified": 33,
+    "findings": 10,
+    "hypotheses_total": 158,
+    "hypothesis_lifecycles": {
+      "CONCLUDED": 10,
+      "NEEDS_CONTEXT": 65,
+      "READY_FOR_TESTING": 83
+    },
+    "investigations": 10,
+    "knowledge_items": 10,
+    "methodology_hypotheses": 0,
+    "methodology_probe": {
+      "blind_spot_findings_after_rerun": 10,
+      "methodology_findings": 1,
+      "methodology_hypotheses": 1,
+      "methodology_lifecycles": {
+        "NEEDS_CONTEXT": 1
+      },
+      "needs": [
+        [
+          "REPEATED_INCONCLUSIVE_ATTEMPTS",
+          "COMPLETED"
+        ]
+      ],
+      "proposals": 1,
+      "second_summary": {
+        "findings": 10,
+        "hypotheses": 139,
+        "reports": 10
+      },
+      "snapshot": {
+        "active_task": null,
+        "advisory_only": true,
+        "completed": 1,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:50.789595+00:00",
+        "model_available": false,
+        "model_id": "",
+        "model_source": "NO_MODEL_PROVIDER",
+        "queued": 0,
+        "specialist_id": "METHODOLOGY_RESEARCH",
+        "state": "IDLE",
+        "task_role": "EVENT_DRIVEN",
+        "uses_model_provider": false
+      }
+    },
+    "model_invocations": 30,
+    "model_task_types": {
+      "critic": 10,
+      "hypothesis": 10,
+      "verification": 10
+    },
+    "operations": 21,
+    "panel_reviews": 40,
+    "provider_telemetry": {
+      "cost_usd": 0.0,
+      "failures": 0,
+      "fallbacks": 0,
+      "input_tokens": 343,
+      "invocations": 30,
+      "output_tokens": 159
+    },
+    "quality_matches_hypotheses": true,
+    "quality_records": 158,
+    "ra17_assignment_counts": {
+      "API_SECURITY": 2,
+      "APP_UNDERSTANDING": 3,
+      "AUTHZ_IDOR": 3,
+      "AUTH_SESSION": 1,
+      "BUSINESS_LOGIC": 1,
+      "FILE_HANDLING": 1,
+      "INJECTION_CLIENT": 2,
+      "MISCONFIGURATION": 2,
+      "RECON_SURFACE": 10,
+      "VERIFICATION_SUPPORT": 10
+    },
+    "ra17_definitions": [
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "CRAWL",
+          "DISCOVERY",
+          "RECON"
+        ],
+        "name": "Recon & Surface Mapping",
+        "specialist_id": "RECON_SURFACE"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "ACCOUNT_MANAGEMENT",
+          "GENERIC",
+          "REALTIME",
+          "SEARCH",
+          "WORKFLOW"
+        ],
+        "name": "Application Understanding",
+        "specialist_id": "APP_UNDERSTANDING"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "AUTHENTICATION"
+        ],
+        "name": "Authentication & Session",
+        "specialist_id": "AUTH_SESSION"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "ACCOUNT_MANAGEMENT",
+          "API_KEYS",
+          "BILLING",
+          "ORGANIZATIONS",
+          "REST_API"
+        ],
+        "name": "Authorization & IDOR",
+        "specialist_id": "AUTHZ_IDOR"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "API_KEYS",
+          "GRAPHQL",
+          "REST_API"
+        ],
+        "name": "API Security (REST/GraphQL)",
+        "specialist_id": "API_SECURITY"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "BUSINESS_LOGIC",
+          "WORKFLOW"
+        ],
+        "name": "Business Logic & Workflow",
+        "specialist_id": "BUSINESS_LOGIC"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "DATA_EXPORT",
+          "FILE_HANDLING"
+        ],
+        "name": "File Handling",
+        "specialist_id": "FILE_HANDLING"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "CLASS_FIXTURE",
+          "SEARCH"
+        ],
+        "name": "Injection & Client-side",
+        "specialist_id": "INJECTION_CLIENT"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "CLASS_FIXTURE",
+          "REALTIME"
+        ],
+        "name": "Misconfiguration",
+        "specialist_id": "MISCONFIGURATION"
+      },
+      {
+        "allowed_actions": [
+          "ANALYZE",
+          "PROPOSE",
+          "REVIEW"
+        ],
+        "execution_authority": false,
+        "function_classes": [
+          "*"
+        ],
+        "name": "Verification Support",
+        "specialist_id": "VERIFICATION_SUPPORT"
+      }
+    ],
+    "ra17_product_counts": {
+      "API_SECURITY": 2,
+      "APP_UNDERSTANDING": 3,
+      "AUTHZ_IDOR": 3,
+      "AUTH_SESSION": 1,
+      "BUSINESS_LOGIC": 1,
+      "FILE_HANDLING": 1,
+      "INJECTION_CLIENT": 2,
+      "MISCONFIGURATION": 2,
+      "RECON_SURFACE": 10,
+      "VERIFICATION_SUPPORT": 10
+    },
+    "ra17_product_states": {
+      "CONSUMED": 35
+    },
+    "reports": 10,
+    "review_kinds": {
+      "CRITIC": 10,
+      "FEATURE_REVIEW": 10,
+      "VERIFICATION": 10
+    },
+    "specialist_actions": {
+      "SPECIALIST_FOLLOW_UP:APPLIED": 3,
+      "SPECIALIST_UNKNOWN:PROPOSED": 9
+    },
+    "specialist_contract_snapshots": {
+      "BLIND_SPOT_RESEARCH": {
+        "active_task": null,
+        "advisory_only": true,
+        "completed": 1,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:50.195426+00:00",
+        "model_available": false,
+        "model_id": "",
+        "model_source": "NO_MODEL_PROVIDER",
+        "queued": 0,
+        "specialist_id": "BLIND_SPOT_RESEARCH",
+        "state": "IDLE",
+        "task_role": "EVENT_DRIVEN",
+        "uses_model_provider": false
+      },
+      "CRITIC": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 10,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:49.115585+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "CRITIC",
+        "state": "IDLE",
+        "task_role": "CRITIC",
+        "uses_model_provider": true
+      },
+      "CROSS_AGENT_SYNTHESIS": {
+        "active_task": null,
+        "advisory_only": true,
+        "completed": 1,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:50.217821+00:00",
+        "model_available": false,
+        "model_id": "",
+        "model_source": "NO_MODEL_PROVIDER",
+        "queued": 0,
+        "specialist_id": "CROSS_AGENT_SYNTHESIS",
+        "state": "IDLE",
+        "task_role": "EVENT_DRIVEN",
+        "uses_model_provider": false
+      },
+      "EXECUTION": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 20,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:49.032216+00:00",
+        "model_available": false,
+        "model_id": "",
+        "model_source": "NO_MODEL_PROVIDER",
+        "queued": 0,
+        "specialist_id": "EXECUTION",
+        "state": "IDLE",
+        "task_role": "EXECUTION",
+        "uses_model_provider": false
+      },
+      "HUNTING": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 10,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:48.918719+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "HUNTING",
+        "state": "IDLE",
+        "task_role": "HUNTING",
+        "uses_model_provider": true
+      },
+      "HYPOTHESIS": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 30,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:49.177406+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "HYPOTHESIS",
+        "state": "IDLE",
+        "task_role": "HYPOTHESIS",
+        "uses_model_provider": true
+      },
+      "LEARNING": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 10,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:49.227021+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "LEARNING",
+        "state": "IDLE",
+        "task_role": "LEARNING",
+        "uses_model_provider": true
+      },
+      "METHODOLOGY_RESEARCH": {
+        "active_task": null,
+        "advisory_only": true,
+        "completed": 0,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "",
+        "model_available": false,
+        "model_id": "",
+        "model_source": "NO_MODEL_PROVIDER",
+        "queued": 0,
+        "specialist_id": "METHODOLOGY_RESEARCH",
+        "state": "DORMANT",
+        "task_role": "EVENT_DRIVEN",
+        "uses_model_provider": false
+      },
+      "ORCHESTRATOR": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 2,
+        "control_plane": true,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:50.251586+00:00",
+        "model_available": false,
+        "model_id": "",
+        "model_source": "NO_MODEL_PROVIDER",
+        "queued": 0,
+        "specialist_id": "ORCHESTRATOR",
+        "state": "IDLE",
+        "task_role": "ORCHESTRATOR",
+        "uses_model_provider": false
+      },
+      "RECON": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 1,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:42.574205+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "RECON",
+        "state": "IDLE",
+        "task_role": "RECON",
+        "uses_model_provider": true
+      },
+      "REPORTING": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 10,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:49.220256+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "REPORTING",
+        "state": "IDLE",
+        "task_role": "REPORTING",
+        "uses_model_provider": true
+      },
+      "VERIFICATION": {
+        "active_task": null,
+        "advisory_only": false,
+        "completed": 20,
+        "control_plane": false,
+        "execution_authority": false,
+        "failed": 0,
+        "last_activity": "2026-12-19T08:11:49.188409+00:00",
+        "model_available": true,
+        "model_id": "explabs/experiential-small-model",
+        "model_source": "CATALOGUE_FIRST",
+        "queued": 0,
+        "specialist_id": "VERIFICATION",
+        "state": "IDLE",
+        "task_role": "VERIFICATION",
+        "uses_model_provider": true
+      }
+    },
+    "specialist_hypotheses": 4,
+    "summary": {
+      "awaiting_researcher": true,
+      "findings": 10,
+      "hypotheses": 144,
+      "investigations": 10,
+      "reports": 10,
+      "test_attempts": 10
+    },
+    "task_roles": {
+      "CRITIC": 10,
+      "EXECUTION": 20,
+      "HUNTING": 10,
+      "HYPOTHESIS": 30,
+      "LEARNING": 10,
+      "ORCHESTRATOR": 2,
+      "RECON": 1,
+      "REPORTING": 10,
+      "VERIFICATION": 20
+    },
+    "task_states": {
+      "COMPLETED": 113
+    },
+    "task_types": {
+      "control_adaptive": 1,
+      "control_attempt": 10,
+      "control_critic": 10,
+      "control_execute": 10,
+      "control_finalize": 1,
+      "control_hypothesize": 10,
+      "control_investigate": 10,
+      "control_learn": 10,
+      "control_plan": 10,
+      "control_qualify": 10,
+      "control_recon": 1,
+      "control_report": 10,
+      "control_review": 10,
+      "control_verify": 10
+    },
+    "verifications": 10
+  },
+  "opencode_primary_agent_probe": null,
+  "schema_version": 1,
+  "scope": {
+    "network_request_sent_external": false,
+    "opencode_probe": false,
+    "target": "controlled local synthetic fixture (no external target)"
+  },
+  "verdict": "PASS"
+}

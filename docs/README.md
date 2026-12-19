@@ -16,6 +16,7 @@ Start with the primary Zetsu v1.0 documents:
 - [architecture/full-class-qualification-report.md](architecture/full-class-qualification-report.md) — controlled 53-class qualification (42-class live matrix + 11 specialized workflows).
 - [architecture/operational-qualification-report.md](architecture/operational-qualification-report.md) — unfamiliar-application black-box operational qualification (two loopback applications).
 - [architecture/capability-convergence-qualification-report.md](architecture/capability-convergence-qualification-report.md) — controlled-loopback qualification of converged capabilities (9/9 qualifiers).
+- [architecture/specialist-agent-audit.md](architecture/specialist-agent-audit.md) — complete specialist/sub-agent inventory, implementation/runtime status, architecture assessment, defects and prioritized remediation; machine-readable results in [reports/specialist-agent-audit-results.json](../reports/specialist-agent-audit-results.json).
 - [architecture/competitor-capability-convergence-ledger.md](architecture/competitor-capability-convergence-ledger.md) — authoritative convergence inventory, native decisions, statuses and remaining limits.
 - [architecture/live-capability-design-and-review.md](architecture/live-capability-design-and-review.md) — reviewed live-capability design, controls and safety sign-off.
 

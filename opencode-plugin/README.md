@@ -69,7 +69,7 @@ opencode api get /api/command
 - `/zetsu-session {"action":"profile_inspect|header_inspect|import_cookies|list|register", ...}` — owner-only identity/session file validation and metadata without returning credential values.
 - `/zetsu-campaign {"action":"start|status|list|show|pause|resume|stop|run_round|recover|pending|history|decisions", ...}` — autonomous campaign lifecycle (detached background starts through the durable scheduler).
 - `/zetsu-recon {"action":"live_recon|live_hunt|import_context|context_report|traffic_analyze|browser", ...}` — governed recon/hunt, offline context import and browser opt-in.
-- `/zetsu-research {"action":"overview|features|leads|hypotheses|investigations|plans|attempts|lineage|relationships|learning|recon|search|handoff|reentry|reentry_trigger", ...}`
+- `/zetsu-research {"action":"overview|agents|features|leads|hypotheses|investigations|plans|attempts|lineage|relationships|learning|recon|search|handoff|reentry|reentry_trigger", ...}`
 - `/zetsu-execution {"action":"capabilities|verifiers|operations_list|operation_show|recovery|scenario_prepare|scenario_execute|dom_probe|flow_probe|parser_pair_probe|graphql_introspect|traffic_replay", ...}`
 - `/zetsu-approval {"action":"list|history|detail|decide", ...}` — approval context/fingerprint/risk inspection and explicit researcher decisions.
 - `/zetsu-findings {"action":"list|detail|critic|panel|triage_list|triage_get|triage_set", ...}` — findings, Critic, four-role Review Panel and triage.
@@ -90,7 +90,7 @@ The plugin registers 26 tools in the `zetsu` namespace. The original 14 remain:
 - `session_identity_manage` — `profile_inspect`, `header_inspect`, `import_cookies`, `list`, `register`; never returns header/cookie values.
 - `campaign_manage` — `list`, `show`, `status`, `start` (detached background scheduler worker), `run_round`, `pause`, `resume`, `stop`, `recover`, `pending`, `history`, `decisions`.
 - `recon_manage` — `live_recon`, `live_hunt`, `import_context`, `context_report`, `traffic_analyze`, `browser`.
-- `research_state` — `overview`, `features`, `leads`, `hypotheses`, `investigations`, `plans`, `attempts`, `lineage`, `relationships`, `learning`, `recon`, `search`, `handoff`, `reentry`, `reentry_trigger`.
+- `research_state` — `overview`, `agents`, `features`, `leads`, `hypotheses`, `investigations`, `plans`, `attempts`, `lineage`, `relationships`, `learning`, `recon`, `search`, `handoff`, `reentry`, `reentry_trigger`. `agents` returns the orchestrator task/contract projection, delegation edges, RA17 specialist assignments/work products, and advisory methodology/blind-spot/synthesis outputs.
 - `execution_manage` — `capabilities`, `verifiers`, `operations_list`, `operation_show`, `recovery`, `scenario_prepare`, `scenario_execute`, `dom_probe`, `flow_probe`, `parser_pair_probe`, `graphql_introspect`, `traffic_replay`.
 - `approval_manage` — `list`, `history`, `detail`, `decide` (explicit researcher instruction only).
 - `finding_manage` — `list`, `detail`, `critic`, `panel`, `triage_list`, `triage_get`, `triage_set`.

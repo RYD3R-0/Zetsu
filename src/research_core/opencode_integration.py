@@ -542,6 +542,8 @@ def model_catalogue_view(
         ]
         matching_specialists = []
         for contract in SPECIALIST_ROSTER:
+            if not contract.uses_model_provider:
+                continue
             effective = assigner.effective(
                 contract.specialist_id, task_type=contract.task_type
             )
@@ -620,9 +622,20 @@ def model_catalogue_view(
     assigner = AgentModelAssigner(store, catalogue)
     specialists = []
     for contract in SPECIALIST_ROSTER:
-        effective = assigner.effective(
-            contract.specialist_id, task_type=contract.task_type
-        )
+        if contract.uses_model_provider:
+            effective = assigner.effective(
+                contract.specialist_id, task_type=contract.task_type
+            )
+            effective_payload = effective.to_dict()
+        else:
+            effective_payload = {
+                "specialist_id": contract.specialist_id,
+                "model_id": "",
+                "provider": "",
+                "source": "NO_MODEL_PROVIDER",
+                "available": False,
+                "task_type": contract.task_type,
+            }
         specialists.append(
             {
                 "specialist_id": contract.specialist_id,
@@ -631,7 +644,8 @@ def model_catalogue_view(
                 "execution_authority": contract.execution_authority,
                 "uses_model_provider": contract.uses_model_provider,
                 "context_keys": list(contract.context_keys),
-                "effective_model": effective.to_dict(),
+                "control_plane": contract.control_plane,
+                "effective_model": effective_payload,
             }
         )
     provider_summaries = [_provider_summary(item) for item in providers_sorted]

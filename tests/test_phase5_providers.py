@@ -126,7 +126,16 @@ class ProviderReadinessTests(unittest.TestCase):
         with self.assertRaises(ProviderDenied):
             roster.assert_advisory("UNKNOWN_SPECIALIST")
         orchestrator = roster.get("ORCHESTRATOR")
-        self.assertTrue(orchestrator.execution_authority)
+        self.assertTrue(orchestrator.control_plane)
+        self.assertFalse(orchestrator.execution_authority)
+        # The local deterministic advisory services do not call a model
+        # provider; the dashboard must not offer a model selector for them.
+        for identifier in (
+            "METHODOLOGY_RESEARCH",
+            "BLIND_SPOT_RESEARCH",
+            "CROSS_AGENT_SYNTHESIS",
+        ):
+            self.assertFalse(roster.get(identifier).uses_model_provider)
 
 
 if __name__ == "__main__":

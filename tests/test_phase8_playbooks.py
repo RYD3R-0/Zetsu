@@ -478,8 +478,10 @@ class Phase8PlaybookTests(unittest.TestCase):
         )
         self.assertTrue(assignments)
         ids = {item["specialist_id"] for item in assignments}
+        self.assertIn("RECON_SURFACE", ids)
         self.assertIn("AUTHZ_IDOR", ids)
         self.assertIn("API_SECURITY", ids)
+        self.assertIn("VERIFICATION_SUPPORT", ids)
         products = service.run_feature_assignments(
             self.engagement.engagement_id, str(feature["feature_id"])
         )
@@ -526,6 +528,67 @@ class Phase8PlaybookTests(unittest.TestCase):
             self.engagement.engagement_id
         )
         self.assertTrue(summary["specialists"]["assignments"])
+
+    def test_multiple_specialist_products_get_distinct_actions_and_no_blocked_pseudo_proposals(self) -> None:
+        self.system["recon"].run(
+            self.engagement.engagement_id, depth=ReconDepth.DEEP
+        )
+        feature = next(
+            item
+            for item in self.store.list_features(self.engagement.engagement_id)
+            if item["name"] == "REST tenant administration"
+        )
+        self.system["hunting"].start_feature_investigation(
+            self.engagement.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            feature_model={},
+        )
+        service = self.system["specialists"]
+        service.assign_for_feature(
+            self.engagement.engagement_id,
+            feature_id=str(feature["feature_id"]),
+            function_classes=["REST_API", "GRAPHICALLY_MISSING"],
+            objective="Multiple specialist product action isolation fixture",
+        )
+        products = service.run_feature_assignments(
+            self.engagement.engagement_id, str(feature["feature_id"])
+        )
+        self.assertGreaterEqual(len(products), 3)
+        self.assertTrue(
+            any(item["specialist_id"] == "RECON_SURFACE" for item in products)
+        )
+        service.review_and_consume(
+            self.engagement.engagement_id,
+            [str(item["product_id"]) for item in products],
+        )
+        actions = [
+            action
+            for action in self.store.list_adaptive_actions(self.engagement.engagement_id)
+            if str(action["action_type"]).startswith("SPECIALIST")
+        ]
+        payloads = [
+            json.loads(str(action.get("payload_json") or "{}"))
+            for action in actions
+        ]
+        product_ids = [str(payload.get("product_id")) for payload in payloads]
+        self.assertEqual(len(product_ids), len(set(product_ids)))
+        self.assertTrue(
+            all(
+                action["status"] != "BLOCKED" for action in actions
+            )
+        )
+        applied = service.apply_follow_up_actions(
+            self.engagement.engagement_id, self.system["hypothesis"]
+        )
+        self.assertTrue(applied)
+        candidates = [
+            item
+            for item in self.store.list_hypotheses(self.engagement.engagement_id)
+            if json.loads(str(item.get("claim_scope_json") or "{}")).get("source")
+            == "specialist-follow-up"
+        ]
+        self.assertTrue(candidates)
+        self.assertTrue(all(item["lifecycle"] == "NEEDS_CONTEXT" for item in candidates))
 
     def test_playbook_source_validation_and_duplicate_detection(self) -> None:
         bad = self._content(

@@ -1251,6 +1251,13 @@ class OperationsLayerTests(unittest.TestCase):
         }
         self.assertIn("METHODOLOGY_RESEARCH_COMPLETED", event_types)
         self.assertIn("BLIND_SPOT_REVIEW_COMPLETED", event_types)
+        before = len(self.store.list_blind_spot_findings(self.engagement.engagement_id))
+        repeated = self.system["blind_spot_agent"].review(self.engagement.engagement_id)
+        self.assertEqual(len(repeated["opportunities"]), len(review["opportunities"]))
+        self.assertEqual(
+            len(self.store.list_blind_spot_findings(self.engagement.engagement_id)),
+            before,
+        )
 
     def test_synthetic_test_account_lifecycle_and_rotation(self) -> None:
         manager = self.system["test_accounts"]

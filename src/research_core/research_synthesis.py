@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 
-from research_core.entities import HypothesisGenerationMode
+from research_core.entities import HypothesisGenerationMode, HypothesisLifecycle
 from research_core.store import Store
 
 
@@ -25,6 +25,10 @@ class BlindSpotResearchService:
         investigated = {str(item["feature_id"]) for item in investigations}
         hypotheses = self.store.list_hypotheses(engagement_id)
         attempts = self.store.list_test_attempts(engagement_id)
+        existing = {
+            (str(item["feature_id"]), str(item["opportunity"])): item
+            for item in self.store.list_blind_spot_findings(engagement_id)
+        }
         findings = []
         for feature in features:
             feature_id = str(feature["feature_id"])
@@ -55,6 +59,13 @@ class BlindSpotResearchService:
                 ]
                 overlooked = "Unresolved claims can be mistaken for negative coverage"
                 direction = "Review unresolved claim scope and schedule a precise test"
+            key = (feature_id, opportunity)
+            if key in existing:
+                # Orchestrator re-entry/finalization can run review more than
+                # once on the same engagement state. Re-recording an identical
+                # opportunity adds duplicate findings without new information.
+                findings.append(existing[key])
+                continue
             finding = self.store.create_blind_spot_finding(
                 engagement_id,
                 feature_id=feature_id,
@@ -82,6 +93,7 @@ class BlindSpotResearchService:
                 provider=self.provider,
                 external_access=False,
             )
+            existing[key] = finding
             findings.append(finding)
         self.store.publish_event(
             engagement_id,
@@ -158,6 +170,20 @@ class BlindSpotResearchService:
                     "requires a precise claim scope and authorized validation."
                 ),
                 claim_scope={},
+                # A blind-spot opportunity has no concrete scope yet. Marking it
+                # READY_FOR_TESTING put it in the adaptive planning queue only to
+                # fail the plan gate; NEEDS_CONTEXT is the honest state.
+                initial_lifecycle=HypothesisLifecycle.NEEDS_CONTEXT.value,
+            )
+            self.store.record_hypothesis_quality(
+                str(hypothesis["hypothesis_id"]),
+                engagement_id=engagement_id,
+                quality_score=0.25,
+                priority_score=0.2,
+                information_gain=0.5,
+                expected_secure_behavior="Blind-spot opportunity is assessed against observed feature behavior",
+                preconditions="A precise claim scope and authorized test context are required.",
+                dedup_group=f"BLIND_SPOT:{hypothesis['feature_id']}",
             )
             created.append(hypothesis)
             existing.add(claim)

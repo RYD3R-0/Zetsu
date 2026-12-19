@@ -394,19 +394,25 @@ class MethodologyResearchService:
                             **common,
                             vulnerability_class=vulnerability_class,
                         )
+                    # Proposal generation must be contextual and precise. The
+                    # earlier version copied every endpoint and method into the
+                    # coverage block and marked it compound, producing a
+                    # READY_FOR_TESTING hypothesis the plan gate always refused.
+                    # Bind the advisory candidate to one concrete endpoint/method
+                    # boundary; the researcher or a later research pass can
+                    # extend or split it with Evidence.
                     scope["coverage"]["endpoints"] = [
                         {
-                            "path_template": str(item["path_template"]),
-                            "methods": [
-                                str(method).upper()
-                                for method in item.get("methods", [])
-                            ],
+                            "path_template": str(endpoint["path_template"]),
+                            "methods": [str(endpoint["methods"][0]).upper()],
                         }
-                        for item in endpoints
                     ]
-                    scope["compound"] = len(endpoints) > 1
+                    scope["compound"] = False
             except (KeyError, ValueError, json.JSONDecodeError):
                 scope = {}
+            precise = bool(scope) and bool(
+                validate_claim_scope(scope).get("precise")
+            )
             hypothesis = self.store.create_hypothesis(
                 engagement_id,
                 investigation_id=investigation_id,
@@ -420,6 +426,9 @@ class MethodologyResearchService:
                     f"{finding['finding_id']} is provenance, not application Evidence."
                 ),
                 claim_scope=scope,
+                initial_lifecycle=(
+                    "READY_FOR_TESTING" if precise else "NEEDS_CONTEXT"
+                ),
             )
             self.store.record_hypothesis_quality(
                 str(hypothesis["hypothesis_id"]),

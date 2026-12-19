@@ -5334,24 +5334,30 @@ class FullMockIntegrationTests(unittest.TestCase):
             self.assertIn("claim_scope_json", item)
             self.assertEqual(item["conclusion"], "UNRESOLVED")
         # The fixture's subject is methodology refinement, not plan
-        # construction. Proposed methodology hypotheses carry a broad scope that
-        # the plan gate correctly refuses, so create the plan at store level.
-        proposed_scope = json.loads(
-            str(proposed[0].get("claim_scope_json") or "{}")
+        # construction. A methodology candidate without a concrete resource id
+        # stays NEEDS_CONTEXT rather than bypassing the plan gate; resolve it with
+        # a researcher-supplied context before planning.
+        self.assertEqual(proposed[0]["lifecycle"], "NEEDS_CONTEXT")
+        from research_core.claim_integrity import access_control_claim_scope
+
+        resolved_scope = access_control_claim_scope(
+            feature_name=str(feature["name"]),
+            path_template="/api/files/{file_id}",
+            method="GET",
+            resource_id="file-123",
+            source="researcher-methodology-test",
         )
-        plan = self.store.create_test_plan(
+        resolved = self.system["hypothesis"].resolve_missing_context(
+            str(proposed[0]["hypothesis_id"]),
+            claim=str(proposed[0]["claim"]),
+            claim_scope=resolved_scope,
+            evidence_ids=[str(feature["evidence_id"])],
+            rationale="Researcher supplied a concrete resource id for planning.",
+        )
+        self.assertEqual(resolved["lifecycle"], "READY_FOR_TESTING")
+        plan = self.system["hypothesis"].create_test_plan(
             self.engagement.engagement_id,
-            hypothesis_id=str(proposed[0]["hypothesis_id"]),
-            objective=f"Methodology refinement fixture: {proposed[0]['title']}",
-            baseline="Baseline methodology exchange.",
-            variations=["methodology-proposed variation"],
-            success_criteria="Methodology conditions are observed.",
-            failure_criteria="Methodology conditions are contradicted.",
-            evidence_requirements="Methodology Evidence.",
-            coverage={
-                "vulnerability_class": proposed_scope.get("vulnerability_class"),
-                "endpoints": proposed_scope.get("coverage", {}).get("endpoints", []),
-            },
+            str(proposed[0]["hypothesis_id"]),
         )
         refinement = self.system["methodology_agent"].suggest_test_plan_refinement(
             self.engagement.engagement_id,

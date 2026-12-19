@@ -1459,7 +1459,7 @@ export default {
         editor.add({
           name: "zetsu-research",
           description:
-            'Inspect Features, Leads, Hypotheses, Investigations, plans, attempts, lineage, relationships, learning, recon state, search and re-entry',
+            'Inspect Features, Leads, Hypotheses, Investigations, plans, attempts, lineage, relationships, agents/specialists, learning, recon state, search and re-entry',
           execute: async ({ sessionID, prompt }) => {
             await runCommandHandler(sessionID, "research", "researchState", () =>
               parseDomainCommandText(prompt?.text, "zetsu-research", "overview"),
@@ -1808,9 +1808,9 @@ export default {
         );
         addTool(
           "research_state",
-          "Inspect Features, Leads, Hypotheses, Investigations, plans, attempts, lineage, relationships, learning, recon state, handoff, search, re-entry events, or trigger bounded research re-entry.",
+          "Inspect Features, Leads, Hypotheses, Investigations, plans, attempts, lineage, relationships, agents/RA17 specialists, learning, recon state, handoff, search, re-entry events, or trigger bounded research re-entry.",
           props({
-            action: { type: "string", required: true, enum: ["overview", "features", "leads", "hypotheses", "investigations", "plans", "attempts", "lineage", "relationships", "learning", "recon", "search", "handoff", "reentry", "reentry_trigger"], description: "Research state view/action" },
+            action: { type: "string", required: true, enum: ["overview", "agents", "features", "leads", "hypotheses", "investigations", "plans", "attempts", "lineage", "relationships", "learning", "recon", "search", "handoff", "reentry", "reentry_trigger"], description: "Research state view/action" },
             engagement_id: { type: "string", description: "Bound engagement id; defaults to current binding" },
             limit: { type: "integer", minimum: 1, maximum: 1000, description: "Bounded item limit" },
             query: { type: "string", description: "Search query for search action" },

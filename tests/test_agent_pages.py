@@ -431,6 +431,38 @@ class InjectionTests(_Base):
             self.assertNotIn('"', href)
 
 
+class RA17RosterTests(_Base):
+    def test_the_page_lists_all_ten_ra17_specialist_roles(self) -> None:
+        page = self._render()
+        self.assertIn("RA17 specialist roster", page)
+        for specialist_id in (
+            "RECON_SURFACE",
+            "APP_UNDERSTANDING",
+            "AUTH_SESSION",
+            "AUTHZ_IDOR",
+            "API_SECURITY",
+            "BUSINESS_LOGIC",
+            "FILE_HANDLING",
+            "INJECTION_CLIENT",
+            "MISCONFIGURATION",
+            "VERIFICATION_SUPPORT",
+        ):
+            self.assertIn(specialist_id, page)
+
+    def test_the_page_clarifies_pipeline_contracts_and_event_driven_advisory_state(self) -> None:
+        self.store.publish_event(
+            self.engagement_id,
+            event_type="BLIND_SPOT_REVIEW_COMPLETED",
+            aggregate_type="engagement",
+            aggregate_id=self.engagement_id,
+            payload={"opportunities": 2, "advisory_only": True},
+        )
+        page = self._render(selected="BLIND_SPOT_RESEARCH")
+        self.assertIn("Advisory research roles are event-driven", page)
+        self.assertIn("Task role EVENT_DRIVEN", page)
+        self.assertIn("BLIND_SPOT_RESEARCH, IDLE", page)
+
+
 class CapabilityHonestyTests(_Base):
     def test_a_specialist_without_a_model_provider_offers_no_selector(self) -> None:
         """EXECUTION is declared deterministic in the roster; the UI must agree."""

@@ -9,11 +9,14 @@ page, because an operator would trust it.
 The roster is the fixed part
 ----------------------------
 
-`SPECIALIST_ROSTER` declares twelve specialists with an explicit contract each --
-whether it is advisory, whether it holds execution authority, and whether it uses a
-model provider at all. That last flag matters for the dashboard: a specialist that
-never calls a model should not offer a model selector, and showing one would imply
-a capability that does not exist.
+`SPECIALIST_ROSTER` declares twelve pipeline/advisory specialist contracts with an
+explicit contract each -- whether it is advisory, whether it holds execution
+authority/control-plane status, and whether it uses a model provider at all. That
+last flag matters for the dashboard: a specialist that never calls a model should
+not offer a model selector, and showing one would imply a capability that does not
+exist. The three advisory research/synthesis services are event-driven: their
+state and activity are projected from service completion events, not aliased to
+unrelated task roles.
 
 State is derived, not stored
 ----------------------------
@@ -55,14 +58,17 @@ class AgentState(StrEnum):
     FAILED = "FAILED"
 
 
-# Which specialist identifiers have a task role of the same name. The roster and
-# the AgentRole enum are separate vocabularies; this maps the ones that coincide
-# and marks the rest as advisory-only, which is what they are.
-_TASK_ROLE_ALIASES = {
-    "METHODOLOGY_RESEARCH": "LEARNING",
-    "BLIND_SPOT_RESEARCH": "LEARNING",
-    "CROSS_AGENT_SYNTHESIS": "ORCHESTRATOR",
+# Advisory research/synthesis specialists are event-driven services, not
+# task-role queues. Mapping them onto LEARNING or ORCHESTRATOR made the agent
+# control centre report those roles' per-feature tasks as if the advisory agents
+# had executed them. Their state and activity come from the completion events
+# the services actually publish instead.
+_EVENT_DRIVEN_EVENTS = {
+    "METHODOLOGY_RESEARCH": "METHODOLOGY_RESEARCH_COMPLETED",
+    "BLIND_SPOT_RESEARCH": "BLIND_SPOT_REVIEW_COMPLETED",
+    "CROSS_AGENT_SYNTHESIS": "CROSS_AGENT_SYNTHESIS_COMPLETED",
 }
+_EVENT_DRIVEN_ROLE = "EVENT_DRIVEN"
 
 # Derived from the store's own closed vocabulary rather than restated here. The
 # two drifted independently otherwise: the store is the writer that enforces the
@@ -113,6 +119,7 @@ class AgentSnapshot:
     completed: int
     failed: int
     last_activity: str
+    control_plane: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -130,6 +137,7 @@ class AgentSnapshot:
             "completed": self.completed,
             "failed": self.failed,
             "last_activity": self.last_activity,
+            "control_plane": self.control_plane,
         }
 
 
@@ -145,16 +153,55 @@ class AgentEcosystem:
         by_role: dict[str, list[dict[str, Any]]] = {}
         for task in tasks:
             by_role.setdefault(str(task["role"]), []).append(task)
+        system_events = self.store.list_system_events(engagement_id)
         results: list[AgentSnapshot] = []
         for contract in SPECIALIST_ROSTER:
-            role = _TASK_ROLE_ALIASES.get(contract.specialist_id, contract.specialist_id)
+            if contract.uses_model_provider:
+                effective = self.assigner.effective(
+                    contract.specialist_id, task_type=contract.task_type
+                )
+                model_id = effective.model_id
+                model_source = effective.source
+                model_available = effective.available
+            else:
+                # Deterministic contracts must not display a model identity as
+                # though the model participated in their runtime path.
+                model_id = ""
+                model_source = "NO_MODEL_PROVIDER"
+                model_available = False
+            event_type = _EVENT_DRIVEN_EVENTS.get(contract.specialist_id)
+            if event_type is not None:
+                events = sorted(
+                    (event for event in system_events if str(event["event_type"]) == event_type),
+                    key=lambda item: (str(item["occurred_at"]), str(item["event_id"])),
+                )
+                results.append(
+                    AgentSnapshot(
+                        specialist_id=contract.specialist_id,
+                        task_role=_EVENT_DRIVEN_ROLE,
+                        state=AgentState.IDLE if events else AgentState.DORMANT,
+                        advisory_only=contract.advisory_only,
+                        execution_authority=contract.execution_authority,
+                        uses_model_provider=contract.uses_model_provider,
+                        model_id=model_id,
+                        model_source=model_source,
+                        model_available=model_available,
+                        active_task=None,
+                        queued=0,
+                        completed=len(events),
+                        failed=0,
+                        last_activity=(
+                            str(events[-1]["occurred_at"]) if events else ""
+                        ),
+                        control_plane=contract.control_plane,
+                    )
+                )
+                continue
+            role = contract.specialist_id
             role_tasks = sorted(
                 by_role.get(role, []), key=lambda item: str(item["created_at"])
             )
             state, active = self._state(role_tasks)
-            effective = self.assigner.effective(
-                contract.specialist_id, task_type=contract.task_type
-            )
             results.append(
                 AgentSnapshot(
                     specialist_id=contract.specialist_id,
@@ -163,9 +210,9 @@ class AgentEcosystem:
                     advisory_only=contract.advisory_only,
                     execution_authority=contract.execution_authority,
                     uses_model_provider=contract.uses_model_provider,
-                    model_id=effective.model_id,
-                    model_source=effective.source,
-                    model_available=effective.available,
+                    model_id=model_id,
+                    model_source=model_source,
+                    model_available=model_available,
                     active_task=active,
                     queued=sum(
                         1 for t in role_tasks if str(t["state"]) in _PENDING_STATES
@@ -175,6 +222,7 @@ class AgentEcosystem:
                     ),
                     failed=sum(1 for t in role_tasks if str(t["state"]) == "FAILED"),
                     last_activity=str(role_tasks[-1]["updated_at"]) if role_tasks else "",
+                    control_plane=contract.control_plane,
                 )
             )
         return results
@@ -238,11 +286,46 @@ class AgentEcosystem:
         )
         if contract is None:
             raise KeyError(f"Unknown specialist {specialist_id!r}")
-        role = _TASK_ROLE_ALIASES.get(specialist_id, specialist_id)
         timeline: list[dict[str, Any]] = []
-        for task in self.store.list_agent_tasks(engagement_id):
-            if str(task["role"]) != role:
-                continue
+        event_type = _EVENT_DRIVEN_EVENTS.get(specialist_id)
+        if event_type is not None:
+            for event in self.store.list_system_events(
+                engagement_id, event_type=event_type
+            ):
+                payload = self._payload(event)
+                summary = ", ".join(
+                    f"{key}={value}"
+                    for key, value in sorted(payload.items())
+                    if key
+                    in {
+                        "findings",
+                        "opportunities",
+                        "contradictions",
+                        "duplicates",
+                        "missing_tests",
+                        "advisory_only",
+                    }
+                )
+                timeline.append(
+                    {
+                        "at": str(event.get("occurred_at") or ""),
+                        "kind": "EVENT",
+                        "task_id": "",
+                        "task_type": event_type,
+                        "state": "COMPLETED",
+                        "detail": summary[:400],
+                    }
+                )
+            timeline.sort(key=lambda item: (item["at"], item["task_type"]))
+            return timeline
+        role = specialist_id
+        role_tasks = [
+            task
+            for task in self.store.list_agent_tasks(engagement_id)
+            if str(task["role"]) == role
+        ]
+        role_task_ids = {str(task["task_id"]) for task in role_tasks}
+        for task in role_tasks:
             timeline.append(
                 {
                     "at": str(task["created_at"]),
@@ -253,13 +336,27 @@ class AgentEcosystem:
                     "detail": self._task_detail(task),
                 }
             )
+        # Task state transitions live in audit_events; system_events can also
+        # carry a role when a future publisher includes one. Read both so the
+        # timeline is the merged history it claims to be.
+        for event in self.store.list_events(engagement_id):
+            if str(event.get("event_type") or "") != "AGENT_TASK_STATE_CHANGED":
+                continue
+            payload = self._payload(event)
+            if str(payload.get("task_id") or "") not in role_task_ids:
+                continue
+            timeline.append(
+                {
+                    "at": str(event.get("occurred_at") or ""),
+                    "kind": "EVENT",
+                    "task_id": str(payload.get("task_id") or ""),
+                    "task_type": "AGENT_TASK_STATE_CHANGED",
+                    "state": str(payload.get("state") or ""),
+                    "detail": f"state transition to {payload.get('state') or '?'}",
+                }
+            )
         for event in self.store.list_system_events(engagement_id):
-            payload = event.get("payload")
-            if not isinstance(payload, dict):
-                try:
-                    payload = json.loads(str(event.get("payload_json") or "{}"))
-                except (TypeError, ValueError):
-                    payload = {}
+            payload = self._payload(event)
             if str(payload.get("role") or "") != role:
                 continue
             timeline.append(
@@ -272,8 +369,20 @@ class AgentEcosystem:
                     "detail": str(payload.get("reason") or "")[:400],
                 }
             )
-        timeline.sort(key=lambda item: item["at"])
+        timeline.sort(key=lambda item: (item["at"], item["kind"], item["task_type"]))
         return timeline
+
+    @staticmethod
+    def _payload(event: dict[str, Any]) -> dict[str, Any]:
+        payload = event.get("payload")
+        if isinstance(payload, dict):
+            return payload
+        raw = event.get("details_json") or event.get("payload_json") or "{}"
+        try:
+            loaded = json.loads(str(raw))
+        except (TypeError, ValueError):
+            return {}
+        return loaded if isinstance(loaded, dict) else {}
 
     @staticmethod
     def _task_detail(task: dict[str, Any]) -> str:
