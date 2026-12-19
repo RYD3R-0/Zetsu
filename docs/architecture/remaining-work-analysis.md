@@ -633,3 +633,127 @@ runtime status, cited tests and resolvable evidence paths; a derived description
 is not a judgement that the remaining live semantics are implemented. Keep the
 29 specific items and the per-requirement evidence fields as the engineering
 backlog, and re-measure after each capability increment.
+
+## Competitive reassessment and next-phase priorities (2026-12-19, post-`dc5b6e6`)
+
+Assessment-only pass: no production code changed, no external target tested, no
+push. Full comparative report:
+`docs/architecture/competitive-reassessment-final-2026-12-19.md`. Verified
+baseline remains `main` HEAD `dc5b6e6c10051eb33a55e1b035ae05210461f03d` on top of
+full-class implementation `77c38e075a2f663d5f68d3d644fac98923c763c8`.
+
+### Re-verified evidence and baseline corrections
+
+- Full-class closure verified from `reports/full-class-qualification-results.json`:
+  53/53 canonical classes controlled (42 live matrix + 11 specialized), 55/55
+  live seeds, 54/54 live controls with 0 confirmed, 66/66 positive controls, 0
+  negative-control confirmations, 2,659/2,659 Evidence integrity checks (2,606
+  live + 51 specialized + 2 browser identity), 122 approvals created / 121
+  consumed, real two-identity browser check, 2-cycle mock soak OK, 195.864s, max
+  RSS 197,624 KB; full suite 2692 tests OK (skipped=1) in 752.633s.
+- **Do not repeat the stale conflation:** the reported “95 state-changing
+  operations” is the live-matrix subset only. The JSON also contains 58
+  specialized operation records (10 read-only / 48 state-changing; 24 completed
+  approved steps + 24 prepare-stage `AWAITING_APPROVAL` records) and 2 BRW-05
+  native parser-pair probes consuming approvals outside the HTTP map. The maps
+  sum to 143 state-changing operation records, not 143 unique executed writes.
+- Unfamiliar-app black-box qualification remains limited: 2 loopback apps,
+  11/11 seeds across **10 confirmed subclasses**, zero FP/FN, 11 REPORTABLE
+  drafts, 518/518 Evidence, 523 read-only operations (44 denied before send),
+  1 real re-entry event, 27.488s. 17 classes were live-attempted (10 confirmed,
+  7 attempted only); **36 classes were not exercised black-box** (30 no authored
+  scenario + 6 live path not enabled). This is narrower than the 53-class
+  controlled qualification and must not be conflated with it.
+- Two specialized negative controls (BL-02, BL-06) returned `INCONCLUSIVE`
+  instead of `NOT_VULNERABLE`; aggregates record 0 negative controls confirmed.
+- Competitor snapshots refreshed: Xalgorix `a1c8c087` (+3 non-core commits,
+  `v4.6.237`), Vigolium `ef97262b` (unchanged, `v0.6.1`), RedAmon `c0dc5f83`
+  (23 commits, 8.0.7), AgntX-Hunter `78ff100d` (unchanged). Practical local
+  benchmark: Vigolium npm binary quick scan completed partial (292 requests,
+  29.387s, 1 info finding, curtailed at 300-request budget, 0 seeded Borealis
+  findings); Xalgorix made 0 target requests because local LLM shims returned
+  quota/usage errors (HTTP 402/429); RedAmon NOT EXECUTED (no Docker Compose
+  plugin/images/provider config); AgntX NOT EXECUTED live (framework DB
+  uninitialized, demo scope pending authorization, no shipped tests). No
+  five-system equivalent benchmark exists; competitor leads remain source/test
+  evidence except where directly observed.
+
+### Current backlog classifications (post-full-class closure)
+
+| Item | Classification | Evidence / disposition | Priority |
+|---|---|---|---|
+| Unfamiliar-app black-box coverage only 10 confirmed subclasses / 36 classes unexercised | **Genuine engineering/evidence gap** | Capabilities exist (53/53 controlled) but discovery proof does not; 2 apps/17 attempted. Competitors have broader active discovery by source inspection but no equivalent controlled benchmark | P0: author new unfamiliar-app scenarios across remaining classes, read-only first, then approval-bound/specialized; measure recall/FP/FN and fix workflow defects |
+| All 53 accepted-with-restrictions; state-changing/XXE/scenario/session/parser-pair/browser paths loopback-only/opt-in; AUTH-04 researcher MFA context; BL-02/BL-06 negatives INCONCLUSIVE | **Intentional governance restriction** + **evidence gap** for two negative verdicts | Live design/AGENTS boundaries preserved; `accepted-with-restrictions` is honest, not a defect. BL-02/BL-06 need clearer negative fixture/verifier reasons | Improve negative verdicts/fixtures; keep loopback/approval gates; any non-loopback release requires explicit safety review |
+| Active browser testing under governed approvals absent (passive browser model + loopback read-only DOM/client-flow only) | **Intentional governance restriction**, capability gap vs Vigolium/RedAmon/Xalgorix | No form submission/active DAST/arbitrary code by approved boundary; competitors have active browser crawlers/sessions | P1/P2: explicit safety design + loopback-first approval-bound browser research workflow design; do not add active DAST incidentally |
+| Protocol-specific live verification limited: offline OpenAPI/GraphQL/proto/WebSocket models; no live gRPC invocation/reflection, no live WS frame injection/CSWSH; GraphQL introspection requires manual approved `live request` + offline import; binary FileDescriptorSet absent; live WS frame capture unverified | **Dependency-gated + genuine engineering gap** + **governance restriction** on active injection | Competitors lead live protocol breadth (Vigolium native GraphQL/gRPC/WS/MCP modules; RedAmon GraphQL/capture; Xalgorix skills/tools) | P1: approved GraphQL introspection convenience; design approved gRPC/Protobuf reflection/unary and WebSocket transcript/active-probe policy, loopback qual first; no unapproved injection |
+| State-changing execution reliability narrow: 143 state-changing records loopback-only, 121/122 approvals consumed (1 live approved-unused), 24 specialized prepare-stage records, manual `RECOVERY_REQUIRED` reconciliation, no real-target write evidence | **Intentional governance restriction + operational evidence gap** | Live design exact approvals/recovery; competitors allow unapproved writes/batch/race with weaker safety; Zetsu strongest safe write model but narrowest breadth | Explain unused live approval in runner; add approval-bound loopback scenarios/negative/uncertain-outcome recovery tests; controlled real-program write pilot only with explicit approvals |
+| Long-running/multi-hour campaign stability unproven (only 2-cycle mock soak 19.186s + 195.864s/27.488s loopback runs) | **Genuine evidence gap** | Mock soak growth clean; competitors have durable checkpoints/queues but were not run multi-hour here either | P1: multi-hour/large-corpus soak + failure-injection campaign harness; measure RSS/DB/latency/recovery, approval and Evidence integrity |
+| Scalability/worker coordination: single-node SQLite, one active Engagement, no distributed workers/multi-tenant service API | **Local-first architectural choice** (platform completeness gap only if team/server product desired) | Competitors lead distributed/server/RBAC/sandbox platforms (RedAmon/Vigolium/Xalgorix); Zetsu deployment simplest | Keep local-first default; treat distributed mode as separate architecture/threat decision; local performance/indexing improvements P3 |
+| Recon/application intelligence breadth narrower: same-origin bounded crawl/sitemap/bundles/wordlist; no subdomain/asset/ports/OSINT/external tools, active crawler forms/login, param mining, JS AST/taint/source-map fetching, cloud/supply-chain/takeover, capture proxy | **Genuine engineering gap** + deliberate same-origin/no-external-tool boundary | Competitor leads: Vigolium native content/param/browser/jstangle/API; RedAmon broadest recon/capture/OSINT/AI/supply-chain; Xalgorix external tools/import | P1 selected read-only native enhancements: richer static JS route/param extraction, bounded param mining/soft-404, optional planned discovery adapter design; no unapproved external scanners/OSINT |
+| Browser/session/auth research depth: no live login/reauth state machine, cookie-store import/profile cloning, authenticated browser workflows beyond host session files; AUTH-05 loopback-only | **Genuine engineering gap + governance restriction** | Competitors lead: Vigolium live session/OAuth/browsercookie clone; RedAmon AuthProfile/operator capture/browser | P1: owner-only host-bound session profiles, approved login/reauth loopback-first, origin-scoped browser profile import with explicit review; combine with browser research design |
+| Non-canonical candidates uneven (prototype pollution/JWT/rate limit/CRLF/email/TLS/takeover/WS auth/param pollution/supply chain/path normalization/GraphQL overlap/secret/TLS): discovery-only, partial, unsupported, or disabled by approved design; taxonomy additions DDR-02 APPROVER-gated | **Intentional governance restriction + coverage gap** | `reports/vulnerability-coverage-matrix.json`; competitors cover many via modules/checks/skills | P2: prioritize DDR-02 proposals (JWT validation, supply-chain/SBOM, TLS posture, param pollution, WebSocket auth) with governed execution/verification; never inflate canonical counts |
+| Report/export/tool ecosystem gaps: draft library/HTML only; no PDF/Markdown/SARIF/CSV/JUnit/webhooks; 10 local read-only tools; external MCP disabled | **Genuine engineering gap (low-medium priority) + governance restriction** | Competitors lead multi-format exports/SARIF/bundles/UI/notifications; record queue | P2: redacted SARIF/PDF/CSV/JUnit/Markdown exports from qualified findings, machine plan/outcome envelopes; optionally read-only loopback MCP exposure; keep auto-submission/external execution disabled |
+| Optional integration friction: Playwright MCP host dependency, explicit OAST base URL, external providers disabled, live WS capture depends on Playwright frames and is unverified, GraphQL introspection request prep manual | **Dependency-gated + minor runtime integration** | Live design/protocol docs/tests; no external provider use | P2: bounded CLI convenience for GraphQL introspection request prep + clearer diagnostics; keep optional dependencies explicit/honest |
+| Qualification bookkeeping: 96 live approvals (95 consumed, 1 approved-unused), 24 specialized `AWAITING_APPROVAL` records, BL-02/BL-06 INCONCLUSIVE, mock-only soak | **Evidence/bookkeeping gap** | Qualification JSON; does not invalidate qualification but should be clarified | Assert every created approval is consumed or explicitly annotated unused with reason; sharpen negative control fixtures/verifiers; keep soak mode explicit |
+| Unrestricted shell/LLM agents, external scanner auto-install, active browser DAST, unapproved gRPC/WS injection, external MCP auto-exec, auto report submission, cloud inventory without adapter, multi-tenant server | **Intentional governance restriction / rejected by architecture** | Matches AGENTS/live design and competitor unsafe patterns analysis | Do not implement incidentally; any change requires explicit design, safety review, enforcement tests, and architecture decision |
+
+### Adoption dispositions from the reassessment
+
+- **ADAPT (next bounded phase):** expand unfamiliar-app qualification harness;
+  long-run soak/failure-injection campaign tooling; governed live protocol
+  research design (GraphQL introspection convenience, gRPC/Protobuf descriptor
+  and reflection/unary call design, WebSocket capture/active-probe policy);
+  governed browser/session research depth (session profiles, approved
+  login/reauth, origin-scoped profile import); selected read-only recon
+  enhancements (richer static JS route/param extraction, bounded parameter
+  mining/soft-404 calibration); response-differential robustness ideas
+  (token-multiset introduced-content diff, endpoint volatility sampling) into
+  deterministic verifier evidence; optional OAST scanner-origin calibration;
+  redacted multi-format report exports/machine envelopes; local performance
+  indexing/parallel-safe optimization.
+- **ADAPT / RESEARCH (requires explicit design and scope decision):** active
+  browser research workflows under approvals; live protocol probes beyond
+  approval-bound read-only/loopback; source-assisted sink/route hypothesis
+  seeding; supply-chain/OSINT/cloud discovery adapters; distributed/multi-tenant
+  operation only if product requirements change.
+- **REJECT / keep disabled:** unrestricted shell/LLM agent loops; external
+  scanner/Kali auto-install; active browser DAST without explicit reviewed
+  design; unapproved gRPC/WebSocket injection; external MCP auto-discovery/
+  execution; auto report submission/notification exfiltration; LLM/keyword-only
+  finding confirmation replacing deterministic verifiers; permissive scope/ROE
+  defaults or prompt-only scope; copying competitor source/wordlists/skills/
+  playbooks/corpora; default public OAST/external harvest; cloud credential
+  inventory without authorized adapter design.
+- **ALREADY_COVERED:** class-specific deterministic verifiers with baseline/
+  control; send-time scope/pinned DNS/no-redirect/egress enforcement; controlled
+  OAST token correlation/redaction; 53-class controlled qualification/Evidence;
+  exact-execution governance/permits/approvals; loopback AUTH-05 session
+  lifecycle; governed browser capture/replay differential; proof-based promotion/
+  Critic/panel/report readiness; SQLite leases/fencing/checkpoints/recovery;
+  atomic report/evidence handling. No competitor source was copied; all future
+  items must be native Zetsu implementations preserving governance.
+
+### Next-phase acceptance criteria (proposed, not yet executed)
+
+1. **Black-box qualification:** new authored unfamiliar loopback scenarios cover
+   the currently unexercised canonical classes (at least all read-only-authorable
+   classes, then approval-bound/specialized classes) with positive + safe
+   controls, 0 false-positive control confirmations, and documented per-class
+   recall/precision; every workflow defect fixed with regression tests.
+2. **Reliability:** multi-hour mock + governed-loopback campaign soak and
+   failure-injection (crash/kill/restart/uncertain outcome) with clean growth,
+   integrity, approval and recovery assertions; every qualification approval
+   explicitly consumed or annotated unused; BL-02/BL-06 negative verdict clarity.
+3. **Protocol/browser design:** explicit reviewed safety designs and enforcement
+   tests for any live protocol probes and browser/session workflows; loopback
+   positive/negative/approval/Evidence qualification before any non-loopback
+   release; no weakening of existing policy gateway, permit issuer, effect
+   authoriser, scope/allowlist, activation token, kill switch or Evidence store.
+4. **Recon/verification/exports:** measurable lab recall/precision or endpoint/
+   parameter improvements with strict sparsity/scrubbing; multi-format redacted
+   exports from qualified drafts; no automatic submission or external egress.
+5. **Onboarding gate:** after items 1–3, begin a small explicitly authorized
+   controlled real-program pilot (read-only first) to measure external efficacy,
+   false positives/negatives, latency and operator burden; external testing is
+   out of scope for this assessment phase and any pilot requires separate
+   authorization/scope.

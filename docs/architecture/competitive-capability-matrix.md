@@ -1,8 +1,16 @@
 # Competitive capability matrix (four repositories)
 
-Inspected checkouts (isolated research copies, not imported into Zetsu):
+**Current reassessment snapshot (2026-12-19):** inspected checkouts (isolated
+research copies, not imported into Zetsu) are
 `/tmp/opencode/competitors/{xalgorix,vigolium,redamon,agntx-hunter}` at commits
-`44b00ad`, `ef97262`, `29bce24`, `78ff100`.
+`a1c8c087`, `ef97262b`, `c0dc5f83`, `78ff100d`. The authoritative current
+comparison, practical benchmark outcomes, verdicts and roadmap are in
+`docs/architecture/competitive-reassessment-final-2026-12-19.md` and the
+“Final post-completion reassessment” section at the end of this file. Earlier
+sections below are preserved as historical comparison records from prior
+snapshots (previously `44b00ad`, `ef97262`, `29bce24`, `78ff100`); where an
+older summary conflicts with the final section, the final section supersedes
+it.
 
 ## Licenses and reuse boundary
 
@@ -319,3 +327,107 @@ verification across all 53 classes, encrypted/audited Evidence, and repeatable
 controlled-loopback proof.
 
 Delivery reference for this closure: `77c38e075a2f663d5f68d3d644fac98923c763c8` (`77c38e0`) on top of `255f53d`; no push performed.
+
+## Final post-completion reassessment (2026-12-19, HEAD `dc5b6e6`)
+
+Full report: `docs/architecture/competitive-reassessment-final-2026-12-19.md`.
+Assessment-only documentation; no production code changed, no external target
+tested, no competitor code/corpus copied, no push.
+
+### Verified Zetsu baseline
+
+- Repository: `main`, HEAD `dc5b6e6c10051eb33a55e1b035ae05210461f03d` (clean, 0
+  behind / 20 ahead of `origin/main`); full-class implementation commit
+  `77c38e075a2f663d5f68d3d644fac98923c763c8`. `dc5b6e6` is the documentation
+  tip of the `77c38e0` closure, not an older implementation baseline.
+- Controlled qualification verified from `reports/full-class-qualification-results.json`:
+  **53/53 canonical classes** (42 live matrix + 11 specialized), 55/55 live seeds,
+  54/54 live controls with 0 confirmed, 66/66 positive controls, 0 negative
+  confirmations, **2,659/2,659** Evidence integrity checks (2,606 live + 51
+  specialized + 2 browser identity), **122 approvals created / 121 consumed**
+  (live: 96 created/95 consumed/1 approved-unused; specialized: 26 all consumed),
+  real two-identity Playwright check, 2-cycle mock soak OK (19.186s), duration
+  195.864s, child max RSS 197,624 KB. Full suite: **2692 tests OK (skipped=1)**
+  in 752.633s.
+- Reconciliation: reported “95 state-changing operations” is the **live-matrix**
+  count only. The full JSON also contains 58 specialized operation records
+  (10 read-only / 48 state-changing; of the 48, 24 completed approved steps and
+  24 prepare-stage `AWAITING_APPROVAL` records), plus 2 BRW-05 native parser-pair
+  probes consuming approvals outside the HTTP map. The maps sum to 143
+  state-changing operation records; this is not 143 unique executed HTTP writes.
+- Unfamiliar-app black-box qualification remains narrower than the 53-class
+  controlled layer: 2 unseen loopback apps, 11/11 seeds across **10 confirmed
+  subclasses**, 11/11 REPORTABLE drafts, 518/518 Evidence, 523 read-only
+  operations (44 denied before send), 1 real research re-entry event, 27.488s.
+  17 classes were live-attempted (10 confirmed, 7 attempted only); **36 classes
+  were not exercised black-box** (30 not exercised + 6 live path not enabled).
+- Two specialized negative controls (BL-02, BL-06) returned `INCONCLUSIVE`
+  rather than `NOT_VULNERABLE`; aggregate records 0 negative controls confirmed.
+  Keep this visible when quoting zero false positives.
+
+### Exact refreshed competitor snapshots
+
+| System | Prior | Current snapshot | Branch / release | License | Changes since prior comparison |
+|---|---|---|---|---|---|
+| Xalgorix | `44b00ad` | `a1c8c087030cd3fef16d344cefaa35738bf0c4f6` (`a1c8c087`) | `main` / `v4.6.237` (local binary; TUI banner showed `v0.1.0`) | Apache-2.0 (333-file embedded skill corpus provenance caveat) | 3 non-core commits: reporting acronym spec gate, README env doc, web UI copy/notification fixes; no agent/methodology change |
+| Vigolium | `ef97262` | `ef97262bb49d5604f9c96ca36ae1a5e632e49903` (`ef97262b`) | `main` / `v0.6.1` (npm binary build `e5532c8`) | MIT (content wordlists/JWT-list provenance caveat) | None |
+| RedAmon | `29bce24` (8.0.6) | `c0dc5f833dc84e791175e0072c5b0001efd95eb7` (`c0dc5f83`) | `master` / 8.0.7 | MIT (third-party AGPL/GPL/WPScan tools separate) | 23 commits: per-chat model selection, Insights/GVM/partial-recon/vhost/Neo4j/CVE-Intel/Bedrock/IPv6/update fixes, release 8.0.7; no recon/agent rewrite |
+| AgntX-Hunter | `78ff100` | `78ff100dc9ac41eb9eb030f207efd2a0ee5ab5a7` (`78ff100d`) | `main` / `4.6.4-merged.6-runtime-patch4-lean+local-tokenless-review.7` | MIT (reference/playbook redistribution caveat) | None |
+
+Source-verified scale: Xalgorix 244 non-test / 364 test Go files (~183.5k Go
+lines), 333 skill files, React UI; Vigolium 5,015 Go files / 2,326 test files,
+**337 registered modules (218 active, 119 passive)** verified from
+`vigolium module list`; RedAmon 2,564 Python files / 1,582 `test_*.py` files and
+34 compose service keys; AgntX-Hunter 29 framework Python modules, 17 agents,
+25 skills, 140 playbooks, **no shipped tests**.
+
+### Practical benchmark outcomes (local loopback only)
+
+| System | Outcome | Requests / time / resources | Blocker / limitation |
+|---|---|---|---|
+| Zetsu | Controlled qualification artifacts verified: 2 unseen apps 11/11 seeds/10 subclasses; 53/53 controlled classes; 66/66 positive; 0 negative confirmations; 2,659 Evidence verified | Unfamiliar apps 280+205 requests, 27.488s, RSS 198,732 KB; full class 2,680 live ops (2,518 completed / 162 denied before send), 195.864s, RSS 197,624 KB; 2-cycle soak 19.186s | Loopback only; 10/53 black-box-confirmed subclasses; 36 classes unexercised black-box; all 53 accepted-with-restrictions; no external-target claim |
+| Vigolium | npm 0.6.1 binary started; quick native scan completed exit 0; **1 info finding** (`software-version-header`), 0 seeded Borealis findings; `status=curtailed`, `stop_reason=request_budget`, completeness partial | **292** target requests; wall **29.387s** (internal 25.616s) | Curtailed at `--max-requests 300`; discovery/forms/CDP off under safe/quick; risky payload withheld; OAST default enabled via public `oast.pro`; balanced higher-budget attempt did not finish in harness window; source build needs jstangle helper/stub |
+| Xalgorix | CLI launched and iterated; **0 target requests**, no data files; exit 0 at 90.278s with "No vulnerabilities found." — provider failure, not a scan result | Target requests 0; first run timed out 125.01s after auto-update/restart; second run 90.278s | Both local LLM shims quota-blocked: 8787 HTTP 402 `quota_exhausted`, 9101 HTTP 429 OpenCode Go monthly limit; Go tests/external Kali tools not run; banner `v0.1.0` vs `--version` `v4.6.237` |
+| RedAmon | **NOT EXECUTED** full stack; static checks pass (114 pins, 17 Python + 2 npm locks hashed); status reports v8.0.7, GVM disabled, TORCH unbuilt, KB empty, plugins blocked | No target requests; no stack resource/time measured | `docker compose` plugin absent; required service images absent; provider/LLM config; GVM/plugin feature flags; stack is heavy (~70 GB image note, 34 compose services) |
+| AgntX-Hunter | **NOT EXECUTED** live discovery/verification; `doctor` ok:true (OpenCode 2.4.4, most optional tools except `gf`, `active_exploit_engine_complete:false`); `START.py --check` fails DB missing; demo scope `pending_authorization`; no shipped tests | No target requests in this benchmark | Framework DB uninitialized, pending demo authorization, no live OpenCode/provider dispatch, no native engine/test suite; agent shell has no OS sandbox |
+
+### Updated capability verdicts
+
+| Dimension | Verdict (evidence-backed, no forced overall winner) |
+|---|---|
+| Vulnerability coverage | **Vigolium** leads native module breadth (337 registered) and **RedAmon** leads integrated scanner/service breadth; **Xalgorix** has broad tool-driven agent coverage; **Zetsu** leads rigorous controlled canonical **53-class qualification and deterministic verifier coverage**, but live/breadth remains narrower and restriction-heavy; **AgntX-Hunter** has no native engines |
+| Reconnaissance | **RedAmon** leads recon/capture/graph/authenticated-session breadth; **Vigolium** leads native content discovery/param mining/browser crawler/JS AST/API/protocol scanning; **Xalgorix** has broad external tools/import; **Zetsu** has strong bounded governed same-origin/API/schema/browser/replay intelligence but narrower discovery surface; **AgntX-Hunter** minimal/optional helpers only |
+| Autonomous research | **Xalgorix** and **RedAmon** (agents/Fireteam/LATS/sandboxes) and **Vigolium** (swarm/autopilot/agents) exceed Zetsu in open-ended LLM autonomy; **Zetsu** leads deterministic auditable research lifecycle, Evidence-driven prioritization/adaptive reassessment/learning/capability routing/bounded re-entry/human gates without unrestricted shell authority; **AgntX-Hunter** orchestration wrapper only |
+| Verification quality | **Zetsu** strongest fail-closed deterministic 53-class qualification, Evidence integrity (2,659/2,659), 0 FP controlled runs and Critic/4-role panel; **Vigolium** next in differential reconfirmation/proof recipes; **Xalgorix** meaningful deterministic verifiers + independent verifier/reporting gates; **RedAmon** deterministic checks + LLM confirmation; **AgntX-Hunter** narrow receipt/canary/replay framework, no tests shipped |
+| Browser and protocol intelligence | **RedAmon/Vigolium** lead active browser/authenticated session/capture/API/GraphQL/gRPC/MCP/WebSocket breadth; **Xalgorix** has interactive browser/tools; **Zetsu** has governed passive browser research, loopback read-only DOM/client-flow probes, offline OpenAPI/GraphQL/gRPC/WebSocket analyzers/correlation and governed replay, but **no active browser DAST and no live protocol invocation**; **AgntX-Hunter** none |
+| Execution governance | **Zetsu** clearly strongest (single Execution Authority, exact prints/approval at effect boundary, recovery plans, uncertain-write poisoning, encryption, kill switch); **Vigolium** strong send-time scope/egress/`--safe` though agent bypass exists; **AgntX-Hunter** strong scope/lease/gateway receipt primitives but agent shell outside gateway; **RedAmon** strong RBAC/sandboxes but permissive scope defaults and raw socket/shell egress bypass; **Xalgorix** weakest (prompt/local guard, host shell/privileged root, no write approvals) |
+| Operational readiness | **Zetsu** strongest for controlled local loopback proof/governance and simplest secure deployment, not yet validated on real programs/multi-hour runs; **Vigolium** quick native scan worked but deeper modes/generated assets unverified; **Xalgorix** runtime blocked by provider quota here; **RedAmon** and **AgntX-Hunter** full live execution NOT EXECUTED due stack/DB/config blockers |
+| Platform completeness | **RedAmon** (multi-service graph/RBAC/sandbox/capture), **Vigolium** (server/queue/DB/export/module/agent ecosystem) and **Xalgorix** (packaged UI/service/scheduler/skills/external tools) exceed Zetsu; **Zetsu** is intentionally local-first single-node with CLI + loopback dashboard, no distributed/multi-tenant service; **AgntX-Hunter** lightweight local coordination + OpenCode wrapper |
+| Overall competitive position | **No forced winner.** Zetsu is genuinely competitive and defensible in governance, deterministic verification, encrypted Evidence integrity, and controlled all-class qualification; it is not overall leader in scanner/recon breadth, active browser/protocol/authenticated-session depth, open-ended autonomy, or platform completeness. Vigolium leads scanner breadth, RedAmon recon/capture/platform, Xalgorix autonomy/whitebox, AgntX lightweight scope/lease ideas. |
+
+### Current Zetsu gaps and next priorities
+
+1. **Expand unfamiliar-app black-box qualification** beyond 10 confirmed
+   subclasses / 36 unexercised classes using authored loopback apps and
+   positive/negative controls (read-only first, then approval-bound/specialized).
+2. **Add multi-hour/campaign stress + soak** and failure-injection evidence;
+   investigate the one live-matrix approval left `APPROVED` unused and clarify
+   BL-02/BL-06 `INCONCLUSIVE` negative verdicts.
+3. **Governed protocol research** under explicit safety design: approved GraphQL
+   introspection convenience, gRPC/Protobuf descriptor/reflection design,
+   WebSocket transcript/stream and future active-probe design — loopback first,
+   never unapproved active injection.
+4. **Governed browser/session depth**: owner-only host-bound session profiles,
+   approved live session/reauth, origin-scoped browser profile import under
+   explicit review; active browser DAST remains rejected pending separate design.
+5. **Bounded recon/verification/export polish**: read-only JS route/param
+   static extraction, bounded parameter mining/soft-404 calibration, response
+   differential/dynamic-endpoint robustness, scanner-origin OAST calibration,
+   redacted SARIF/PDF/Markdown report exports.
+6. **Keep by design (not engineering gaps):** no unrestricted shell/LLM agent
+   loops, no external scanner auto-install/Kali, no active browser DAST, no
+   unapproved active gRPC/WebSocket injection, no external MCP auto-execution, no
+   auto report submission, no cloud inventory without an authorized adapter, no
+   multi-tenant platform unless separately architected. Keep local-first
+   single-node model; run a small controlled real-program pilot after priorities
+   1–3.
