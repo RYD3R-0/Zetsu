@@ -1,0 +1,24 @@
+{
+  "name": "zetsu-opencode-plugin",
+  "version": "1.0.0",
+  "description": "OpenCode server plugin for the Zetsu authorized security research runtime",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "opencode",
+    "plugin",
+    "security-research",
+    "zetsu"
+  ]
+}

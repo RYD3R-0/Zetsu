@@ -2,15 +2,15 @@
 
 All exports are renderings of an existing stored report, finding and triage
 record. They never execute a test, change report lifecycle, submit a report, or
-read raw Evidence. The new machine formats (SARIF, CSV, JUnit and PDF) apply the
-same bounded secret redaction used by provider/rationale surfaces so a pasted
-credential cannot leak through an export convenience.
+read raw Evidence. Every format applies the same bounded secret redaction used
+by provider/rationale surfaces so a pasted credential cannot leak through an
+export convenience.
 
 Formats:
 
-* ``markdown`` — the stored report body exactly as authored (backward compatible).
-* ``json`` — the existing stable machine summary of report/finding/triage.
-* ``html`` — the existing self-contained, escaped HTML print view.
+* ``markdown`` — the stored report body with known secret patterns redacted.
+* ``json`` — the stable machine summary of report/finding/triage.
+* ``html`` — the self-contained, escaped HTML print view.
 * ``pdf`` — a small dependency-free, ASCII-safe PDF rendering of the report.
 * ``sarif`` — SARIF 2.1.0 with one rule and one result for the report.
 * ``csv`` — a single-row CSV including report/finding/triage metadata and body.
@@ -76,8 +76,12 @@ def _string(value: object) -> str:
     return str(value or "")
 
 
+def _safe_text(value: object) -> str:
+    return redact_secrets(_string(value))
+
+
 def _safe_body(body_markdown: object) -> str:
-    return redact_secrets(_string(body_markdown))
+    return _safe_text(body_markdown)
 
 
 def _severity(triage: dict[str, object] | None) -> str:
@@ -114,14 +118,14 @@ def _json_payload(
         "report_id": report["report_id"],
         "engagement_id": report["engagement_id"],
         "finding_id": report["finding_id"],
-        "title": report["title"],
+        "title": _safe_text(report["title"]),
         "lifecycle": report["lifecycle"],
         "profile": report.get("profile", "default"),
-        "body_markdown": report["body_markdown"],
+        "body_markdown": _safe_body(report["body_markdown"]),
         "finding": {
             "vulnerability_class": finding.get("vulnerability_class"),
             "qualification": finding.get("qualification"),
-            "impact": finding.get("impact"),
+            "impact": _safe_text(finding.get("impact")),
         },
         "triage": (
             {
@@ -140,8 +144,8 @@ def _json_payload(
 def render_report_html(
     report: dict[str, object], triage: dict[str, object] | None
 ) -> str:
-    title = html.escape(_string(report.get("title") or "Zetsu report"))
-    body = render_markdown(_string(report.get("body_markdown")))
+    title = html.escape(_safe_text(report.get("title") or "Zetsu report"))
+    body = render_markdown(_safe_body(report.get("body_markdown")))
     triage_line = ""
     if triage:
         try:
@@ -181,7 +185,7 @@ def render_sarif(
     finding: dict[str, object],
     triage: dict[str, object] | None,
 ) -> str:
-    title = _string(report.get("title") or "Zetsu report")
+    title = _safe_text(report.get("title") or "Zetsu report")
     rule_id = _rule_id(finding)
     properties: dict[str, object] = {
         "report_id": report.get("report_id"),
@@ -280,12 +284,12 @@ def render_csv(
         "report_id": report.get("report_id"),
         "engagement_id": report.get("engagement_id"),
         "finding_id": report.get("finding_id"),
-        "title": report.get("title"),
+        "title": _safe_text(report.get("title")),
         "lifecycle": report.get("lifecycle"),
         "profile": report.get("profile", "default"),
         "vulnerability_class": finding.get("vulnerability_class"),
         "qualification": finding.get("qualification"),
-        "impact": finding.get("impact"),
+        "impact": _safe_text(finding.get("impact")),
         "cvss_version": triage.get("cvss_version") if triage else "",
         "cvss_vector": triage.get("cvss_vector") if triage else "",
         "cvss_base_score": triage.get("cvss_base_score") if triage else "",
@@ -305,7 +309,7 @@ def render_junit(
     finding: dict[str, object],
     triage: dict[str, object] | None,
 ) -> str:
-    title = _string(report.get("title") or "Zetsu report")
+    title = _safe_text(report.get("title") or "Zetsu report")
     lifecycle = _string(report.get("lifecycle")).upper()
     severity = _severity(triage) or _string(
         finding.get("qualification") or "UNQUALIFIED"
@@ -373,7 +377,7 @@ def _pdf_lines(
     triage: dict[str, object] | None,
 ) -> list[str]:
     lines: list[str] = []
-    lines.append(_pdf_ascii(report.get("title") or "Zetsu report"))
+    lines.append(_pdf_ascii(_safe_text(report.get("title") or "Zetsu report")))
     lines.append(
         _pdf_ascii(
             f"Report {report.get('report_id')} | lifecycle {report.get('lifecycle')} | "
@@ -493,7 +497,7 @@ def export_report(
         )
     finding_data = finding if isinstance(finding, dict) else {}
     if normalized == "markdown":
-        content = _string(report.get("body_markdown"))
+        content = _safe_body(report.get("body_markdown"))
     elif normalized == "json":
         content = json.dumps(
             _json_payload(report, finding_data, triage),

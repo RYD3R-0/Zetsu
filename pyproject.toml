@@ -3,9 +3,10 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "research-system-foundation"
-version = "0.1.0"
-description = "Local-first, mock-only foundation for evidence-driven web security research."
+name = "zetsu"
+version = "1.0.0"
+description = "Local-first, evidence-driven, policy-gated web security research platform for authorized testing."
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["cryptography>=42"]
 

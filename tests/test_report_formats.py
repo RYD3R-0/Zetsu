@@ -185,9 +185,16 @@ class ReportFormatTests(unittest.TestCase):
 
     def test_markdown_export_preserves_existing_body_bytes(self) -> None:
         report = dict(self.report)
+        report["body_markdown"] = "# Summary\n\nPlain body bytes preserved.\n"
         rendered = export_report(report, self.finding, None, "markdown")
         self.assertEqual(rendered.content, str(report["body_markdown"]))
         self.assertEqual(rendered.media_type, "text/markdown; charset=utf-8")
+
+    def test_all_formats_redact_known_secret_patterns(self) -> None:
+        for fmt in REPORT_FORMATS:
+            with self.subTest(fmt=fmt):
+                rendered = export_report(self.report, self.finding, None, fmt)
+                self.assertNotIn("sk-ABCDEFGHIJKLMNO", rendered.content)
 
 
 if __name__ == "__main__":

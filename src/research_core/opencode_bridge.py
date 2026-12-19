@@ -135,7 +135,12 @@ class OpenCodeSessionClient:
         cache_ttl: float = _SESSION_CACHE_TTL,
     ):
         self._runner = runner
-        self._executable = executable or shutil.which("opencode") or "opencode"
+        self._executable = (
+            executable
+            or os.environ.get("OPENCODE_BIN")
+            or shutil.which("opencode")
+            or "opencode"
+        )
         self._timeout = timeout
         self._cache_ttl = max(0.0, float(cache_ttl))
         # `list_sessions` shells out to the host CLI, which takes a second or two. The
@@ -197,6 +202,19 @@ class OpenCodeSessionClient:
             return True
         except OpenCodeUnavailable:
             return False
+
+    def info(self) -> dict[str, Any]:
+        """Return the documented service-info object (version, pid, urls).
+
+        Only identifiers and version information are exposed. A malformed body is
+        reported as an unavailable host rather than returning unchecked data.
+        """
+        payload = self._get("/api/info")
+        if not isinstance(payload, dict):
+            raise OpenCodeUnavailable(
+                "the opencode service info was not a JSON object"
+            )
+        return payload
 
     def list_sessions(self, *, limit: int = 50) -> list[SessionIdentity]:
         cached = self._sessions_cache

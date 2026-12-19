@@ -1574,6 +1574,84 @@ def main(argv: list[str] | None = None) -> int:
     runtime_watch.add_argument("--as", dest="claimed_by", default="")
     _add_data_dir(runtime_watch)
 
+    opencode_parser = subparsers.add_parser(
+        "opencode",
+        help=(
+            "OpenCode host integration: runtime status, session binding, "
+            "engagement summaries and specialist model assignment"
+        ),
+    )
+    opencode_commands = opencode_parser.add_subparsers(
+        dest="opencode_action", required=True
+    )
+    opencode_status = opencode_commands.add_parser(
+        "status",
+        help="report runtime health, live gate, engagements and host session binding",
+    )
+    _add_data_dir(opencode_status)
+    opencode_bind = opencode_commands.add_parser(
+        "bind",
+        help=(
+            "bind an OpenCode session to an Engagement after the host confirms "
+            "the session exists"
+        ),
+    )
+    opencode_bind.add_argument("engagement_id")
+    opencode_bind.add_argument(
+        "--session-id",
+        default="",
+        help=(
+            "OpenCode session id to confirm with the host; defaults to "
+            "OPENCODE_SESSION_ID when omitted"
+        ),
+    )
+    _add_data_dir(opencode_bind)
+    opencode_bindings = opencode_commands.add_parser(
+        "bindings", help="list engagement session bindings with host state"
+    )
+    opencode_bindings.add_argument("engagement_id")
+    _add_data_dir(opencode_bindings)
+    opencode_session = opencode_commands.add_parser(
+        "session", help="show the engagement binding for one OpenCode session"
+    )
+    opencode_session.add_argument("session_id")
+    _add_data_dir(opencode_session)
+    opencode_summary = opencode_commands.add_parser(
+        "summary",
+        help=(
+            "concise engagement context: findings, reports, evidence, pending "
+            "approvals and bindings"
+        ),
+    )
+    opencode_summary.add_argument("engagement_id")
+    opencode_summary.add_argument("--limit", type=int, default=50)
+    _add_data_dir(opencode_summary)
+    opencode_models = opencode_commands.add_parser(
+        "models",
+        help=(
+            "list OpenCode-configured providers/models, specialist assignments "
+            "and effective models without credential values"
+        ),
+    )
+    _add_data_dir(opencode_models)
+    opencode_assign = opencode_commands.add_parser(
+        "assign-model",
+        help="assign a validated catalogue model to a Zetsu specialist",
+    )
+    opencode_assign.add_argument("specialist_id")
+    opencode_assign.add_argument("--model", required=True)
+    opencode_assign.add_argument("--by", required=True)
+    opencode_assign.add_argument("--rationale", required=True)
+    _add_data_dir(opencode_assign)
+    opencode_clear = opencode_commands.add_parser(
+        "clear-model",
+        help="clear a specialist model override back to the default layer",
+    )
+    opencode_clear.add_argument("specialist_id")
+    opencode_clear.add_argument("--by", required=True)
+    opencode_clear.add_argument("--rationale", required=True)
+    _add_data_dir(opencode_clear)
+
     environment_parser = subparsers.add_parser(
         "environment", help="discover the host environment and assess capability"
     )
@@ -2053,6 +2131,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_live_command(store, args)
         if args.command == "runtime":
             return _run_runtime_command(store, args, data_dir=args.data_dir)
+        if args.command == "opencode":
+            return _run_opencode_command(store, args)
         if args.command == "environment":
             return _run_environment_command(store, args)
         if args.command == "panel":
@@ -5144,6 +5224,67 @@ def _run_live_scenario_command(store: Store, args: argparse.Namespace) -> int:
         return 2
     _print_json(result)
     return 0
+
+
+def _run_opencode_command(store: Store, args: argparse.Namespace) -> int:
+    """JSON views used by the native OpenCode plugin and researcher automation."""
+    from research_core import opencode_integration
+
+    action = args.opencode_action
+    if action == "status":
+        _print_json(opencode_integration.status(store, args.data_dir))
+        return 0
+    if action == "bind":
+        _print_json(
+            opencode_integration.bind_session(
+                store,
+                args.engagement_id,
+                session_id=str(getattr(args, "session_id", "") or ""),
+            )
+        )
+        return 0
+    if action == "bindings":
+        _print_json(
+            opencode_integration.list_bindings(store, args.engagement_id)
+        )
+        return 0
+    if action == "session":
+        _print_json(
+            opencode_integration.session_binding_for(store, args.session_id)
+        )
+        return 0
+    if action == "summary":
+        _print_json(
+            opencode_integration.summary(
+                store, args.engagement_id, limit=int(args.limit)
+            )
+        )
+        return 0
+    if action == "models":
+        _print_json(opencode_integration.model_catalogue_view(store))
+        return 0
+    if action == "assign-model":
+        _print_json(
+            opencode_integration.assign_model(
+                store,
+                args.specialist_id,
+                model_id=args.model,
+                assigned_by=args.by,
+                rationale=args.rationale,
+            )
+        )
+        return 0
+    if action == "clear-model":
+        _print_json(
+            opencode_integration.clear_model(
+                store,
+                args.specialist_id,
+                cleared_by=args.by,
+                rationale=args.rationale,
+            )
+        )
+        return 0
+    return 2
 
 
 def _run_environment_command(store: Store, args: argparse.Namespace) -> int:
