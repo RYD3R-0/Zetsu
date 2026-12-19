@@ -775,10 +775,14 @@ commands/timings in [docs/architecture/final-release-certification.md](docs/arch
   isolation/recovery, model validation, report/evidence inspection, restart
   recovery and missing-dependency diagnostics pass (see the plugin qualification
   report for exact counts).
-- **LiveTransport loopback proof:** valid authorization passes through the real
-  composed stack; invalid/missing activation fails closed; state-changing
-  approval/body/replay, scope, kill switch, Evidence backup/restore and report
-  redaction all pass.
+- **LiveTransport loopback proof:** **24/24 PASS** — valid authorization passes
+  through the real composed stack; invalid/missing activation fails closed;
+  state-changing approval/body/replay, scope, kill switch, Evidence
+  backup/restore and report redaction all pass.
+- **Final release gate:** `./scripts/release_check.sh --with-soak` on the final
+  release tree — **2,752 tests OK (skipped=1)** in 906.118s, architecture
+  registry OK, live activation-token gate OK, 2-cycle soak OK, `release check:
+  OK` (EXIT 0).
 
 The curated loopback labs (`lab/`) and qualification runners are preserved and
 must remain reproducible; they are not claims about external-target efficacy.

@@ -61,7 +61,9 @@ opencode api get /api/command
 - `/zetsu-live-request {"engagement_id":"...","method":"GET","url":"...","purpose":"..."}`
 - `/zetsu-models` — configured providers/models and specialist assignments.
 - `/zetsu-assign-model {"specialist_id":"CRITIC","model_id":"provider/model","rationale":"..."}`
+- `/zetsu-report-show {"engagement_id":"...","report_id":"..."}`
 - `/zetsu-report-export {"engagement_id":"...","report_id":"...","format":"pdf","output":"/tmp/report.pdf"}`
+- `/zetsu-evidence-view {"engagement_id":"...","evidence_id":"...","purpose":"..."}`
 
 ## Tools
 

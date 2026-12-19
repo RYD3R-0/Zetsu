@@ -3,9 +3,14 @@
 **Date:** 2026-12-19  
 **Baseline commit:** `b5367e822cd6a9e80a0b416c156506d945f996fe` (`b5367e8`) on
 `main`, clean working tree, 0 behind / 27 ahead of `origin/main`  
-**Final release commit / remote state:** recorded in the final commit and in
-the repository delivery report; `origin/main` is verified equal to the final
-local `HEAD` after push (see Section 10 and the delivery summary).
+**Implementation/documentation commits in this release:** `465ce3e`
+(native OpenCode plugin integration + consistent export redaction), `46c827f`
+(historical archive + repository cleanup), `446e144` (README/documentation
+rewrite + plugin/loopback qualification evidence), `ecc9ecf` (sanitized
+qualification outputs + refreshed final evidence), followed by the final
+certification commit recorded in the delivery report. `origin/main` is verified
+equal to the final local `HEAD` after the non-force push (see Section 10 and the
+delivery summary).
 
 ## Executive Verdict
 
@@ -158,11 +163,21 @@ Command:
 ./scripts/release_check.sh --with-soak
 ```
 
-This runs the full parallel unittest suite (`scripts/test.sh`), architecture
-registry validation, the live-transport activation-token assertion, and a
-two-cycle mock soak. Exact final test count, duration and output are recorded in
-the final run log referenced in the delivery report and summarized here after
-the final run.
+Result on clean release commit `ecc9ecf`: **release check: OK (EXIT 0)**.
+
+- Full parallel unittest suite: **2,752 tests OK (skipped=1)**, 315 jobs,
+  4 workers, 906.118s — all jobs `ok`, no failures/errors.
+- Architecture registry: **Registry OK** — 355 entries;
+  implementation `COMPLETE=20, PARTIAL=334, MISSING=1`; runtime
+  `BLOCKED=1, DISABLED=11, LOCAL_REAL_IMPLEMENTATION=219,
+  SYNTHETIC_OR_MOCK=124`; governance `APPROVED=353,
+  DEFERRED_BY_RESEARCHER=2`.
+- Live-transport source gate: enabled in source with the activation-token gate
+  still required and wrong/missing activation refused.
+- Two-cycle mock soak: cycle 1 `10.863s, 9774164 bytes, 4538803 allocated,
+  RSS 66328 KB, findings 10`; cycle 2 `9.563s, 9811076 bytes, 4553021 allocated,
+  RSS 66684 KB, findings 10`; **status: OK; growth checks: evaluated**.
+- `release check: OK`.
 
 ## 3. Authorized LiveTransport loopback proof
 
@@ -303,7 +318,7 @@ See [repository-cleanup-report.md](repository-cleanup-report.md) and
 
 | Check | Command | Result |
 |---|---|---|
-| Full regression + release gate + soak | `./scripts/release_check.sh --with-soak` | pending final run result (see delivery report) |
+| Full regression + release gate + soak | `./scripts/release_check.sh --with-soak` | **2,752 tests OK (skipped=1), 906.118s; registry OK; live gate OK; soak OK; release check OK (EXIT 0)** |
 | OpenCode plugin qualification | `PYTHONPATH=src python3 scripts/qualify_opencode_plugin.py` | 44/44 PASS |
 | LiveTransport loopback proof | `PYTHONPATH=src python3 scripts/qualify_release_loopback.py` | 24/24 PASS |
 | Full 53-class qualification | `PYTHONPATH=src python3 scripts/run_full_class_qualification.py --soak-cycles 2` | 53/53 complete (final rerun recorded below) |
