@@ -431,3 +431,59 @@ lines), 333 skill files, React UI; Vigolium 5,015 Go files / 2,326 test files,
    multi-tenant platform unless separately architected. Keep local-first
    single-node model; run a small controlled real-program pilot after priorities
    1–3.
+
+## Capability convergence implementation update (2026-12-19, post-`c95233a`)
+
+Implementation commits `26b801b`, `77f63f7`, `87f7b0b` (documentation/qualification
+commits follow). Full inventory/dispositions:
+`docs/architecture/competitor-capability-convergence-ledger.md`; progress state:
+`docs/architecture/competitor-capability-convergence-progress.md`; practical
+qualification: `reports/convergence-qualification-results.json` and
+`docs/architecture/capability-convergence-qualification-report.md`.
+
+### Newly converged capabilities
+
+| Capability | Competitor reference(s) | Native Zetsu implementation/integration | Final disposition / evidence |
+|---|---|---|---|
+| Report export formats PDF/SARIF/CSV/JUnit | Vigolium output formats/SARIF; Xalgorix PDF; RedAmon HTML; AgntX report queue | `report_formats.py`; CLI `reports export`; dashboard `/report?download=`; dependency-free ASCII PDF; redaction; no auto-submission | **PRACTICALLY_VERIFIED** — `tests/test_report_formats.py` (7), existing export tests; qualification `report_formats` PASS |
+| Offline recon inventory import (subdomains, DNS, httpx, Nmap XML) | RedAmon recon/DNS/HTTP/ports; AgntX `recon.py`/`nmap_inventory.py`; Xalgorix tools; Vigolium discovery | `recon_inventory.py` auto-detected in `context import`; scope/policy filtering; encrypted Evidence + Assets/Apps/Features/Leads/relationships; bounded research re-entry; TXT/query/header/body values withheld | **PRACTICALLY_VERIFIED** — `tests/test_recon_inventory.py` (7); qualification `recon_inventory` PASS |
+| Binary Protobuf FileDescriptorSet decoding | Xalgorix/Vigolium gRPC ecosystem | `protobuf_descriptor.py` bounded wire decoder -> existing proto analyzer; `.pb/.desc/.protoset/.pbset` auto-import; Features/Leads/NEEDS_CONTEXT hypotheses | **PRACTICALLY_VERIFIED** — `tests/test_protobuf_descriptor.py` (3); qualification `protobuf_descriptor` PASS |
+| Governed GraphQL introspection workflow | Vigolium/RedAmon introspection patterns | `graphql_introspection.py`; `live graphql-introspect` prepare-only/approval/POST-once/import/re-entry/replay-refusal; `graphql_protocol.py` exact introspection-body recognition without weakening mutation policy | **PRACTICALLY_VERIFIED** — `tests/test_graphql_introspection.py` (4), existing GraphQL policy tests; qualification `graphql_introspection` PASS |
+| Introduced-content token multiset + endpoint volatility robustness | Vigolium `modkit/reconfirm.go`/`volatility.go`/`reflection.go` | `response_differential.py` hash-only token multiset + stability sampling; integrated into governed replay diff Evidence | **PRACTICALLY_VERIFIED** — `tests/test_response_differential.py` (9), `tests/test_traffic_replay.py`; qualification `traffic_replay_and_volatility` PASS |
+| Origin-scoped browser cookie export import | Vigolium `browsercookie/profileclone.go`; RedAmon operator session extraction | `session_import.py`; `live session-import` JSON/Netscape parse, dot-boundary host filter, 0600 header output, injection/symlink/overwrite/out-of-scope refusal, no secret echo | **PRACTICALLY_VERIFIED** — `tests/test_session_import.py` (7); qualification `session_cookie_import` PASS |
+| Platform dependency doctor / health guidance | AgntX `doctor.py`; RedAmon status; Xalgorix resource/startup; Vigolium doctor | `environment doctor` via `platform_health.py`: core/optional/external checks, install/configuration guidance, no network/secrets | **PRACTICALLY_VERIFIED** — `tests/test_platform_health.py` (3); qualification `platform_health` PASS |
+
+### Updated evidence and remaining boundaries
+
+- `scripts/verify_engines.py`: **18/18 checks pass** (4 new convergence checks).
+- `scripts/run_convergence_qualification.py`: **9/9 qualifiers PASS**, 0 failures,
+  controlled loopback only, ~40s wall, ~198 MB child max RSS; includes fresh
+  two-app unfamiliar black-box qualification (11/11 seeds, 0 FP/FN/controls, 11
+  reportable, 518/518 Evidence) and committed 53-class reference verification.
+- Targeted new/related test suite: **140 tests OK** in 58.5s; final full
+  regression/release gate result is recorded in the convergence report/progress and
+  final session report.
+- **Remaining dependency/governance-gated capabilities (not claimed):** live gRPC
+  reflection/unary and WebSocket active injection/CSWSH; real-time browser WS
+  frame capture depending on host MCP; external HTTP model-provider adapter +
+  credentials; external OSINT/cloud inventory adapters; non-canonical emerging
+  candidates (JWT validation, TLS posture, subdomain takeover, supply chain, CRLF/
+  email header, rate-limit, HPP, full prototype-pollution verification) requiring
+  DDR-02 taxonomy decisions/dedicated verifier designs.
+- **Rejected/restricted by design:** unrestricted shell/LLM agent loops, external
+  scanner/Kali orchestration, active browser DAST/form submission, unapproved
+  active gRPC/WS probing, external MCP auto-execution, auto report submission,
+  permissive scope/ROE defaults, LLM-only finding promotion, competitor corpus
+  copying, cloud credential inventory without approved adapter, incidental
+  multi-tenant/distributed platform.
+- **Comparison verdict after convergence:** the added capabilities narrow concrete
+  gaps in report/CI export, recon artifact ingestion, binary protocol analysis,
+  introspection workflow, differential robustness, session/credential handling
+  and operational diagnostics. They do not change the overall competitive ranking:
+  Vigolium still leads native scanner/recon module breadth; RedAmon leads
+  recon/capture/platform/RBAC/sandbox breadth; Xalgorix leads open-ended agent
+  autonomy/whitebox/external tooling; AgntX offers lightweight scope/lease ideas.
+  Zetsu remains strongest in fail-closed governance, deterministic Evidence-bound
+  verification, encrypted Evidence integrity, repeated controlled qualification and
+  now operational convergence/qualification completeness — without claiming
+  overall superiority or unresolved live-protocol/external-provider parity.

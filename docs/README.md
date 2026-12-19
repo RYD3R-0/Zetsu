@@ -6,6 +6,9 @@ The documentation is intentionally compact. Start with the primary Zetsu v1.0 do
 - [ZETSU_v1.0_ARCHITECTURE.md](ZETSU_v1.0_ARCHITECTURE.md) — the single consolidated Zetsu v1.0 architecture reference: implemented system, original v0.7/v0.8 specifications, ADRs and technology decisions, researcher decisions, live safety review and reference ledgers.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — stable compatibility pointer to the consolidated v1.0 architecture file.
 - [competitor-capability-acquisition-final-report.md](../reports/competitor-capability-acquisition-final-report.md) — four-project capability audit, integration work, benchmarks and verification results.
+- [architecture/competitor-capability-convergence-ledger.md](architecture/competitor-capability-convergence-ledger.md) — exhaustive competitor capability inventory, native convergence decisions, statuses and remaining blockers.
+- [architecture/competitor-capability-convergence-progress.md](architecture/competitor-capability-convergence-progress.md) — completed convergence batches, implementation commits, verification results and exact restart position.
+- [architecture/capability-convergence-qualification-report.md](architecture/capability-convergence-qualification-report.md) — controlled-loopback practical qualification of converged capabilities (9/9 qualifiers plus black-box reference).
 
 ## Preserved specifications, registry inputs and analyses
 

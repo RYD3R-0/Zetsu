@@ -252,3 +252,50 @@ Researcher handoff / dashboard / CLI / audit trail
   122 approvals created / 121 consumed, real two-identity browser check, 2-cycle soak
   OK; full suite **2692 tests OK (skipped=1)** in 752.633s (308 jobs, 4 workers). See
   `docs/architecture/full-class-qualification-report.md`.
+
+## Capability convergence closure (post-`c95233a`, 2026-12-19)
+
+Implementation commits: `26b801b` (six capability batches), `77f63f7` (GraphQL
+introspection research re-entry + convergence qualification runner), `87f7b0b`
+(runner records repository state). The exhaustive per-capability inventory and
+final dispositions are in
+`docs/architecture/competitor-capability-convergence-ledger.md`; progress/restart
+state is in `docs/architecture/competitor-capability-convergence-progress.md`.
+
+### Newly implemented and practically verified convergence capabilities
+
+| Area | Implementation / runtime path | Practical qualification | Disposition |
+|---|---|---|---|
+| Multi-format report exports | `src/research_core/report_formats.py`; `reports export --format markdown/json/html/pdf/sarif/csv/junit`; dashboard `/report?download=` links. Dependency-free ASCII PDF; SARIF 2.1.0; CSV; JUnit; secret-pattern redaction in new formats; existing HTML escapes and Markdown preserved. | `tests/test_report_formats.py` (7 tests); convergence qualifier `report_formats` PASS (all 7 formats; SARIF/CSV/JUnit parsed; PDF valid; secret redacted). | **Closed / operational local export** — no auto-submission or outbound notifications. |
+| Offline recon inventory import | `src/research_core/recon_inventory.py`; auto-detected by `context import`; supports host/subdomain lists, DNS JSON/JSONL/text records (A/AAAA/CNAME/MX/NS/SRV/CAA/TXT), httpx JSON/JSONL, Nmap XML; scope and reviewed policy filtering; encrypted Evidence + Assets/Applications/Features/Leads/relationships; CLI triggers bounded research re-entry. TXT/query/header/body values withheld. | `tests/test_recon_inventory.py` (7 tests); convergence qualifier `recon_inventory` PASS (4 imports, 4 Evidence records, 7 Features/Leads/Investigations, 28 hypotheses; POST policy refusal/out-of-scope; secret strings absent). | **Closed for offline/operator-supplied recon artifacts** — active external scanner/OSINT orchestration remains rejected/dependency-gated. |
+| Binary Protobuf FileDescriptorSet | `src/research_core/protobuf_descriptor.py` pure-Python bounded wire decoder + deterministic proto source -> existing `protocol_intelligence` analysis; `.pb/.desc/.protoset/.pbset` auto-detected in `context import`; protocol Features/Leads/correlation/NEEDS_CONTEXT hypotheses. | `tests/test_protobuf_descriptor.py` (3 tests); convergence qualifier `protobuf_descriptor` PASS (3 Features, 11 Leads, 3 Investigations, 23 hypotheses, malformed descriptor refused). | **Closed** for offline descriptor analysis; live gRPC invocation/reflection remains dependency/governance-gated. |
+| Governed GraphQL introspection workflow | `src/research_core/graphql_introspection.py`; `live graphql-introspect` (`--prepare-only`; approval-bound POST; single execution; schema import; research re-entry; replay refusal); `graphql_protocol.py` recognizes exact standard introspection body while preserving STATE_CHANGING POST approval policy and existing read-only/mutation tests. | `tests/test_graphql_introspection.py` (4 tests); convergence qualifier `graphql_introspection` PASS (0 requests pending, 1 after approval, 20 hypotheses after re-entry, approval consumed, replay refused, header secret absent from plan). | **Closed** for standard introspection convenience under existing authority/approval; live gRPC/WS active probing not added. |
+| Response differential robustness | `src/research_core/response_differential.py` hash-only introduced-content token multiset + endpoint volatility/stability sampler; integrated into `traffic_replay.replay_traffic_event` diff Evidence (`introduced_content`); `tests/test_traffic_replay.py` asserts no raw values retained. | `tests/test_response_differential.py` (9 tests); convergence qualifier `traffic_replay_and_volatility` PASS (replay through authority/Evidence/lead; introduced tokens/ratio; STABLE vs VOLATILE; raw token absent from diff Evidence). | **Closed** as advisory verification robustness; no raw token/body retention. |
+| Origin-scoped cookie session import | `src/research_core/session_import.py`; `live session-import` parses Playwright/Chrome storage JSON and Netscape cookies, dot-boundary host matching, expiry/header-injection/symlink/overwrite refusal, owner-only `0600` Cookie header output; origin must be in scope; values never echoed. | `tests/test_session_import.py` (7 tests); convergence qualifier `session_cookie_import` PASS (matched cookie only, mode 0600, secret absent from stdout, out-of-scope origin refused without file). | **Closed** as credential-conscious equivalent of competitor session/profile import; live automated login/reauth loops remain governance-restricted. |
+| Platform dependency doctor | `src/research_core/platform_health.py`; `environment doctor` checks Python/cryptography/SQLite/Evidence/DNS/OAST/browser MCP/report formats/local provider/GraphQL/descriptor; reports missing optional deps, external configuration and disabled-by-policy statuses with guidance; no network/secrets. | `tests/test_platform_health.py` (3 tests); convergence qualifier `platform_health` PASS (`READY_WITH_DISABLED_EXTERNAL_FEATURES`, core ready, browser READY with declared command, external statuses disabled, no network). | **Closed** as operational health/dependency diagnostics; external provider adapter onboarding remains an explicit dependency-governance item. |
+| Verification/qualification integration and broker env fix | `scripts/verify_engines.py` extended with 4 convergence checks; `scripts/run_convergence_qualification.py` runs 9 qualified local checks including fresh two-app unfamiliar black-box qualification and committed 53-class reference verification; `broker_client.py` now explicitly propagates the package parent path in child `PYTHONPATH` so script-launched callers without caller `PYTHONPATH` can still start the authorization broker (previously the broker failed closed and mock operations lost Evidence). | `tests/test_broker_lifecycle.py` regression test; `verify_engines.py` **18/18 PASS** directly (without caller `PYTHONPATH`); convergence qualification **9/9 PASS** (0 failures, ~40s, RSS ~198 MB; black-box 11/11 seeds, 0 FP/FN/controls, 11 reportable, 518/518 Evidence); full regression recorded in final report/progress. | **Closed for selected convergence program**; remaining external/governance/candidate-class items listed in convergence ledger. |
+
+### Explicit remaining scope after convergence
+
+- **Still dependency/governance-gated (not claimed operational):** live gRPC
+  reflection/unary calls, live WebSocket active-frame/CSWSH probing, real-time
+  browser WebSocket frame capture when host MCP lacks frame support, external
+  model-provider HTTP adapter/credentials, external OSINT/cloud inventory, and
+  non-canonical emerging candidate classes requiring DDR-02 taxonomy approval
+  plus dedicated verifier/transport design (JWT validation weakness, TLS posture,
+  subdomain takeover, supply-chain/SBOM, CRLF/email header injection,
+  rate-limit/brute-force, HTTP parameter pollution, full prototype-pollution
+  verification).
+- **Intentionally rejected / governance boundary:** unrestricted shell/LLM agent
+  loops, external scanner/Kali orchestration, active browser DAST/form
+  submission, unapproved active protocol injection, unrestricted external MCP
+  execution, automatic report submission/outbound notifications, permissive
+  scope/ROE defaults, LLM-only finding promotion, copying competitor
+  source/corpora, cloud credential harvesting without approved adapter, and
+  multi-tenant/distributed platform as incidental scope.
+- **Preserved architectural identity:** Orchestrator control plane, Execution
+  Authority sole execution path, mandatory scope/ROE/reviewed policy/allowlist,
+  single-use permits, operation-bound approvals consumed at effect boundary,
+  recovery requirements and uncertain-write poisoning, encrypted hash-chained
+  Evidence, engagement isolation, Critic/Review Panel, researcher report
+  authority, and no unrestricted external tool/agent loops.

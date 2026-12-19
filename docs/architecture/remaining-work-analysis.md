@@ -757,3 +757,76 @@ full-class implementation `77c38e075a2f663d5f68d3d644fac98923c763c8`.
    false positives/negatives, latency and operator burden; external testing is
    out of scope for this assessment phase and any pilot requires separate
    authorization/scope.
+
+## Capability convergence implementation status (2026-12-19, post-`c95233a`)
+
+This section records the follow-on implementation mission that converted selected
+reassessment priorities into native runtime integrations and practical
+qualification. Full per-capability inventory and final dispositions:
+`docs/architecture/competitor-capability-convergence-ledger.md`; batch/restart
+state: `docs/architecture/competitor-capability-convergence-progress.md`;
+qualification evidence:
+`reports/convergence-qualification-results.json` and
+`docs/architecture/capability-convergence-qualification-report.md`.
+
+### Completed convergence batches
+
+- **Reports:** `report_formats.py` adds dependency-free PDF, SARIF 2.1.0, CSV and
+  JUnit XML alongside existing Markdown/JSON/HTML; CLI `reports export` and
+  dashboard `/report?download=` support all formats; new formats redact known
+  secret patterns; HTML escaping and Markdown compatibility preserved.
+  `tests/test_report_formats.py` + `tests/test_report_export.py`.
+- **Recon inventory:** `recon_inventory.py` parses host/subdomain lists, DNS
+  records (A/AAAA/CNAME/MX/NS/SRV/CAA/TXT; TXT values length-only), httpx
+  JSON/JSONL and Nmap XML; auto-detected in `context import`; scope/policy
+  filtered; creates encrypted Evidence, Assets/Applications/Features/Leads/
+  relationships and triggers bounded research re-entry (no network; headers/body/
+  query/TXT values withheld). `tests/test_recon_inventory.py`.
+- **Protocol:** `protobuf_descriptor.py` decodes bounded binary
+  FileDescriptorSet `.pb/.desc/.protoset/.pbset` into existing proto-analysis
+  pipeline; `graphql_introspection.py` + `live graphql-introspect` provide
+  prepare-only plan, approval-bound POST execution once, schema import, research
+  re-entry and replay refusal; `graphql_protocol.py` validates exact standard
+  introspection body without weakening mutation/read-only policy.
+  `tests/test_protobuf_descriptor.py`, `tests/test_graphql_introspection.py`.
+- **Differential robustness:** `response_differential.py` hash-only introduced-
+  content token multiset + endpoint volatility sampling; integrated into governed
+  replay diff Evidence. `tests/test_response_differential.py`,
+  `tests/test_traffic_replay.py`.
+- **Session import:** `session_import.py` + `live session-import` import
+  researcher-owned browser cookie exports (Playwright/Chrome JSON or Netscape)
+  into owner-only `0600` host-scoped Cookie header files with dot-boundary host
+  filtering and out-of-scope/header-injection/symlink/overwrite refusal.
+  `tests/test_session_import.py`.
+- **Platform doctor:** `platform_health.py` + `environment doctor` inspect core
+  and optional capabilities (crypto/SQLite/Evidence/DNS/OAST/browser MCP/report
+  formats/local provider/GraphQL/descriptor), report missing dependency guidance
+  and fail-closed external/disabled statuses with no network or secret output.
+  `tests/test_platform_health.py`.
+- **Verification/qualification:** `scripts/verify_engines.py` now **18/18** checks;
+  new `scripts/run_convergence_qualification.py` runs **9/9** qualified local
+  checks (including fresh two-app unfamiliar black-box qualification and committed
+  53-class reference verification) in controlled loopback only with 0 failures;
+  targeted new/related tests **140 tests OK**. Full-suite/release result is
+  recorded in the final convergence report/progress entry.
+
+### Remaining items after convergence
+
+| Item | Classification | Evidence / exact position | Disposition |
+|---|---|---|---|
+| Live gRPC reflection/unary calls and active WebSocket injection/CSWSH | **Dependency/governance integration required** | Offline `.proto`/descriptor/WebSocket models and hypotheses complete; no live protocol transport/probe design or safety review | Not claimed; requires explicit reviewed transport/probe design and enforcement tests; keep offline + approved GraphQL introspection path |
+| Real-time browser WebSocket frame capture | **Dependency integration required** | Persisted stream-event analysis works; real-time frame dependency on host Playwright MCP support unverified | Keep honest; qualify when host adapter exposes frames |
+| External model-provider HTTP adapter/credential onboarding | **External configuration + policy required** | Model gateway/catalogue/assignment/telemetry/fallback/local deterministic provider work; external providers fail closed; no enabled HTTP provider adapter | Requires provider/privacy/credential review and explicit integration; platform doctor reports current status |
+| External OSINT/cloud inventory | **Dependency/configuration required** | Local synthetic storage-policy observation only; no external lookup or credential adapter | Requires authorized adapter/credentials/privacy design; no fake external success |
+| Non-canonical emerging candidates: JWT validation, TLS posture, subdomain takeover, supply-chain/SBOM, CRLF/email header, rate-limit/brute-force, HPP, full prototype-pollution verification | **Governance/taxonomy dependency required** | Tracked in `vulnerability-coverage-matrix.json`; canonical additions require DDR-02 APPROVER decision and dedicated verifier/transport design | Not accepted into this convergence batch; no duplicate taxonomy or false coverage claim |
+| Active browser DAST/form submission, external scanner/Kali orchestration, unrestricted shell/LLM loops, external MCP auto-execution, auto report submission, permissive scope defaults, competitor corpus copying, cloud credential harvesting, incidental multi-tenant platform | **Intentional governance restriction / rejected** | AGENTS.md/live safety review; preserved unchanged through convergence | Remain rejected/restricted; do not fix incidentally; any future change needs separate explicit design/safety review |
+
+### Next steps
+
+1. Finalize and run the full regression/release gate after documentation updates
+   (record exact result in convergence report/progress and final session report).
+2. For future phases, prioritize only evidence-backed gaps that require explicit
+   researcher/governance decisions: governed live protocol probe design, external
+   provider/OSINT adapters, and DDR-02 candidate taxonomy/verifier proposals.
+3. Preserve local-first single-node operation and the existing authority,
+   approval, Evidence, Critic/Panel and researcher-submission boundaries.
