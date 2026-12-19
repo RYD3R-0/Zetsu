@@ -32,6 +32,11 @@ from research_core.domain import ScopeStatus, parse_target_url
 from research_core.entities import AssetEligibility, AssetKind, AssetScopeStatus
 from research_core.policy import classify_scope_status
 from research_core.program_policy import ProgramPolicyIngestor
+from research_core.protobuf_descriptor import (
+    DescriptorError,
+    descriptor_set_to_proto_source,
+    looks_like_descriptor_set,
+)
 from research_core.store import EvidenceStore, Store
 
 MAX_PROTO_BYTES = 2 * 1024 * 1024
@@ -150,16 +155,24 @@ def _decode_text(data: bytes | str) -> str:
 
 
 def detect_protocol_kind(data: bytes | str, *, name: str = "") -> str:
-    """Detect `.proto` schemas or WebSocket transcript JSON."""
+    """Detect `.proto`, binary FileDescriptorSet, or WebSocket transcript JSON."""
     if isinstance(data, bytes) and len(data) > MAX_WEBSOCKET_BYTES:
         raise ProtocolSchemaError("protocol artefact exceeds the analysis limit")
     if isinstance(data, str) and len(data) > MAX_WEBSOCKET_BYTES:
         raise ProtocolSchemaError("protocol artefact exceeds the analysis limit")
+    suffix = Path(str(name)).suffix.lower()
+    if isinstance(data, bytes):
+        descriptor_suffix = suffix in {".pb", ".desc", ".protoset", ".descriptor", ".pbset"}
+        binary_looking = b"\x00" in data[:4096]
+        if descriptor_suffix or binary_looking:
+            if looks_like_descriptor_set(bytes(data)):
+                return "protobuf_descriptor_set"
     try:
         text = _decode_text(data)
     except ProtocolSchemaError:
+        if isinstance(data, bytes) and looks_like_descriptor_set(bytes(data)):
+            return "protobuf_descriptor_set"
         return ""
-    suffix = Path(str(name)).suffix.lower()
     stripped = text.lstrip()
     if stripped.startswith("{"):
         try:
@@ -1075,6 +1088,29 @@ def analyze_proto_schema(text: str | bytes) -> dict[str, object]:
         "api_version": "",
         "operation_count": len(operations),
     }
+
+
+def analyze_proto_descriptor_set(data: bytes) -> dict[str, object]:
+    """Decode a binary FileDescriptorSet and analyze it with the native proto parser."""
+    if not isinstance(data, (bytes, bytearray)):
+        raise ProtocolSchemaError("FileDescriptorSet must be binary bytes")
+    raw = bytes(data)
+    if not raw:
+        raise ProtocolSchemaError("FileDescriptorSet is empty")
+    try:
+        source, metadata = descriptor_set_to_proto_source(raw)
+    except DescriptorError as exc:
+        raise ProtocolSchemaError(str(exc)) from exc
+    analysis = analyze_proto_schema(source)
+    analysis["artifact_format"] = "protobuf-descriptor-set"
+    analysis["descriptor_set"] = metadata
+    package = str(analysis.get("package") or "")
+    analysis["title"] = (
+        f"Protobuf descriptor set {package}".strip()
+        if package
+        else "Protobuf descriptor set"
+    )
+    return analysis
 
 
 # ---------------------------------------------------------------------------
@@ -2091,7 +2127,13 @@ class ProtocolIntelligenceService:
     ) -> dict[str, object]:
         origin = self._scope_origin(engagement_id, base_url, artifact="Protobuf schema")
         host, _origin_check = self._extract_host_origin(base_url)
-        analysis = analyze_proto_schema(raw)
+        protocol_kind = detect_protocol_kind(raw, name=name)
+        if protocol_kind == "protobuf_descriptor_set":
+            analysis = analyze_proto_descriptor_set(raw)
+            artifact_format = "protobuf-descriptor-set"
+        else:
+            analysis = analyze_proto_schema(raw)
+            artifact_format = "proto"
         schema_evidence_id = self._save_schema_evidence(
             engagement_id,
             analysis,
@@ -2246,7 +2288,7 @@ class ProtocolIntelligenceService:
         summary = {
             "engagement_id": engagement_id,
             "artifact_label": _clean(label, limit=160) or Path(str(name or "schema.proto")).name,
-            "formats": ["proto"],
+            "formats": [artifact_format],
             "sha256": digest,
             "entries_seen": len(analysis.get("operations") or []),
             "endpoints_parsed": len(analysis.get("operations") or []),
@@ -2267,7 +2309,7 @@ class ProtocolIntelligenceService:
             "notes": [],
             "network_request_sent": False,
             "api_intelligence": {
-                "schema_kind": "proto",
+                "schema_kind": artifact_format,
                 "format": "protobuf",
                 "title": str(analysis.get("title") or ""),
                 "api_version": "",
@@ -2301,7 +2343,7 @@ class ProtocolIntelligenceService:
             aggregate_type="engagement",
             aggregate_id=engagement_id,
             payload={
-                "formats": ["proto"],
+                "formats": [artifact_format],
                 "label": summary["artifact_label"],
                 "digest": digest,
                 "endpoints_imported": len(analysis.get("operations") or []),
@@ -2836,6 +2878,7 @@ __all__ = [
     "MAX_WEBSOCKET_BYTES",
     "ProtocolIntelligenceService",
     "ProtocolSchemaError",
+    "analyze_proto_descriptor_set",
     "analyze_proto_schema",
     "analyze_websocket_transcript",
     "detect_protocol_kind",

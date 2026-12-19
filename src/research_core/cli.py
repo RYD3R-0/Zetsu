@@ -230,12 +230,16 @@ def main(argv: list[str] | None = None) -> int:
     reports_profiles = reports_commands.add_parser("profiles")
     _add_data_dir(reports_profiles)
     reports_export = reports_commands.add_parser(
-        "export", help="export a stored report as markdown, JSON or self-contained HTML"
+        "export",
+        help=(
+            "export a stored report as markdown, JSON, self-contained HTML, PDF, "
+            "SARIF, CSV or JUnit XML"
+        ),
     )
     reports_export.add_argument("report_id")
     reports_export.add_argument(
         "--format",
-        choices=["markdown", "json", "html"],
+        choices=["markdown", "json", "html", "pdf", "sarif", "csv", "junit"],
         default="markdown",
     )
     reports_export.add_argument("--output", type=Path, default=None)
@@ -882,8 +886,9 @@ def main(argv: list[str] | None = None) -> int:
         "context",
         help=(
             "import operator-supplied offline artefacts (HAR, OpenAPI JSON, "
-            "GraphQL SDL/introspection, Protobuf .proto, WebSocket transcripts, "
-            "Postman JSON, Burp XML, raw HTTP request, cURL, URL list) into the "
+            "GraphQL SDL/introspection, Protobuf .proto/FileDescriptorSet, "
+            "WebSocket transcripts, Postman JSON, Burp XML, raw HTTP request, "
+            "cURL, URL list, subdomain/DNS/httpx inventory, Nmap XML) into the "
             "Engagement application map"
         ),
     )
@@ -1299,6 +1304,91 @@ def main(argv: list[str] | None = None) -> int:
         help="admit loopback and RFC 1918 destinations for local integration.",
     )
     _add_data_dir(live_request)
+    live_graphql_introspect = live_commands.add_parser(
+        "graphql-introspect",
+        help=(
+            "build the standard bounded GraphQL introspection request for exact "
+            "POST approval and, after approval, execute it once, import the "
+            "resulting schema into Features/Leads/hypotheses, and record Evidence"
+        ),
+    )
+    live_graphql_introspect.add_argument("engagement_id", nargs="?", default="")
+    live_graphql_introspect.add_argument("--url", required=True, help="GraphQL endpoint URL")
+    live_graphql_introspect.add_argument(
+        "--purpose",
+        default="GraphQL introspection schema discovery",
+        help="why this exact operation is performed (bound into the fingerprint)",
+    )
+    live_graphql_introspect.add_argument(
+        "--header",
+        action="append",
+        default=[],
+        help="request header 'Name: value'; repeatable; values are not stored in logs",
+    )
+    live_graphql_introspect.add_argument(
+        "--header-file",
+        default="",
+        help="owner-only file of request headers, one 'Name: value' per line",
+    )
+    live_graphql_introspect.add_argument(
+        "--rollback-plan",
+        default="",
+        help="optional explicit recovery plan; a truthful POST recovery plan is used when omitted",
+    )
+    live_graphql_introspect.add_argument(
+        "--approval-id",
+        default="",
+        help="approved researcher approval bound to this exact request; omit to create a pending approval",
+    )
+    live_graphql_introspect.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        help="narrow the destination allowlist; repeatable",
+    )
+    live_graphql_introspect.add_argument(
+        "--label",
+        default="",
+        help="researcher-facing label for the imported introspection schema",
+    )
+    live_graphql_introspect.add_argument(
+        "--local-lab",
+        action="store_true",
+        help="admit loopback and RFC 1918 destinations for local integration",
+    )
+    live_graphql_introspect.add_argument(
+        "--prepare-only",
+        action="store_true",
+        help="print the credential-safe exact request plan without sending or creating approvals",
+    )
+    _add_data_dir(live_graphql_introspect)
+    live_session_import = live_commands.add_parser(
+        "session-import",
+        help=(
+            "import a researcher-supplied browser cookie export into an owner-only "
+            "host-scoped Cookie header file for existing session bindings"
+        ),
+    )
+    live_session_import.add_argument("engagement_id")
+    live_session_import.add_argument(
+        "--origin",
+        required=True,
+        help="in-scope origin URL; its hostname is used for cookie domain matching",
+    )
+    live_session_import.add_argument(
+        "--export",
+        required=True,
+        type=Path,
+        help="Playwright/Chrome JSON or Netscape cookies.txt export",
+    )
+    live_session_import.add_argument(
+        "--output",
+        required=True,
+        type=Path,
+        help="new owner-only header file to create (must not exist)",
+    )
+    live_session_import.add_argument("--label", default="")
+    _add_data_dir(live_session_import)
     live_browser = live_commands.add_parser(
         "browser",
         help=(
@@ -1496,6 +1586,25 @@ def main(argv: list[str] | None = None) -> int:
     environment_probe.add_argument("--binary", action="append", default=[])
     environment_probe.add_argument("--mcp-server", action="append", default=[])
     _add_data_dir(environment_probe)
+    environment_doctor = environment_commands.add_parser(
+        "doctor",
+        help=(
+            "check core and optional local capabilities (encryption, database, DNS, "
+            "OAST, Playwright MCP, report formats, providers) with guidance"
+        ),
+    )
+    environment_doctor.add_argument(
+        "--browser-server",
+        default="",
+        help="optional declared browser MCP server name for the health check",
+    )
+    environment_doctor.add_argument(
+        "--browser-command",
+        action="append",
+        default=[],
+        help="command token for --browser-server; repeat in order",
+    )
+    _add_data_dir(environment_doctor)
     environment_skills = environment_commands.add_parser(
         "skills", help="assess installed Skills by description (never executed)"
     )
@@ -2508,85 +2617,23 @@ def _run_traffic_command(store: Store, args: argparse.Namespace) -> int:
 
 
 def _render_report_html(report: dict[str, object], triage: dict[str, object] | None) -> str:
-    import html
+    from research_core.report_formats import render_report_html
 
-    from research_core.report_render import render_markdown
-
-    title = html.escape(str(report.get("title") or "Zetsu report"))
-    body = render_markdown(str(report.get("body_markdown") or ""))
-    triage_line = ""
-    if triage:
-        triage_line = (
-            "<p class=\"triage\">CVSS "
-            + html.escape(str(triage.get("cvss_version") or ""))
-            + " "
-            + html.escape(f"{float(triage.get('cvss_base_score') or 0):.1f}")
-            + " ("
-            + html.escape(str(triage.get("cvss_severity") or ""))
-            + ") &middot; "
-            + html.escape(str(triage.get("cvss_vector") or ""))
-            + "</p>"
-        )
-    return (
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        f"<title>{title}</title>"
-        "<style>body{font-family:system-ui,sans-serif;max-width:920px;"
-        "margin:2rem auto;padding:0 1rem;line-height:1.55;color:#111}"
-        "pre{background:#f4f4f4;padding:.7rem;overflow:auto}"
-        "code{background:#f4f4f4;padding:.05rem .25rem}"
-        "table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.3rem}"
-        "@media print{body{margin:0;max-width:none}}</style></head><body>"
-        f"<h1>{title}</h1>"
-        f"<p class=\"meta\">Report {html.escape(str(report.get('report_id') or ''))} "
-        f"&middot; {html.escape(str(report.get('lifecycle') or ''))} "
-        f"&middot; profile {html.escape(str(report.get('profile') or 'default'))}</p>"
-        f"{triage_line}<hr><div class=\"report-body\">{body}</div></body></html>"
-    )
+    return render_report_html(report, triage)
 
 
 def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
     if args.reports_action == "export":
+        from research_core.report_formats import export_report
+
         report = store.get_report(args.report_id)
         if report is None:
             _print_json({"error": "Report does not exist"})
             return 2
         finding = store.get_finding(str(report.get("finding_id") or "")) or {}
         triage = store.get_finding_triage(str(report.get("finding_id") or ""))
-        output_format = args.format
-        if output_format == "markdown":
-            content = str(report.get("body_markdown") or "")
-        elif output_format == "json":
-            content = json.dumps(
-                {
-                    "report_id": report["report_id"],
-                    "engagement_id": report["engagement_id"],
-                    "finding_id": report["finding_id"],
-                    "title": report["title"],
-                    "lifecycle": report["lifecycle"],
-                    "profile": report.get("profile", "default"),
-                    "body_markdown": report["body_markdown"],
-                    "finding": {
-                        "vulnerability_class": finding.get("vulnerability_class"),
-                        "qualification": finding.get("qualification"),
-                        "impact": finding.get("impact"),
-                    },
-                    "triage": (
-                        {
-                            "cvss_version": triage.get("cvss_version"),
-                            "cvss_vector": triage.get("cvss_vector"),
-                            "cvss_base_score": triage.get("cvss_base_score"),
-                            "cvss_severity": triage.get("cvss_severity"),
-                            "assessed_by": triage.get("assessed_by"),
-                        }
-                        if triage is not None
-                        else None
-                    ),
-                },
-                indent=2,
-                sort_keys=True,
-            )
-        else:
-            content = _render_report_html(report, triage)
+        rendered = export_report(report, finding, triage, args.format)
+        content = rendered.content
         if args.output is not None:
             target = Path(args.output).expanduser()
             try:
@@ -2598,7 +2645,8 @@ def _run_reports_command(store: Store, args: argparse.Namespace) -> int:
             _print_json(
                 {
                     "report_id": report["report_id"],
-                    "format": output_format,
+                    "format": rendered.format,
+                    "media_type": rendered.media_type,
                     "exported": str(target),
                     "bytes": len(content.encode("utf-8")),
                 }
@@ -3844,6 +3892,11 @@ def _run_context_command(store: Store, args: argparse.Namespace) -> int:
     )
     system = build_mock_system(store, args.data_dir)
     service = SurfaceImportService(store, system["evidence"])
+    engagement = store.get_engagement(str(args.engagement_id))
+    reentry = system.get("research_reentry")
+    baseline = None
+    if engagement is not None and reentry is not None:
+        baseline = reentry.snapshot(str(args.engagement_id))
     summary = service.import_artifact(
         args.engagement_id,
         path=args.file,
@@ -3851,6 +3904,29 @@ def _run_context_command(store: Store, args: argparse.Namespace) -> int:
         label=str(getattr(args, "label", "") or ""),
         variables=variables,
     )
+    if baseline is not None and reentry is not None:
+        import_summary = dict(summary) if isinstance(summary, dict) else {}
+        try:
+            state = getattr(engagement.state, "value", engagement.state)
+            if str(state) == "ACTIVE":
+                reentry_result = reentry.apply(
+                    str(args.engagement_id),
+                    baseline,
+                    reason="CONTEXT_IMPORT_NEW_SURFACE",
+                    max_features=10,
+                )
+            else:
+                reentry_result = {
+                    "applied": False,
+                    "reason": "engagement not active; import persisted without re-entry",
+                }
+        except (ValueError, KeyError, PermissionError) as exc:
+            reentry_result = {
+                "applied": False,
+                "reason": f"research re-entry deferred ({_safe_error(exc)})",
+            }
+        import_summary["research_reentry"] = reentry_result
+        summary = import_summary
     _print_json(summary)
     return 0
 
@@ -3919,6 +3995,12 @@ def _run_live_command(store: Store, args: argparse.Namespace) -> int:
 
     if args.live_action == "request":
         return _run_live_request_command(store, args)
+
+    if args.live_action == "graphql-introspect":
+        return _run_live_graphql_introspect_command(store, args)
+
+    if args.live_action == "session-import":
+        return _run_live_session_import_command(store, args)
 
     if args.live_action == "hunt":
         return _run_live_hunt(store, args)
@@ -4128,6 +4210,139 @@ def _run_live_request_command(store: Store, args: argparse.Namespace) -> int:
         return 2
     _print_json(payload)
     if str(payload.get("status")) in {"COMPLETED", "AWAITING_APPROVAL"}:
+        return 0
+    return 2
+
+
+def _run_live_session_import_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.domain import ScopeStatus, parse_target_url
+    from research_core.policy import classify_scope_status
+    from research_core.session_import import (
+        import_cookies_to_header_file,
+        normalise_cookie_host,
+    )
+
+    engagement_id = str(getattr(args, "engagement_id", "") or "")
+    if store.get_engagement(engagement_id) is None:
+        _print_json({"error": "Engagement does not exist"})
+        return 2
+    rules = store.get_active_scope_rules(engagement_id)
+    if not rules:
+        _print_json({"error": "Engagement has no active scope rule"})
+        return 2
+    origin = str(getattr(args, "origin", "") or "")
+    try:
+        target = parse_target_url(origin)
+    except ValueError:
+        _print_json({"error": "invalid origin URL"})
+        return 2
+    if classify_scope_status(rules, target) is not ScopeStatus.IN_SCOPE:
+        _print_json({"error": "origin is outside the Engagement scope"})
+        return 2
+    host = normalise_cookie_host(target.host)
+    if not host:
+        _print_json({"error": "origin hostname is not a supported bare host"})
+        return 2
+    try:
+        summary = import_cookies_to_header_file(
+            Path(str(getattr(args, "export", "") or "")),
+            output_path=Path(str(getattr(args, "output", "") or "")),
+            host=host,
+            label=str(getattr(args, "label", "") or ""),
+        )
+    except (OSError, ValueError, PermissionError) as exc:
+        # Do not echo cookie values or file contents; report the exception type
+        # plus a bounded safe message where it contains no credential material.
+        message = str(exc)
+        if "cookie" in message.lower() and any(
+            token in message.lower() for token in ("value", "header")
+        ):
+            message = type(exc).__name__
+        _print_json(
+            {
+                "error": "session cookie import refused",
+                "detail": type(exc).__name__,
+            }
+        )
+        return 2
+    _print_json(summary)
+    return 0
+
+
+def _run_live_graphql_introspect_command(store: Store, args: argparse.Namespace) -> int:
+    from research_core.factory import build_mock_system
+    from research_core.graphql_introspection import (
+        GraphQLIntrospectionService,
+        prepare_introspection,
+    )
+    from research_core.live_stack import LiveStackRefused
+    from research_core.live_transport import LiveTransportDisabled
+
+    try:
+        headers = _parse_live_request_headers(
+            getattr(args, "header", []),
+            str(getattr(args, "header_file", "") or ""),
+        )
+    except (OSError, ValueError, PermissionError) as exc:
+        _print_json({"error": "invalid request headers", "detail": type(exc).__name__})
+        return 2
+    if bool(getattr(args, "prepare_only", False)):
+        try:
+            plan = prepare_introspection(
+                str(getattr(args, "url", "") or ""),
+                purpose=str(
+                    getattr(args, "purpose", "")
+                    or "GraphQL introspection schema discovery"
+                ),
+                headers=headers,
+            )
+        except ValueError as exc:
+            _print_json({"error": "invalid introspection plan", "detail": str(exc)[:200]})
+            return 2
+        _print_json(plan)
+        return 0
+    engagement_id = str(getattr(args, "engagement_id", "") or "").strip()
+    if not engagement_id:
+        _print_json({"error": "engagement_id is required unless --prepare-only is used"})
+        return 2
+    system = build_mock_system(store, args.data_dir)
+    service = GraphQLIntrospectionService(store, system["evidence"])
+    try:
+        result = service.execute(
+            engagement_id,
+            url=str(getattr(args, "url", "") or ""),
+            purpose=str(
+                getattr(args, "purpose", "")
+                or "GraphQL introspection schema discovery"
+            ),
+            headers=headers,
+            rollback_plan=str(getattr(args, "rollback_plan", "") or ""),
+            approval_id=str(getattr(args, "approval_id", "") or ""),
+            allow_hosts=tuple(getattr(args, "allow_host", []) or []),
+            local_lab=bool(getattr(args, "local_lab", False)),
+            label=str(getattr(args, "label", "") or ""),
+        )
+    except LiveTransportDisabled as exc:
+        print(
+            f"error: live transport disabled ({_safe_error(exc)})", file=sys.stderr
+        )
+        _print_json({"error": "live transport disabled"})
+        return 2
+    except LiveStackRefused as exc:
+        print(f"error: live stack refused ({_safe_error(exc)})", file=sys.stderr)
+        _print_json({"error": "live stack refused"})
+        return 2
+    except (ValueError, KeyError, PermissionError) as exc:
+        print(
+            f"error: GraphQL introspection refused ({_safe_error(exc)})",
+            file=sys.stderr,
+        )
+        _print_json(
+            {"error": "GraphQL introspection refused", "status": "REFUSED"}
+        )
+        return 2
+    _print_json(result)
+    if str(result.get("status")) in {"COMPLETED", "AWAITING_APPROVAL"}:
         return 0
     return 2
 
@@ -4949,6 +5164,26 @@ def _run_environment_command(store: Store, args: argparse.Namespace) -> int:
             )
         )
         _print_json(report.to_dict())
+        return 0
+
+    if args.environment_action == "doctor":
+        from research_core.platform_health import platform_health_report
+
+        host_servers: list[dict[str, object]] = []
+        browser_name = str(getattr(args, "browser_server", "") or "").strip()
+        if browser_name:
+            host_servers.append(
+                {
+                    "name": browser_name,
+                    "command": list(getattr(args, "browser_command", []) or []),
+                }
+            )
+        report = platform_health_report(
+            store,
+            args.data_dir,
+            host_browser_servers=host_servers,
+        )
+        _print_json(report)
         return 0
 
     from research_core.skill_assessment import (

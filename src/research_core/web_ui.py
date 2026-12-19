@@ -776,9 +776,16 @@ class WebControlCenter:
                 engagement_id = str(record["engagement_id"])
                 csrf = str(session["csrf"])
                 if path == "/report":
-                    if str(query.get("download", "")).strip().lower() in {
+                    download_value = str(query.get("download", "")).strip().lower()
+                    if download_value in {
                         "md",
                         "markdown",
+                        "json",
+                        "html",
+                        "pdf",
+                        "sarif",
+                        "csv",
+                        "junit",
                     }:
                         report_id = str(query.get("report_id", ""))
                         report = center.store.get_report(report_id)
@@ -788,6 +795,16 @@ class WebControlCenter:
                         ):
                             self._send(404, "Report unavailable")
                             return
+                        from research_core.report_formats import export_report
+
+                        requested = "markdown" if download_value == "md" else download_value
+                        finding = center.store.get_finding(
+                            str(report.get("finding_id") or "")
+                        ) or {}
+                        triage = center.store.get_finding_triage(
+                            str(report.get("finding_id") or "")
+                        )
+                        rendered = export_report(report, finding, triage, requested)
                         safe_id = "".join(
                             character
                             for character in report_id
@@ -795,11 +812,12 @@ class WebControlCenter:
                         ) or "report"
                         self._send(
                             200,
-                            str(report.get("body_markdown") or ""),
-                            "text/markdown; charset=utf-8",
+                            rendered.content,
+                            rendered.media_type,
                             extra={
                                 "Content-Disposition": (
-                                    f'attachment; filename="zetsu-report-{safe_id}.md"'
+                                    f'attachment; filename="zetsu-report-{safe_id}.'
+                                    f'{rendered.extension}"'
                                 )
                             },
                         )
@@ -3111,10 +3129,17 @@ Open contextual learning recommendations</a></p>
         body = f"""
 <h1>Report review</h1>
 <p class="muted no-print">This page is printable: use the browser print dialog
-(Ctrl+P / Cmd+P) and choose Save as PDF to export the report. Navigation, forms
-and controls are hidden when printing.</p>
+(Ctrl+P / Cmd+P) and choose Save as PDF. It can also be exported as Markdown,
+HTML, JSON, PDF, SARIF, CSV or JUnit XML. Navigation, forms and controls are
+hidden when printing.</p>
 <p><a href="/">Back to control center</a> &middot;
 <a href="/report?report_id={html.escape(report_id)}&amp;download=markdown">Download Markdown</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=html">HTML</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=json">JSON</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=pdf">PDF</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=sarif">SARIF</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=csv">CSV</a> &middot;
+<a href="/report?report_id={html.escape(report_id)}&amp;download=junit">JUnit</a> &middot;
 <a href="/api/findings">Findings JSON</a></p>
 <table>
 <tr><th>Title</th><td>{html.escape(str(status['title']))}</td></tr>

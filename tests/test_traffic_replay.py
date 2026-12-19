@@ -447,6 +447,8 @@ class TrafficReplayIntegrationTests(unittest.TestCase):
         self.assertEqual(method, "POST")
         self.assertEqual(body, b'{"x":1}')
         self.assertTrue(completed["diff"]["behavior_changed"])
+        self.assertIn("introduced_content", completed["diff"])
+        self.assertFalse(completed["diff"]["introduced_content"].get("values_retained", True))
         self.assertTrue(completed["lead_created"])
         self.assertEqual(
             self.store.get_approval(approval_id)["state"],

@@ -16,6 +16,7 @@ import json
 import re
 from typing import Callable
 
+from research_core.response_differential import introduced_content_diff
 from research_core.store import EvidenceStore, Store
 from research_core.traffic_analysis import normalize_endpoint
 
@@ -465,6 +466,41 @@ def replay_traffic_event(
         base_response if isinstance(base_response, dict) else {},
         replay_response,
     )
+    # Introduced-content token multiset: advisory, hash-only comparison against
+    # the captured baseline body. Shared wrapper/menu tokens are excluded, so a
+    # behavior diff is not driven solely by common framing content.
+    try:
+        captured_baseline_response = json.loads(
+            str(event.get("response_json") or "{}")
+        )
+    except (TypeError, ValueError, json.JSONDecodeError):
+        captured_baseline_response = {}
+    if not isinstance(captured_baseline_response, dict):
+        captured_baseline_response = {}
+    raw_replay_response = (
+        exchange.get("response") if isinstance(exchange, dict) else {}
+    )
+    introduced = introduced_content_diff(
+        [captured_baseline_response],
+        raw_replay_response if isinstance(raw_replay_response, dict) else {},
+    )
+    diff["introduced_content"] = {
+        key: value
+        for key, value in introduced.items()
+        if key
+        in {
+            "status",
+            "baseline_count",
+            "baseline_vocabulary_size",
+            "baseline_token_total",
+            "observed_token_total",
+            "introduced_token_count",
+            "introduced_token_ratio",
+            "introduced_token_hashes",
+            "advisory_only",
+            "values_retained",
+        }
+    }
     evidence_payload = {
         "source": "traffic-replay",
         "engagement_id": engagement_id,

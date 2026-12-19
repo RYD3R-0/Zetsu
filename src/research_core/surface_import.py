@@ -1744,7 +1744,7 @@ class SurfaceImportService:
         )
 
         protocol_kind = detect_protocol_kind(raw, name=source_path.name)
-        if protocol_kind == "proto":
+        if protocol_kind in {"proto", "protobuf_descriptor_set"}:
             return ProtocolIntelligenceService(
                 self.store, self.evidence_store
             ).record_proto_import(
@@ -1784,6 +1784,20 @@ class SurfaceImportService:
                 base_url=base_url,
                 label=artifact_label,
                 digest=digest,
+            )
+        from research_core.recon_inventory import (
+            ReconInventoryService,
+            detect_inventory_kind,
+        )
+
+        inventory_kind = detect_inventory_kind(raw, name=source_path.name)
+        if inventory_kind and not schema_kind:
+            return ReconInventoryService(
+                self.store, self.evidence_store
+            ).import_artifact(
+                engagement_id,
+                path=source_path,
+                label=artifact_label,
             )
         schema_analysis: dict[str, object] | None = None
         schema_evidence_id = ""

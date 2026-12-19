@@ -14,6 +14,7 @@ are rejected rather than guessed. No network or external parser is used.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -26,6 +27,103 @@ OPERATION_NAME_HEADER = "x-mock-graphql-operation-name"
 LEGACY_OPERATION_HEADER = "x-mock-graphql-operation"
 LEGACY_FIELD_HEADER = "x-mock-graphql-field"
 GRAPHQL_PROTOCOL = "GRAPHQL_QUERY"
+
+# Standard bounded introspection operation used by the governed
+# ``live graphql-introspect`` workflow. The exact body/query is recognized here
+# so a POST introspection request can be validated as a read-only Query while
+# still requiring STATE_CHANGING approval at the HTTP method boundary.
+GRAPHQL_INTROSPECTION_OPERATION = "ZetsuIntrospection"
+GRAPHQL_INTROSPECTION_QUERY = """query ZetsuIntrospection {
+  __schema {
+    queryType { name }
+    mutationType { name }
+    subscriptionType { name }
+    types {
+      kind
+      name
+      description
+      fields(includeDeprecated: true) {
+        name
+        description
+        args {
+          name
+          description
+          type { ...TypeRef }
+          defaultValue
+        }
+        type { ...TypeRef }
+        isDeprecated
+        deprecationReason
+      }
+      inputFields {
+        name
+        description
+        type { ...TypeRef }
+        defaultValue
+      }
+      interfaces { kind name }
+      enumValues(includeDeprecated: true) {
+        name
+        description
+        isDeprecated
+        deprecationReason
+      }
+      possibleTypes { kind name }
+    }
+    directives {
+      name
+      description
+      locations
+      args {
+        name
+        description
+        type { ...TypeRef }
+        defaultValue
+      }
+    }
+  }
+}
+
+fragment TypeRef on __Type {
+  kind
+  name
+  ofType {
+    kind
+    name
+    ofType {
+      kind
+      name
+      ofType {
+        kind
+        name
+      }
+    }
+  }
+}
+"""
+
+
+def is_standard_introspection_request(body: bytes | str) -> bool:
+    """Return True only for the exact standard introspection JSON body."""
+    if not isinstance(body, (bytes, bytearray, str)):
+        return False
+    raw = body.decode("utf-8", errors="strict") if isinstance(body, (bytes, bytearray)) else str(body)
+    if len(raw) > 32 * 1024:
+        return False
+    try:
+        document = json.loads(raw)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return False
+    if not isinstance(document, dict):
+        return False
+    if set(document) - {"query", "operationName", "variables"}:
+        return False
+    if document.get("operationName") != GRAPHQL_INTROSPECTION_OPERATION:
+        return False
+    if document.get("query") != GRAPHQL_INTROSPECTION_QUERY:
+        return False
+    variables = document.get("variables")
+    return variables is None or variables == {}
 
 QUERY_ROOT_FIELDS = frozenset(
     {
@@ -351,6 +449,14 @@ def _validate_schema(
     return parsed_type
 
 
+def _is_introspection_descriptor(descriptor: GraphQLOperationDescriptor) -> bool:
+    return (
+        descriptor.source == "standard-introspection-body"
+        and descriptor.operation_type is GraphQLOperationType.QUERY
+        and descriptor.root_field == "__schema"
+    )
+
+
 def parse_graphql_document(
     document: str, *, operation_name: str | None = None
 ) -> GraphQLOperationDescriptor:
@@ -428,7 +534,28 @@ def resolve_graphql_intent(intent: OperationIntent) -> GraphQLOperationDescripto
 
 def validate_graphql_intent(intent: OperationIntent) -> GraphQLOperationDescriptor:
     """Validate protocol/class metadata against the parsed operation semantics."""
-    descriptor = resolve_graphql_intent(intent)
+    standard_introspection = False
+    try:
+        descriptor = resolve_graphql_intent(intent)
+    except GraphQLDocumentError:
+        if (
+            str(getattr(intent, "method", "")).upper() == "POST"
+            and is_standard_introspection_request(
+                getattr(intent, "request_body", b"") or b""
+            )
+        ):
+            standard_introspection = True
+            canonical = f"query {GRAPHQL_INTROSPECTION_OPERATION} {{ __schema }}"
+            descriptor = GraphQLOperationDescriptor(
+                operation_type=GraphQLOperationType.QUERY,
+                root_field="__schema",
+                operation_name=GRAPHQL_INTROSPECTION_OPERATION,
+                canonical_document=canonical,
+                document_sha256=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+                source="standard-introspection-body",
+            )
+        else:
+            raise
     protocol = (intent.protocol or "").strip()
     if protocol and protocol != GRAPHQL_PROTOCOL:
         raise GraphQLDocumentError(
@@ -445,9 +572,17 @@ def validate_graphql_intent(intent: OperationIntent) -> GraphQLOperationDescript
         intent.operation_class is OperationClass.STATE_CHANGING
         and descriptor.operation_type is not GraphQLOperationType.MUTATION
     ):
-        raise GraphQLDocumentError(
-            "State-changing GraphQL intent must resolve to a Mutation operation"
-        )
+        # A standard introspection query is a read-only GraphQL Query whose
+        # HTTP transport is POST. It is accepted for validation only when the
+        # exact standard introspection body is present; the live transport and
+        # policy still require STATE_CHANGING researcher approval for the POST.
+        if not (
+            standard_introspection
+            and descriptor.source == "standard-introspection-body"
+        ):
+            raise GraphQLDocumentError(
+                "State-changing GraphQL intent must resolve to a Mutation operation"
+            )
     return descriptor
 
 

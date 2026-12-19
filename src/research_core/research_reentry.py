@@ -115,6 +115,7 @@ class ResearchReentryService:
                 "hypothesis_ids": [],
                 "investigation_ids": [],
                 "skipped_feature_ids": [],
+                "execution_authorized": False,
             }
         investigations_created = 0
         hypotheses_created = 0
@@ -180,6 +181,7 @@ class ResearchReentryService:
             "investigation_ids": investigation_ids,
             "hypothesis_ids": hypothesis_ids,
             "skipped_feature_ids": skipped,
+            "execution_authorized": False,
         }
         self.store.publish_event(
             engagement_id,
