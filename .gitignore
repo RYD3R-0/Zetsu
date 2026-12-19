@@ -29,11 +29,18 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 build/
 dist/
 *.egg-info/
+*.tsbuildinfo
+
+# Node / OpenCode plugin local dependency installs (the plugin itself has none)
+node_modules/
+opencode-plugin/node_modules/
 
 # Editors and OS
 .idea/
@@ -48,8 +55,6 @@ dist/
 # Comments must be on their own line. Git treats everything after a pattern as part of
 # the pattern, so `.mypy_cache/  # cache` ignores nothing and silently looks like it
 # does. Verified with `git check-ignore` after fixing.
-.mypy_cache/
-.ruff_cache/
 *.orig
 *.rej
 *~

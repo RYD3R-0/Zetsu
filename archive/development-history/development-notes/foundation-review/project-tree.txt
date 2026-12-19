@@ -1,0 +1,38 @@
+Zetsu/
+├── docs/
+│   ├── architecture/
+│   │   ├── architecture-traceability.md
+│   │   ├── implementation-overview.md
+│   │   ├── open-design-decisions.md
+│   │   ├── v0.7_architecture.md
+│   │   └── v0.8_architecture_addendum.md
+│   ├── development/
+│   │   ├── development-plan.md
+│   │   └── technology-decisions.md
+│   ├── operations/
+│   │   └── README.md
+│   ├── security/
+│   │   ├── execution-security-boundaries.md
+│   │   ├── implementation-security-review.md
+│   │   └── threat-model.md
+│   └── implementation-status.md
+├── scripts/
+│   └── test.sh
+├── src/
+│   └── research_core/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── cli.py
+│       ├── domain.py
+│       ├── execution.py
+│       ├── policy.py
+│       └── store.py
+├── tests/
+│   └── test_foundation.py
+├── .env.example
+├── .gitignore
+├── AGENTS.md
+├── pyproject.toml
+└── README.md
+
+Exclusions: .git internals, __pycache__, virtual environments, local databases/evidence, temporary demo artifacts, and untracked/generated files.

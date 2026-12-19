@@ -1,0 +1,23 @@
+test_activation_requires_engagement_bound_confirmation (test_foundation.FoundationTests.test_activation_requires_engagement_bound_confirmation) ... ok
+test_ambiguous_urls_fail_closed (test_foundation.FoundationTests.test_ambiguous_urls_fail_closed) ... ok
+test_audit_events_are_append_only (test_foundation.FoundationTests.test_audit_events_are_append_only) ... ok
+test_cli_creates_draft_and_requires_explicit_activation_confirmation (test_foundation.FoundationTests.test_cli_creates_draft_and_requires_explicit_activation_confirmation) ... ok
+test_completed_engagement_is_terminal (test_foundation.FoundationTests.test_completed_engagement_is_terminal) ... ok
+test_engagement_and_scope_persist_separately_from_eligibility (test_foundation.FoundationTests.test_engagement_and_scope_persist_separately_from_eligibility) ... ok
+test_evidence_is_hash_checked_and_metadata_is_immutable (test_foundation.FoundationTests.test_evidence_is_hash_checked_and_metadata_is_immutable) ... ok
+test_failed_runtime_preserves_failure_evidence_and_execution_record (test_foundation.FoundationTests.test_failed_runtime_preserves_failure_evidence_and_execution_record) ... ok
+test_global_kill_switch_blocks_and_requires_confirmation_to_disable (test_foundation.FoundationTests.test_global_kill_switch_blocks_and_requires_confirmation_to_disable) ... ok
+test_in_scope_read_only_operation_reaches_only_mock_runtime (test_foundation.FoundationTests.test_in_scope_read_only_operation_reaches_only_mock_runtime) ... ok
+test_no_scope_rules_means_unresolved_not_in_scope (test_foundation.FoundationTests.test_no_scope_rules_means_unresolved_not_in_scope) ... ok
+test_out_of_scope_destination_is_denied_before_runtime (test_foundation.FoundationTests.test_out_of_scope_destination_is_denied_before_runtime) ... ok
+test_pause_resume_and_awaiting_researcher_states_gate_execution (test_foundation.FoundationTests.test_pause_resume_and_awaiting_researcher_states_gate_execution) ... ok
+test_scope_matching_is_exact_origin_and_path_segment_bounded (test_foundation.FoundationTests.test_scope_matching_is_exact_origin_and_path_segment_bounded) ... ok
+test_state_change_requires_approval_and_never_reaches_runtime (test_foundation.FoundationTests.test_state_change_requires_approval_and_never_reaches_runtime) ... ok
+test_unknown_engagement_denial_is_audited_without_runtime_access (test_foundation.FoundationTests.test_unknown_engagement_denial_is_audited_without_runtime_access) ... ok
+test_unresolved_destination_is_denied_before_runtime (test_foundation.FoundationTests.test_unresolved_destination_is_denied_before_runtime) ... ok
+test_unsupported_destructive_method_is_denied (test_foundation.FoundationTests.test_unsupported_destructive_method_is_denied) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 1.139s
+
+OK
