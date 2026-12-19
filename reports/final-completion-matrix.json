@@ -1,6 +1,6 @@
 {
   "schema_version": "zetsu.final-completion-matrix.v1",
-  "generated_at": "2026-12-19T09:47:28.318710+00:00",
+  "generated_at": "2026-12-19T10:29:30.212751+00:00",
   "mission_branch": "mission/final-completion",
   "baseline_commit": "276d36e",
   "verdict": "READY_WITH_EXPLICIT_EXTERNAL_DEPENDENCIES_AND_APPROVED_LIMITATIONS",
@@ -341,11 +341,116 @@
     "DDR-07 residual ownership-intelligence graph and autonomous minimum-harm planner remain explicitly unimplemented design scope; ranking helper is advisory."
   ],
   "verification": {
-    "architecture_registry_check": "OK (355 entries)",
+    "architecture_registry_check": "OK (355 entries; COMPLETE=20/PARTIAL=334/MISSING=1; runtime LOCAL_REAL_IMPLEMENTATION=222/SYNTHETIC_OR_MOCK=122/DISABLED=10/BLOCKED=1; availability ACTIVE=341/DEFERRED_BY_APPROVED_DESIGN=4/INACTIVE_BY_APPROVED_DESIGN=3/NOT_OPERATIONAL=7)",
+    "focused_tests": "69 program discovery/policy + 40 HE04/reasoning + 192 cross-area tests PASS",
     "verify_engines": "18/18 PASS",
-    "specialist_audit": "PASS 24/24",
-    "opencode_plugin_qualification": "PASS 57/57",
-    "installed_opencode_workflow_qualification": "pending final re-run on updated clone",
-    "full_release_gate": "pending final run"
-  }
+    "specialist_audit": {
+      "verdict": "PASS",
+      "passed": "24/24",
+      "failures": 0,
+      "model_invocations": 40,
+      "model_task_types": {
+        "critic": 10,
+        "hypothesis": 20,
+        "verification": 10
+      },
+      "provider_telemetry": {
+        "invocations": 40,
+        "failures": 0,
+        "fallbacks": 0,
+        "cost_usd": 0.0
+      },
+      "synthesis_events": 2
+    },
+    "opencode_plugin_qualification": {
+      "verdict": "PASS",
+      "passed": 57,
+      "total": 57,
+      "failures": 0,
+      "wall_seconds": 85.525
+    },
+    "installed_opencode_workflow_qualification": {
+      "verdict": "PASS",
+      "passed": 45,
+      "total": 45,
+      "failures": 0,
+      "wall_seconds": 662.85,
+      "dashboard_checks": {
+        "dashboard_loopback_server_started": true,
+        "dashboard_started_and_stopped_safely": true
+      },
+      "canonical_report": "reports/opencode-workflow-qualification-results.json"
+    },
+    "full_release_gate": {
+      "status": "OK",
+      "tests": 2794,
+      "skipped": 1,
+      "wall_seconds": 822.336,
+      "jobs": 320,
+      "workers": 4,
+      "registry": "OK",
+      "live_gate": "enabled with activation token gate",
+      "soak": {
+        "cycles": 2,
+        "status": "OK",
+        "growth_checks": "evaluated"
+      }
+    },
+    "practical_benchmark": {
+      "all_passed": true,
+      "scenarios": 17,
+      "tests": 119,
+      "reported_seconds": 187.461
+    },
+    "operational_qualification": {
+      "seeds_declared": 11,
+      "seeds_confirmed": 11,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "controls_confirmed": 0,
+      "reportable_findings": 11,
+      "panel_passed_findings": 11,
+      "reports": 11,
+      "evidence_verified_reads": 518,
+      "evidence_integrity_failures": 0,
+      "campaign_reentry_events": 1
+    },
+    "convergence_qualification": {
+      "verdict": "PASS",
+      "qualifiers_passed": 9,
+      "qualifiers_total": 9,
+      "failures": 0,
+      "black_box_included": true
+    },
+    "release_loopback_qualification": {
+      "verdict": "PASS",
+      "passed": 24,
+      "total": 24,
+      "failures": 0,
+      "wall_seconds": 0.67
+    },
+    "full_class_qualification": {
+      "classes_exercised": 53,
+      "classes_total": 53,
+      "live_matrix_classes": 42,
+      "live_matrix_seed_confirmed": 55,
+      "live_matrix_seed_total": 55,
+      "live_matrix_controls_confirmed": 0,
+      "specialized_classes": 11,
+      "combined_positive_confirmed": 66,
+      "combined_positive_total": 66,
+      "combined_controls_confirmed": 0,
+      "approvals_consumed": 120,
+      "approvals_total": 120,
+      "evidence_records": 2312,
+      "evidence_verified_reads": 2312,
+      "evidence_integrity_failures": 0,
+      "browser_identity_sessions_status": "COMPLETED",
+      "failures": 0
+    },
+    "documentation_registry_tests": "30 tests OK (skipped=1)",
+    "uat_update": "existing UAT clone updated in place to verified origin/main; venv reinstalled non-editably; runtime data/keys/Evidence preserved; observer healthy and bound; 27 commands active, missing_commands=[]",
+    "cleanup": "git diff --check clean; no tracked runtime state or credentials; no competitor source/assets copied; no external target contacted; no auto-submission"
+  },
+  "implementation_commit": "b4a2e6b098db903a051b8f905cc2fffd977351a2"
 }

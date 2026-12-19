@@ -102,24 +102,24 @@ Source: [`reports/specialist-agent-audit-results.json`](../../reports/specialist
 | `ORCHESTRATOR` | FULLY_IMPLEMENTED (bounded control plane) | YES | Control-plane tasks/dependencies/reassessment/finalization verified; execution authority `false`, `control_plane=true`; dynamic parallel spawning bounds remain D08 partial |
 | `REPORT_WRITING_AGENT` | PARTIALLY_IMPLEMENTED | YES | Deterministic draft/gates/profiles/library + **RWA03 governed public reference research** exposed with advisory-only provenance; RWA09 detailed design researcher-deferred; draft-only |
 
-## 6. Verification evidence
+## 6. Verification evidence (post-mission results)
 
-The exact post-change commands, elapsed times and release-gate results are
+Detailed commands, elapsed times, qualification summaries and Git/UAT state are
 recorded in [`final-completion-verification.md`](final-completion-verification.md)
-and machine-readable companion JSON after the final release gate. Summary of
-required gates:
+and the machine-readable companion [`reports/final-completion-matrix.json`](../../reports/final-completion-matrix.json).
 
-| Gate | Expected evidence |
+| Gate | Result |
 |---|---|
-| Focused modified-area suites | `tests.test_program_discovery`, `tests.test_program_policy`, `tests.test_operations`, `tests.test_external_research`, `tests.test_phase8_feature_review`, `tests.test_reasoning_contract`, `tests.test_reasoning_wiring`, `tests.test_full_mock_integration`, `tests.test_opencode_workflow` |
-| Engine verification | `PYTHONPATH=src python3 scripts/verify_engines.py` → 18/18 PASS |
-| Architecture registry | `PYTHONPATH=src python3 scripts/architecture_registry.py --check` → Registry OK (355 entries) |
-| Specialist agent audit | `PYTHONPATH=src python3 scripts/run_specialist_agent_audit.py` → PASS 24/24 |
-| OpenCode plugin qualification | `PYTHONPATH=src python3 scripts/qualify_opencode_plugin.py` → PASS 57/57 |
-| Installed OpenCode workflow qualification | Real installed UAT Primary Agent on updated clone → **45/45 PASS** (recorded in `/home/ryder/Desktop/Zetsu-Real-World-Test/opencode-workflow-qualification-installed-20261219-full.json` and canonical report) |
-| Dashboard qualification | Real loopback dashboard start/health/clickable URL/read API/metrics/stop checks within workflow qualification and dashboard suites |
-| Full release gate | `./scripts/release_check.sh --with-soak` → full suite OK, registry OK, live gate OK, two-cycle soak OK |
-| Cleanup/Git state | Cleanup report current, no tracked secrets/runtime state, branch committed/pushed, remote matches local, UAT preserved/updated in place |
+| Focused modified-area suites | 69 + 40 + 192 targeted tests PASS covering program discovery/policy, RWA03 reference research, HE04 structured review/rejection, reasoning provenance, synthesis/schema and OpenCode plugin surface |
+| Engine verification | `verify_engines.py` → **18/18 PASS** |
+| Architecture registry | `architecture_registry.py --check` → **Registry OK, 355 entries** |
+| Specialist agent audit | `run_specialist_agent_audit.py` → **PASS 24/24, 0 failures** |
+| OpenCode plugin qualification | `qualify_opencode_plugin.py` → **PASS 57/57, 0 failures (85.525s)** |
+| Installed OpenCode workflow qualification | Real installed UAT Primary Agent on updated clone → **PASS 45/45, 0 failures (662.85s)**; canonical report refreshed |
+| Dashboard qualification | Loopback Dashboard start/health/signed clickable URL/stop checks PASS inside installed workflow qualification plus dashboard suites |
+| Full release gate | `release_check.sh --with-soak` → **OK**; 2,794 tests OK (skipped=1) in 822.336s; registry OK; live gate OK; two-cycle soak OK |
+| Practical qualifications | Benchmark **17/17 scenarios, 119 tests PASS**; operational **11/11 confirmed, 0 FP/FN/controls, 518/518 Evidence**; convergence **9/9 PASS**; release loopback **24/24 PASS**; full 53-class **53/53, 66/66 positives, 0 negative controls, 2,312/2,312 Evidence** |
+| Cleanup/Git state | `git diff --check` clean; docs/registry tests 30 OK (skipped=1); commit `b4a2e6b` pushed non-force to `origin/main`; final verification commit pushed; remote matches local; UAT clone updated in place, clean at verified `origin/main`, runtime/keys/Evidence/observer preserved |
 
 ## 7. External dependencies, approvals and explicit remaining boundaries
 
@@ -134,10 +134,12 @@ These are **not** hidden as complete and are not bypassed by this mission:
    host. A genuinely model-backed semantic HE04 adversarial reviewer, autonomous
    RA17 reasoning or model-backed synthesis requires provider selection, secret
    custody, privacy approval and a reviewed adapter activation.
-3. **RA11 / ADP-04 external IMAP mailbox** — synthetic controlled mailbox is fully
-   exercised; real IMAP connectivity requires researcher credentials, exact
-   authentication method/provider compatibility, folder/filter policy and
-   credential custody approval. The adapter remains fail-closed.
+3. **RA11 / ADP-04 external IMAP mailbox** — evaluated for this mission: the
+   synthetic controlled mailbox is fully exercised and the configuration-only
+   IMAP contract requires explicit secret references/TLS, but no real client was
+   enabled because researcher credentials, exact authentication method/provider
+   compatibility, folder/filter policy and credential custody approval are
+   absent. The adapter remains disabled and fail-closed.
 4. **R24 / G10 external OSINT and cloud inventory** — requires an authorized
    provider/adapter and credentials; local cloud-policy observation remains
    synthetic/local only.
