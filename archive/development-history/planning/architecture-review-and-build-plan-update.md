@@ -1,6 +1,6 @@
 # Zetsu architecture build plan — progress update
 
-This is an addendum to `/home/ryder/Desktop/Zetsu/Zetsu-build-plan/architecture-review-and-build-plan.md`, not a replacement for the approved v0.7/v0.8 specifications. It records the result of a read-only review after the Phase 12–14 work. The original plan remains unchanged in the workspace. Use this addendum to update it when an implementation agent is selected.
+This is an addendum to `<project-root>-build-plan/architecture-review-and-build-plan.md`, not a replacement for the approved v0.7/v0.8 specifications. It records the result of a read-only review after the Phase 12–14 work. The original plan remains unchanged in the workspace. Use this addendum to update it when an implementation agent is selected.
 
 ## Assessment and evidence limits
 

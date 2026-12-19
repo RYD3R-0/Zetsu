@@ -679,7 +679,10 @@ def _build_real_browser_adapter(store: Store) -> Any:
         errors.append(type(exc).__name__)
     fallback = [
         "node",
-        "/home/ryder/.local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js",
+        str(
+            Path.home()
+            / ".local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js"
+        ),
     ]
     if Path(fallback[1]).is_file():
         proposal = discover_browser_server(

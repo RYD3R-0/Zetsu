@@ -6,8 +6,8 @@ Generated explanatory documents are explicitly distinguished from source.
 
 ## Capture metadata
 
-- Project root: `/home/ryder/Desktop/Zetsu/Zetsu`
-- Package root: `/home/ryder/Desktop/Zetsu/foundation-review`
+- Project root: `<project-root>`
+- Package root: `<project-root>/foundation-review`
 - Package is a sibling directory outside the project root: **verified**
 - Git branch: `main`
 - Git commit: `bc3949c2ea65cc91b45204c00817628c85957bd3`

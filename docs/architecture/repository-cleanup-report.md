@@ -64,7 +64,10 @@ The external foundation-review package's duplicate early source snapshots and
 duplicate v0.7/v0.8 architecture copies were not imported: the authoritative
 architecture copies are already preserved under `docs/architecture/` and the
 v0.7/v0.8 originals in the planning workspace were verified byte-identical to
-those repository copies (`cmp` exit 0 for both).
+those repository copies (`cmp` exit 0 for both). Machine-local home/project path
+prefixes in archived historical documents were normalized to
+`<home>`/`<project-root>` for portability; no technical finding or decision was
+altered.
 
 ## 3. Preserved normative and evidence material
 

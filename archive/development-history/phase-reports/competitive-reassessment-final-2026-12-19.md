@@ -501,7 +501,7 @@ See §10.3 for the full rejected/deferred table. The non-negotiable rejections a
 ### 12.1 Zetsu baseline verification
 
 ```bash
-cd /home/ryder/Desktop/Zetsu/Zetsu
+cd <project-root>
 git branch --show-current
 git rev-parse HEAD
 git status --porcelain=v1
@@ -609,10 +609,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 START.py --check
 
 Observed: exit 0; wall 29.387s (`duration_ms=25616`); 292 target requests evidenced by the Borealis loopback app; `status=curtailed`, `stop_reason=request_budget`, `completeness=partial`; 1 info finding (`software-version-header`); 0 seeded findings; caveats `request_budget` and `risky_payloads_disabled` (password-reset-poisoning withheld). The tool's default config had OAST enabled via `oast.pro` (third-party backend); for strict no-external-service reproduction, use `--offline`/disable OAST. A later balanced attempt (1200-request budget, OAST disabled) did not finish within the harness timeout and is not used as a result.
 
-**Xalgorix bounded loopback attempt** (temporary HOME with a redacted copy of the local provider config; no secrets in logs; artifacts `/tmp/opencode/xalgorix-bench/result.json`). The runner copied `/home/ryder/.xalgorix.env` into temp HOME and appended the budget/privacy overrides below, because the binary's config loader overwrites process env from `~/.xalgorix.env`. Key overrides: `XALGORIX_DATA_DIR`, `XALGORIX_MAX_DURATION=90`, `XALGORIX_MAX_ITERATIONS=6`, `XALGORIX_MIN_ITERATIONS=1`, `XALGORIX_MAX_TOOL_CALLS=40`, `XALGORIX_MAX_TOKENS=120000`, `XALGORIX_DISABLE_AUTO_DELEGATE=true`, `XALGORIX_TELEMETRY=false`, `XALGORIX_NO_AUTO_UPDATE=1`, `XALGORIX_ALLOW_LOCAL_TARGETS=true`, `XALGORIX_RATE_RPS=2`, `XALGORIX_RATE_BURST=4`, `XALGORIX_LLM_MAX_RETRIES=1`, `XALGORIX_PROCESS_ISOLATION=true`. Invocation (with `HOME` set to temp HOME):
+**Xalgorix bounded loopback attempt** (temporary HOME with a redacted copy of the local provider config; no secrets in logs; artifacts `/tmp/opencode/xalgorix-bench/result.json`). The runner copied `<home>/.xalgorix.env` into temp HOME and appended the budget/privacy overrides below, because the binary's config loader overwrites process env from `~/.xalgorix.env`. Key overrides: `XALGORIX_DATA_DIR`, `XALGORIX_MAX_DURATION=90`, `XALGORIX_MAX_ITERATIONS=6`, `XALGORIX_MIN_ITERATIONS=1`, `XALGORIX_MAX_TOOL_CALLS=40`, `XALGORIX_MAX_TOKENS=120000`, `XALGORIX_DISABLE_AUTO_DELEGATE=true`, `XALGORIX_TELEMETRY=false`, `XALGORIX_NO_AUTO_UPDATE=1`, `XALGORIX_ALLOW_LOCAL_TARGETS=true`, `XALGORIX_RATE_RPS=2`, `XALGORIX_RATE_BURST=4`, `XALGORIX_LLM_MAX_RETRIES=1`, `XALGORIX_PROCESS_ISOLATION=true`. Invocation (with `HOME` set to temp HOME):
 
 ```bash
-/home/ryder/.local/bin/xalgorix --target http://127.0.0.1:40649/ \
+<home>/.local/bin/xalgorix --target http://127.0.0.1:40649/ \
   --instruction "Authorized consenting local loopback lab. Scope is exactly http://127.0.0.1:40649 only. Use only read-only GET or HEAD requests, do not submit state-changing requests, do not access any other host, do not run destructive tools, and report only independently reproduced findings with exact evidence."
 ```
 

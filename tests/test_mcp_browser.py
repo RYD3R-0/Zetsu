@@ -38,7 +38,10 @@ _PORT = {"value": 0}
 _CANDIDATE_COMMANDS = (
     [
         "node",
-        "/home/ryder/.local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js",
+        str(
+            Path.home()
+            / ".local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js"
+        ),
     ],
 )
 

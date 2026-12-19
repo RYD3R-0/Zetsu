@@ -65,7 +65,7 @@ Revalidated at phase start:
 
 Workspace and environment:
 
-- Python 3.12.3; Node v22.23.1; real Playwright MCP server available at the host-declared path used by existing discovery (`/home/ryder/.local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js`); no external target was contacted.
+- Python 3.12.3; Node v22.23.1; real Playwright MCP server available at the host-declared path used by existing discovery (`<home>/.local/share/playwright-mcp/node_modules/@playwright/mcp/cli.js`); no external target was contacted.
 - All practical tests used loopback HTTP servers and in-process OAST receivers only.
 
 ---

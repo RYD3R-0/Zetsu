@@ -1,7 +1,6 @@
 # Zetsu Full 53-Class Operational Qualification Report
 
-Generated: 2026-12-19T00:09:25Z
-Delivery commit: `77c38e075a2f663d5f68d3d644fac98923c763c8` (`77c38e0`) on top of `255f53d`; no push performed.
+Generated: 2026-12-19T03:53:13Z
 
 ## Executive Summary
 
@@ -13,11 +12,11 @@ This qualification exercises all 53 canonical classes in controlled loopback lab
 - 42-class live matrix: **42** classes, seeds **55/55**, controls tested **54/54**, controls confirmed **0**
 - 11 specialized governed workflows: **11** classes, status `{'COMPLETED': 11}`
 - Combined positive controls confirmed: **66/66**; negative-control confirmations: **0**
-- Exact approvals created: **122**; approvals consumed: **121**
-- Encrypted Evidence integrity: **2659/2659** verified; failures: **0**
+- Exact approvals created: **120**; approvals consumed: **120**
+- Encrypted Evidence integrity: **2312/2312** verified; failures: **0**
 - Multi-identity real-browser session check: **COMPLETED**
 - Reliability soak: **OK** (2 cycle(s))
-- Wall time: **195.864s**; child max RSS: 197624 KB
+- Wall time: **502.188s**; child max RSS: 197364 KB
 - Failures: **0**
 
 ## Methodology & Reproduction
@@ -35,11 +34,11 @@ PYTHONPATH=src python3 -m unittest tests.test_precision_matrix tests.test_scenar
 
 ## Live 42-Class Matrix
 
-- Status: **COMPLETED**; duration: 157.092s; approval-loop passes: 6
+- Status: **COMPLETED**; duration: 405.532s; approval-loop passes: 4
 - Seeds confirmed: **55/55**; controls tested: **54/54**; controls confirmed: **0**
-- Attempt results: `{'BLOCKED_BY_POLICY': 96, 'INCONCLUSIVE': 200, 'NOT_SUPPORTED': 422, 'SUPPORTED': 55}`
-- Approvals: `{'APPROVED': 1, 'CONSUMED': 95}`; effect authorisations: 0; operations: 2680 `{'READ_ONLY': 2585, 'STATE_CHANGING': 95}` `{'ALLOW': 2518, 'DENY': 162}` `{'BLOCKED_BY_POLICY': 162, 'COMPLETED': 2518}`
-- Evidence: 2606/2606 verified, 0 failure(s)
+- Attempt results: `{'BLOCKED_BY_POLICY': 94, 'INCONCLUSIVE': 192, 'NOT_SUPPORTED': 422, 'SUPPORTED': 55}`
+- Approvals: `{'CONSUMED': 94}`; effect authorisations: 0; operations: 2319 `{'READ_ONLY': 2225, 'STATE_CHANGING': 94}` `{'ALLOW': 2173, 'DENY': 146}` `{'BLOCKED_BY_POLICY': 146, 'COMPLETED': 2173}`
+- Evidence: 2259/2259 verified, 0 failure(s)
 
 | Subclass | Positive seed paths | Negative control paths | Seed confirmed | Control failures | Approval-bound |
 | --- | --- | --- | --- | --- | --- |
@@ -168,9 +167,9 @@ PYTHONPATH=src python3 -m unittest tests.test_precision_matrix tests.test_scenar
 
 ## Reliability Soak
 
-- Status: **OK**; cycles: 2; duration: 19.186s
-- Cycle 1: 9.661s, 9782284 bytes, 4412520 allocated, RSS 192012 KB, findings 10
-- Cycle 2: 9.274s, 9831604 bytes, 4444080 allocated, RSS 192012 KB, findings 10
+- Status: **OK**; cycles: 2; duration: 62.16s
+- Cycle 1: 32.331s, 9831484 bytes, 4540805 allocated, RSS 178668 KB, findings 10
+- Cycle 2: 29.103s, 9806884 bytes, 4555393 allocated, RSS 178668 KB, findings 10
 
 ## Failures & Honest Scope Limits
 

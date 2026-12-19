@@ -408,7 +408,7 @@ Totals: **6 scenarios, 39 tests, 52.856 reported seconds, all passed.** This is 
   - Live transport gate: enabled with activation-token refusal check passed.
   - Soak: cycle 1 `9.289s, 9831532 bytes, 3504766 allocated, RSS 64856 KB, findings 10`; cycle 2 `8.602s, 9892876 bytes, 3522754 allocated, RSS 66080 KB, findings 10`; **status: OK, growth checks: evaluated**.
 - Competitor controlled/smoke checks this phase:
-  - `/home/ryder/.local/bin/xalgorix --version` → `xalgorix v4.6.236`; `--help` works; no provider configured/no autonomous scan run.
+  - `<home>/.local/bin/xalgorix --version` → `xalgorix v4.6.236`; `--help` works; no provider configured/no autonomous scan run.
   - `/tmp/opencode/vigolium-bin -M -j` → 337 modules (218 active / 119 passive); `scan --help` works; no scan run.
   - AgntX `VERIFY_PUBLIC_RELEASE.py` → checked 335 files, no missing/changed/invalid; strict mode reported expected repository metadata/docs extras as unexpected; no shipped test suite.
   - RedAmon full stack not runnable (host lacks Docker/Neo4j/Postgres/LangGraph/pytest/Node deps); prior report's controlled unit checks remain historical evidence.

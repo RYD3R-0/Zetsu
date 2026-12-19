@@ -15,7 +15,7 @@ Four operational reference projects were cloned, inspected at exact commits, com
 
 | Project | Location inspected | Commit | License |
 |---|---|---|---|
-| Xalgorix | `/tmp/opencode/competitors/xalgorix` plus installed `/home/ryder/.local/bin/xalgorix` | `44b00ad794dc8b75d0c84758918d645bb2fe3c6f` | Apache-2.0 (embedded skill corpus provenance unclear) |
+| Xalgorix | `/tmp/opencode/competitors/xalgorix` plus installed `<home>/.local/bin/xalgorix` | `44b00ad794dc8b75d0c84758918d645bb2fe3c6f` | Apache-2.0 (embedded skill corpus provenance unclear) |
 | Vigolium | `/tmp/opencode/competitors/vigolium` | `ef97262bb49d5604f9c96ca36ae1a5e632e49903` | MIT (some bundled wordlists have unresolved provenance) |
 | RedAmon | `/tmp/opencode/competitors/redamon` | `29bce24f474244bea5dab0208ac6082fb9249302` | MIT (separate AGPL/GPL/non-MIT external tools) |
 | AgntX-Hunter | `/tmp/opencode/competitors/agntx-hunter` plus read-only local workspace comparison | `78ff100dc9ac41eb9eb030f207efd2a0ee5ab5a7` | MIT (imported reference/playbook corpus provenance unresolved) |
@@ -72,7 +72,7 @@ Zetsu remains an evidence-first, policy-governed platform with stronger authorit
 ### Environment observations
 
 - Python 3.12.3 on the host.
-- Go was absent from default `PATH`; the Go toolchain was available for Vigolium at `/home/ryder/.local/share/go-toolchain/go/bin/go` (go1.27.4).
+- Go was absent from default `PATH`; the Go toolchain was available for Vigolium at `<home>/.local/share/go-toolchain/go/bin/go` (go1.27.4).
 - Node v22.23.1, npm; `webapp/node_modules` absent for RedAmon.
 - Host lacked pytest, fastapi, docker SDK, neo4j, psycopg, langchain, langgraph, and playwright for RedAmon's canonical test gate.
 
@@ -108,7 +108,7 @@ Zetsu remains an evidence-first, policy-governed platform with stronger authorit
 
 **Practical execution (controlled/local)**
 
-- `/home/ryder/.local/bin/xalgorix --version` → `xalgorix v4.6.236`; `--help` worked.
+- `<home>/.local/bin/xalgorix --version` → `xalgorix v4.6.236`; `--help` worked.
 - Source tests/build not run: `go: command not found`; `make test` failed with `make: No such file or directory` for Go. No external scan or LLM run was started.
 - Static inventory: 364 `_test.go` files; web UI build not run because `webui/node_modules` absent.
 - Installed binary version differs from Makefile `VERSION=4.6.133`; do not assume installed binary matches cloned commit without rebuild.

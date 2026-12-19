@@ -82,7 +82,7 @@ class ParsingTests(unittest.TestCase):
             "cost": 25.6,
             "tokens": {"input": 32076151},
             "model": {"id": "x", "providerID": "y"},
-            "location": {"directory": "/home/ryder/Desktop/Zetsu/Zetsu"},
+            "location": {"directory": "/work/zetsu"},
             "time": {"created": 1, "updated": 1796837966283},
         }
         identity = client._to_identity(payload) if hasattr(client, "_to_identity") else None
@@ -94,7 +94,7 @@ class ParsingTests(unittest.TestCase):
         data = identity.to_dict()
         self.assertEqual(data["session_id"], "ses_abc")
         self.assertEqual(data["title"], "Bug bounty architecture plan")
-        self.assertEqual(data["directory"], "/home/ryder/Desktop/Zetsu/Zetsu")
+        self.assertEqual(data["directory"], "/work/zetsu")
         self.assertEqual(data["updated_at"], 1796837966283)
         # Nothing about cost, tokens or the model may be carried: that is conversation
         # metadata the Dashboard has no need for.
@@ -135,7 +135,7 @@ class RefusalTests(_Base):
                     "id": "ses_looks_like_zetsu",
                     "title": "Zetsu bug bounty",
                     "agent": "shepherd",
-                    "location": {"directory": "/home/ryder/Desktop/Zetsu/Zetsu"},
+                    "location": {"directory": "/work/zetsu"},
                 }
             ]
         )

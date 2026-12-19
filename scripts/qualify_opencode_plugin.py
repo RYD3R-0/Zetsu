@@ -547,7 +547,7 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "environment": {
             "python": sys.version.split()[0],
-            "opencode_binary": opencode_binary,
+            "opencode_binary": str(Path(opencode_binary).name),
             "opencode_version": opencode_version,
             "plugin_directory": str(PLUGIN_DIR.relative_to(ROOT)),
             "isolated_profile": not keep,
@@ -560,6 +560,25 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
         "notes": notes,
         "failures": failures,
     }
+
+    def _sanitize(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {str(key): _sanitize(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [_sanitize(item) for item in value]
+        if not isinstance(value, str):
+            return value
+        replacements = (
+            (str(ROOT), "<repo>"),
+            (str(temp_root), "<isolated-temp-root>"),
+            (opencode_binary, "<opencode-bin>"),
+            (str(Path.home()), "<home>"),
+        )
+        text = value
+        for needle, replacement in replacements:
+            if needle:
+                text = text.replace(needle, replacement)
+        return text
 
     def check(name: str, condition: bool, detail: str = "") -> bool:
         checks[name] = bool(condition)
@@ -1269,6 +1288,7 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
     report["total"] = len(checks)
     report["verdict"] = "PASS" if not failures and checks and all(checks.values()) else "FAIL"
     report["wall_seconds"] = round(time.monotonic() - started, 3)
+    report = _sanitize(report)
     output_json.parent.mkdir(parents=True, exist_ok=True)
     output_json.write_text(
         json.dumps(report, indent=2, sort_keys=False) + "\n", encoding="utf-8"

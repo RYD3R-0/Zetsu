@@ -9,11 +9,11 @@ execution flows, persistence, test coverage, and known limitations.
 
 The package is located at:
 
-`/home/ryder/Desktop/Zetsu/foundation-review/`
+`<project-root>/foundation-review/`
 
 The project itself is at:
 
-`/home/ryder/Desktop/Zetsu/Zetsu/`
+`<project-root>/`
 
 These are siblings. The package is outside the Zetsu repository and was not
 added to or pushed with that repository.
@@ -54,7 +54,7 @@ for review and are clearly marked in `manifest.md`.
 From the project directory:
 
 ```bash
-cd /home/ryder/Desktop/Zetsu/Zetsu
+cd <project-root>
 PYTHONDONTWRITEBYTECODE=1 ./scripts/test.sh
 ```
 

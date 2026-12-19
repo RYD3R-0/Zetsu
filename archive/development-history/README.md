@@ -45,4 +45,6 @@ capability safety review, and current qualification evidence remain active:
   status claims in this archive.
 - Path references inside archived documents reflect the time they were written;
   where a document names an old `reports/` or `docs/architecture/` path, use this
-  index to locate its archived copy.
+  index to locate its archived copy. Machine-local home/project prefixes in the
+  archived documents were normalized to `<home>`/`<project-root>` for portability
+  without changing any technical finding or decision.

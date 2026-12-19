@@ -78,11 +78,11 @@ PYTHONPATH=src python3 scripts/run_full_class_qualification.py --soak-cycles 2
 Result: **FULL 53-CLASS CONTROLLED QUALIFICATION COMPLETE** — 53/53 canonical
 classes exercised; 42 live-matrix classes (55/55 seeds, 54/54 controls tested,
 0 controls confirmed); 11 specialized governed workflows completed; combined
-66/66 positive controls, 0 negative confirmations; 2,659/2,659 Evidence records
-verified; 122 approvals created / 121 consumed; real multi-identity browser
-session check completed; 2-cycle soak OK. See
-[full-class-qualification-report.md](full-class-qualification-report.md) and
-`reports/full-class-qualification-results.json`.
+66/66 positive controls, 0 negative confirmations; 2,312/2,312 Evidence records
+verified in the final run; 120/120 approvals consumed; real multi-identity
+browser session check completed; 2-cycle soak OK; 502.188s wall time, child max
+RSS 197364 KB. See [full-class-qualification-report.md](full-class-qualification-report.md)
+and `reports/full-class-qualification-results.json`.
 
 ### Operational black-box qualification
 
@@ -97,8 +97,9 @@ applications; 11/11 seeded findings confirmed, 0 false positives/false
 negatives/control confirmations; 11/11 REPORTABLE with all four panel roles
 PASS and READY drafts; 518/518 Evidence verified; 1 real campaign research
 re-entry event; all hunt operations read-only; no schemas or attack surfaces
-imported. See [operational-qualification-report.md](operational-qualification-report.md)
-and `reports/operational-qualification-results.json`.
+imported; 36.055s wall time, child max RSS 198356 KB. See
+[operational-qualification-report.md](operational-qualification-report.md) and
+`reports/operational-qualification-results.json`.
 
 ### Capability convergence qualification
 
@@ -112,7 +113,7 @@ Result: **PASS — 9/9 qualifiers passed, 0 failures**, controlled loopback only
 including report formats, recon inventory, protobuf descriptors, approval-bound
 GraphQL introspection prepare/execute/replay refusal, response differential,
 origin-scoped cookie import, platform doctor, unfamiliar-app black-box reference
-and full 53-class reference verification. See
+and full 53-class reference verification; 42.863s wall time, child max RSS 199120 KB. See
 [capability-convergence-qualification-report.md](capability-convergence-qualification-report.md)
 and `reports/convergence-qualification-results.json`.
 
@@ -208,8 +209,8 @@ and dedicated governance/approval tests:
   with the kill-switch reason and sent nothing; disabling required the explicit
   confirmation phrase and reason.
 - Full-class qualification separately exercised 12 approval-bound live classes
-  with 122 approvals created / 121 consumed, all state-changing steps
-  exact-approval bound and no unapproved sends.
+  with 120 approvals created / 120 consumed in the final run, all
+  state-changing steps exact-approval bound and no unapproved sends.
 
 ## 5. Evidence, backup, recovery and reporting results
 
@@ -217,8 +218,8 @@ Verified by the release loopback proof, full-class qualification and dedicated
 test suites:
 
 - **Evidence encryption/integrity:** Evidence records decrypt and verify; all
-  records in the loopback proof and all 2,659 full-class qualification Evidence
-  records verified with 0 failures; tampered artifacts are rejected.
+  records in the loopback proof and all 2,312 final full-class qualification
+  Evidence records verified with 0 failures; tampered artifacts are rejected.
 - **Provenance/ownership/isolation:** Evidence is bound to Engagement and
   execution operation; cross-engagement access is refused; access is audited.
 - **Backup/restore:** encrypted passphrase backup written owner-only; a
@@ -256,8 +257,8 @@ See [opencode-plugin-qualification.md](opencode-plugin-qualification.md) and
   metadata-only via documented OpenCode HTTP API routes.
 - **Runtime qualification:** clean isolated OpenCode `2.4.4` profile on a
   temporary HOME/XDG tree, ephemeral service port and loopback target; **44/44
-  checks PASS, 0 failures** (~60–90s, model tool call ~15–21s depending on
-  provider latency). Demonstrated plugin discovery/active state, 11 native
+  checks PASS, 0 failures** (~60–105s; final run 103.548s, model tool call
+  ~15–21s depending on provider latency). Demonstrated plugin discovery/active state, 11 native
   commands, real OpenCode model tool call (`tools.zetsu.status()` via
   `opencode/big-pickle`, final answer `true` and completed tool event), session
   bind/cross-engagement/unbound refusals, governed loopback GET and

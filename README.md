@@ -752,9 +752,9 @@ commands/timings in [docs/architecture/final-release-certification.md](docs/arch
 - **Full-class qualification:** 53/53 canonical classes exercised in controlled
   loopback labs — 42 classes through the live matrix (55/55 seeds, 54/54
   controls, 0 confirmed controls) and 11 specialized governed workflows
-  completed; combined 66/66 positive controls, 0 negative confirmations; 2,659
-  Evidence records verified; 122 approvals created / 121 consumed; 2-cycle soak
-  OK.
+  completed; combined 66/66 positive controls, 0 negative confirmations; 2,312
+  Evidence records verified in the final run; 120/120 approvals consumed;
+  2-cycle soak OK.
 - **Unfamiliar-app black-box operational qualification:** 2 unfamiliar loopback
   applications, 11/11 seeded findings confirmed, 0 false positives / false
   negatives / control confirmations, 11/11 REPORTABLE with panel PASS and READY

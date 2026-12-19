@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-19T03:31:52Z",
+  "generated_at": "2026-12-19T03:43:01Z",
   "environment": {
     "python": "3.12.3",
-    "opencode_binary": "/home/ryder/.opencode/bin/opencode",
+    "opencode_binary": "opencode",
     "opencode_version": "2.4.4",
     "plugin_directory": "opencode-plugin",
     "isolated_profile": true,
@@ -60,7 +60,7 @@
       "id": "zetsu",
       "source": {
         "type": "local",
-        "path": "/home/ryder/Desktop/Zetsu/Zetsu/opencode-plugin"
+        "path": "<repo>/opencode-plugin"
       },
       "features": {
         "server": true
@@ -86,18 +86,18 @@
       "zetsu-report-export",
       "zetsu-evidence-view"
     ],
-    "session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR",
+    "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
     "status": {
       "engagements": [
         {
-          "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
           "name": "OpenCode Plugin Qualification Lab",
           "policy_approved": true,
           "policy_version": 2,
           "state": "ACTIVE"
         },
         {
-          "engagement_id": "224210fa-ca66-4f31-9778-287a7dfd26e7",
+          "engagement_id": "ff35f637-5225-448a-b3d0-e02dd0efc6d1",
           "name": "Other Engagement Isolation Check",
           "policy_approved": false,
           "policy_version": 1,
@@ -118,7 +118,7 @@
       },
       "ready": true,
       "runtime": {
-        "data_dir": "/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data",
+        "data_dir": "<isolated-temp-root>/zetsu-data",
         "executable": "/usr/bin/python3",
         "kill_switch_active": false,
         "live_transport": {
@@ -138,11 +138,11 @@
         "local_health": {
           "checks": {
             "database": {
-              "path": "/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data/state.sqlite3",
+              "path": "<isolated-temp-root>/zetsu-data/state.sqlite3",
               "status": "PASS"
             },
             "evidence_root": {
-              "path": "/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data/evidence",
+              "path": "<isolated-temp-root>/zetsu-data/evidence",
               "status": "WARN"
             },
             "live_adapters": {
@@ -159,7 +159,7 @@
               "status": "PASS"
             }
           },
-          "data_dir": "/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data",
+          "data_dir": "<isolated-temp-root>/zetsu-data",
           "status": "WARN"
         },
         "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
@@ -171,34 +171,34 @@
           "bound": false,
           "engagement": null,
           "engagement_id": null,
-          "session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR"
+          "session_id": "ses_d739a7edcffeyYhex4HK4JkktP"
         },
-        "launch_session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR"
+        "launch_session_id": "ses_d739a7edcffeyYhex4HK4JkktP"
       },
       "plugin_runtime": {
         "ready": true,
-        "binary": "/home/ryder/Desktop/Zetsu/Zetsu/scripts/zetsu",
+        "binary": "<repo>/scripts/zetsu",
         "source": "plugin-option",
-        "dataDir": "/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data",
+        "dataDir": "<isolated-temp-root>/zetsu-data",
         "error": ""
       }
     },
     "status_runtime_env": {
-      "data_dir": "/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data",
+      "data_dir": "<isolated-temp-root>/zetsu-data",
       "kill_switch": false,
       "live_enabled": true
     },
     "bind": {
-      "session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR",
-      "directory": "/tmp/zetsu-opencode-qual-1vgw4tqt/opencode-profile/home",
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+      "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
+      "directory": "<isolated-temp-root>/opencode-profile/home",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
       "identity": {
         "agent": "",
-        "directory": "/tmp/zetsu-opencode-qual-1vgw4tqt/opencode-profile/home",
+        "directory": "<isolated-temp-root>/opencode-profile/home",
         "outcome": "",
-        "session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR",
+        "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
         "title": "Zetsu plugin qualification",
-        "updated_at": 1797651122881
+        "updated_at": 1797651793492
       },
       "note": "bound explicitly by the researcher",
       "state": "CONFIRMED"
@@ -207,11 +207,11 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T03:32:04.359228+00:00",
-          "confirmed_at": "2026-12-19T03:32:04.359242+00:00",
-          "directory": "/tmp/zetsu-opencode-qual-1vgw4tqt/opencode-profile/home",
-          "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
-          "session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR",
+          "bound_at": "2026-12-19T03:43:15.141457+00:00",
+          "confirmed_at": "2026-12-19T03:43:15.141467+00:00",
+          "directory": "<isolated-temp-root>/opencode-profile/home",
+          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+          "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -223,7 +223,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+        "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -232,8 +232,8 @@
       "evidence": [],
       "findings": [
         {
-          "created_at": "2026-12-19T03:31:56.412231+00:00",
-          "finding_id": "6e175b6e-45e4-4477-9136-3ed101460243",
+          "created_at": "2026-12-19T03:43:05.128670+00:00",
+          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -243,12 +243,12 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "6e175b6e-45e4-4477-9136-3ed101460243",
+          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "f4bc2a4b-fd6a-4ea2-9832-b33940172ce1",
+          "report_id": "bc7ee8f1-22d0-4203-adcf-b9655d6f421f",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T03:31:56.413626+00:00"
+          "updated_at": "2026-12-19T03:43:05.129878+00:00"
         }
       ]
     },
@@ -542,9 +542,9 @@
     },
     "assign_model": {
       "assignment": {
-        "assigned_by": "opencode-ses_d73a4bb99ffeeKYAVElKtkPCbR",
-        "assignment_id": "d1da5e7f-f96d-4ecd-a3c8-d26aee1c1c46",
-        "created_at": "2026-12-19T03:32:08.961827+00:00",
+        "assigned_by": "opencode-ses_d739a7edcffeyYhex4HK4JkktP",
+        "assignment_id": "6b837752-9086-4484-be2a-deb12dd21bc6",
+        "created_at": "2026-12-19T03:43:20.770535+00:00",
         "model_id": "quallab/model-one",
         "provider": "quallab",
         "rationale": "opencode plugin qualification",
@@ -565,66 +565,66 @@
     },
     "live_get": {
       "approval_id": null,
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
-      "evidence_id": "16f800a1-99c8-4d29-8613-01ef83ad80bf",
-      "evidence_sha256": "d1ec0470fe8089f49597de8a7ca6ec7af4d88cf2afc93961cf34e8751e98d1e2",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "evidence_id": "9a86e397-dc3e-46d6-bfcf-09bab5b1ddd8",
+      "evidence_sha256": "b429a7401f6f905c5dc1ddbc196ca785a7ab4da31c76096113e46ae84bd68436",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "GET",
       "network_request_sent": true,
       "operation_class": "READ_ONLY",
-      "operation_id": "7338e3b0-0d22-49c5-bee7-86dd2aa96aa9",
+      "operation_id": "c0c40257-3960-417e-8b86-e2ba9ee7e50d",
       "policy_outcome": "ALLOW",
       "policy_reason": "Exact scope match and a read-only GET/HEAD intent.",
       "state_changing": false,
       "status": "COMPLETED"
     },
     "live_post_pending": {
-      "approval_id": "241ee56c-8110-4b6a-b7c5-33113ab1387c",
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "method": "POST",
       "network_request_sent": false,
-      "next_step": "review and approve the request with `zetsu approvals approve 241ee56c-8110-4b6a-b7c5-33113ab1387c`, then re-run with `--approval-id 241ee56c-8110-4b6a-b7c5-33113ab1387c`",
+      "next_step": "review and approve the request with `zetsu approvals approve 483c8cea-d1f7-4aae-9dac-3873f04902a3`, then re-run with `--approval-id 483c8cea-d1f7-4aae-9dac-3873f04902a3`",
       "operation_class": "STATE_CHANGING",
-      "operation_id": "a2ef73a4-3bf9-4f64-8d35-172a705f37c1",
+      "operation_id": "3b21c1ad-1caf-4555-8534-1c5b96334b24",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
       "status": "AWAITING_APPROVAL"
     },
     "approval_decision": {
-      "approval_id": "241ee56c-8110-4b6a-b7c5-33113ab1387c",
-      "decided_by": "opencode-ses_d73a4bb99ffeeKYAVElKtkPCbR",
-      "operation_fingerprint": "6b7928ba9105646b3f03cc62c1ff6744764b804beb8192396d3ca831f7ecdcff",
+      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
+      "decided_by": "opencode-ses_d739a7edcffeyYhex4HK4JkktP",
+      "operation_fingerprint": "d20a5f509e13cfd8115ecb4089009bda25b11cbacff153f63a9c8255702a4894",
       "state": "APPROVED"
     },
     "live_post_approved": {
-      "approval_id": "241ee56c-8110-4b6a-b7c5-33113ab1387c",
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
-      "evidence_id": "7a8ff951-a3f5-4411-9cb6-880f019abd17",
-      "evidence_sha256": "15ea6376de22ca37f134c56a5bc5bd39094c0381193766b1a6714ec75894a71b",
+      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "evidence_id": "350f3bff-cc8a-45bd-a62d-02e3bcf0a9f8",
+      "evidence_sha256": "11c61aab416a77b8b87f215c3ae6bba237ce365156db572bc9a7f5f44690734c",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "POST",
       "network_request_sent": true,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "df3618cf-c4ab-4eb0-9468-a21131728ea1",
+      "operation_id": "24f682d9-7e2a-42aa-8cd5-680730571ebe",
       "policy_outcome": "ALLOW",
       "policy_reason": "Operation approved for this exact context.",
       "state_changing": true,
       "status": "COMPLETED"
     },
     "approval_replay_refusal": {
-      "approval_id": "241ee56c-8110-4b6a-b7c5-33113ab1387c",
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Approval rejected: Approval is not approved",
       "method": "POST",
       "network_request_sent": false,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "6e9354bd-aa8e-4ae5-82e1-8cba64ffb896",
+      "operation_id": "75022268-4efc-40aa-ad9c-440618f5256c",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
@@ -633,14 +633,14 @@
     },
     "out_of_scope_refusal": {
       "approval_id": null,
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Destination is OUT_OF_SCOPE; active operation denied.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "7f32d3b6-2368-4fe2-923b-ff36f5fd8f74",
+      "operation_id": "0c59eb93-1e38-4171-8b73-f86a77101e0b",
       "policy_outcome": "DENY",
       "policy_reason": "Destination is OUT_OF_SCOPE; active operation denied.",
       "state_changing": false,
@@ -649,14 +649,14 @@
     },
     "kill_switch_refusal": {
       "approval_id": null,
-      "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Global kill switch is active; new execution is stopped.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "1f1e08ef-c0f2-43eb-b166-66e4893cdd04",
+      "operation_id": "dccf30e0-531e-4bbf-a474-c2cbc9ac80a5",
       "policy_outcome": "DENY",
       "policy_reason": "Global kill switch is active; new execution is stopped.",
       "state_changing": false,
@@ -666,13 +666,13 @@
     "model_tool_invocation": {
       "attempted": true,
       "returncode": 0,
-      "seconds": 20.954,
+      "seconds": 28.472,
       "zetsu_tool_completed": true,
       "final_text": "true",
       "tool_events": [
-        "{\"type\": \"tool_use\", \"timestamp\": 1797651179273, \"sessionID\": \"ses_d73a41d68ffeJBn2K7BJg8mrtQ\", \"part\": {\"partID\": \"prt_28c5c224c001uRa0SN72yXs65o\", \"sessionID\": \"ses_d73a41d68ffeJBn2K7BJg8mrtQ\", \"messageID\": \"msg_28c5bebaa0017Eg3N3RB2SR3i3\", \"type\": \"tool\", \"id\": \"947252f4-6ff2-4b1d-a0f9-d91c6448e33d\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"return await tools.zetsu.status();\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"727dfd61-9997-471d-b7c5-9ce25967a7df\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n      \\\"engagement_id\\\": \\\"224210fa-ca66-4f31-9778-287a7dfd26e7\\\",\\n      \\\"name\\\": \\\"Other Engagement Isolation Check\\\",\\n      \\\"policy_approved\\\": false,\\n      \\\"policy_version\\\": 1,\\n      \\\"state\\\": \\\"DRAFT\\\"\\n    }\\n  ],\\n  \\\"models\\\": {\\n    \\\"available_model_count\\\": 1,\\n    \\\"external_model_execution\\\": \\\"DISABLED_BY_POLICY\\\",\\n    \\\"model_count\\\": 2,\\n    \\\"provider_count\\\": 2\\n  },\\n  \\\"opencode\\\": {\\n    \\\"error\\\": \\\"\\\",\\n    \\\"hostname\\\": \\\"ryder-VirtualBox\\\",\\n    \\\"reachable\\\": true,\\n    \\\"version\\\": \\\"2.4.4\\\"\\n  },\\n  \\\"ready\\\": true,\\n  \\\"runtime\\\": {\\n    \\\"data_dir\\\": \\\"/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data\\\",\\n    \\\"executable\\\": \\\"/usr/bin/python3\\\",\\n    \\\"kill_switch_active\\\": false,\\n    \\\"live_transport\\\": {\\n      \\\"activation_requires_explicit_token\\\": true,\\n      \\\"enabled\\\": true,\\n      \\\"read_only_methods\\\": [\\n        \\\"GET\\\",\\n        \\\"HEAD\\\"\\n      ],\\n "
+        "{\"type\": \"tool_use\", \"timestamp\": 1797651858894, \"sessionID\": \"ses_d7399d162ffeXSUQsdLbhyJCHE\", \"part\": {\"partID\": \"prt_28c667387002FqD7FkFS1oitFi\", \"sessionID\": \"ses_d7399d162ffeXSUQsdLbhyJCHE\", \"messageID\": \"msg_28c663e61001GwskglR7MeAUgh\", \"type\": \"tool\", \"id\": \"17585426-918f-4e16-b0de-89542d438094\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"const found = await search({ query: \\\"status\\\", namespace: \\\"zetsu\\\", limit: 10 });\\nconst statusItem = found.items.find(i => i.path.toLowerCase().includes(\\\"status\\\"));\\nif (!statusItem) return { error: \\\"not found\\\", items: found.items };\\n// parse the path to call it - path is like tools.zetsu.status(...)\\nconst path = statusItem.path;\\n// execute the call dynamically by following the path structure\\n// path might be \\\"tools.zetsu.status()\\\" or similar\\n// We can eval-like by constructing: but we don't have eval. \\n// Instead, parse namespace and name.\\nconst m = path.match(/^tools\\\\.([^.]+)\\\\.(.+?)(?:\\\\(|$)/);\\nif (!m) return { error: \\\"bad path\\\", path };\\n// handle bracket notation\\nlet fn;\\nif (m[2].startsWith('[')) {\\n  const name = m[2].match(/\\\\[\\\"(.+)\\\"\\\\]/)?.[1];\\n  fn = tools[m[1]][name];\\n} else {\\n  const name = m[2].replace(/\\\\(.*\\\\)$/, '');\\n  fn = tools[m[1]][name];\\n}\\nconst result = await fn();\\nreturn result;\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"756a6a96-8807-42c2-bc07-a3517a94303e\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n  "
       ],
-      "output_tail": "/zetsu-data/state.sqlite3\\\",\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"evidence_root\\\": {\\n          \\\"path\\\": \\\"/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data/evidence\\\",\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"live_adapters\\\": {\\n          \\\"enabled\\\": true,\\n          \\\"note\\\": \\\"Live transport is enabled in source; every request still requires the activation token, active engagement, approved program policy, scope allowlist, single-use permit and effect/approval gate.\\\",\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"mock_only\\\": {\\n          \\\"reason\\\": \\\"No adapter registry\\\",\\n          \\\"status\\\": \\\"WARN\\\"\\n        },\\n        \\\"schema\\\": {\\n          \\\"missing_tables\\\": [],\\n          \\\"status\\\": \\\"PASS\\\"\\n        }\\n      },\\n      \\\"data_dir\\\": \\\"/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data\\\",\\n      \\\"status\\\": \\\"WARN\\\"\\n    },\\n    \\\"platform\\\": \\\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\\\",\\n    \\\"python\\\": \\\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"/home/ryder/Desktop/Zetsu/Zetsu/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"/tmp/zetsu-opencode-qual-1vgw4tqt/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"return await tools.zetsu.status();\\\"}\"},\"time\":{\"start\":1797651178060,\"end\":1797651179273}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797651179302,\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"part\":{\"id\":\"prt_28c5c2726001076xUKha11El5R\",\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"messageID\":\"msg_28c5bebaa0017Eg3N3RB2SR3i3\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":366,\"output\":23,\"reasoning\":693,\"cache\":{\"read\":5120,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797651181261,\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"part\":{\"id\":\"prt_28c5c2ecd001XNyI5a4auFlNct\",\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"messageID\":\"msg_28c5c27430010BtIXOdZ5TSko7\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797651181796,\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"part\":{\"id\":\"prt_28c5c30d90021GOu67cp0f5ClS\",\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"messageID\":\"msg_28c5c27430010BtIXOdZ5TSko7\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797651181785,\"end\":1797651181796}}}\n{\"type\":\"step_finish\",\"timestamp\":1797651181802,\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"part\":{\"id\":\"prt_28c5c30ea001yNaMjkD3U21ZXm\",\"sessionID\":\"ses_d73a41d68ffeJBn2K7BJg8mrtQ\",\"messageID\":\"msg_28c5c27430010BtIXOdZ5TSko7\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1203,\"output\":12,\"reasoning\":41,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
+      "output_tail": "\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d7399d162ffeXSUQsdLbhyJCHE\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d7399d162ffeXSUQsdLbhyJCHE\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"const found = await search({ query: \\\\\\\"status\\\\\\\", namespace: \\\\\\\"zetsu\\\\\\\", limit: 10 });\\\\nconst statusItem = found.items.find(i => i.path.toLowerCase().includes(\\\\\\\"status\\\\\\\"));\\\\nif (!statusItem) return { error: \\\\\\\"not found\\\\\\\", items: found.items };\\\\n// parse the path to call it - path is like tools.zetsu.status(...)\\\\nconst path = statusItem.path;\\\\n// execute the call dynamically by following the path structure\\\\n// path might be \\\\\\\"tools.zetsu.status()\\\\\\\" or similar\\\\n// We can eval-like by constructing: but we don't have eval. \\\\n// Instead, parse namespace and name.\\\\nconst m = path.match(/^tools\\\\\\\\.([^.]+)\\\\\\\\.(.+?)(?:\\\\\\\\(|$)/);\\\\nif (!m) return { error: \\\\\\\"bad path\\\\\\\", path };\\\\n// handle bracket notation\\\\nlet fn;\\\\nif (m[2].startsWith('[')) {\\\\n  const name = m[2].match(/\\\\\\\\[\\\\\\\"(.+)\\\\\\\"\\\\\\\\]/)?.[1];\\\\n  fn = tools[m[1]][name];\\\\n} else {\\\\n  const name = m[2].replace(/\\\\\\\\(.*\\\\\\\\)$/, '');\\\\n  fn = tools[m[1]][name];\\\\n}\\\\nconst result = await fn();\\\\nreturn result;\\\"}\"},\"time\":{\"start\":1797651854215,\"end\":1797651858894}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797651858899,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6685d30012duHQkUt88ZVH6\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c663e61001GwskglR7MeAUgh\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":362,\"output\":269,\"reasoning\":712,\"cache\":{\"read\":5120,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797651861700,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6690c4001NL3FcbhNBLaPoT\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c6685e7001cVcOcSSRZP379g\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797651863496,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6697b1001g0o3DgPYP1WtFA\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c6685e7001cVcOcSSRZP379g\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797651863473,\"end\":1797651863496}}}\n{\"type\":\"step_finish\",\"timestamp\":1797651863505,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6697d1001fKvtZvB9AJZCha\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c6685e7001cVcOcSSRZP379g\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1429,\"output\":12,\"reasoning\":175,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
       "stderr_tail": "",
       "success": true
     },
@@ -680,20 +680,20 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T03:33:08.965313+00:00",
-          "confirmed_at": "2026-12-19T03:33:08.965326+00:00",
-          "directory": "/tmp/zetsu-opencode-qual-1vgw4tqt/opencode-profile/home",
-          "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
-          "session_id": "ses_d73a3bc46ffeHWG31AayrqEQnn",
+          "bound_at": "2026-12-19T03:44:32.812381+00:00",
+          "confirmed_at": "2026-12-19T03:44:32.812390+00:00",
+          "directory": "<isolated-temp-root>/opencode-profile/home",
+          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+          "session_id": "ses_d73994e70ffeMpmnk6sMFWJPX3",
           "title": "Post-restart qualification"
         },
         {
           "agent": "",
-          "bound_at": "2026-12-19T03:32:04.359228+00:00",
-          "confirmed_at": "2026-12-19T03:32:04.359242+00:00",
-          "directory": "/tmp/zetsu-opencode-qual-1vgw4tqt/opencode-profile/home",
-          "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
-          "session_id": "ses_d73a4bb99ffeeKYAVElKtkPCbR",
+          "bound_at": "2026-12-19T03:43:15.141457+00:00",
+          "confirmed_at": "2026-12-19T03:43:15.141467+00:00",
+          "directory": "<isolated-temp-root>/opencode-profile/home",
+          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+          "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -705,7 +705,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "727dfd61-9997-471d-b7c5-9ce25967a7df",
+        "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -714,21 +714,21 @@
       "evidence": [
         {
           "created_at": null,
-          "evidence_id": "16f800a1-99c8-4d29-8613-01ef83ad80bf",
+          "evidence_id": "9a86e397-dc3e-46d6-bfcf-09bab5b1ddd8",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "d1ec0470fe8089f49597de8a7ca6ec7af4d88cf2afc93961cf34e8751e98d1e2"
+          "sha256": "b429a7401f6f905c5dc1ddbc196ca785a7ab4da31c76096113e46ae84bd68436"
         },
         {
           "created_at": null,
-          "evidence_id": "7a8ff951-a3f5-4411-9cb6-880f019abd17",
+          "evidence_id": "350f3bff-cc8a-45bd-a62d-02e3bcf0a9f8",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "15ea6376de22ca37f134c56a5bc5bd39094c0381193766b1a6714ec75894a71b"
+          "sha256": "11c61aab416a77b8b87f215c3ae6bba237ce365156db572bc9a7f5f44690734c"
         }
       ],
       "findings": [
         {
-          "created_at": "2026-12-19T03:31:56.412231+00:00",
-          "finding_id": "6e175b6e-45e4-4477-9136-3ed101460243",
+          "created_at": "2026-12-19T03:43:05.128670+00:00",
+          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -738,22 +738,22 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "6e175b6e-45e4-4477-9136-3ed101460243",
+          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "f4bc2a4b-fd6a-4ea2-9832-b33940172ce1",
+          "report_id": "bc7ee8f1-22d0-4203-adcf-b9655d6f421f",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T03:31:56.413626+00:00"
+          "updated_at": "2026-12-19T03:43:05.129878+00:00"
         }
       ]
     },
     "missing_dependency_diagnostic": {
-      "error": "Configured Zetsu binary is not an executable file: /tmp/zetsu-opencode-qual-1vgw4tqt/missing/zetsu"
+      "error": "Configured Zetsu binary is not an executable file: <isolated-temp-root>/missing/zetsu"
     }
   },
   "failures": [],
   "passed": 44,
   "total": 44,
   "verdict": "PASS",
-  "wall_seconds": 85.774
+  "wall_seconds": 103.548
 }

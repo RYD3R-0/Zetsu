@@ -429,7 +429,7 @@ class PluginPackageTests(unittest.TestCase):
         self.assertIn("ctx.command.transform", index)
         self.assertIn("ctx.tool.transform", index)
         self.assertIn("shell: false", runtime)
-        self.assertNotIn("/home/ryder", both)
+        self.assertNotRegex(both, r"/home/[^/]+/")
         self.assertNotIn("shell: true", both)
         self.assertNotIn("execSync", both)
         for forbidden in ("node:http", "node:https", "fetch(", "curl "):
