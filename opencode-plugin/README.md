@@ -53,13 +53,13 @@ opencode api get /api/command
 
 ## Commands
 
-- `/zetsu-status` — runtime health, live gate, engagements and host binding.
+- `/zetsu-status` — authoritative runtime health shared with `zetsu health` (including core failures, optional gaps and policy-disabled externals), live gate, engagements and host binding.
 - `/zetsu-bind <engagement-id>` — bind this OpenCode session to an engagement.
 - `/zetsu-summary <engagement-id>` — engagement findings/evidence/reports/approvals.
 - `/zetsu-approvals <engagement-id>` — pending operation-bound approvals.
 - `/zetsu-decide-approval {"engagement_id":"...","approval_id":"...","decision":"approve|reject"}`
 - `/zetsu-live-request {"engagement_id":"...","method":"GET","url":"...","purpose":"..."}`
-- `/zetsu-models` — configured providers/models and specialist assignments.
+- `/zetsu-models [search]` — bounded, deterministic model-catalogue page with providers, models, availability reasons, assignments and effective specialist models. Accepts either a plain search phrase or a JSON object `{"cursor":"...","limit":25,"provider":"...","search":"...","detail_model":"provider/model"}`. Follow `page.next_cursor` to retrieve the complete catalogue; invalid cursors, filters and unknown detail keys are rejected. A detail lookup returns capabilities, provider availability and matching specialist assignments. Credential values are never returned and `external_model_execution` remains `DISABLED_BY_POLICY`.
 - `/zetsu-assign-model {"specialist_id":"CRITIC","model_id":"provider/model","rationale":"..."}`
 - `/zetsu-report-show {"engagement_id":"...","report_id":"..."}`
 - `/zetsu-report-export {"engagement_id":"...","report_id":"...","format":"pdf","output":"/tmp/report.pdf"}`
@@ -72,7 +72,9 @@ The plugin registers the `zetsu` tool namespace (`zetsu_status`,
 `zetsu_engagement_summary`, `zetsu_list_approvals`, `zetsu_decide_approval`,
 `zetsu_live_request`, `zetsu_models`, `zetsu_assign_model`,
 `zetsu_clear_model`, `zetsu_report_show`, `zetsu_report_export`,
-`zetsu_evidence_view`). Engagement-scoped actions require the invoking
+`zetsu_evidence_view`). `zetsu_models` accepts optional `cursor`, `limit`
+(1–100), `provider`, `search` and `detail_model` arguments; structured results
+are always emitted as complete valid JSON (never silently truncated). Engagement-scoped actions require the invoking
 OpenCode session to be bound to the requested engagement; cross-engagement
 calls are refused.
 

@@ -13,7 +13,7 @@ PYTHONPATH=src python3 scripts/qualify_opencode_plugin.py
 
 ## Verdict
 
-**PASS — 44 / 44 checks passed, 0 failures**, in an isolated clean temporary
+**PASS — 57 / 57 checks passed, 0 failures**, in an isolated clean temporary
 OpenCode profile on Zetsu's final release tree. The qualification used the real
 installed OpenCode `2.4.4` service, the repository's plugin package, the real
 Zetsu CLI/runtime and a controlled loopback HTTP application; no normal user
@@ -94,9 +94,9 @@ The loopback HTTP target is a controlled local application created by the
 runner; the Zetsu engagement is created and activated with a reviewed GET/POST
 program policy against that loopback origin only.
 
-## Check results (44/44 PASS)
+## Check results (57/57 PASS)
 
-### Discovery, initialization and native commands (4 checks)
+### Discovery, initialization, status health consistency and native commands (7 checks)
 
 - `plugin_discovered_and_active` — `/api/plugin` shows plugin id `zetsu`, source
   local directory, state `active`.
@@ -107,6 +107,14 @@ program policy against that loopback origin only.
 - `status_reports_host_service` / `status_reports_runtime_ready` — status reports
   OpenCode service reachable with version `2.4.4`, data directory in the
   isolated Zetsu state path, live transport enabled, and runtime ready.
+- `status_health_matches_cli_health` — `/zetsu-status` `runtime.local_health`
+  equals the `zetsu health` CLI payload exactly (`PASS`) and reports contract
+  `zetsu.local-health.v1`, closing the partial-health false-WARN defect.
+- `status_distinguishes_optional_and_disabled_platform_capabilities` — the
+  shared health contract exposes platform core failures, optional gaps and
+  policy-disabled external capabilities separately; the clean profile has zero
+  core failures while `external_model_providers` and `external_mcp_tools`
+  remain `DISABLED_BY_POLICY` (never converted into a core failure).
 
 ### Session binding and engagement context (5 checks)
 
@@ -123,15 +131,39 @@ program policy against that loopback origin only.
 - `invalid_engagement_bind_refused` — binding a nonexistent engagement is
   refused with an explicit error.
 
-### Model/provider catalogue and assignment (5 checks)
+### Model/provider catalogue and assignment (17 checks)
 
-- `models_command_executes` and `models_discovered_from_host_config` — the
-  plugin reads the isolated OpenCode provider/model configuration through
+- `models_command_executes`, `models_contract_and_page_metadata_present`,
+  `models_providers_include_available_and_unavailable_reasons` — the plugin
+  returns contract `zetsu.model-catalogue.v1` with deterministic page metadata,
+  total counts, all providers, unavailable reasons (missing credential name)
+  and `external_model_execution: DISABLED_BY_POLICY`.
+- `models_large_structured_page_is_untruncated_valid_json` — the isolated
+  qualification catalogue includes 62 models (60 long-name archive models) so
+  the default 25-model page exceeds 14,000 characters (38,093 characters); the
+  response through OpenCode's native command channel remains complete, valid
+  JSON with no truncation marker.
+- `models_provider_filter_executes` and `models_discovered_from_host_config` —
+  the plugin reads the isolated OpenCode provider/model configuration through
   Zetsu's catalogue; provider `quallab`, model `quallab/model-one` and its
-  credential presence are reported.
+  credential presence are reported under an exact provider filter.
+- `models_page_command_executes`, `models_page_matches_page_metadata`,
+  `models_page_has_more_matches_cursor`, `models_pagination_terminates` and
+  `models_full_catalogue_retrieved_without_duplicates_or_omissions` — walking
+  opaque cursors with page size 17 returns all 62 models in deterministic
+  sorted order across 4 pages with no duplicates/omissions and consistent
+  offset/returned/next-cursor metadata.
+- `model_detail_lookup_returns_complete_metadata` — detail lookup for
+  `quallab/model-one` returns its provider credential-presence metadata and
+  complete model record.
+- `models_invalid_cursor_rejected` — a malformed cursor passed through
+  `/zetsu-models` is refused with an explicit `invalid cursor` error (exit 2),
+  not silently treated as page one; unit tests also reject tampered cursor
+  payloads, non-canonical base64 and filter-mismatched cursors.
 - `models_never_expose_credential_values` — a synthetic dummy credential value
   `sk-not-a-real-secret-value` set only as `QUAL_ALPHA_KEY` never appears in
-  command output; only environment-variable names/presence are reported.
+  any page, filtered or detail command output; only environment-variable
+  names/presence are reported.
 - `valid_model_assignment_applies` and `effective_model_reflects_assignment` —
   `/zetsu-assign-model` assigns a catalogue-known, credential-present model to
   `CRITIC` and the effective model resolves to `AGENT_OVERRIDE` for that
@@ -218,12 +250,16 @@ program policy against that loopback origin only.
 
 ### Engine/plugin unit and package checks
 
-`tests/test_opencode_integration.py` and `tests/test_opencode_bridge.py`
-additionally cover the backend service, session binder, host-confirmation
-refusals, model catalogue/credential hygiene, CLI `opencode` commands, plugin
-manifest/entrypoint self-containment, no hardcoded developer paths, absence of
-Shell/http/fetch execution in the plugin, JavaScript syntax (`node --check`)
-and the existing dashboard session-binding degradation tests. The full
+`tests/test_opencode_integration.py`, `tests/test_opencode_bridge.py` and
+`tests/test_opencode_stabilization.py` additionally cover the backend service,
+session binder, host-confirmation refusals, model catalogue/credential hygiene,
+CLI `opencode` commands, plugin manifest/entrypoint self-containment, no
+hardcoded developer paths, absence of Shell/http/fetch execution in the plugin,
+JavaScript syntax (`node --check`), the shared health contract (healthy
+CLI/plugin agreement, policy-disabled externals kept separate, genuine core
+failure visible, degraded reasons preserved), and a 238-model / >14k-character
+fixture exercising pagination, Unicode, empty catalogues, invalid cursors and
+detail lookup plus the existing dashboard session-binding degradation tests. The full
 regression suite includes these tests; exact final suite totals are in
 [final-release-certification.md](final-release-certification.md).
 

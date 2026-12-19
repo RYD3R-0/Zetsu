@@ -13,12 +13,21 @@
 
 import { ZetsuRuntime } from "./runtime.js";
 
-const MAX_TEXT = 14000;
+const PRETTY_JSON_LIMIT = 8000;
 
-function compactText(value) {
-  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  if (text.length <= MAX_TEXT) return text;
-  return text.slice(0, MAX_TEXT) + "\n... [truncated; inspect the Zetsu CLI/dashboard for the full result]";
+// Structured results are never silently truncated. Small objects are pretty
+// printed for researcher readability; larger complete responses (for example a
+// model-catalogue page or detail lookup) are emitted as compact JSON so the
+// entire payload remains valid and machine-readable.
+function serializeResult(value) {
+  if (typeof value === "string") return value;
+  const compact = JSON.stringify(value ?? null);
+  if (typeof compact !== "string") return "null";
+  const pretty = JSON.stringify(value, null, 2);
+  if (compact.length <= PRETTY_JSON_LIMIT && typeof pretty === "string" && pretty.length <= PRETTY_JSON_LIMIT) {
+    return pretty;
+  }
+  return compact;
 }
 
 function requireString(value, name) {
@@ -46,6 +55,14 @@ function parseJsonText(text, label) {
     throw new Error(`${label} argument must be a JSON object`);
   }
   return parsed;
+}
+
+function parseModelsCommandText(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return {};
+  if (raw.startsWith("{")) return parseJsonText(raw, "zetsu-models");
+  // Plain command text is a convenience search phrase.
+  return { search: raw };
 }
 
 function unwrapResult(result, label) {
@@ -245,8 +262,26 @@ export default {
         return unwrapResult(result, "live request");
       },
 
-      async models({ sessionID }) {
-        const result = await call(["opencode", "models"], { sessionID: sessionID || "" });
+      async models({ sessionID, ...input }) {
+        const args = ["opencode", "models"];
+        const cursor = String(input.cursor ?? "").trim();
+        if (cursor) args.push("--cursor", cursor);
+        if (input.limit !== undefined && input.limit !== null && String(input.limit).trim() !== "") {
+          const limit = Number(input.limit);
+          if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            throw new Error("limit must be an integer between 1 and 100");
+          }
+          args.push("--limit", String(limit));
+        }
+        const provider = String(input.provider ?? "").trim();
+        if (provider) args.push("--provider", provider);
+        const search = String(input.search ?? "").trim();
+        if (search) args.push("--search", search);
+        const detail = String(
+          input.detail_model ?? input.detailModel ?? input.model ?? "",
+        ).trim();
+        if (detail) args.push("--detail-model", detail);
+        const result = await call(args, { sessionID: sessionID || "" });
         return unwrapResult(result, "models");
       },
 
@@ -377,8 +412,8 @@ export default {
     async function emitResult(sessionID, label, outcome) {
       const description = outcome.ok ? `Zetsu ${label} result` : `Zetsu ${label} error`;
       const text = outcome.ok
-        ? `Zetsu ${label} result:\n${compactText(outcome.result)}`
-        : `Zetsu ${label} error:\n${compactText({ error: outcome.error, ...(outcome.payload || {}) })}`;
+        ? `Zetsu ${label} result:\n${serializeResult(outcome.result)}`
+        : `Zetsu ${label} error:\n${serializeResult({ error: outcome.error, ...(outcome.payload || {}) })}`;
       if (typeof ctx?.session?.synthetic === "function" && sessionID) {
         try {
           await ctx.session.synthetic({
@@ -471,9 +506,15 @@ export default {
         });
         editor.add({
           name: "zetsu-models",
-          description: "Inspect OpenCode-configured providers/models, Zetsu specialist assignments and effective models",
-          execute: async ({ sessionID }) => {
-            await runCommandHandler(sessionID, "models", "models");
+          description:
+            'Query the complete paginated model catalogue: /zetsu-models [search] or /zetsu-models {"cursor":"...","limit":25,"provider":"...","search":"...","detail_model":"provider/model"}',
+          execute: async ({ sessionID, prompt }) => {
+            await runCommandHandler(
+              sessionID,
+              "models",
+              "models",
+              () => parseModelsCommandText(prompt?.text),
+            );
           },
         });
         editor.add({
@@ -560,8 +601,8 @@ export default {
               const sessionID = context?.sessionID;
               const outcome = await runHandler(handlerName, { ...(input || {}), sessionID });
               const content = outcome.ok
-                ? compactText(outcome.result)
-                : compactText({ error: outcome.error, ...(outcome.payload || {}) });
+                ? serializeResult(outcome.result)
+                : serializeResult({ error: outcome.error, ...(outcome.payload || {}) });
               return {
                 content,
                 metadata: { ok: outcome.ok },
@@ -641,8 +682,14 @@ export default {
         );
         addTool(
           "models",
-          "Inspect configured providers/models and Zetsu specialist effective model assignments without exposing credential values",
-          props({}),
+          "Query the complete paginated Zetsu/OpenCode model catalogue contract (providers, models, capabilities, availability reasons, assignments, effective models) without exposing credential values; use cursor for next pages or detail_model for exact provider/model detail",
+          props({
+            cursor: { type: "string", description: "Opaque next_cursor from a previous models page" },
+            limit: { type: "integer", minimum: 1, maximum: 100, description: "Page size 1-100 (default 25)" },
+            provider: { type: "string", description: "Exact provider_id filter" },
+            search: { type: "string", description: "Case-insensitive provider/model/display name search" },
+            detail_model: { type: "string", description: "Exact provider/model key for detailed lookup" },
+          }),
           "models",
         );
         addTool(

@@ -451,6 +451,21 @@ def _build_config(
                 "settings": {"baseURL": "http://127.0.0.1:9/v1"},
                 "models": {"model-beta": {"name": "Unavailable Model"}},
             },
+            "qualarchive": {
+                "name": "Qualification Archive Catalogue Provider",
+                "env": ["QUAL_ARCHIVE_KEY"],
+                "settings": {"baseURL": "http://127.0.0.1:9/v1"},
+                "models": {
+                    f"archive-model-{index:03d}": {
+                        "name": (
+                            f"Archive Model {index:03d} "
+                            "Unicode-日本語-émoji-⚡ "
+                            + ("long-catalogue-metadata-" * 28)
+                        )
+                    }
+                    for index in range(60)
+                },
+            },
         },
         "plugins": [
             {
@@ -774,6 +789,33 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
             .get("live_transport", {})
             .get("enabled"),
         }
+        local_health = (payload.get("runtime") or {}).get("local_health") or {}
+        cli_health = _zetsu(env, data_dir, "health")
+        require(
+            "status_health_matches_cli_health",
+            local_health.get("status") == "PASS"
+            and local_health == cli_health
+            and payload.get("health_contract") == "zetsu.local-health.v1",
+            f"plugin={local_health.get('status')} cli={cli_health.get('status')}",
+        )
+        platform = local_health.get("platform") or {}
+        require(
+            "status_distinguishes_optional_and_disabled_platform_capabilities",
+            platform.get("core_failures") == []
+            and "external_model_providers" in (platform.get("disabled_or_external") or [])
+            and "external_mcp_tools" in (platform.get("disabled_or_external") or [])
+            and platform.get("overall")
+            in {"READY_WITH_OPTIONAL_GAPS", "READY_WITH_DISABLED_EXTERNAL_FEATURES"},
+            str(platform),
+        )
+        notes["local_health_consistency"] = {
+            "plugin_status": local_health.get("status"),
+            "cli_status": cli_health.get("status"),
+            "platform_overall": platform.get("overall"),
+            "core_failures": platform.get("core_failures"),
+            "missing_optional": platform.get("missing_optional"),
+            "disabled_or_external": platform.get("disabled_or_external"),
+        }
 
         # 2. bind + session context
         text = _run_command(main_profile, session_id, "zetsu-bind", engagement_id)
@@ -798,26 +840,169 @@ def qualify(*, output_json: Path, keep: bool = False) -> dict[str, Any]:
             str(summary.get("counts")),
         )
 
-        # 3. model catalogue + assignment validation
+        # 3. model catalogue (bounded pagination + untruncated large page) + assignment validation
         text = _run_command(main_profile, session_id, "zetsu-models")
         ok, models = _plugin_outcome(text)
         notes["models"] = models
+        notes["models_default_page_text_length"] = len(text)
         require("models_command_executes", ok, text[:500])
+        require(
+            "models_contract_and_page_metadata_present",
+            models.get("contract") == "zetsu.model-catalogue.v1"
+            and isinstance(models.get("page"), dict)
+            and models.get("model_count") == 62
+            and models.get("provider_count") == 3
+            and models.get("returned") == len(models.get("models", []))
+            and models.get("external_model_execution") == "DISABLED_BY_POLICY",
+            f"contract={models.get('contract')} model_count={models.get('model_count')}",
+        )
+        require(
+            "models_large_structured_page_is_untruncated_valid_json",
+            len(text) > 14000
+            and "truncated" not in text.lower()
+            and len(models.get("models", [])) == 25,
+            f"text_length={len(text)} returned={len(models.get('models', []))}",
+        )
         provider_ids = {item.get("provider_id") for item in models.get("providers", [])}
+        require(
+            "models_providers_include_available_and_unavailable_reasons",
+            {"quallab", "qualblocked", "qualarchive"} <= provider_ids
+            and any(
+                item.get("availability") == "AVAILABLE"
+                for item in models.get("providers", [])
+                if item.get("provider_id") == "quallab"
+            )
+            and any(
+                item.get("availability") == "MISSING_CREDENTIAL"
+                and "QUAL_BETA_KEY" in str(item.get("unavailable_reason", ""))
+                for item in models.get("providers", [])
+                if item.get("provider_id") == "qualblocked"
+            ),
+            f"providers={sorted(provider_ids)}",
+        )
+        text = _run_command(
+            main_profile,
+            session_id,
+            "zetsu-models",
+            json.dumps({"provider": "quallab", "limit": 100}),
+        )
+        ok, filtered_models = _plugin_outcome(text)
+        notes["models_quallab_filter"] = filtered_models
+        require("models_provider_filter_executes", ok, text[:500])
         model_map = {
-            item.get("model_key"): item for item in models.get("models", [])
+            item.get("model_key"): item
+            for item in filtered_models.get("models", [])
         }
         require(
             "models_discovered_from_host_config",
-            "quallab" in provider_ids
+            "quallab" in {
+                item.get("provider_id")
+                for item in filtered_models.get("providers", [])
+            }
             and "quallab/model-one" in model_map
             and bool(model_map["quallab/model-one"].get("available")),
-            f"providers={sorted(provider_ids)}",
+            f"models={sorted(model_map)}",
         )
         require(
             "models_never_expose_credential_values",
-            "sk-not-a-real-secret-value" not in json.dumps(models),
+            "sk-not-a-real-secret-value" not in json.dumps(models)
+            and "sk-not-a-real-secret-value" not in json.dumps(filtered_models),
             "secret value leaked",
+        )
+        # Walk the complete catalogue using returned opaque cursors only.
+        seen_model_keys: list[str] = []
+        page_count = 0
+        cursor = ""
+        cursor_conversation = []
+        while True:
+            arguments: dict[str, object] = {"limit": 17}
+            if cursor:
+                arguments["cursor"] = cursor
+            text = _run_command(
+                main_profile,
+                session_id,
+                "zetsu-models",
+                json.dumps(arguments),
+            )
+            ok, page = _plugin_outcome(text)
+            require("models_page_command_executes", ok, text[:500])
+            page_count += 1
+            cursor_conversation.append(
+                {
+                    "offset": (page.get("page") or {}).get("offset"),
+                    "returned": page.get("returned"),
+                    "has_more": (page.get("page") or {}).get("has_more"),
+                    "text_length": len(text),
+                }
+            )
+            keys = [item.get("model_key") for item in page.get("models", [])]
+            require(
+                "models_page_matches_page_metadata",
+                len(keys) == page.get("returned")
+                and len(keys) <= 17
+                and (page.get("page") or {}).get("offset") == len(seen_model_keys),
+                f"keys={len(keys)} returned={page.get('returned')} offset={(page.get('page') or {}).get('offset')}",
+            )
+            seen_model_keys.extend(str(item) for item in keys)
+            next_cursor = (page.get("page") or {}).get("next_cursor")
+            require(
+                "models_page_has_more_matches_cursor",
+                bool((page.get("page") or {}).get("has_more")) == bool(next_cursor)
+                and next_cursor != (cursor or None),
+                f"cursor={cursor!r} next={next_cursor!r}",
+            )
+            if not next_cursor:
+                break
+            require("models_pagination_terminates", page_count <= 10, str(page_count))
+            cursor = str(next_cursor)
+        notes["models_pagination"] = {
+            "pages": page_count,
+            "returned": len(seen_model_keys),
+            "unique": len(set(seen_model_keys)),
+            "first_offset": cursor_conversation[0].get("offset") if cursor_conversation else None,
+            "last_offset": cursor_conversation[-1].get("offset") if cursor_conversation else None,
+        }
+        require(
+            "models_full_catalogue_retrieved_without_duplicates_or_omissions",
+            len(seen_model_keys) == 62
+            and len(set(seen_model_keys)) == 62
+            and "quallab/model-one" in seen_model_keys
+            and "qualblocked/model-beta" in seen_model_keys
+            and seen_model_keys == sorted(seen_model_keys),
+            f"returned={len(seen_model_keys)} unique={len(set(seen_model_keys))}",
+        )
+        text = _run_command(
+            main_profile,
+            session_id,
+            "zetsu-models",
+            json.dumps({"detail_model": "quallab/model-one"}),
+        )
+        ok, model_detail = _plugin_outcome(text)
+        notes["model_detail"] = model_detail
+        require(
+            "model_detail_lookup_returns_complete_metadata",
+            ok
+            and (model_detail.get("detail") or {}).get("model_key")
+            == "quallab/model-one"
+            and (model_detail.get("detail") or {}).get("available") is True
+            and ((model_detail.get("detail") or {}).get("provider") or {}).get(
+                "credential_present"
+            )
+            is True,
+            text[:500],
+        )
+        text = _run_command(
+            main_profile,
+            session_id,
+            "zetsu-models",
+            json.dumps({"cursor": "not-a-valid-cursor"}),
+        )
+        ok, invalid_cursor = _plugin_outcome(text)
+        notes["invalid_cursor_refusal"] = invalid_cursor
+        require(
+            "models_invalid_cursor_rejected",
+            not ok and "invalid cursor" in json.dumps(invalid_cursor).lower(),
+            text[:500],
         )
         text = _run_command(
             main_profile,

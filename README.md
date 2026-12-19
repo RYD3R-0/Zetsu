@@ -496,7 +496,10 @@ commands, real model tool invocation, session binding and isolation
 (new vs resumed/restarted sessions), governed loopback GET and
 approval-bound POST, replay/out-of-scope/kill-switch refusals, model assignment
 validation, report export redaction, evidence viewing, clean restart with state
-recovery and missing-dependency diagnostics. See
+recovery and missing-dependency diagnostics; it also verifies CLI/plugin
+authoritative health consistency, untruncated large model-catalogue pages,
+cursor pagination, provider filtering, detail lookup and invalid-cursor
+refusal. See
 [docs/architecture/opencode-plugin-qualification.md](docs/architecture/opencode-plugin-qualification.md)
 and `reports/opencode-plugin-qualification-results.json`.
 

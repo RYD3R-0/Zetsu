@@ -271,9 +271,9 @@ See [opencode-plugin-qualification.md](opencode-plugin-qualification.md) and
   binding checks. The existing dashboard session-binding bridge remains
   metadata-only via documented OpenCode HTTP API routes.
 - **Runtime qualification:** clean isolated OpenCode `2.4.4` profile on a
-  temporary HOME/XDG tree, ephemeral service port and loopback target; **44/44
-  checks PASS, 0 failures** (~60–105s; final run 103.548s, model tool call
-  ~15–21s depending on provider latency). Demonstrated plugin discovery/active state, 11 native
+  temporary HOME/XDG tree, ephemeral service port and loopback target; **57/57
+  checks PASS, 0 failures** (re-run after the health-consistency and paged
+  catalogue fixes; see the qualification document for the 57-check breakdown). Demonstrated plugin discovery/active state, 11 native
   commands, real OpenCode model tool call (`tools.zetsu.status()` via
   `opencode/big-pickle`, final answer `true` and completed tool event), session
   bind/cross-engagement/unbound refusals, governed loopback GET and
@@ -319,7 +319,7 @@ See [repository-cleanup-report.md](repository-cleanup-report.md) and
 | Check | Command | Result |
 |---|---|---|
 | Full regression + release gate + soak | `./scripts/release_check.sh --with-soak` | **2,752 tests OK (skipped=1), 906.118s; registry OK; live gate OK; soak OK; release check OK (EXIT 0)** |
-| OpenCode plugin qualification | `PYTHONPATH=src python3 scripts/qualify_opencode_plugin.py` | 44/44 PASS |
+| OpenCode plugin qualification | `PYTHONPATH=src python3 scripts/qualify_opencode_plugin.py` | 57/57 PASS |
 | LiveTransport loopback proof | `PYTHONPATH=src python3 scripts/qualify_release_loopback.py` | 24/24 PASS |
 | Full 53-class qualification | `PYTHONPATH=src python3 scripts/run_full_class_qualification.py --soak-cycles 2` | 53/53 complete (final rerun recorded below) |
 | Operational black-box qualification | `PYTHONPATH=src python3 scripts/run_operational_qualification.py` | 11/11 seeds, 0 FP (final rerun recorded below) |

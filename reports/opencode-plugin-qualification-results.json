@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-19T03:43:01Z",
+  "generated_at": "2026-12-19T05:21:06Z",
   "environment": {
     "python": "3.12.3",
     "opencode_binary": "opencode",
@@ -15,13 +15,26 @@
     "status_command_executes": true,
     "status_reports_host_service": true,
     "status_reports_runtime_ready": true,
+    "status_health_matches_cli_health": true,
+    "status_distinguishes_optional_and_disabled_platform_capabilities": true,
     "bind_command_succeeds": true,
     "bind_state_confirmed_and_engagement_matches": true,
     "summary_command_executes": true,
     "summary_reports_persisted_context": true,
     "models_command_executes": true,
+    "models_contract_and_page_metadata_present": true,
+    "models_large_structured_page_is_untruncated_valid_json": true,
+    "models_providers_include_available_and_unavailable_reasons": true,
+    "models_provider_filter_executes": true,
     "models_discovered_from_host_config": true,
     "models_never_expose_credential_values": true,
+    "models_page_command_executes": true,
+    "models_page_matches_page_metadata": true,
+    "models_page_has_more_matches_cursor": true,
+    "models_pagination_terminates": true,
+    "models_full_catalogue_retrieved_without_duplicates_or_omissions": true,
+    "model_detail_lookup_returns_complete_metadata": true,
+    "models_invalid_cursor_rejected": true,
     "valid_model_assignment_applies": true,
     "effective_model_reflects_assignment": true,
     "unavailable_model_assignment_surfaces_error": true,
@@ -86,29 +99,30 @@
       "zetsu-report-export",
       "zetsu-evidence-view"
     ],
-    "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
+    "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
     "status": {
       "engagements": [
         {
-          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
           "name": "OpenCode Plugin Qualification Lab",
           "policy_approved": true,
           "policy_version": 2,
           "state": "ACTIVE"
         },
         {
-          "engagement_id": "ff35f637-5225-448a-b3d0-e02dd0efc6d1",
+          "engagement_id": "ae2bc446-e3c1-49fe-9fee-fca0e4652cbd",
           "name": "Other Engagement Isolation Check",
           "policy_approved": false,
           "policy_version": 1,
           "state": "DRAFT"
         }
       ],
+      "health_contract": "zetsu.local-health.v1",
       "models": {
         "available_model_count": 1,
         "external_model_execution": "DISABLED_BY_POLICY",
-        "model_count": 2,
-        "provider_count": 2
+        "model_count": 62,
+        "provider_count": 3
       },
       "opencode": {
         "error": "",
@@ -143,7 +157,7 @@
             },
             "evidence_root": {
               "path": "<isolated-temp-root>/zetsu-data/evidence",
-              "status": "WARN"
+              "status": "PASS"
             },
             "live_adapters": {
               "enabled": true,
@@ -151,8 +165,18 @@
               "status": "PASS"
             },
             "mock_only": {
-              "reason": "No adapter registry",
-              "status": "WARN"
+              "configured_but_disabled": [],
+              "default_selections_are_mock": true,
+              "execution_enabled": [],
+              "external_ready": [
+                "real-dns-strict"
+              ],
+              "mock_only": true,
+              "note": "Real adapters may be registered and ready; none is a default and none executes without an explicit, authorised call.",
+              "ready_adapters": [
+                "real-dns-strict"
+              ],
+              "status": "PASS"
             },
             "schema": {
               "missing_tables": [],
@@ -160,7 +184,20 @@
             }
           },
           "data_dir": "<isolated-temp-root>/zetsu-data",
-          "status": "WARN"
+          "non_pass": {},
+          "platform": {
+            "core_failures": [],
+            "disabled_or_external": [
+              "external_model_providers",
+              "external_mcp_tools"
+            ],
+            "missing_optional": [
+              "browser_mcp"
+            ],
+            "network_request_sent": false,
+            "overall": "READY_WITH_OPTIONAL_GAPS"
+          },
+          "status": "PASS"
         },
         "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
         "python": "3.12.3"
@@ -171,9 +208,9 @@
           "bound": false,
           "engagement": null,
           "engagement_id": null,
-          "session_id": "ses_d739a7edcffeyYhex4HK4JkktP"
+          "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ"
         },
-        "launch_session_id": "ses_d739a7edcffeyYhex4HK4JkktP"
+        "launch_session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ"
       },
       "plugin_runtime": {
         "ready": true,
@@ -188,17 +225,30 @@
       "kill_switch": false,
       "live_enabled": true
     },
+    "local_health_consistency": {
+      "plugin_status": "PASS",
+      "cli_status": "PASS",
+      "platform_overall": "READY_WITH_OPTIONAL_GAPS",
+      "core_failures": [],
+      "missing_optional": [
+        "browser_mcp"
+      ],
+      "disabled_or_external": [
+        "external_model_providers",
+        "external_mcp_tools"
+      ]
+    },
     "bind": {
-      "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
+      "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
       "directory": "<isolated-temp-root>/opencode-profile/home",
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
       "identity": {
         "agent": "",
         "directory": "<isolated-temp-root>/opencode-profile/home",
         "outcome": "",
-        "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
+        "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
         "title": "Zetsu plugin qualification",
-        "updated_at": 1797651793492
+        "updated_at": 1797657676338
       },
       "note": "bound explicitly by the researcher",
       "state": "CONFIRMED"
@@ -207,11 +257,11 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T03:43:15.141457+00:00",
-          "confirmed_at": "2026-12-19T03:43:15.141467+00:00",
+          "bound_at": "2026-12-19T05:21:18.159480+00:00",
+          "confirmed_at": "2026-12-19T05:21:18.159495+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
-          "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
+          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+          "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -223,7 +273,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+        "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -232,8 +282,8 @@
       "evidence": [],
       "findings": [
         {
-          "created_at": "2026-12-19T03:43:05.128670+00:00",
-          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
+          "created_at": "2026-12-19T05:21:09.271268+00:00",
+          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -243,59 +293,756 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
+          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "bc7ee8f1-22d0-4203-adcf-b9655d6f421f",
+          "report_id": "42369ae5-ac4e-41a1-be12-d810f368710a",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T03:43:05.129878+00:00"
+          "updated_at": "2026-12-19T05:21:09.272331+00:00"
         }
       ]
     },
     "models": {
       "assignments": [],
+      "available_model_count": 1,
+      "contract": "zetsu.model-catalogue.v1",
       "external_model_execution": "DISABLED_BY_POLICY",
+      "filters": {
+        "provider": null,
+        "search": null
+      },
       "local_execution_provider": "local-deterministic",
+      "model_count": 62,
       "models": [
         {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
           "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
           "context_limit": null,
           "cost_input": 0,
           "cost_output": 0,
           "credential_env": [
-            "QUAL_BETA_KEY"
+            "QUAL_ARCHIVE_KEY"
           ],
-          "display_name": "Unavailable Model",
-          "model_id": "qualblocked/model-beta",
-          "model_key": "qualblocked/model-beta",
-          "provider": "qualblocked",
-          "provider_name": "Qualification Missing Credential",
+          "credential_present": false,
+          "display_name": "Archive Model 000 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-000",
+          "model_key": "qualarchive/archive-model-000",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
           "reasoning": false,
           "source": "OPENCODE",
           "tools": true
         },
         {
-          "available": true,
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
           "context_limit": null,
           "cost_input": 0,
           "cost_output": 0,
           "credential_env": [
-            "QUAL_ALPHA_KEY"
+            "QUAL_ARCHIVE_KEY"
           ],
-          "display_name": "Qualification Model One",
-          "model_id": "quallab/model-one",
-          "model_key": "quallab/model-one",
-          "provider": "quallab",
-          "provider_name": "Qualification Lab",
+          "credential_present": false,
+          "display_name": "Archive Model 001 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-001",
+          "model_key": "qualarchive/archive-model-001",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 002 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-002",
+          "model_key": "qualarchive/archive-model-002",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 003 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-003",
+          "model_key": "qualarchive/archive-model-003",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 004 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-004",
+          "model_key": "qualarchive/archive-model-004",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 005 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-005",
+          "model_key": "qualarchive/archive-model-005",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 006 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-006",
+          "model_key": "qualarchive/archive-model-006",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 007 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-007",
+          "model_key": "qualarchive/archive-model-007",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 008 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-008",
+          "model_key": "qualarchive/archive-model-008",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 009 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-009",
+          "model_key": "qualarchive/archive-model-009",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 010 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-010",
+          "model_key": "qualarchive/archive-model-010",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 011 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-011",
+          "model_key": "qualarchive/archive-model-011",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 012 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-012",
+          "model_key": "qualarchive/archive-model-012",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 013 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-013",
+          "model_key": "qualarchive/archive-model-013",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 014 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-014",
+          "model_key": "qualarchive/archive-model-014",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 015 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-015",
+          "model_key": "qualarchive/archive-model-015",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 016 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-016",
+          "model_key": "qualarchive/archive-model-016",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 017 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-017",
+          "model_key": "qualarchive/archive-model-017",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 018 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-018",
+          "model_key": "qualarchive/archive-model-018",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 019 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-019",
+          "model_key": "qualarchive/archive-model-019",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 020 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-020",
+          "model_key": "qualarchive/archive-model-020",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 021 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-021",
+          "model_key": "qualarchive/archive-model-021",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 022 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-022",
+          "model_key": "qualarchive/archive-model-022",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 023 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-023",
+          "model_key": "qualarchive/archive-model-023",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        },
+        {
+          "availability_reason": "MISSING_CREDENTIAL: QUAL_ARCHIVE_KEY",
+          "available": false,
+          "available_for_assignment": false,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "display_name": "Archive Model 024 Unicode-\u65e5\u672c\u8a9e-\u00e9moji-\u26a1 long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-long-catalogue-metadata-",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "archive-model-024",
+          "model_key": "qualarchive/archive-model-024",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "qualarchive",
+          "provider_name": "Qualification Archive Catalogue Provider",
           "reasoning": false,
           "source": "OPENCODE",
           "tools": true
         }
       ],
-      "note": "Provider credentials are referenced by environment-variable name and presence only; values are never read or returned. Agent model assignments select the configured reasoning model for that specialist and never grant execution authority or enable external retrieval.",
+      "note": "Listing a model describes configured provider/model metadata and specialist assignment availability only. It does not enable external model-provider execution inside Zetsu; Zetsu's local deterministic provider remains the execution authority and OpenCode host model invocation is a separate integration. Credentials are reported by environment-variable name and presence only; values are never read or returned.",
       "opencode_default_model": "quallab/model-one",
+      "page": {
+        "cursor": null,
+        "has_more": true,
+        "limit": 25,
+        "next_cursor": "eyJmaWx0ZXJzIjoiYmVjZmM3ODlkM2RhYzNiZiIsIm9mZnNldCI6MjUsInRhZyI6IjgwYjBkYjE3MDcyMWYzMGIiLCJ2IjoxfQ",
+        "offset": 0
+      },
+      "provider_count": 3,
       "providers": [
         {
+          "availability": "MISSING_CREDENTIAL",
+          "available_model_count": 0,
+          "base_url": "http://127.0.0.1:9/v1",
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "model_count": 60,
+          "name": "Qualification Archive Catalogue Provider",
+          "provider_id": "qualarchive",
+          "source": "OPENCODE",
+          "unavailable_reason": "credential not present: QUAL_ARCHIVE_KEY"
+        },
+        {
+          "availability": "MISSING_CREDENTIAL",
+          "available_model_count": 0,
           "base_url": "http://127.0.0.1:9/v1",
           "credential_env": [
             "QUAL_BETA_KEY"
@@ -304,9 +1051,12 @@
           "model_count": 1,
           "name": "Qualification Missing Credential",
           "provider_id": "qualblocked",
-          "source": "OPENCODE"
+          "source": "OPENCODE",
+          "unavailable_reason": "credential not present: QUAL_BETA_KEY"
         },
         {
+          "availability": "AVAILABLE",
+          "available_model_count": 1,
           "base_url": "http://127.0.0.1:9/v1",
           "credential_env": [
             "QUAL_ALPHA_KEY"
@@ -315,9 +1065,12 @@
           "model_count": 1,
           "name": "Qualification Lab",
           "provider_id": "quallab",
-          "source": "OPENCODE"
+          "source": "OPENCODE",
+          "unavailable_reason": ""
         }
       ],
+      "returned": 25,
+      "schema_version": "1.0",
       "specialists": [
         {
           "advisory_only": false,
@@ -538,13 +1291,693 @@
           "task_type": "synthesis",
           "uses_model_provider": true
         }
+      ],
+      "total": 62
+    },
+    "models_default_page_text_length": 38127,
+    "models_quallab_filter": {
+      "assignments": [],
+      "available_model_count": 1,
+      "contract": "zetsu.model-catalogue.v1",
+      "external_model_execution": "DISABLED_BY_POLICY",
+      "filters": {
+        "provider": "quallab",
+        "search": null
+      },
+      "local_execution_provider": "local-deterministic",
+      "model_count": 62,
+      "models": [
+        {
+          "availability_reason": "AVAILABLE",
+          "available": true,
+          "available_for_assignment": true,
+          "catalogue_present": true,
+          "context_limit": null,
+          "cost_input": 0,
+          "cost_output": 0,
+          "credential_env": [
+            "QUAL_ALPHA_KEY"
+          ],
+          "credential_present": true,
+          "display_name": "Qualification Model One",
+          "execution_enabled": false,
+          "input_modalities": [
+            "text"
+          ],
+          "model_id": "model-one",
+          "model_key": "quallab/model-one",
+          "output_modalities": [
+            "text"
+          ],
+          "provider_id": "quallab",
+          "provider_name": "Qualification Lab",
+          "reasoning": false,
+          "source": "OPENCODE",
+          "tools": true
+        }
+      ],
+      "note": "Listing a model describes configured provider/model metadata and specialist assignment availability only. It does not enable external model-provider execution inside Zetsu; Zetsu's local deterministic provider remains the execution authority and OpenCode host model invocation is a separate integration. Credentials are reported by environment-variable name and presence only; values are never read or returned.",
+      "opencode_default_model": "quallab/model-one",
+      "page": {
+        "cursor": null,
+        "has_more": false,
+        "limit": 100,
+        "next_cursor": null,
+        "offset": 0
+      },
+      "provider_count": 3,
+      "providers": [
+        {
+          "availability": "MISSING_CREDENTIAL",
+          "available_model_count": 0,
+          "base_url": "http://127.0.0.1:9/v1",
+          "credential_env": [
+            "QUAL_ARCHIVE_KEY"
+          ],
+          "credential_present": false,
+          "model_count": 60,
+          "name": "Qualification Archive Catalogue Provider",
+          "provider_id": "qualarchive",
+          "source": "OPENCODE",
+          "unavailable_reason": "credential not present: QUAL_ARCHIVE_KEY"
+        },
+        {
+          "availability": "MISSING_CREDENTIAL",
+          "available_model_count": 0,
+          "base_url": "http://127.0.0.1:9/v1",
+          "credential_env": [
+            "QUAL_BETA_KEY"
+          ],
+          "credential_present": false,
+          "model_count": 1,
+          "name": "Qualification Missing Credential",
+          "provider_id": "qualblocked",
+          "source": "OPENCODE",
+          "unavailable_reason": "credential not present: QUAL_BETA_KEY"
+        },
+        {
+          "availability": "AVAILABLE",
+          "available_model_count": 1,
+          "base_url": "http://127.0.0.1:9/v1",
+          "credential_env": [
+            "QUAL_ALPHA_KEY"
+          ],
+          "credential_present": true,
+          "model_count": 1,
+          "name": "Qualification Lab",
+          "provider_id": "quallab",
+          "source": "OPENCODE",
+          "unavailable_reason": ""
+        }
+      ],
+      "returned": 1,
+      "schema_version": "1.0",
+      "specialists": [
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "feature_description"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "RECON",
+            "task_type": "recon"
+          },
+          "execution_authority": false,
+          "specialist_id": "RECON",
+          "task_type": "recon",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "feature_description",
+            "security_assumptions"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "HUNTING",
+            "task_type": "hunting"
+          },
+          "execution_authority": false,
+          "specialist_id": "HUNTING",
+          "task_type": "hunting",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "finding_summary",
+            "evidence_summary"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "HYPOTHESIS",
+            "task_type": "hypothesis"
+          },
+          "execution_authority": false,
+          "specialist_id": "HYPOTHESIS",
+          "task_type": "hypothesis",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "EXECUTION",
+            "task_type": "execution"
+          },
+          "execution_authority": false,
+          "specialist_id": "EXECUTION",
+          "task_type": "execution",
+          "uses_model_provider": false
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "evidence_summary",
+            "verification_rationale"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "VERIFICATION",
+            "task_type": "verification"
+          },
+          "execution_authority": false,
+          "specialist_id": "VERIFICATION",
+          "task_type": "verification",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "finding_summary",
+            "critic_objection"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "CRITIC",
+            "task_type": "critic"
+          },
+          "execution_authority": false,
+          "specialist_id": "CRITIC",
+          "task_type": "critic",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "finding_summary",
+            "evidence_summary"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "LEARNING",
+            "task_type": "learning"
+          },
+          "execution_authority": false,
+          "specialist_id": "LEARNING",
+          "task_type": "learning",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [
+            "finding_summary",
+            "evidence_summary"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "REPORTING",
+            "task_type": "report"
+          },
+          "execution_authority": false,
+          "specialist_id": "REPORTING",
+          "task_type": "report",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": false,
+          "context_keys": [],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "ORCHESTRATOR",
+            "task_type": "control"
+          },
+          "execution_authority": true,
+          "specialist_id": "ORCHESTRATOR",
+          "task_type": "control",
+          "uses_model_provider": false
+        },
+        {
+          "advisory_only": true,
+          "context_keys": [
+            "feature_description"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "METHODOLOGY_RESEARCH",
+            "task_type": "methodology"
+          },
+          "execution_authority": false,
+          "specialist_id": "METHODOLOGY_RESEARCH",
+          "task_type": "methodology",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": true,
+          "context_keys": [
+            "finding_summary"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "BLIND_SPOT_RESEARCH",
+            "task_type": "blind_spot"
+          },
+          "execution_authority": false,
+          "specialist_id": "BLIND_SPOT_RESEARCH",
+          "task_type": "blind_spot",
+          "uses_model_provider": true
+        },
+        {
+          "advisory_only": true,
+          "context_keys": [
+            "finding_summary",
+            "evidence_summary"
+          ],
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "CROSS_AGENT_SYNTHESIS",
+            "task_type": "synthesis"
+          },
+          "execution_authority": false,
+          "specialist_id": "CROSS_AGENT_SYNTHESIS",
+          "task_type": "synthesis",
+          "uses_model_provider": true
+        }
+      ],
+      "total": 1
+    },
+    "models_pagination": {
+      "pages": 4,
+      "returned": 62,
+      "unique": 62,
+      "first_offset": 0,
+      "last_offset": 51
+    },
+    "model_detail": {
+      "assignments": [],
+      "available_model_count": 1,
+      "contract": "zetsu.model-catalogue.v1",
+      "detail": {
+        "assignments": [],
+        "availability_reason": "AVAILABLE",
+        "available": true,
+        "available_for_assignment": true,
+        "catalogue_present": true,
+        "context_limit": null,
+        "cost_input": 0,
+        "cost_output": 0,
+        "credential_env": [
+          "QUAL_ALPHA_KEY"
+        ],
+        "credential_present": true,
+        "display_name": "Qualification Model One",
+        "effective_specialists": [
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "RECON",
+              "task_type": "recon"
+            },
+            "specialist_id": "RECON",
+            "task_type": "recon"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "HUNTING",
+              "task_type": "hunting"
+            },
+            "specialist_id": "HUNTING",
+            "task_type": "hunting"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "HYPOTHESIS",
+              "task_type": "hypothesis"
+            },
+            "specialist_id": "HYPOTHESIS",
+            "task_type": "hypothesis"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "EXECUTION",
+              "task_type": "execution"
+            },
+            "specialist_id": "EXECUTION",
+            "task_type": "execution"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "VERIFICATION",
+              "task_type": "verification"
+            },
+            "specialist_id": "VERIFICATION",
+            "task_type": "verification"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "CRITIC",
+              "task_type": "critic"
+            },
+            "specialist_id": "CRITIC",
+            "task_type": "critic"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "LEARNING",
+              "task_type": "learning"
+            },
+            "specialist_id": "LEARNING",
+            "task_type": "learning"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "REPORTING",
+              "task_type": "report"
+            },
+            "specialist_id": "REPORTING",
+            "task_type": "report"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "ORCHESTRATOR",
+              "task_type": "control"
+            },
+            "specialist_id": "ORCHESTRATOR",
+            "task_type": "control"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "METHODOLOGY_RESEARCH",
+              "task_type": "methodology"
+            },
+            "specialist_id": "METHODOLOGY_RESEARCH",
+            "task_type": "methodology"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "BLIND_SPOT_RESEARCH",
+              "task_type": "blind_spot"
+            },
+            "specialist_id": "BLIND_SPOT_RESEARCH",
+            "task_type": "blind_spot"
+          },
+          {
+            "effective_model": {
+              "available": true,
+              "model_id": "quallab/model-one",
+              "provider": "quallab",
+              "source": "OPENCODE_DEFAULT",
+              "specialist_id": "CROSS_AGENT_SYNTHESIS",
+              "task_type": "synthesis"
+            },
+            "specialist_id": "CROSS_AGENT_SYNTHESIS",
+            "task_type": "synthesis"
+          }
+        ],
+        "execution_enabled": false,
+        "input_modalities": [
+          "text"
+        ],
+        "model_id": "model-one",
+        "model_key": "quallab/model-one",
+        "output_modalities": [
+          "text"
+        ],
+        "provider": {
+          "availability": "AVAILABLE",
+          "available_model_count": 1,
+          "base_url": "http://127.0.0.1:9/v1",
+          "credential_env": [
+            "QUAL_ALPHA_KEY"
+          ],
+          "credential_present": true,
+          "model_count": 1,
+          "name": "Qualification Lab",
+          "provider_id": "quallab",
+          "source": "OPENCODE",
+          "unavailable_reason": ""
+        },
+        "provider_id": "quallab",
+        "provider_name": "Qualification Lab",
+        "reasoning": false,
+        "source": "OPENCODE",
+        "tools": true
+      },
+      "external_model_execution": "DISABLED_BY_POLICY",
+      "local_execution_provider": "local-deterministic",
+      "model_count": 62,
+      "note": "Listing a model describes configured provider/model metadata and specialist assignment availability only. It does not enable external model-provider execution inside Zetsu; Zetsu's local deterministic provider remains the execution authority and OpenCode host model invocation is a separate integration. Credentials are reported by environment-variable name and presence only; values are never read or returned.",
+      "opencode_default_model": "quallab/model-one",
+      "provider_count": 3,
+      "schema_version": "1.0",
+      "specialists": [
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "RECON",
+            "task_type": "recon"
+          },
+          "specialist_id": "RECON",
+          "task_type": "recon"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "HUNTING",
+            "task_type": "hunting"
+          },
+          "specialist_id": "HUNTING",
+          "task_type": "hunting"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "HYPOTHESIS",
+            "task_type": "hypothesis"
+          },
+          "specialist_id": "HYPOTHESIS",
+          "task_type": "hypothesis"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "EXECUTION",
+            "task_type": "execution"
+          },
+          "specialist_id": "EXECUTION",
+          "task_type": "execution"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "VERIFICATION",
+            "task_type": "verification"
+          },
+          "specialist_id": "VERIFICATION",
+          "task_type": "verification"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "CRITIC",
+            "task_type": "critic"
+          },
+          "specialist_id": "CRITIC",
+          "task_type": "critic"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "LEARNING",
+            "task_type": "learning"
+          },
+          "specialist_id": "LEARNING",
+          "task_type": "learning"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "REPORTING",
+            "task_type": "report"
+          },
+          "specialist_id": "REPORTING",
+          "task_type": "report"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "ORCHESTRATOR",
+            "task_type": "control"
+          },
+          "specialist_id": "ORCHESTRATOR",
+          "task_type": "control"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "METHODOLOGY_RESEARCH",
+            "task_type": "methodology"
+          },
+          "specialist_id": "METHODOLOGY_RESEARCH",
+          "task_type": "methodology"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "BLIND_SPOT_RESEARCH",
+            "task_type": "blind_spot"
+          },
+          "specialist_id": "BLIND_SPOT_RESEARCH",
+          "task_type": "blind_spot"
+        },
+        {
+          "effective_model": {
+            "available": true,
+            "model_id": "quallab/model-one",
+            "provider": "quallab",
+            "source": "OPENCODE_DEFAULT",
+            "specialist_id": "CROSS_AGENT_SYNTHESIS",
+            "task_type": "synthesis"
+          },
+          "specialist_id": "CROSS_AGENT_SYNTHESIS",
+          "task_type": "synthesis"
+        }
       ]
+    },
+    "invalid_cursor_refusal": {
+      "error": "invalid cursor",
+      "exit_code": 2
     },
     "assign_model": {
       "assignment": {
-        "assigned_by": "opencode-ses_d739a7edcffeyYhex4HK4JkktP",
-        "assignment_id": "6b837752-9086-4484-be2a-deb12dd21bc6",
-        "created_at": "2026-12-19T03:43:20.770535+00:00",
+        "assigned_by": "opencode-ses_d7340bb19ffezi6pLCw1WrGcJQ",
+        "assignment_id": "cc113d4d-3471-4d5a-9315-4b6b6dcdb32d",
+        "created_at": "2026-12-19T05:21:30.291254+00:00",
         "model_id": "quallab/model-one",
         "provider": "quallab",
         "rationale": "opencode plugin qualification",
@@ -565,66 +1998,66 @@
     },
     "live_get": {
       "approval_id": null,
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
-      "evidence_id": "9a86e397-dc3e-46d6-bfcf-09bab5b1ddd8",
-      "evidence_sha256": "b429a7401f6f905c5dc1ddbc196ca785a7ab4da31c76096113e46ae84bd68436",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "evidence_id": "225cdb48-ff2b-4363-b59e-b4a232ebb213",
+      "evidence_sha256": "f794b48cd823b8a16b2dd5dd62ad0e52dd29c51506dcf629ed768a13ff74c883",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "GET",
       "network_request_sent": true,
       "operation_class": "READ_ONLY",
-      "operation_id": "c0c40257-3960-417e-8b86-e2ba9ee7e50d",
+      "operation_id": "1a461257-948c-4e9d-8302-a8540be6e549",
       "policy_outcome": "ALLOW",
       "policy_reason": "Exact scope match and a read-only GET/HEAD intent.",
       "state_changing": false,
       "status": "COMPLETED"
     },
     "live_post_pending": {
-      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "method": "POST",
       "network_request_sent": false,
-      "next_step": "review and approve the request with `zetsu approvals approve 483c8cea-d1f7-4aae-9dac-3873f04902a3`, then re-run with `--approval-id 483c8cea-d1f7-4aae-9dac-3873f04902a3`",
+      "next_step": "review and approve the request with `zetsu approvals approve d209c968-39cd-4d49-b415-25cc3d0580d1`, then re-run with `--approval-id d209c968-39cd-4d49-b415-25cc3d0580d1`",
       "operation_class": "STATE_CHANGING",
-      "operation_id": "3b21c1ad-1caf-4555-8534-1c5b96334b24",
+      "operation_id": "b02eae28-1357-40dd-918d-94fccf3a7a50",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
       "status": "AWAITING_APPROVAL"
     },
     "approval_decision": {
-      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
-      "decided_by": "opencode-ses_d739a7edcffeyYhex4HK4JkktP",
-      "operation_fingerprint": "d20a5f509e13cfd8115ecb4089009bda25b11cbacff153f63a9c8255702a4894",
+      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
+      "decided_by": "opencode-ses_d7340bb19ffezi6pLCw1WrGcJQ",
+      "operation_fingerprint": "5d746e9079ba98173b97aa23e21a6614577e4ef08c43ef93d598d691ac334337",
       "state": "APPROVED"
     },
     "live_post_approved": {
-      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
-      "evidence_id": "350f3bff-cc8a-45bd-a62d-02e3bcf0a9f8",
-      "evidence_sha256": "11c61aab416a77b8b87f215c3ae6bba237ce365156db572bc9a7f5f44690734c",
+      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+      "evidence_id": "baa45c40-5722-495c-830f-4ce283caeff4",
+      "evidence_sha256": "6f49702def05a18195b8fcbcb9ef9a9621292c625b0ce3150ad1c24f919ceda4",
       "message": "Configured runtime completed; external-effect properties are not established here.",
       "method": "POST",
       "network_request_sent": true,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "24f682d9-7e2a-42aa-8cd5-680730571ebe",
+      "operation_id": "ae766c76-cbf2-4d6f-b9e4-a2eb7eef73de",
       "policy_outcome": "ALLOW",
       "policy_reason": "Operation approved for this exact context.",
       "state_changing": true,
       "status": "COMPLETED"
     },
     "approval_replay_refusal": {
-      "approval_id": "483c8cea-d1f7-4aae-9dac-3873f04902a3",
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "approval_id": "d209c968-39cd-4d49-b415-25cc3d0580d1",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Approval rejected: Approval is not approved",
       "method": "POST",
       "network_request_sent": false,
       "operation_class": "STATE_CHANGING",
-      "operation_id": "75022268-4efc-40aa-ad9c-440618f5256c",
+      "operation_id": "500eb0fc-1244-47e0-a4a2-d7a6fde075bd",
       "policy_outcome": "REQUIRE_APPROVAL",
       "policy_reason": "State-changing live operation requires a stated recovery plan and operation-specific researcher approval bound to this request.",
       "state_changing": true,
@@ -633,14 +2066,14 @@
     },
     "out_of_scope_refusal": {
       "approval_id": null,
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Destination is OUT_OF_SCOPE; active operation denied.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "0c59eb93-1e38-4171-8b73-f86a77101e0b",
+      "operation_id": "9887a0f8-f00d-40b9-aa48-78da7353d4b7",
       "policy_outcome": "DENY",
       "policy_reason": "Destination is OUT_OF_SCOPE; active operation denied.",
       "state_changing": false,
@@ -649,14 +2082,14 @@
     },
     "kill_switch_refusal": {
       "approval_id": null,
-      "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+      "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
       "evidence_id": null,
       "evidence_sha256": null,
       "message": "Global kill switch is active; new execution is stopped.",
       "method": "GET",
       "network_request_sent": false,
       "operation_class": "READ_ONLY",
-      "operation_id": "dccf30e0-531e-4bbf-a474-c2cbc9ac80a5",
+      "operation_id": "995dd0d5-8ac1-460f-b395-1db40dff6546",
       "policy_outcome": "DENY",
       "policy_reason": "Global kill switch is active; new execution is stopped.",
       "state_changing": false,
@@ -666,13 +2099,13 @@
     "model_tool_invocation": {
       "attempted": true,
       "returncode": 0,
-      "seconds": 28.472,
+      "seconds": 18.355,
       "zetsu_tool_completed": true,
       "final_text": "true",
       "tool_events": [
-        "{\"type\": \"tool_use\", \"timestamp\": 1797651858894, \"sessionID\": \"ses_d7399d162ffeXSUQsdLbhyJCHE\", \"part\": {\"partID\": \"prt_28c667387002FqD7FkFS1oitFi\", \"sessionID\": \"ses_d7399d162ffeXSUQsdLbhyJCHE\", \"messageID\": \"msg_28c663e61001GwskglR7MeAUgh\", \"type\": \"tool\", \"id\": \"17585426-918f-4e16-b0de-89542d438094\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"const found = await search({ query: \\\"status\\\", namespace: \\\"zetsu\\\", limit: 10 });\\nconst statusItem = found.items.find(i => i.path.toLowerCase().includes(\\\"status\\\"));\\nif (!statusItem) return { error: \\\"not found\\\", items: found.items };\\n// parse the path to call it - path is like tools.zetsu.status(...)\\nconst path = statusItem.path;\\n// execute the call dynamically by following the path structure\\n// path might be \\\"tools.zetsu.status()\\\" or similar\\n// We can eval-like by constructing: but we don't have eval. \\n// Instead, parse namespace and name.\\nconst m = path.match(/^tools\\\\.([^.]+)\\\\.(.+?)(?:\\\\(|$)/);\\nif (!m) return { error: \\\"bad path\\\", path };\\n// handle bracket notation\\nlet fn;\\nif (m[2].startsWith('[')) {\\n  const name = m[2].match(/\\\\[\\\"(.+)\\\"\\\\]/)?.[1];\\n  fn = tools[m[1]][name];\\n} else {\\n  const name = m[2].replace(/\\\\(.*\\\\)$/, '');\\n  fn = tools[m[1]][name];\\n}\\nconst result = await fn();\\nreturn result;\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"756a6a96-8807-42c2-bc07-a3517a94303e\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n  "
+        "{\"type\": \"tool_use\", \"timestamp\": 1797657727590, \"sessionID\": \"ses_d73402627ffenxp7y2l51raAkz\", \"part\": {\"partID\": \"prt_28cc00d99002yhX9oz8rBvW0Px\", \"sessionID\": \"ses_d73402627ffenxp7y2l51raAkz\", \"messageID\": \"msg_28cbfe182001V92ilx9YKlEBBM\", \"type\": \"tool\", \"id\": \"5f44074b-8082-40a0-b365-a59886a2f010\", \"tool\": \"execute\", \"state\": {\"status\": \"completed\", \"input\": {\"code\": \"const found = search({ query: \\\"zetsu_status\\\", namespace: \\\"zetsu\\\" });\\nconst path = found.items[0]?.path;\\nif (!path) return { error: \\\"not found\\\", found };\\nconst result = await tools.zetsu.status();\\nreturn result;\"}, \"output\": \"{\\n  \\\"engagements\\\": [\\n    {\\n      \\\"engagement_id\\\": \\\"5e6168ef-f30e-4383-8dff-d86a301c54c0\\\",\\n      \\\"name\\\": \\\"OpenCode Plugin Qualification Lab\\\",\\n      \\\"policy_approved\\\": true,\\n      \\\"policy_version\\\": 2,\\n      \\\"state\\\": \\\"ACTIVE\\\"\\n    },\\n    {\\n      \\\"engagement_id\\\": \\\"ae2bc446-e3c1-49fe-9fee-fca0e4652cbd\\\",\\n      \\\"name\\\": \\\"Other Engagement Isolation Check\\\",\\n      \\\"policy_approved\\\": false,\\n      \\\"policy_version\\\": 1,\\n      \\\"state\\\": \\\"DRAFT\\\"\\n    }\\n  ],\\n  \\\"health_contract\\\": \\\"zetsu.local-health.v1\\\",\\n  \\\"models\\\": {\\n    \\\"available_model_count\\\": 1,\\n    \\\"external_model_execution\\\": \\\"DISABLED_BY_POLICY\\\",\\n    \\\"model_count\\\": 62,\\n    \\\"provider_count\\\": 3\\n  },\\n  \\\"opencode\\\": {\\n    \\\"error\\\": \\\"\\\",\\n    \\\"hostname\\\": \\\"ryder-VirtualBox\\\",\\n    \\\"reachable\\\": true,\\n    \\\"version\\\": \\\"2.4.4\\\"\\n  },\\n  \\\"ready\\\": true,\\n  \\\"runtime\\\": {\\n    \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"executable\\\": \\\"/usr"
       ],
-      "output_tail": "\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d7399d162ffeXSUQsdLbhyJCHE\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d7399d162ffeXSUQsdLbhyJCHE\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"const found = await search({ query: \\\\\\\"status\\\\\\\", namespace: \\\\\\\"zetsu\\\\\\\", limit: 10 });\\\\nconst statusItem = found.items.find(i => i.path.toLowerCase().includes(\\\\\\\"status\\\\\\\"));\\\\nif (!statusItem) return { error: \\\\\\\"not found\\\\\\\", items: found.items };\\\\n// parse the path to call it - path is like tools.zetsu.status(...)\\\\nconst path = statusItem.path;\\\\n// execute the call dynamically by following the path structure\\\\n// path might be \\\\\\\"tools.zetsu.status()\\\\\\\" or similar\\\\n// We can eval-like by constructing: but we don't have eval. \\\\n// Instead, parse namespace and name.\\\\nconst m = path.match(/^tools\\\\\\\\.([^.]+)\\\\\\\\.(.+?)(?:\\\\\\\\(|$)/);\\\\nif (!m) return { error: \\\\\\\"bad path\\\\\\\", path };\\\\n// handle bracket notation\\\\nlet fn;\\\\nif (m[2].startsWith('[')) {\\\\n  const name = m[2].match(/\\\\\\\\[\\\\\\\"(.+)\\\\\\\"\\\\\\\\]/)?.[1];\\\\n  fn = tools[m[1]][name];\\\\n} else {\\\\n  const name = m[2].replace(/\\\\\\\\(.*\\\\\\\\)$/, '');\\\\n  fn = tools[m[1]][name];\\\\n}\\\\nconst result = await fn();\\\\nreturn result;\\\"}\"},\"time\":{\"start\":1797651854215,\"end\":1797651858894}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797651858899,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6685d30012duHQkUt88ZVH6\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c663e61001GwskglR7MeAUgh\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":362,\"output\":269,\"reasoning\":712,\"cache\":{\"read\":5120,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797651861700,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6690c4001NL3FcbhNBLaPoT\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c6685e7001cVcOcSSRZP379g\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797651863496,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6697b1001g0o3DgPYP1WtFA\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c6685e7001cVcOcSSRZP379g\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797651863473,\"end\":1797651863496}}}\n{\"type\":\"step_finish\",\"timestamp\":1797651863505,\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"part\":{\"id\":\"prt_28c6697d1001fKvtZvB9AJZCha\",\"sessionID\":\"ses_d7399d162ffeXSUQsdLbhyJCHE\",\"messageID\":\"msg_28c6685e7001cVcOcSSRZP379g\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1429,\"output\":12,\"reasoning\":175,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
+      "output_tail": "      \\\"real-dns-strict\\\"\\n          ],\\n          \\\"status\\\": \\\"PASS\\\"\\n        },\\n        \\\"schema\\\": {\\n          \\\"missing_tables\\\": [],\\n          \\\"status\\\": \\\"PASS\\\"\\n        }\\n      },\\n      \\\"data_dir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n      \\\"non_pass\\\": {},\\n      \\\"platform\\\": {\\n        \\\"core_failures\\\": [],\\n        \\\"disabled_or_external\\\": [\\n          \\\"external_model_providers\\\",\\n          \\\"external_mcp_tools\\\"\\n        ],\\n        \\\"missing_optional\\\": [\\n          \\\"browser_mcp\\\"\\n        ],\\n        \\\"network_request_sent\\\": false,\\n        \\\"overall\\\": \\\"READY_WITH_OPTIONAL_GAPS\\\"\\n      },\\n      \\\"status\\\": \\\"PASS\\\"\\n    },\\n    \\\"platform\\\": \\\"Linux-6.8.0-155-generic-x86_64-with-glibc2.39\\\",\\n    \\\"python\\\": \\\"3.12.3\\\"\\n  },\\n  \\\"schema_version\\\": \\\"1.0\\\",\\n  \\\"session\\\": {\\n    \\\"binding\\\": {\\n      \\\"bound\\\": false,\\n      \\\"engagement\\\": null,\\n      \\\"engagement_id\\\": null,\\n      \\\"session_id\\\": \\\"ses_d73402627ffenxp7y2l51raAkz\\\"\\n    },\\n    \\\"launch_session_id\\\": \\\"ses_d73402627ffenxp7y2l51raAkz\\\"\\n  },\\n  \\\"plugin_runtime\\\": {\\n    \\\"ready\\\": true,\\n    \\\"binary\\\": \\\"<repo>/scripts/zetsu\\\",\\n    \\\"source\\\": \\\"plugin-option\\\",\\n    \\\"dataDir\\\": \\\"<isolated-temp-root>/zetsu-data\\\",\\n    \\\"error\\\": \\\"\\\"\\n  }\\n}\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"code\\\": \\\"const found = search({ query: \\\\\\\"zetsu_status\\\\\\\", namespace: \\\\\\\"zetsu\\\\\\\" });\\\\nconst path = found.items[0]?.path;\\\\nif (!path) return { error: \\\\\\\"not found\\\\\\\", found };\\\\nconst result = await tools.zetsu.status();\\\\nreturn result;\\\"}\"},\"time\":{\"start\":1797657726361,\"end\":1797657727590}}}}\n{\"type\":\"step_finish\",\"timestamp\":1797657727599,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc0126f001vzaTogc0EaXMI4\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cbfe182001V92ilx9YKlEBBM\",\"type\":\"step-finish\",\"reason\":\"tool-calls\",\"cost\":0,\"tokens\":{\"input\":1386,\"output\":73,\"reasoning\":505,\"cache\":{\"read\":4096,\"write\":0}}}}\n{\"type\":\"step_start\",\"timestamp\":1797657729963,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc01bab001MynyCG3zEuB373\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cc0128a001ctpa3udEgrYZAE\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1797657730518,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc01dc9001g0lfZMBgEkfo58\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cc0128a001ctpa3udEgrYZAE\",\"type\":\"text\",\"text\":\"true\",\"time\":{\"start\":1797657730505,\"end\":1797657730518}}}\n{\"type\":\"step_finish\",\"timestamp\":1797657730525,\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"part\":{\"id\":\"prt_28cc01ddd001q1i5z8O4pWSsi4\",\"sessionID\":\"ses_d73402627ffenxp7y2l51raAkz\",\"messageID\":\"msg_28cc0128a001ctpa3udEgrYZAE\",\"type\":\"step-finish\",\"reason\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1404,\"output\":12,\"reasoning\":21,\"cache\":{\"read\":5120,\"write\":0}}}}\n",
       "stderr_tail": "",
       "success": true
     },
@@ -680,20 +2113,20 @@
       "bindings": [
         {
           "agent": "",
-          "bound_at": "2026-12-19T03:44:32.812381+00:00",
-          "confirmed_at": "2026-12-19T03:44:32.812390+00:00",
+          "bound_at": "2026-12-19T05:22:16.680132+00:00",
+          "confirmed_at": "2026-12-19T05:22:16.680147+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
-          "session_id": "ses_d73994e70ffeMpmnk6sMFWJPX3",
+          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+          "session_id": "ses_d733fd03effeA36fbXvZJqNuau",
           "title": "Post-restart qualification"
         },
         {
           "agent": "",
-          "bound_at": "2026-12-19T03:43:15.141457+00:00",
-          "confirmed_at": "2026-12-19T03:43:15.141467+00:00",
+          "bound_at": "2026-12-19T05:21:18.159480+00:00",
+          "confirmed_at": "2026-12-19T05:21:18.159495+00:00",
           "directory": "<isolated-temp-root>/opencode-profile/home",
-          "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
-          "session_id": "ses_d739a7edcffeyYhex4HK4JkktP",
+          "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
+          "session_id": "ses_d7340bb19ffezi6pLCw1WrGcJQ",
           "title": "Zetsu plugin qualification"
         }
       ],
@@ -705,7 +2138,7 @@
         "reports": 1
       },
       "engagement": {
-        "engagement_id": "756a6a96-8807-42c2-bc07-a3517a94303e",
+        "engagement_id": "5e6168ef-f30e-4383-8dff-d86a301c54c0",
         "name": "OpenCode Plugin Qualification Lab",
         "policy_approved": true,
         "policy_version": 2,
@@ -714,21 +2147,21 @@
       "evidence": [
         {
           "created_at": null,
-          "evidence_id": "9a86e397-dc3e-46d6-bfcf-09bab5b1ddd8",
+          "evidence_id": "225cdb48-ff2b-4363-b59e-b4a232ebb213",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "b429a7401f6f905c5dc1ddbc196ca785a7ab4da31c76096113e46ae84bd68436"
+          "sha256": "f794b48cd823b8a16b2dd5dd62ad0e52dd29c51506dcf629ed768a13ff74c883"
         },
         {
           "created_at": null,
-          "evidence_id": "350f3bff-cc8a-45bd-a62d-02e3bcf0a9f8",
+          "evidence_id": "baa45c40-5722-495c-830f-4ce283caeff4",
           "evidence_type": "RUNTIME_EXCHANGE",
-          "sha256": "11c61aab416a77b8b87f215c3ae6bba237ce365156db572bc9a7f5f44690734c"
+          "sha256": "6f49702def05a18195b8fcbcb9ef9a9621292c625b0ce3150ad1c24f919ceda4"
         }
       ],
       "findings": [
         {
-          "created_at": "2026-12-19T03:43:05.128670+00:00",
-          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
+          "created_at": "2026-12-19T05:21:09.271268+00:00",
+          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
           "lifecycle": null,
           "qualification": "CANDIDATE",
           "title": "OpenCode qualification controlled finding",
@@ -738,12 +2171,12 @@
       "pending_approvals": [],
       "reports": [
         {
-          "finding_id": "cb415fc3-9b8e-41e8-bd2f-f53fe0d1e6ba",
+          "finding_id": "c2d9ce01-0b16-4b29-bf8f-8e5723441b14",
           "lifecycle": "DRAFT",
           "profile": "default",
-          "report_id": "bc7ee8f1-22d0-4203-adcf-b9655d6f421f",
+          "report_id": "42369ae5-ac4e-41a1-be12-d810f368710a",
           "title": "OpenCode qualification draft report",
-          "updated_at": "2026-12-19T03:43:05.129878+00:00"
+          "updated_at": "2026-12-19T05:21:09.272331+00:00"
         }
       ]
     },
@@ -752,8 +2185,8 @@
     }
   },
   "failures": [],
-  "passed": 44,
-  "total": 44,
+  "passed": 57,
+  "total": 57,
   "verdict": "PASS",
-  "wall_seconds": 103.548
+  "wall_seconds": 81.092
 }

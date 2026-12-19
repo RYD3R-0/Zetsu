@@ -1629,9 +1629,36 @@ def main(argv: list[str] | None = None) -> int:
     opencode_models = opencode_commands.add_parser(
         "models",
         help=(
-            "list OpenCode-configured providers/models, specialist assignments "
-            "and effective models without credential values"
+            "query the bounded OpenCode model catalogue contract: provider/model "
+            "metadata, availability reasons, specialist assignments and effective "
+            "models without credential values"
         ),
+    )
+    opencode_models.add_argument(
+        "--cursor",
+        default="",
+        help="opaque pagination cursor returned by a previous models page",
+    )
+    opencode_models.add_argument(
+        "--limit",
+        type=int,
+        default=25,
+        help="page size (1-100; default 25)",
+    )
+    opencode_models.add_argument(
+        "--provider",
+        default="",
+        help="filter to one exact provider identifier",
+    )
+    opencode_models.add_argument(
+        "--search",
+        default="",
+        help="case-insensitive search across provider/model identifiers and display names",
+    )
+    opencode_models.add_argument(
+        "--detail-model",
+        default="",
+        help="return exact detail for one provider/model key instead of a page",
     )
     _add_data_dir(opencode_models)
     opencode_assign = opencode_commands.add_parser(
@@ -2057,13 +2084,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "dashboard":
             return _run_dashboard_command(store, args)
         if args.command == "health":
-            from research_core.health import SystemHealthService
-            from research_core.factory import build_mock_system
+            from research_core.health import authoritative_health_summary
 
-            system = build_mock_system(store, args.data_dir)
-            _print_json(
-                SystemHealthService(store, args.data_dir, system).summary()
-            )
+            _print_json(authoritative_health_summary(store, args.data_dir))
             return 0
         if args.command == "approvals":
             return _run_approvals_command(store, args)
@@ -5261,7 +5284,18 @@ def _run_opencode_command(store: Store, args: argparse.Namespace) -> int:
         )
         return 0
     if action == "models":
-        _print_json(opencode_integration.model_catalogue_view(store))
+        _print_json(
+            opencode_integration.model_catalogue_view(
+                store,
+                cursor=str(getattr(args, "cursor", "") or "").strip() or None,
+                limit=int(getattr(args, "limit", 25)),
+                provider=str(getattr(args, "provider", "") or "").strip() or None,
+                search=str(getattr(args, "search", "") or "").strip() or None,
+                detail_model=(
+                    str(getattr(args, "detail_model", "") or "").strip() or None
+                ),
+            )
+        )
         return 0
     if action == "assign-model":
         _print_json(
